@@ -8379,3 +8379,36 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Consequências:** aprovar leva quatro toques a mais que antes. A tela não rola em 360×740, 390×844, 768×1024, 1180×820 e 1440×900 com 23 clientes; por página ficam 3 a 4 no celular, 6 no tablet e 8 no desktop. Prova: `tests/retorno-clientes.test.tsx` (etapas, foco, paginação, "Marcar todas" entre páginas, aprovação com clientes de várias páginas e `candidatesPerPage`).
 
 **Revisar se:** a lista passar de algumas dezenas de clientes por semana (aí vale busca ou filtro por serviço na etapa Clientes), ou se as profissionais pedirem para aprovar direto da lista sem passar pela mensagem.
+
+## D-213 — Retorno em conversa natural: primeiro só o "oi", o motivo depois da resposta
+
+**Status:** PROPOSED em 2026-10-22, a pedido do usuário, sem implementação: "ele manda um template já meio pronto ali e larga todas as mensagens de uma vez só [...] queria que fosse algo mais natural [...] primeiro mandasse oi, tudo bem [...] esperasse ela responder [...] como se fosse uma secretária mesmo entrando em contato com o cliente para fazer o agendamento". Condição do usuário: "eu não quero que a IA se perca [...] e acha que é uma conversa nova, e daí começa a entrar no fluxo normal". Se aceita, substitui em [[#D-206|D-206]] a primeira mensagem (texto-base com o motivo e dois horários, numa leva) e o texto-base editável de cada rotina; quem entra, aprovação, ritmo, horários de costume e as saídas (recusa, parar) continuam os de D-206.
+
+**Contexto:** hoje a primeira mensagem já leva tudo: saudação, motivo e dois horários escolhidos no envio, em várias mensagens seguidas (D-208), e a cliente só responde sim ou não. O que impede a IA de tratar a resposta como conversa nova já existe: o convite fica gravado (`ReturnInvitation`, ligado à conversa) e, a cada mensagem da cliente, a IA lê o convite mais novo dos últimos 21 dias ainda sem resposta final e recebe no prompt a seção do retorno ("continue dali, sem nova saudação"). O contexto é do servidor, não da memória da IA.
+
+**Proposta (com as respostas do usuário de 2026-10-22):**
+
+1. **A primeira mensagem é só o cumprimento**, sem nome do negócio, sem motivo e sem horário: "Oi, Adri! Tudo bem?". A IA escreve no estilo do negócio; nada de texto pronto.
+2. **O convite ganha uma etapa gravada no servidor:** cumprimento enviado → motivo enviado (com os horários oferecidos) → o resultado de D-210 (agendou, recusou, pediu para parar, sem resposta). A cada mensagem da cliente, a IA recebe a etapa e a instrução daquela etapa; a etapa muda pelo servidor, nunca porque a IA "lembrou".
+3. **Quando ela responde o oi**, a IA responde ao que ela disse ("tudo ótimo, e você?") e, na mesma resposta, conta o motivo (o serviço e a data, ou a saudade no Resgate, com o incentivo se houver) e oferece **dois horários reais**, livres na agenda **naquele momento** e escolhidos pela regra de costume (seção 3 do fluxo). Os horários deixam de ser escolhidos no envio.
+4. **Se ela trouxer outro assunto** (preço, outro serviço, outro dia), a IA atende primeiro e volta ao motivo quando couber, sem ignorar o que ela perguntou. Se ela marcar por conta própria, vale como agendou.
+5. **Se ela perguntar quem é**, a IA se apresenta pelo nome do negócio e segue para o motivo. Como o cumprimento não se identifica, essa resposta é obrigatória na instrução da etapa.
+6. **Sem resposta ao oi:** algumas horas depois, dentro da janela de envio do mesmo dia (se a janela fechar, na abertura da próxima), sai **um** lembrete que já se identifica e leva o motivo e os dois horários. Continua sendo o único lembrete; depois dele, silêncio, e "sem resposta" segue a regra de D-210 a partir dele.
+7. **O texto-base editável sai de vez:** somem o editor da etapa Mensagem de "Chamar clientes" e os dois textos-base de `/retorno/configuracoes` (`renewalMessage`, `winbackMessage`). O incentivo do Resgate continua. A prévia da etapa Mensagem passa a mostrar a conversa de exemplo (o oi, uma resposta da cliente e o motivo com os horários).
+8. **Ritmo:** o limite por dia conta cumprimentos (um por cliente). O lembrete entra na mesma fila e no mesmo intervalo sorteado.
+
+**Em aberto:**
+
+- "Respondeu" (D-210) passa a contar quem respondeu o oi, que não é interesse. Separar "respondeu o oi" de "conversou sobre horário", ou medir só agendou/recusou depois do motivo?
+- Quantas horas exatas até o lembrete (por exemplo, 3 h), e o que fazer se o cumprimento sair perto do fim da janela.
+- Na Renovação, o lembrete precisa caber até o último dia de envio da cliente (`sendBy`); se o cumprimento sair no último dia, o lembrete pode ficar sem prazo.
+
+**Riscos:**
+
+- **"Oi, tudo bem?" de número não salvo parece o golpe do "oi"**, comum no Brasil. Pode baixar a taxa de resposta e aumentar denúncias, e mensagem ativa em volume já é a principal causa de banimento do número não oficial (seção 7 do fluxo). O usuário escolheu o cumprimento sem identificação; a mitigação é a IA se apresentar quando perguntada e o lembrete se identificar.
+- **Transparência (LGPD):** a primeira mensagem não diz o motivo; o motivo e a saída fácil ("pare") chegam na segunda.
+- **A IA respondendo como conversa nova** é o risco que o pedido quer evitar. Prova esperada: testes de montagem do prompt por etapa (cumprimento enviado → a instrução manda contar o motivo e oferecer horários, nunca "como posso ajudar") e conversas roteirizadas com "oi, tudo bem e você?", "quem é?", "quanto tá?" e silêncio até o lembrete.
+
+**Alternativas:** cumprimento com o nome do negócio ("Oi, Adri! Aqui é a Bela, do Studio Bela") (proposto e recusado pelo usuário: prefere o oi simples); contar o motivo e só oferecer horários depois de um sim (recusado: uma volta a mais); lembrete no dia seguinte ou em 3 dias (recusado: algumas horas depois, no mesmo dia); manter o texto-base como guia do motivo (recusado: sai de vez).
+
+**Revisar se:** a taxa de resposta ao oi ficar abaixo da do convite completo de hoje, ou se houver aviso ou bloqueio do WhatsApp depois das primeiras aprovações. Nesses casos, o primeiro passo é pôr o nome do negócio no cumprimento.

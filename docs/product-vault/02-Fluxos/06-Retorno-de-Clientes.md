@@ -76,6 +76,8 @@ A Avenly monta um texto curto. O padrão é a IA escrever no estilo de conversa 
 
 **Sempre com dois horários reais**, livres na agenda no momento do envio e escolhidos pela regra de horários de costume (seção 3).
 
+> **Proposta em aberto ([[../../migration/DECISIONS#D-213|D-213]], ainda não implementada):** primeiro só o "oi", sem motivo e sem texto-base. O motivo e os dois horários (livres no momento da resposta) vêm quando a cliente responde; sem resposta, um lembrete algumas horas depois já com o motivo. O que está acima continua valendo até a proposta ser aceita.
+
 ## 2. Resgate
 
 ### Quem entra
@@ -118,7 +120,7 @@ Vale para as duas rotinas e para toda vez que a IA oferece horário a uma client
 
 ## 4. Conversa depois do envio
 
-- Quando a cliente responde, **a IA assume** com o contexto da rodada: tipo (Renovação ou Resgate), serviço, data esperada de volta, incentivo e os horários já oferecidos.
+- Quando a cliente responde, **a IA assume** com o contexto da rodada: tipo (Renovação ou Resgate), serviço, data esperada de volta, incentivo e os horários já oferecidos. Esse contexto vem do convite gravado no servidor, ligado à conversa, e não da memória da IA. Por isso a resposta nunca vira conversa nova. A proposta [[../../migration/DECISIONS#D-213|D-213]] acrescenta a etapa do convite a esse contexto.
 - A IA segue a regra de horários da seção 3, confirma o serviço e agenda pelo fluxo normal de agendamento.
 - **Recusa** ("não quero", "agora não", "parei de fazer"): a IA agradece, encerra e marca a cliente para não receber mensagens de retorno por 90 dias.
 - **Pedido para parar** ("pare", "não me mande mais"): bloqueio permanente de mensagens de retorno. Só a profissional desfaz, no perfil da cliente.

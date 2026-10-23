@@ -76,7 +76,7 @@ A Avenly monta um texto curto. O padrão é a IA escrever no estilo de conversa 
 
 **Sempre com dois horários reais**, livres na agenda no momento do envio e escolhidos pela regra de horários de costume (seção 3).
 
-> **Proposta em aberto ([[../../migration/DECISIONS#D-213|D-213]], ainda não implementada):** primeiro só o "oi", sem motivo e sem texto-base. O motivo e os dois horários (livres no momento da resposta) vêm quando a cliente responde; sem resposta, um lembrete algumas horas depois já com o motivo. O que está acima continua valendo até a proposta ser aceita.
+> **Proposta em aberto ([[../../migration/DECISIONS#D-213|D-213]], ainda não implementada):** primeiro só o "oi", sem nome do negócio, sem motivo e sem texto-base. Se ela responde, a IA conta o motivo e oferece dois horários livres naquele momento. Se não responde em cerca de 15 minutos, o motivo sai mesmo assim. Sem resposta até 1 dia depois, a conversa se encerra e a cliente para de receber mensagens de retorno. O que está acima continua valendo até a proposta ser aceita.
 
 ## 2. Resgate
 

@@ -11,9 +11,12 @@ const currency = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-/** `R$ 1.234,50`, com o espaço comum no lugar do não separável. */
+/**
+ * `R$ 1.234,50`. O Intl já separa "R$" do valor com espaço não separável:
+ * o símbolo nunca fica sozinho no fim da linha.
+ */
 export function formatMoney(amount: number): string {
-  return currency.format(amount).replace(/ /g, " ");
+  return currency.format(amount);
 }
 
 /**
@@ -28,6 +31,9 @@ export function formatCompactMoney(amount: number): string {
     maximumFractionDigits: digits,
   })} mil`;
 }
+
+/** O período pedido: o tipo e um dia qualquer dele; sem dia, o atual. */
+export type RevenueView = { period: RevenuePeriod; date?: string };
 
 export const PERIOD_OPTIONS: Array<{ value: RevenuePeriod; label: string }> = [
   { value: "day", label: "Dia" },
@@ -94,6 +100,52 @@ export function monthName(date: string): string {
 
 function capitalize(value: string): string {
   return value.charAt(0).toLocaleUpperCase("pt-BR") + value.slice(1);
+}
+
+/** O período que contém `date`, com a mesma regra do servidor (segunda a domingo). */
+export function periodRange(
+  period: RevenuePeriod,
+  date: string,
+): { start: string; end: string } {
+  const { year, month, day } = parts(date);
+  if (period === "day") return { start: date, end: date };
+  if (period === "week") {
+    const monday = day - ((weekdayOf(date) + 6) % 7);
+    return {
+      start: format(new Date(Date.UTC(year, month - 1, monday, 12))),
+      end: format(new Date(Date.UTC(year, month - 1, monday + 6, 12))),
+    };
+  }
+  if (period === "month") {
+    return {
+      start: `${date.slice(0, 7)}-01`,
+      end: format(new Date(Date.UTC(year, month, 0, 12))),
+    };
+  }
+  return { start: `${date.slice(0, 4)}-01-01`, end: `${date.slice(0, 4)}-12-31` };
+}
+
+/** O período no endereço: `periodo=week&data=2026-10-12`. */
+export function viewQuery(view: RevenueView): string {
+  const query = new URLSearchParams({ periodo: view.period });
+  if (view.date) query.set("data", view.date);
+  return query.toString();
+}
+
+/** Lê o período do endereço; dia que não existe é ignorado. */
+export function viewFromQuery(
+  query: Pick<URLSearchParams, "get">,
+): RevenueView | null {
+  const period = PERIOD_OPTIONS.find(
+    (option) => option.value === query.get("periodo"),
+  )?.value;
+  if (!period) return null;
+  const date = query.get("data") ?? "";
+  const exists =
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(utcDate(date).getTime()) &&
+    format(utcDate(date)) === date;
+  return exists ? { period, date } : { period };
 }
 
 /** Um dia qualquer do período vizinho (`direction` = −1 ou +1). */
@@ -195,16 +247,24 @@ export type Comparison =
   | { kind: "new"; text: string }
   | { kind: "change"; direction: "up" | "down" | "same"; text: string };
 
-/** "+12% que setembro", "−8% que ontem", "Igual a 2025". */
+/**
+ * "+12% que setembro", "−8% que ontem", "Igual a 2025". Período que ainda não
+ * começou não se compara: seria sempre "−100%".
+ */
 export function comparison(report: RevenueReport): Comparison {
+  if (report.today < report.start) return { kind: "none" };
   const current = report.billed.amount;
   const before = report.previous.amount;
   const name = previousName(report);
   if (before <= 0) {
     if (current <= 0) return { kind: "none" };
+    // Com o período correndo, só o trecho até agora foi olhado: o resto do
+    // anterior pode ter faturado.
     return {
       kind: "new",
-      text: `${capitalize(name)} não teve faturamento para comparar`,
+      text: report.previous.partial
+        ? `${capitalize(name)} ainda não tinha faturamento até ${report.period === "day" ? "esta hora" : "este ponto"}`
+        : `${capitalize(name)} não teve faturamento para comparar`,
     };
   }
   const change = Math.round(((current - before) / before) * 100);

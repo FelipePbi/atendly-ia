@@ -14,9 +14,12 @@ import {
   comparison,
   formatCompactMoney,
   formatMoney,
+  periodRange,
   periodTitle,
   shareLabels,
   strongestWeekday,
+  viewFromQuery,
+  viewQuery,
 } from "@/features/revenue/revenueFormat";
 
 const EMPTY_AI: RevenueReport["ai"] = {
@@ -52,9 +55,11 @@ function report(overrides: Partial<RevenueReport> = {}): RevenueReport {
 }
 
 describe("formato do faturamento", () => {
-  test("valores em reais no formato pt-BR", () => {
-    expect(formatMoney(1234.5)).toBe("R$ 1.234,50");
-    expect(formatMoney(0)).toBe("R$ 0,00");
+  // O espaço depois do "R$" não quebra linha (revisão de 2026-12-25): em
+  // 360 px o símbolo ficava no fim de uma linha e o número, na outra.
+  test("valores em reais no formato pt-BR, com o R$ preso ao número", () => {
+    expect(formatMoney(1234.5)).toBe("R$\u00a01.234,50");
+    expect(formatMoney(0)).toBe("R$\u00a00,00");
   });
 
   test("comparação com o período anterior", () => {
@@ -68,7 +73,7 @@ describe("formato do faturamento", () => {
     ).toMatchObject({ direction: "down", text: "−10% que setembro" });
     expect(
       comparison(report({ previous: { start: "2026-09-01", end: "2026-09-16", amount: 0, count: 0, partial: true } })),
-    ).toEqual({ kind: "new", text: "Setembro não teve faturamento para comparar" });
+    ).toEqual({ kind: "new", text: "Setembro ainda não tinha faturamento até este ponto" });
     expect(
       comparison(
         report({
@@ -79,6 +84,39 @@ describe("formato do faturamento", () => {
         }),
       ),
     ).toMatchObject({ direction: "same", text: "Igual a 2025" });
+  });
+
+  // Revisão de 2026-12-25: a tela dizia "2025 não teve faturamento" quando só
+  // o trecho comparado estava vazio.
+  test("sem base de comparação, só o período fechado diz que não houve faturamento", () => {
+    const empty = { start: "2026-09-01", end: "2026-09-30", amount: 0, count: 0 };
+    expect(
+      comparison(report({ today: "2026-11-05", previous: { ...empty, partial: false } })),
+    ).toEqual({ kind: "new", text: "Setembro não teve faturamento para comparar" });
+    expect(
+      comparison(
+        report({
+          period: "day",
+          start: "2026-10-16",
+          end: "2026-10-16",
+          previous: { ...empty, start: "2026-10-15", end: "2026-10-15", partial: true },
+        }),
+      ),
+    ).toEqual({ kind: "new", text: "Ontem ainda não tinha faturamento até esta hora" });
+  });
+
+  // Revisão de 2026-12-25: a próxima semana aparecia com "−100%".
+  test("período que ainda não começou não se compara", () => {
+    expect(
+      comparison(
+        report({
+          start: "2026-11-01",
+          end: "2026-11-30",
+          billed: { amount: 0, count: 0, unvaluedCount: 0, averageTicket: null },
+          previous: { start: "2026-10-01", end: "2026-10-31", amount: 1000, count: 7, partial: false },
+        }),
+      ),
+    ).toEqual({ kind: "none" });
   });
 
   test("participação fecha em 100% e fatia pequena aparece como <1%", () => {
@@ -106,6 +144,22 @@ describe("formato do faturamento", () => {
     expect(adjacentPeriodDate("week", "2026-10-12", 1)).toBe("2026-10-19");
     expect(adjacentPeriodDate("day", "2026-03-01", -1)).toBe("2026-02-28");
     expect(adjacentPeriodDate("year", "2026-01-01", 1)).toBe("2027-01-01");
+  });
+
+  test("período que contém um dia, como no servidor", () => {
+    expect(periodRange("day", "2026-10-16")).toEqual({ start: "2026-10-16", end: "2026-10-16" });
+    expect(periodRange("week", "2027-01-03")).toEqual({ start: "2026-12-28", end: "2027-01-03" });
+    expect(periodRange("month", "2028-02-10")).toEqual({ start: "2028-02-01", end: "2028-02-29" });
+    expect(periodRange("year", "2026-10-16")).toEqual({ start: "2026-01-01", end: "2026-12-31" });
+  });
+
+  test("período no endereço: ida e volta, e dia que não existe é ignorado", () => {
+    const read = (query: string) => viewFromQuery(new URLSearchParams(query));
+    expect(viewQuery({ period: "week", date: "2026-10-12" })).toBe("periodo=week&data=2026-10-12");
+    expect(read("periodo=week&data=2026-10-12")).toEqual({ period: "week", date: "2026-10-12" });
+    expect(read("periodo=day&data=2026-02-31")).toEqual({ period: "day" });
+    expect(read("periodo=day&data=2026-13-45")).toEqual({ period: "day" });
+    expect(read("periodo=xpto")).toBeNull();
   });
 
   test("melhor mês do ano e dia da semana mais forte", () => {

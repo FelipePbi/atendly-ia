@@ -20,7 +20,7 @@ export class BffRevenueService {
     });
   }
 
-  /** Todos os clientes com valor no período, do que mais faturou (2026-10-18). */
+  /** Todos os clientes atendidos no período, do que mais faturou (2026-10-18). */
   customers(
     query: { period: RevenuePeriod; date?: string },
     signal?: AbortSignal,

@@ -14,8 +14,10 @@
  * No Início, o mesmo bloco da semana é provado em `inicio-faturamento.test.tsx`.
  */
 
+import { readFileSync } from "node:fs";
+
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import type { RevenueReport } from "@/data";
 import { aiValueView, periodPhrase } from "@/features/revenue/aiValue";
@@ -121,7 +123,7 @@ describe("bloco no Faturamento", () => {
 
     expect(
       within(block).getByRole("heading", {
-        name: "A IA marcou R$ 400,00 dos seus R$ 1.000,00 neste mês",
+        name: "A IA marcou R$\u00a0400,00 dos seus R$\u00a01.000,00 neste mês",
       }),
     ).toBeVisible();
     expect(within(block).getByText("40%")).toBeVisible();
@@ -133,8 +135,9 @@ describe("bloco no Faturamento", () => {
 
     const items = within(block).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
-      "5clientes novos chegaram pela IAJá gastaram R$ 800,00 · Bia, Carla, Duda e mais 2",
-      "4atendimentos marcados fora do seu horárioR$ 320,00 marcados à noite, no fim de semana ou em dia fechado",
+      "5clientes novos chegaram pela IAJá gastaram R$\u00a0800,00 · Bia, Carla, Duda e mais 2",
+      // Sem "à noite": boa parte é marcada de manhã, antes de abrir.
+      "4atendimentos marcados fora do seu horárioR$\u00a0320,00 marcados quando você não estava atendendo",
     ]);
     // Nada remarcado pela IA: o destaque não aparece.
     expect(within(block).queryByText(/remarcad/)).toBeNull();
@@ -161,6 +164,35 @@ describe("bloco no Faturamento", () => {
     expect(screen.getByRole("link", { name: "Ligar a IA" })).toHaveAttribute(
       "href",
       "/configuracoes/ia",
+    );
+  });
+
+  // Revisão de 2026-12-25: quem já tinha usado a IA e desligou nunca via o
+  // convite, só "A IA ainda não marcou atendimentos concluídos".
+  test("IA desligada por quem já usou: convite do mesmo jeito", () => {
+    render(
+      <AiValueCard
+        aiOff
+        report={report({
+          ai: { ...NO_AI, acquired: { customers: 12, amount: 3200 } },
+          messages: { total: 30, outsideHours: 18 },
+        })}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Ligar a IA" })).toBeVisible();
+  });
+
+  test("período que já acabou não diz que a IA ainda não marcou", () => {
+    const ai = { ...NO_AI, acquired: { customers: 12, amount: 3200 } };
+    const headline = (overrides: Partial<RevenueReport>) => {
+      const view = aiValueView(report({ ai, ...overrides }), false);
+      return view.kind === "value" ? view.headline : null;
+    };
+    expect(headline({})).toBe(
+      "A IA ainda não marcou atendimentos concluídos neste mês",
+    );
+    expect(headline({ start: "2026-09-01", end: "2026-09-30" })).toBe(
+      "A IA não marcou atendimentos concluídos em setembro",
     );
   });
 
@@ -218,7 +250,7 @@ describe("gráfico", () => {
     expect(
       screen.getByRole("button", { name: /^janeiro, melhor mês/ }),
     ).toHaveAccessibleName(
-      "janeiro, melhor mês, R$ 1.000,00 faturado, R$ 400,00 marcado pela IA, 6 atendimentos. Abrir o mês",
+      "janeiro, melhor mês, R$\u00a01.000,00 faturado, R$\u00a0400,00 marcado pela IA, 6 atendimentos. Abrir o mês",
     );
     expect(screen.getByText("Marcado pela IA")).toBeInTheDocument();
   });
@@ -236,11 +268,13 @@ describe("gráfico", () => {
           expectedAmount: 0,
           aiAmount: 0,
         },
+        // Faturado e previsto na mesma coluna: o valor é o da coluna inteira,
+        // como no Início. A mesma sexta dizia "495" lá e "R$ 125" aqui.
         {
           start: "2026-02-01",
-          amount: 770,
+          amount: 125,
           count: 3,
-          expectedAmount: 0,
+          expectedAmount: 370,
           aiAmount: 0,
         },
         {
@@ -270,12 +304,73 @@ describe("gráfico", () => {
     const values = [...container.querySelectorAll(".revenue-bar")].map(
       (bar) => bar.querySelector(".revenue-bar-value")?.textContent ?? null,
     );
-    expect(values).toEqual(["R$ 9,7 mil", "R$ 770", "R$ 180", null]);
+    expect(values).toEqual(["R$ 9,7 mil", "R$ 495", "R$ 180", null]);
     // Todo mês tem o rótulo embaixo.
     expect(
       [...container.querySelectorAll(".revenue-bar-label")].map(
         (label) => label.textContent,
       ),
     ).toEqual(["jan", "fev", "mar", "abr"]);
+  });
+
+  // Revisão de 2026-12-25: em 390 px só cabiam os dias 1 a 14, e no dia 25 o
+  // gráfico abria sem hoje e sem o melhor dia.
+  test("no celular, o mês abre rolado até hoje; mês passado, até o melhor dia", () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(324);
+    const barWidth = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(24);
+    const left = vi
+      .spyOn(HTMLElement.prototype, "offsetLeft", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return (Number(this.dataset.bar?.slice(8) ?? 1) - 1) * 24;
+      });
+    const bars = chartBars(
+      report({
+        series: Array.from({ length: 31 }, (_, index) => ({
+          start: `2026-10-${String(index + 1).padStart(2, "0")}`,
+          amount: index === 19 ? 900 : 100,
+          count: 1,
+          expectedAmount: 0,
+          aiAmount: 0,
+        })),
+      }),
+    );
+    const scrollOf = (today: string) => {
+      const { container, unmount } = render(
+        <RevenueChart
+          bars={bars}
+          caption="Dia a dia"
+          onOpen={() => undefined}
+          period="month"
+          today={today}
+        />,
+      );
+      const value = container.querySelector(".revenue-chart-scroll")?.scrollLeft;
+      unmount();
+      return value;
+    };
+    // Coluna centrada: 24 × (dia − 1) − (324 − 24) / 2.
+    expect(scrollOf("2026-10-25")).toBe(426);
+    expect(scrollOf("2026-11-05")).toBe(306);
+    width.mockRestore();
+    barWidth.mockRestore();
+    left.mockRestore();
+  });
+
+  // Revisão de 2026-12-25: a cor cheia do melhor dia era quase a de "Marcado
+  // pela IA" na legenda, e as colunas tinham 20 px de largura para o dedo.
+  test("melhor coluna não troca de cor, e no toque cada uma tem 24 px", () => {
+    const css = readFileSync("src/shared/styles/avenly-revenue.css", "utf8");
+    const best = /\.revenue-bar\.is-best \.revenue-bar-fill \{([^}]*)\}/.exec(css);
+    expect(best?.[1]).toContain("outline");
+    expect(best?.[1]).not.toContain("background");
+    const touch =
+      /@media \(max-width: 767px\), \(pointer: coarse\) \{\s*\.revenue-bars\.is-dense \{\s*min-width: (\d+)px/.exec(
+        css,
+      );
+    expect(Number(touch?.[1]) / 31).toBeGreaterThanOrEqual(24);
   });
 });

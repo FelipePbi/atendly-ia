@@ -85,28 +85,25 @@ export function aiValueView(
 ): AiValueView {
   const { ai } = report;
   const phrase = periodPhrase(report);
-  const hasValue =
-    ai.billed.count > 0 ||
-    ai.expected.count > 0 ||
-    ai.newCustomers.count > 0 ||
-    ai.acquired.customers > 0;
+  const inPeriod =
+    ai.billed.count > 0 || ai.expected.count > 0 || ai.newCustomers.count > 0;
+  const outside = report.messages?.outsideHours ?? 0;
 
-  if (!hasValue) {
-    const outside = report.messages?.outsideHours ?? 0;
-    if (aiOff && outside > 0) {
-      return {
-        kind: "invite",
-        headline: `${capitalize(phrase)}, ${countLabel(
-          outside,
-          "mensagem de cliente chegou",
-          "mensagens de clientes chegaram",
-        )} fora do seu horário de atendimento.`,
-        detail:
-          "Com a IA ligada, elas são respondidas na hora e viram agendamento, mesmo à noite e no fim de semana.",
-      };
-    }
-    return { kind: "none" };
+  // O histórico da IA não conta aqui: quem já usou e desligou também precisa
+  // do convite quando não há nada dela no período.
+  if (!inPeriod && aiOff && outside > 0) {
+    return {
+      kind: "invite",
+      headline: `${capitalize(phrase)}, ${countLabel(
+        outside,
+        "mensagem de cliente chegou",
+        "mensagens de clientes chegaram",
+      )} fora do seu horário de atendimento.`,
+      detail:
+        "Com a IA ligada, elas são respondidas na hora e viram agendamento, mesmo à noite e no fim de semana.",
+    };
   }
+  if (!inPeriod && ai.acquired.customers === 0) return { kind: "none" };
 
   let headline: string;
   if (ai.billed.amount > 0) {
@@ -116,7 +113,7 @@ export function aiValueView(
   } else if (ai.expected.count > 0) {
     headline = `A IA já deixou ${countLabel(ai.expected.count, "atendimento marcado", "atendimentos marcados")} pela frente`;
   } else {
-    headline = `A IA ainda não marcou atendimentos concluídos ${phrase}`;
+    headline = `A IA ${report.end < report.today ? "não" : "ainda não"} marcou atendimentos concluídos ${phrase}`;
   }
 
   const expected =
@@ -157,8 +154,8 @@ export function aiValueView(
           : "atendimentos marcados fora do seu horário",
       detail:
         ai.afterHours.amount > 0
-          ? `${money(ai.afterHours.amount)} marcados à noite, no fim de semana ou em dia fechado`
-          : "À noite, no fim de semana ou em dia fechado",
+          ? `${money(ai.afterHours.amount)} marcados quando você não estava atendendo`
+          : "Quando você não estava atendendo",
     });
   }
   if (ai.rescheduled.count > 0) {

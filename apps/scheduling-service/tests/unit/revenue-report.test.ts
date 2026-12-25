@@ -80,9 +80,43 @@ describe("revenue report: faturado e previsto", () => {
     });
   });
 
-  it("confirmado que já passou não é previsto nem faturado", () => {
+  // Revisão de 2026-12-25: das 11:15 até a conclusão, um atendimento de R$ 130
+  // sumia do faturado e do previsto, e o dia encolhia de R$ 625 para R$ 495.
+  it("em andamento continua previsto até ser concluído, no total, na série e na IA", () => {
     const result = report([
-      row({ status: "CONFIRMED", startAt: at("2026-10-16", "09:00") }),
+      // Começou às 14:00 e vai até 16:00; agora são 15:00.
+      row({
+        status: "CONFIRMED",
+        source: "AI",
+        startAt: at("2026-10-16", "14:00"),
+        endAt: at("2026-10-16", "16:00"),
+      }),
+      // Acabou às 14:45 e espera a conclusão automática.
+      row({
+        status: "CONFIRMED",
+        startAt: at("2026-10-16", "14:00"),
+        endAt: at("2026-10-16", "14:45"),
+      }),
+    ]);
+    expect(result.expected).toEqual({
+      amount: 300,
+      count: 2,
+      unvaluedCount: 0,
+    });
+    expect(result.billed.count).toBe(0);
+    expect(result.ai.expected).toEqual({ amount: 150, count: 1 });
+    expect(
+      result.series.find((bucket) => bucket.start === "2026-10-16"),
+    ).toMatchObject({ amount: 0, expectedAmount: 300 });
+  });
+
+  it("confirmado esquecido, que acabou há mais de um dia, não é previsto nem faturado", () => {
+    const result = report([
+      row({
+        status: "CONFIRMED",
+        startAt: at("2026-10-15", "13:00"),
+        endAt: at("2026-10-15", "14:00"),
+      }),
     ]);
     expect(result.expected.count).toBe(0);
     expect(result.billed.count).toBe(0);
@@ -296,6 +330,91 @@ describe("revenue report: períodos e comparação", () => {
     });
   });
 
+  // Revisão de 2026-12-25: o corte deslocava o dia seguinte a hoje. Em 30/12 o
+  // anterior ia só até 29/11 e, em 28/02 e 30/04, até 31 do mês anterior.
+  it.each([
+    ["2026-02-28", "2026-01-28"],
+    ["2026-03-28", "2026-02-28"],
+    ["2026-03-29", "2026-02-28"],
+    ["2026-03-30", "2026-02-28"],
+    ["2026-04-30", "2026-03-30"],
+    ["2026-10-30", "2026-09-30"],
+    ["2026-12-30", "2026-11-30"],
+    ["2026-12-31", "2026-11-30"],
+  ])("no fim do mês, %s compara até %s", (today, lastDay) => {
+    const [, month, day] = lastDay.split("-");
+    const start = `2026-${month}-01`;
+    // Um atendimento por dia, das 09:00 às 10:00, e um às 18:00 no último dia:
+    // agora são 15:00, então o das 18:00 não entra.
+    const rows = Array.from({ length: 31 }, (_, index) => {
+      const startAt = new Date(at(start, "09:00").getTime() + index * 86_400_000);
+      return row({ startAt, endAt: new Date(startAt.getTime() + 3_600_000) });
+    });
+    const result = buildRevenueReport(
+      [
+        ...rows,
+        row({ startAt: at(lastDay, "18:00"), endAt: at(lastDay, "19:00") }),
+      ],
+      {
+        period: "month",
+        date: today,
+        timeZone,
+        now: at(today, "15:00"),
+      },
+    );
+    expect(result.previous).toMatchObject({
+      start,
+      end: lastDay,
+      count: Number(day),
+      partial: true,
+    });
+  });
+
+  it("no ano bissexto, 29/02 compara até 28/02 do ano anterior", () => {
+    expect(
+      previousRevenueRange(
+        "year",
+        revenuePeriodRange("year", "2028-02-29"),
+        "2028-02-29",
+      ),
+    ).toEqual({ start: "2027-01-01", end: "2027-03-01", partial: true });
+  });
+
+  // Revisão de 2026-12-25: hoje conta só o concluído, e ontem contava tudo que
+  // já tinha começado. A tela dizia −55% quando a queda real era de 24%.
+  it("do período anterior entra só o que já estava concluído àquela hora", () => {
+    const result = report(
+      [
+        // Concluído sozinho às 11:30: já contava.
+        row({
+          startAt: at("2026-10-15", "10:00"),
+          endAt: at("2026-10-15", "11:00"),
+          completedAt: at("2026-10-15", "11:30"),
+        }),
+        // Acabou às 14:45: às 15:00 ainda esperava a conclusão automática.
+        row({
+          startAt: at("2026-10-15", "13:00"),
+          endAt: at("2026-10-15", "14:45"),
+          completedAt: at("2026-10-15", "15:15"),
+        }),
+        // Mesmo horário, mas concluído na mão às 14:50: já contava.
+        row({
+          startAt: at("2026-10-15", "13:00"),
+          endAt: at("2026-10-15", "14:45"),
+          completedAt: at("2026-10-15", "14:50"),
+        }),
+        // Lançado hoje para ontem às 09:00: vale a hora do atendimento.
+        row({
+          startAt: at("2026-10-15", "09:00"),
+          endAt: at("2026-10-15", "10:00"),
+          completedAt: at("2026-10-16", "12:00"),
+        }),
+      ],
+      "day",
+    );
+    expect(result.previous).toMatchObject({ amount: 450, count: 3 });
+  });
+
   it("hoje compara com ontem até a mesma hora, não com ontem inteiro", () => {
     // Agora é sexta 16/10, 15:00: o atendimento das 16:00 de ontem ainda não
     // tinha acontecido a esta hora.
@@ -398,6 +517,26 @@ describe("revenue report: períodos e comparação", () => {
     ]);
     // 03/10 e 10/10 são sábados.
     expect(result.weekdays[6]).toEqual({ weekday: 6, amount: 300, count: 2 });
+  });
+
+  // Revisão de 2026-12-25: a lista dizia "41 clientes com atendimento
+  // concluído" e o banco tinha 42; faltava quem só tem atendimento sem valor.
+  it("a lista completa traz também quem só tem atendimento sem valor, no fim", () => {
+    const all = buildRevenueReport(
+      [
+        row({
+          customerId: "c",
+          customerName: "Cris",
+          items: [item({ priceType: "ON_REQUEST", price: null })],
+        }),
+        row({ customerId: "a", customerName: "Ana" }),
+      ],
+      { period: "month", date: "2026-10-16", timeZone, now, customers: "all" },
+    ).customers;
+    expect(all).toEqual([
+      { customerId: "a", name: "Ana", amount: 150, count: 1 },
+      { customerId: "c", name: "Cris", amount: 0, count: 1 },
+    ]);
   });
 
   it("o cartão traz cinco clientes; a lista completa (2026-10-18) traz todos", () => {
@@ -513,6 +652,31 @@ describe("o que a IA fez", () => {
     });
     // Desde sempre: Bia e a cliente antiga; cancelado e cliente manual não entram.
     expect(result.ai.acquired).toEqual({ customers: 2, amount: 300 });
+  });
+
+  // Revisão de 2026-12-25: a cliente nova só ganhava nome depois de atendida.
+  it("cliente nova que ainda não foi atendida aparece com o nome", () => {
+    const result = buildRevenueReport(
+      [],
+      { period: "month", date: "2026-10-16", timeZone, now },
+      context({
+        firstAppointments: new Map([
+          [
+            "cus-nova",
+            {
+              createdAt: at("2026-10-15"),
+              source: "AI",
+              customerName: "Paula",
+            },
+          ],
+        ]),
+      }),
+    );
+    expect(result.ai.newCustomers).toEqual({
+      count: 1,
+      amount: 0,
+      names: ["Paula"],
+    });
   });
 
   it("fora do horário conta só o que a IA marcou quando você não atendia", () => {

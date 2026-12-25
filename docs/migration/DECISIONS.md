@@ -8517,3 +8517,21 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Prova:** `activation-test-service.test.ts`, `platform-connection-watch.test.ts`, `message-dispatch.test.ts`, `goal063-ai-settings.test.tsx`, `goal128-teste-falhou.test.tsx` e `goal071-whatsapp-consent-qr.integration.test.ts`.
 
 **Revisar se:** o número oficial cair com frequência.
+
+## D-219 — O previsto inclui o atendimento em andamento, e a comparação usa o que já estava concluído à mesma hora
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Refina a D-177 (item 2) e a D-201 (item 3).
+
+**Contexto:** o confirmado que já tinha começado não contava nem como faturado nem como previsto. O total do dia encolhia durante cada atendimento (R$ 705 virava R$ 575 sem nenhum cancelamento) e só voltava até 30 minutos depois do fim. E a comparação com ontem somava, do lado de ontem, tudo o que já tinha começado, e do lado de hoje só o concluído: todo dia de trabalho parecia pior que o anterior (−55% na tela, −24% de verdade).
+
+**Decisão:**
+
+1. **Previsto** é a soma dos `CONFIRMED` ainda não concluídos, inclusive o que está em andamento ou esperando a conclusão automática. Vale para o total, a série e a parte da IA. Faturado mais previsto não encolhe durante o atendimento.
+2. `CONFIRMED` que terminou há mais de 24 horas foi esquecido e fica fora do faturado e do previsto.
+3. Com o período em curso, do anterior entra só o que já estava concluído na mesma hora: a conclusão registrada ou o fim mais 30 minutos, o que vier antes. O último dia comparável é hoje deslocado um período, preso ao fim do mês.
+
+**Alternativas:** devolver o "em andamento" num campo separado (rejeitado: cada tela teria de lembrar de somar).
+
+**Prova:** `apps/scheduling-service/tests/unit/revenue-report.test.ts` e 6.959 valores conferidos com SQL próprio na revisão.
+
+**Revisar se:** a espera da conclusão automática deixar de ser 30 minutos, porque o relatório usa esse valor fixo.

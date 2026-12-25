@@ -303,6 +303,36 @@ describe("eixos distintos do ciclo de vida", () => {
     expect(screen.getAllByText("1 h · R$ 90").length).toBeGreaterThan(0);
     expect(screen.getByText("Valor final")).toBeVisible();
   });
+
+  // Revisão de 2026-12-25: "1.200" era lido como decimal e gravava R$ 1,20,
+  // que entrava assim no faturado; "1.200,50" era recusado.
+  test.each([
+    ["1.200", 1200, "R$ 1.200,00"],
+    ["1.200,50", 1200.5, "R$ 1.200,50"],
+    ["1200,5", 1200.5, "R$ 1.200,50"],
+    ["1200.50", 1200.5, "R$ 1.200,50"],
+    ["R$ 50", 50, "R$ 50,00"],
+  ])("valor final digitado como %s", async (typed, amount, shown) => {
+    getAppointment.mockResolvedValue(
+      appointmentFixture({ status: "COMPLETED", completedAt: "2026-09-14T11:05:00.000Z" }),
+    );
+    setAppointmentFinalValue.mockResolvedValue(
+      lifecycleFixture({ finalValue: amount, status: "COMPLETED" }),
+    );
+    renderDetail();
+    const user = userEvent.setup();
+    await chooseMenuItem(user, "Registrar valor final");
+    await user.type(
+      screen.getByLabelText("Valor efetivamente cobrado (R$)"),
+      typed,
+    );
+    // O valor lido aparece antes de salvar.
+    expect(screen.getByText(`Vai ser registrado: ${shown}`)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Salvar valor final" }));
+    await waitFor(() =>
+      expect(setAppointmentFinalValue).toHaveBeenCalledWith("apt-1", { amount }),
+    );
+  });
 });
 
 describe("histórico cronológico com desempate por sequence", () => {

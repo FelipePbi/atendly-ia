@@ -73,7 +73,7 @@ export async function registerV1RevenueRoutes(
   );
 
   /**
-   * `GET /v1/revenue/customers` (2026-10-18): todos os clientes com valor no
+   * `GET /v1/revenue/customers` (2026-10-18): todos os clientes atendidos no
    * período, do que mais faturou para o que menos. Mesma soma do
    * `GET /v1/revenue`, sem o corte dos cinco primeiros.
    */

@@ -5,11 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import {
-  BffHttpError,
-  type RevenueCustomerList,
-  type RevenuePeriod,
-} from "@/data";
+import { BffHttpError, type RevenueCustomerList } from "@/data";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
@@ -17,19 +13,20 @@ import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { BrandLoader } from "@/shared/ui/Brand";
 import { StatePanel } from "@/shared/ui/States";
 
-import { countLabel, formatMoney, periodTitle } from "./revenueFormat";
+import {
+  countLabel,
+  formatMoney,
+  periodTitle,
+  type RevenueView,
+  viewFromQuery,
+  viewQuery,
+} from "./revenueFormat";
 
-const PERIODS: readonly RevenuePeriod[] = ["day", "week", "month", "year"];
 type Order = "amount" | "count";
 
 /** Link para esta tela, com o mesmo período que o Faturamento mostra. */
-export function revenueCustomersHref(view: {
-  period: RevenuePeriod;
-  date?: string;
-}): string {
-  const query = new URLSearchParams({ periodo: view.period });
-  if (view.date) query.set("data", view.date);
-  return `/faturamento/clientes?${query.toString()}`;
+export function revenueCustomersHref(view: RevenueView): string {
+  return `/faturamento/clientes?${viewQuery(view)}`;
 }
 
 /**
@@ -39,11 +36,9 @@ export function revenueCustomersHref(view: {
  */
 export function RevenueCustomersScreen() {
   const params = useSearchParams();
-  const rawPeriod = params.get("periodo");
-  const period: RevenuePeriod = PERIODS.includes(rawPeriod as RevenuePeriod)
-    ? (rawPeriod as RevenuePeriod)
-    : "month";
-  const date = params.get("data") ?? undefined;
+  const { period, date }: RevenueView = viewFromQuery(params) ?? {
+    period: "month",
+  };
   const [list, setList] = useState<RevenueCustomerList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -136,7 +131,7 @@ export function RevenueCustomersScreen() {
           </div>
           {customers.length === 0 ? (
             <p className="revenue-empty-line">
-              Nenhum cliente com valor neste período.
+              Nenhum cliente com atendimento concluído neste período.
             </p>
           ) : (
             <>
@@ -158,7 +153,9 @@ export function RevenueCustomersScreen() {
                     </Link>
                     <span className="revenue-rank-numbers">
                       <span className="revenue-rank-amount">
-                        {formatMoney(customer.amount)}
+                        {customer.amount > 0
+                          ? formatMoney(customer.amount)
+                          : "sem valor"}
                       </span>
                       <span className="revenue-rank-count">
                         {countLabel(

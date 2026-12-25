@@ -79,6 +79,47 @@ describe("Faturamento › clientes do período", () => {
     );
   });
 
+  // Revisão de 2026-12-25: quem só tem atendimento sem valor sumia da lista, e
+  // a contagem de "clientes com atendimento concluído" ficava menor.
+  test("quem só tem atendimento sem valor aparece como sem valor", async () => {
+    revenueCustomers.mockResolvedValue({
+      period: "week",
+      start: "2026-10-12",
+      end: "2026-10-18",
+      today: "2026-10-18",
+      customers: [
+        ...customers,
+        { customerId: "d", name: "Duda", amount: 0, count: 2 },
+      ],
+    });
+    render(
+      <ShellConfigProvider>
+        <RevenueCustomersScreen />
+      </ShellConfigProvider>,
+    );
+    await waitFor(() => expect(names()).toHaveLength(4));
+    expect(
+      screen.getByText("4 clientes com atendimento concluído neste período."),
+    ).toBeVisible();
+    expect(screen.getAllByRole("listitem").at(-1)).toHaveTextContent(
+      "Dudasem valor2 atendimentos",
+    );
+  });
+
+  test("dia que não existe no endereço cai no período atual", async () => {
+    search = new URLSearchParams("periodo=month&data=2026-13-45");
+    render(
+      <ShellConfigProvider>
+        <RevenueCustomersScreen />
+      </ShellConfigProvider>,
+    );
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect(revenueCustomers).toHaveBeenCalledWith(
+      { period: "month", date: undefined },
+      expect.any(AbortSignal),
+    );
+  });
+
   test("ordenar por atendimentos reordena sem pedir de novo", async () => {
     const user = userEvent.setup();
     render(

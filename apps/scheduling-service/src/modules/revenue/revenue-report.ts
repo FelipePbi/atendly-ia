@@ -23,8 +23,9 @@ import {
  *    atendimento avulso sem valor final não viram número — entram na
  *    contagem de atendimentos sem valor.
  *
- * Faturado é só o que foi concluído. Previsto é o que está confirmado e
- * ainda vai acontecer. Os dois nunca se somam.
+ * Faturado é só o que foi concluído. Previsto é o que está confirmado e ainda
+ * não foi concluído: o que vai acontecer e o que está em andamento (revisão de
+ * 2026-12-25). Os dois nunca se somam.
  *
  * O que a IA fez (D-178) sai dos mesmos atendimentos, contando só o que dá
  * para provar: quem marcou (`source = AI`), o primeiro agendamento de cada
@@ -37,12 +38,27 @@ export type RevenuePeriod = (typeof REVENUE_PERIODS)[number];
 
 export const REVENUE_TOP_CUSTOMERS = 5;
 
+const MINUTE_MS = 60_000;
+
+/**
+ * Espera da conclusão automática depois do fim, o padrão de
+ * `CALENDAR_AUTO_COMPLETE_GRACE_MINUTES`.
+ */
+const AUTO_COMPLETE_GRACE_MS = 30 * MINUTE_MS;
+
+/** Confirmado que terminou há mais que isto foi esquecido, não está em andamento. */
+const FORGOTTEN_AFTER_MS = 24 * 60 * MINUTE_MS;
+
 /** Nome do grupo dos atendimentos avulsos, sem serviço do catálogo. */
 export const UNLISTED_SERVICE_NAME = "Outros atendimentos";
 
 export interface RevenueAppointmentRow {
   status: string;
   startAt: Date;
+  /** Fim do atendimento; ausente, vale o início. */
+  endAt?: Date;
+  /** Quando foi concluído, pela profissional ou sozinho. */
+  completedAt?: Date | null;
   /** Quem marcou: `AI`, `USER` ou `INTEGRATION` (importação). */
   source?: string;
   /** Quando o atendimento foi marcado. */
@@ -70,8 +86,9 @@ export interface RevenueReportInput {
   now: Date;
   /**
    * Quantos clientes vêm em `customers`, do que mais faturou para o que menos.
-   * Ausente, os cinco do cartão (`REVENUE_TOP_CUSTOMERS`); `"all"`, todos com
-   * valor no período — a lista completa do Faturamento (2026-10-18).
+   * Ausente, os cinco do cartão (`REVENUE_TOP_CUSTOMERS`), só com valor;
+   * `"all"`, todos com atendimento concluído no período, mesmo sem valor — a
+   * lista completa do Faturamento (2026-10-18).
    */
   customers?: "top" | "all";
 }
@@ -90,7 +107,10 @@ export interface OpeningWindow {
  */
 export interface RevenueAiContext {
   /** Primeiro agendamento já criado para cada cliente, de qualquer status. */
-  firstAppointments: ReadonlyMap<string, { createdAt: Date; source: string }>;
+  firstAppointments: ReadonlyMap<
+    string,
+    { createdAt: Date; source: string; customerName?: string | null }
+  >;
   /** Clientes que vieram de importação: nunca contam como trazidos pela IA. */
   importedCustomerIds: ReadonlySet<string>;
   /** Horário de atendimento semanal ativo. Vazio: nada conta como fora dele. */
@@ -259,28 +279,46 @@ export function previousRevenueRange(
   today: string,
 ): RevenueRange & { partial: boolean } {
   const start = shiftByPeriod(range.start, period, -1);
-  const fullEnd = range.start;
   const running = today >= range.start && today < range.end;
-  if (!running) return { start, end: fullEnd, partial: false };
-  const cut = shiftByPeriod(addDays(today, 1), period, -1);
-  const end = cut < fullEnd ? cut : fullEnd;
-  return { start, end: end > start ? end : addDays(start, 1), partial: true };
+  if (!running) return { start, end: range.start, partial: false };
+  // Desloca hoje, e não o dia seguinte: preso ao fim do mês, o dia seguinte a
+  // 30/12 caía em 30/11 e o anterior perdia um dia.
+  const lastDay = shiftByPeriod(today, period, -1);
+  return { start, end: addDays(lastDay, 1), partial: true };
+}
+
+function endOf(row: RevenueAppointmentRow): Date {
+  return row.endAt ?? row.startAt;
 }
 
 /**
- * Com o período correndo, o último dia do trecho comparável para na mesma
- * hora de agora: hoje às 13:40 compara com ontem até 13:40, e a semana até
- * quinta 13:40 com a anterior até quinta 13:40 — nunca com o dia inteiro.
- * Devolve o dia que leva o corte, ou nenhum.
+ * Quando o atendimento passou a contar como faturado: a conclusão registrada
+ * ou a automática, a que veio antes. O registro atrasado (atendimento lançado
+ * dias depois) não tira o valor do dia em que ele aconteceu.
  */
-export function sameMomentCutDay(
-  period: RevenuePeriod,
+function billedAt(row: RevenueAppointmentRow): Date {
+  const automatic = new Date(endOf(row).getTime() + AUTO_COMPLETE_GRACE_MS);
+  return row.completedAt && row.completedAt < automatic
+    ? row.completedAt
+    : automatic;
+}
+
+/**
+ * Com o período correndo, o anterior para na mesma hora de agora, e dele só
+ * entra o que já estava concluído naquele instante: hoje às 13:40 compara com
+ * o que ontem às 13:40 já era faturado. Contar também o que só tinha começado
+ * fazia todo dia de trabalho parecer pior que o anterior.
+ */
+function billedByCut(
+  row: RevenueAppointmentRow,
   previous: RevenueRange & { partial: boolean },
-  today: string,
-): string | null {
-  if (!previous.partial) return null;
+  nowTime: string,
+  timeZone: string,
+): boolean {
+  if (!previous.partial) return true;
+  const { date, time } = instantToLocalDateTime(billedAt(row), timeZone);
   const lastDay = addDays(previous.end, -1);
-  return shiftByPeriod(today, period, -1) === lastDay ? lastDay : null;
+  return date < lastDay || (date === lastDay && time <= nowTime);
 }
 
 // --- Valor ------------------------------------------------------------------
@@ -441,7 +479,7 @@ export function buildRevenueReport(
     if (!first) continue;
     const createdOn = instantToLocalDateTime(first.createdAt, timeZone).date;
     if (createdOn >= range.start && createdOn < range.end) {
-      newByAi.set(customerId, { name: null, amount: 0 });
+      newByAi.set(customerId, { name: first.customerName ?? null, amount: 0 });
     }
   }
   const ai = {
@@ -455,7 +493,6 @@ export function buildRevenueReport(
     rescheduledAmount: 0,
   };
   const previous = previousRevenueRange(period, range, today);
-  const previousCutDay = sameMomentCutDay(period, previous, today);
 
   const billed ={ amount: 0, count: 0, unvaluedCount: 0, valuedCount: 0 };
   const expected = { amount: 0, count: 0, unvaluedCount: 0 };
@@ -495,13 +532,12 @@ export function buildRevenueReport(
   );
 
   for (const row of rows) {
-    const local = instantToLocalDateTime(row.startAt, timeZone);
-    const date = local.date;
+    const { date } = instantToLocalDateTime(row.startAt, timeZone);
     const inPeriod = date >= range.start && date < range.end;
     const inPrevious =
       date >= previous.start &&
       date < previous.end &&
-      !(date === previousCutDay && local.time >= nowTime);
+      billedByCut(row, previous, nowTime, timeZone);
 
     if (row.status === "COMPLETED") {
       const value = appointmentValueCents(row);
@@ -607,9 +643,10 @@ export function buildRevenueReport(
     if (!inPeriod) continue;
 
     if (row.status === "CONFIRMED") {
-      // Confirmado que já passou e ainda não foi concluído é transitório (a
-      // conclusão automática chega em 30 minutos): não é previsto nem faturado.
-      if (row.startAt < now) continue;
+      // Em andamento (ou esperando a conclusão automática) continua previsto:
+      // fora daqui, faturado mais previsto encolhia durante o atendimento.
+      // Só o confirmado esquecido, que acabou há mais de um dia, fica de fora.
+      if (now.getTime() - endOf(row).getTime() > FORGOTTEN_AFTER_MS) continue;
       const value = appointmentValueCents(row);
       expected.count += 1;
       if (value === null) expected.unvaluedCount += 1;
@@ -687,11 +724,15 @@ export function buildRevenueReport(
         amount: fromCents(service.amount),
         share: billed.amount > 0 ? service.amount / billed.amount : 0,
       })),
-    customers: [...customers.values()]
-      .filter((customer) => customer.amount > 0)
-      .sort(byAmount)
-      .slice(0, input.customers === "all" ? undefined : REVENUE_TOP_CUSTOMERS)
-      .map((customer) => ({ ...customer, amount: fromCents(customer.amount) })),
+    // A lista completa traz também quem só tem atendimento sem valor: a tela
+    // diz quantos clientes tiveram atendimento concluído.
+    customers: (input.customers === "all"
+      ? [...customers.values()].sort(byAmount)
+      : [...customers.values()]
+          .filter((customer) => customer.amount > 0)
+          .sort(byAmount)
+          .slice(0, REVENUE_TOP_CUSTOMERS)
+    ).map((customer) => ({ ...customer, amount: fromCents(customer.amount) })),
     weekdays: weekdays.map((weekday) => ({
       ...weekday,
       amount: fromCents(weekday.amount),
@@ -762,6 +803,8 @@ export async function loadRevenueReport(
     select: {
       status: true,
       startAt: true,
+      endAt: true,
+      completedAt: true,
       source: true,
       createdAt: true,
       customerId: true,
@@ -788,6 +831,8 @@ export async function loadRevenueReport(
     rows.map((row) => ({
       status: row.status,
       startAt: row.startAt,
+      endAt: row.endAt,
+      completedAt: row.completedAt,
       source: row.source,
       createdAt: row.createdAt,
       rescheduledByAi: row.events.length > 0,
@@ -824,7 +869,12 @@ async function loadRevenueAiContext(
       where: { tenantId },
       orderBy: [{ customerId: "asc" }, { createdAt: "asc" }],
       distinct: ["customerId"],
-      select: { customerId: true, createdAt: true, source: true },
+      select: {
+        customerId: true,
+        createdAt: true,
+        source: true,
+        customer: { select: { name: true } },
+      },
     }),
     prisma.externalEntityMap.findMany({
       where: { tenantId, entityType: "CUSTOMER" },
@@ -843,7 +893,11 @@ async function loadRevenueAiContext(
     firstAppointments: new Map(
       firsts.map((first) => [
         first.customerId,
-        { createdAt: first.createdAt, source: first.source },
+        {
+          createdAt: first.createdAt,
+          source: first.source,
+          customerName: first.customer.name,
+        },
       ]),
     ),
     importedCustomerIds: new Set(imported.map((entry) => entry.internalId)),

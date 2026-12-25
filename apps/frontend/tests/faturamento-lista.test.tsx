@@ -171,7 +171,7 @@ describe("faltas e cancelamentos", () => {
     // Zero faltas: só o número, sem botão.
     expect(
       await screen.findByRole("button", {
-        name: "Cancelamentos: 2, R$ 230,00. Ver quais foram",
+        name: "Cancelamentos: 2, R$\u00a0230,00. Ver quais foram",
       }),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Faltas/ })).toBeNull();

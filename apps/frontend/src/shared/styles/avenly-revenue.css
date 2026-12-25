@@ -23,6 +23,13 @@
   font-size: 14px;
 }
 
+/* Outro período pedido: o título já é o novo e os números, ainda os antigos.
+   O atraso evita piscar quando a leitura é rápida. */
+.revenue-page.is-stale > :not(.revenue-header, .revenue-controls) {
+  opacity: 0.45;
+  transition: opacity 120ms ease 150ms;
+}
+
 /* --- Período --------------------------------------------------------------- */
 .revenue-controls {
   display: flex;
@@ -38,7 +45,7 @@
   background: var(--surface-interactive);
 }
 .revenue-period-tab {
-  min-height: 40px;
+  min-height: 44px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -325,6 +332,7 @@
   margin-top: 8px;
 }
 .revenue-chart-scroll {
+  position: relative;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
@@ -333,15 +341,13 @@
   padding-top: 64px;
   display: flex;
   align-items: stretch;
-  gap: 6px;
 }
-.revenue-bars.is-dense {
-  gap: 2px;
-}
+/* O respiro entre colunas fica dentro do botão: a área de toque de uma encosta
+   na da outra e chega a 24 px mesmo no celular. */
 .revenue-bar {
   flex: 1;
   min-width: 0;
-  padding: 0;
+  padding: 0 3px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -349,6 +355,9 @@
   flex-direction: column;
   gap: 6px;
   cursor: pointer;
+}
+.revenue-bars.is-dense .revenue-bar {
+  padding-inline: 1px;
 }
 .revenue-bar-track {
   position: relative;
@@ -367,8 +376,9 @@
 .revenue-bar:hover .revenue-bar-fill {
   background: color-mix(in oklch, var(--accent) 55%, var(--surface));
 }
+/* Contorno, e não cor cheia: ela se confundia com "Marcado pela IA". */
 .revenue-bar.is-best .revenue-bar-fill {
-  background: var(--accent);
+  outline: 2px solid var(--accent);
 }
 .revenue-bar-expected {
   flex: none;
@@ -735,8 +745,10 @@
     padding-top: 48px;
   }
   .revenue-bars.is-dense {
-    gap: 4px;
     padding-top: 64px;
+  }
+  .revenue-bars.is-dense .revenue-bar {
+    padding-inline: 2px;
   }
 }
 
@@ -928,8 +940,11 @@
     transform: translateX(-50%) rotate(180deg);
     font-size: 10px;
   }
+}
+/* 31 colunas de 24 px: no toque, o mês rola de lado dentro do cartão. */
+@media (max-width: 767px), (pointer: coarse) {
   .revenue-bars.is-dense {
-    min-width: 680px;
+    min-width: 744px;
   }
 }
 

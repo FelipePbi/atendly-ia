@@ -162,9 +162,8 @@ describe("Faturamento", () => {
       ),
     ).toBeVisible();
     expect(within(summary).getByText("R$ 450,00")).toBeVisible();
-    expect(
-      within(summary).getByText("3 confirmados pela frente"),
-    ).toBeVisible();
+    // Sem "pela frente": o que está em andamento também conta (2026-12-25).
+    expect(within(summary).getByText("3 confirmados")).toBeVisible();
     expect(
       within(summary).getByText(/2 atendimentos concluídos sem valor/),
     ).toBeVisible();
@@ -215,13 +214,13 @@ describe("Faturamento", () => {
     );
     // Sem faturamento no ano anterior, não inventa porcentagem.
     expect(
-      screen.getByText("2025 não teve faturamento para comparar"),
+      screen.getByText("2025 ainda não tinha faturamento até este ponto"),
     ).toBeVisible();
 
     const chart = screen.getByRole("group", { name: /Mês a mês/ });
     await user.click(
       within(chart).getByRole("button", {
-        name: /^março, melhor mês, R\$ 3\.200,00 faturado/,
+        name: /^março, melhor mês, R\$\s3\.200,00 faturado/,
       }),
     );
     expect(revenueGet).toHaveBeenLastCalledWith(
@@ -251,6 +250,116 @@ describe("Faturamento", () => {
       expect.any(AbortSignal),
     );
     expect(await screen.findByText("Outubro de 2026")).toBeVisible();
+  });
+
+  // Revisão de 2026-12-25: com a rede lenta, três toques em "Mês anterior"
+  // andavam um mês só, e nada mostrava que a tela estava carregando.
+  test("toques seguidos na seta andam um período cada, com o título novo na hora", async () => {
+    const user = userEvent.setup();
+    revenueGet
+      .mockResolvedValueOnce(report())
+      .mockReturnValue(new Promise(() => undefined));
+    const { container } = renderScreen();
+    await screen.findByText("Outubro de 2026");
+
+    const previous = screen.getByRole("button", { name: "Mês anterior" });
+    await user.click(previous);
+    await user.click(previous);
+    await user.click(previous);
+
+    expect(revenueGet).toHaveBeenLastCalledWith(
+      { period: "month", date: "2026-07-01" },
+      expect.any(AbortSignal),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Julho de 2026" }),
+    ).toBeVisible();
+    // Os números ainda são os de outubro: ficam apagados e marcados.
+    const page = container.querySelector(".revenue-page");
+    expect(page).toHaveAttribute("aria-busy", "true");
+    expect(page).toHaveClass("is-stale");
+
+    await user.click(screen.getByRole("button", { name: "Dia" }));
+    expect(screen.getByRole("button", { name: "Dia" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("falha ao trocar de período volta o título para os números na tela", async () => {
+    const user = userEvent.setup();
+    revenueGet
+      .mockResolvedValueOnce(report())
+      .mockRejectedValueOnce(new Error("fora do ar"))
+      .mockReturnValue(new Promise(() => undefined));
+    renderScreen();
+    await screen.findByText("Outubro de 2026");
+    await user.click(screen.getByRole("button", { name: "Mês anterior" }));
+    const alert = await screen.findByRole("alert");
+    expect(
+      screen.getByRole("heading", { name: "Outubro de 2026" }),
+    ).toBeVisible();
+    await user.click(
+      within(alert).getByRole("button", { name: "Tentar novamente" }),
+    );
+    expect(revenueGet).toHaveBeenLastCalledWith(
+      { period: "month", date: "2026-09-01" },
+      expect.any(AbortSignal),
+    );
+  });
+
+  // Revisão de 2026-12-25: abrir uma barra no celular deixava o título fora da
+  // tela, e o "voltar" do aparelho saía do Faturamento.
+  test("abrir uma barra vai ao topo e o voltar retorna ao gráfico", async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, "scrollTo").mockReturnValue(undefined);
+    window.history.replaceState(null, "", "/faturamento");
+    try {
+      revenueGet.mockResolvedValue(report());
+      renderScreen();
+      await screen.findByText("Outubro de 2026");
+      await user.click(
+        screen.getByRole("button", { name: /^sábado, 10 de outubro/ }),
+      );
+      expect(window.location.search).toBe("?periodo=day&data=2026-10-10");
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      expect(revenueGet).toHaveBeenLastCalledWith(
+        { period: "day", date: "2026-10-10" },
+        expect.any(AbortSignal),
+      );
+
+      act(() => window.history.back());
+      await waitFor(() => expect(window.location.search).toBe(""));
+      await waitFor(() =>
+        expect(revenueGet).toHaveBeenLastCalledWith(
+          { period: "month" },
+          expect.any(AbortSignal),
+        ),
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+      scrollTo.mockRestore();
+    }
+  });
+
+  test("recarregar mantém o período do endereço", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/faturamento?periodo=week&data=2026-10-05",
+    );
+    try {
+      revenueGet.mockResolvedValue(report());
+      renderScreen();
+      await waitFor(() =>
+        expect(revenueGet).toHaveBeenCalledWith(
+          { period: "week", date: "2026-10-05" },
+          expect.any(AbortSignal),
+        ),
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   test("falha mostra 'Tentar novamente', que pede de novo", async () => {

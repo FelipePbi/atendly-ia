@@ -1223,8 +1223,9 @@ export type RevenueAppointmentKind = z.infer<
 >;
 const revenueActorSchema = z.enum(["AI", "USER", "SYSTEM", "INTEGRATION"]);
 /**
- * `GET /v1/revenue/customers` (2026-10-18): todos os clientes com valor no
- * período, do que mais faturou para o que menos — a lista completa por trás
+ * `GET /v1/revenue/customers` (2026-10-18): todos os clientes com atendimento
+ * concluído no período, do que mais faturou para o que menos (`amount` 0 para
+ * quem só tem atendimento sem valor) — a lista completa por trás
  * do cartão "Clientes que mais faturaram", que mostra só os cinco primeiros.
  */
 /**

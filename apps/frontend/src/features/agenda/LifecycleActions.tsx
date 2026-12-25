@@ -11,11 +11,13 @@ import {
 import { type PushedBarMenuItem } from "@/shared/layout/PushedBar";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Button } from "@/shared/ui/Button";
+import { CurrencyInput } from "@/shared/ui/CurrencyInput";
 
 import {
   recalledAppointmentNotifications,
   rememberAppointmentNotifications,
 } from "./agendaMemory";
+import { formatMoney } from "./AppointmentFlowShell";
 import { appointmentHasStarted, requestError } from "./occupancy";
 
 type Busy = "complete" | "confirm-presence" | "final-value" | "no-show" | null;
@@ -224,16 +226,16 @@ function useLifecycleOperations(
           note: note.trim() || undefined,
         }),
       ),
-    setFinalValue: async (input: string) => {
-      const amount = Number(input.replace(",", "."));
-      if (!Number.isFinite(amount) || amount < 0) {
-        setError("Informe um valor final válido.");
+    setFinalValue: async (cents: number | null) => {
+      if (cents === null) {
+        setError("Informe o valor cobrado, por exemplo 120 ou 1.200,50.");
         return false;
       }
       return run(
         "final-value",
         "Não foi possível registrar o valor final.",
-        (id) => calendar().setAppointmentFinalValue(id, { amount }),
+        (id) =>
+          calendar().setAppointmentFinalValue(id, { amount: cents / 100 }),
       );
     },
   };
@@ -259,7 +261,7 @@ export function useLifecycleMenu({
   const { busy, error, setError } = operations;
   const [open, setOpen] = useState<"final-value" | "no-show" | null>(null);
   const [noShowNote, setNoShowNote] = useState("");
-  const [finalValueInput, setFinalValueInput] = useState("");
+  const [finalValueCents, setFinalValueCents] = useState<number | null>(null);
 
   const menuItems: PushedBarMenuItem[] = [];
   if (operations.canComplete)
@@ -291,6 +293,7 @@ export function useLifecycleMenu({
       label: "Registrar valor final",
       onSelect: () => {
         setError(null);
+        setFinalValueCents(null);
         setOpen("final-value");
       },
     });
@@ -305,10 +308,7 @@ export function useLifecycleMenu({
 
   async function submitFinalValue(event: FormEvent) {
     event.preventDefault();
-    if (await operations.setFinalValue(finalValueInput)) {
-      setOpen(null);
-      setFinalValueInput("");
-    }
+    if (await operations.setFinalValue(finalValueCents)) setOpen(null);
   }
 
   const panel = (
@@ -355,14 +355,19 @@ export function useLifecycleMenu({
         >
           <label className="field">
             <span>Valor efetivamente cobrado (R$)</span>
-            <input
+            {/* O mesmo leitor do preço dos serviços: "1.200" é mil e
+                duzentos. Lido como decimal, gravava R$ 1,20. */}
+            <CurrencyInput
               autoFocus
-              inputMode="decimal"
-              onChange={(event) => setFinalValueInput(event.target.value)}
+              onValueChange={setFinalValueCents}
+              placeholder="0,00"
               required
-              value={finalValueInput}
             />
           </label>
+          <p aria-live="polite" className="field-help">
+            {finalValueCents !== null &&
+              `Vai ser registrado: ${formatMoney(finalValueCents / 100)}`}
+          </p>
           <div className="agenda-form-footer">
             <Button
               onClick={() => setOpen(null)}

@@ -372,21 +372,22 @@ Período:
 
 - Dia, Semana, Mês (padrão) e Ano; setas para o período anterior e o seguinte; fora do período atual, um botão "Hoje" / "Esta semana" / "Este mês" / "Este ano" volta;
 - a semana vai de segunda a domingo; tudo no fuso do negócio;
-- trocar de período mantém o anterior na tela até o novo chegar, sem esqueleto.
+- trocar de período muda a aba e o título na hora e mantém os números anteriores, apagados, até os novos chegarem, sem esqueleto; toques seguidos na seta andam um período cada;
+- o período fica no endereço: recarregar o mantém.
 
 Resumo:
 
 - **Faturado** em destaque, com a linha "Atendimentos concluídos, pelo preço combinado ou pelo valor final que você registrou.";
-- comparação com o período anterior de mesmo tamanho ("+12% que setembro", "−8% que ontem", "Igual a 2025"); com o período ainda correndo, compara o mesmo trecho até a mesma hora de agora e diz qual ("Comparando 1 a 16 de outubro com 1 a 16 de setembro, até as 15:00."); sem faturamento no anterior, só "Setembro não teve faturamento para comparar";
-- atendimentos concluídos e **Previsto** (confirmados pela frente), lado a lado e separados do faturado;
+- comparação com o período anterior de mesmo tamanho ("+12% que setembro", "−8% que ontem", "Igual a 2025"); com o período ainda correndo, compara o mesmo trecho até a mesma hora de agora, contando do anterior só o que já estava concluído naquela hora, e diz qual ("Comparando 1 a 16 de outubro com 1 a 16 de setembro, até as 15:00."); sem faturamento no anterior, só "Setembro não teve faturamento para comparar" ou, com o período correndo, "Setembro ainda não tinha faturamento até este ponto"; período que ainda não começou não se compara;
+- atendimentos concluídos e **Previsto** (confirmados que ainda não foram concluídos, com o que está em andamento), lado a lado e separados do faturado;
 - "N atendimentos concluídos sem valor (sob consulta, “a partir de” ou sem preço). Registre o valor final no atendimento para ele entrar aqui.", só quando houver; o aviso inteiro é clicável ("Ver qual" / "Ver quais") e abre a lista desses atendimentos ([[../../migration/DECISIONS#D-179|D-179]]).
 
 Gráficos:
 
 - no Ano, **Mês a mês**; no Mês e na Semana, **Dia a dia**; o Dia não tem gráfico;
-- toda coluna tem o valor escrito em cima, em formato curto ("R$ 770", "R$ 9,7 mil"; o valor exato fica no rótulo da coluna), e todo dia (ou mês) tem o rótulo embaixo; no mês, com 31 colunas, e no celular o valor fica na vertical, e no celular o mês rola de lado dentro do cartão; o gráfico respira abaixo do subtítulo (pedido de 2026-10-17);
-- o melhor mês (ou dia) ganha a cor cheia, e o título diz qual ("Melhor mês: março, R$ 3.200,00"); o previsto entra claro e listrado em cima do faturado, com legenda;
-- cada barra é um botão que abre o período dela (mês no ano, dia no mês e na semana) e diz ao leitor de tela o período, o faturado, os atendimentos e o previsto;
+- toda coluna tem o valor dela inteira (faturado e previsto, como no Início) escrito em cima, em formato curto ("R$ 770", "R$ 9,7 mil"; o valor exato fica no rótulo da coluna), e todo dia (ou mês) tem o rótulo embaixo; no mês, com 31 colunas, e no celular o valor fica na vertical, e no celular o mês rola de lado dentro do cartão, aberto em hoje ou, fora do mês atual, no melhor dia; o gráfico respira abaixo do subtítulo (pedido de 2026-10-17);
+- o melhor mês (ou dia) ganha contorno e rótulo em destaque, sem trocar a cor da legenda, e o título diz qual ("Melhor mês: março, R$ 3.200,00"); o previsto entra claro e listrado em cima do faturado, com legenda;
+- cada barra é um botão que abre o período dela (mês no ano, dia no mês e na semana), do topo da tela; o "voltar" retorna ao gráfico; ela diz ao leitor de tela o período, o faturado, os atendimentos e o previsto;
 - **Por serviço**: barra de composição nas cores dos serviços e uma linha por serviço com valor, quantidade de atendimentos e participação ("65% do faturamento"), que fecha em 100%.
 
 **O que a IA fez por você** ([[../../migration/DECISIONS#D-178|D-178]]), uma faixa larga logo abaixo do período, antes dos cartões — é o número que justifica assinar a IA. Só o que a agenda prova, nada estimado:

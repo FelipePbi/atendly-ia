@@ -2,7 +2,13 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   BffHttpError,
@@ -34,18 +40,38 @@ import {
   formatMoney,
   isCurrentPeriod,
   PERIOD_OPTIONS,
+  periodRange,
   periodTitle,
   rangeLabel,
+  type RevenueView as View,
   shareLabels,
   strongestWeekday,
+  viewFromQuery,
+  viewQuery,
   WEEK_ORDER,
   weekdayName,
   weekdayShort,
 } from "./revenueFormat";
 
-type View = { period: RevenuePeriod; date?: string };
+/** O período na tela: o pedido, enquanto a leitura não chega; depois, o lido. */
+type Shown = Pick<RevenueReport, "period" | "start" | "end" | "today">;
 
+const ROUTE = "/faturamento";
 const VIEW_MEMORY_KEY = "revenue:view";
+
+function viewHref(view: View): string {
+  return view.period === "month" && !view.date
+    ? ROUTE
+    : `${ROUTE}?${viewQuery(view)}`;
+}
+
+/** O período do endereço, só quando o endereço já é o desta tela. */
+function viewFromLocation(): View | null {
+  if (typeof window === "undefined" || window.location.pathname !== ROUTE) {
+    return null;
+  }
+  return viewFromQuery(new URLSearchParams(window.location.search));
+}
 
 function memoryKey(view: View): string {
   return `revenue:${view.period}:${view.date ?? "hoje"}`;
@@ -56,11 +82,15 @@ function memoryKey(view: View): string {
  * mês ou no ano, e de onde vem a receita. Os totais chegam somados do
  * servidor. Sem esqueleto (D-168): a última leitura da aba aparece na hora;
  * sem ela, a área fica vazia e o "A" animado só aparece se a leitura passar
- * de ~150 ms. Trocar de período mantém o anterior na tela até o novo chegar.
+ * de ~150 ms. Trocar de período muda o título na hora e mantém os números
+ * anteriores, apagados, até os novos chegarem. O período fica no endereço:
+ * recarregar mantém, e o "voltar" depois de abrir uma barra volta ao gráfico.
  */
 export function RevenueScreen() {
   const [view, setView] = useState<View>(
-    () => recall<View>(VIEW_MEMORY_KEY) ?? { period: "month" },
+    () =>
+      viewFromLocation() ??
+      recall<View>(VIEW_MEMORY_KEY) ?? { period: "month" },
   );
   const [report, setReport] = useState<RevenueReport | null>(
     () => recall<RevenueReport>(memoryKey(view)) ?? null,
@@ -69,20 +99,47 @@ export function RevenueScreen() {
   const [pending, setPending] = useState(!report);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const aiOff = useOptionalSystemStatus()?.aiView === "off";
 
   // Trocar de período mostra na hora o que a aba já leu dele; o resto fica na
   // tela até a leitura nova chegar.
-  const go = (next: View) => {
+  const go = useCallback((next: View) => {
     const remembered = recall<RevenueReport>(memoryKey(next));
     if (remembered) setReport(remembered);
     setPending(true);
     setView(next);
+  }, []);
+  // A barra abre outro período: entra no histórico e começa do topo, onde o
+  // título diz qual é.
+  const openBar = (next: View) => {
+    if (window.location.pathname === ROUTE) {
+      window.history.pushState(null, "", viewHref(next));
+    }
+    go(next);
+    window.scrollTo(0, 0);
+    titleRef.current?.focus({ preventScroll: true });
   };
   const retry = () => {
     setPending(true);
     setReload((value) => value + 1);
   };
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname !== ROUTE) return;
+      go(viewFromLocation() ?? { period: "month" });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [go]);
+
+  useEffect(() => {
+    const { pathname, search } = window.location;
+    if (pathname === ROUTE && pathname + search !== viewHref(view)) {
+      window.history.replaceState(null, "", viewHref(view));
+    }
+  }, [view]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,28 +194,40 @@ export function RevenueScreen() {
     );
   }
 
+  const shown: Shown = pending
+    ? {
+        period: view.period,
+        ...periodRange(view.period, view.date ?? report.today),
+        today: report.today,
+      }
+    : report;
+  const stale = shown.period !== report.period || shown.start !== report.start;
+
   return (
     <div
       aria-busy={pending}
-      className={clsx("revenue-page", arriving && "is-arriving")}
+      className={clsx(
+        "revenue-page",
+        arriving && "is-arriving",
+        stale && "is-stale",
+      )}
     >
       <RevenueHeader />
       <PeriodControls
         onChange={(period) =>
           go(
-            isCurrentPeriod(report)
-              ? { period }
-              : { period, date: report.start },
+            isCurrentPeriod(shown) ? { period } : { period, date: shown.start },
           )
         }
         onStep={(direction) =>
           go({
-            period: report.period,
-            date: adjacentPeriodDate(report.period, report.start, direction),
+            period: shown.period,
+            date: adjacentPeriodDate(shown.period, shown.start, direction),
           })
         }
-        onToday={() => go({ period: report.period })}
-        report={report}
+        onToday={() => go({ period: shown.period })}
+        shown={shown}
+        titleRef={titleRef}
       />
       {error && (
         <div className="revenue-inline-error" role="alert">
@@ -169,7 +238,7 @@ export function RevenueScreen() {
         </div>
       )}
       <AiValueCard aiOff={aiOff} report={report} />
-      <RevenueBody onOpen={go} report={report} />
+      <RevenueBody onOpen={openBar} report={report} />
     </div>
   );
 }
@@ -187,23 +256,25 @@ function PeriodControls({
   onChange,
   onStep,
   onToday,
-  report,
+  shown,
+  titleRef,
 }: {
   onChange: (period: RevenuePeriod) => void;
   onStep: (direction: -1 | 1) => void;
   onToday: () => void;
-  report: RevenueReport;
+  shown: Shown;
+  titleRef: RefObject<HTMLHeadingElement | null>;
 }) {
-  const current = isCurrentPeriod(report);
+  const current = isCurrentPeriod(shown);
   return (
     <section aria-label="Período" className="revenue-controls">
       <div className="revenue-period-tabs" role="group" aria-label="Ver por">
         {PERIOD_OPTIONS.map((option) => (
           <button
-            aria-pressed={option.value === report.period}
+            aria-pressed={option.value === shown.period}
             className={clsx(
               "revenue-period-tab",
-              option.value === report.period && "is-active",
+              option.value === shown.period && "is-active",
             )}
             key={option.value}
             onClick={() => onChange(option.value)}
@@ -215,18 +286,23 @@ function PeriodControls({
       </div>
       <div className="revenue-period-nav">
         <button
-          aria-label={STEP_LABELS[report.period][0]}
+          aria-label={STEP_LABELS[shown.period][0]}
           className="icon-btn"
           onClick={() => onStep(-1)}
           type="button"
         >
           <Icon name="chevron-left" />
         </button>
-        <h2 aria-live="polite" className="revenue-period-title">
-          {periodTitle(report)}
+        <h2
+          aria-live="polite"
+          className="revenue-period-title"
+          ref={titleRef}
+          tabIndex={-1}
+        >
+          {periodTitle(shown)}
         </h2>
         <button
-          aria-label={STEP_LABELS[report.period][1]}
+          aria-label={STEP_LABELS[shown.period][1]}
           className="icon-btn"
           onClick={() => onStep(1)}
           type="button"
@@ -235,7 +311,7 @@ function PeriodControls({
         </button>
         {!current && (
           <button className="revenue-today" onClick={onToday} type="button">
-            {todayLabel(report.period)}
+            {todayLabel(shown.period)}
           </button>
         )}
       </div>
@@ -360,8 +436,8 @@ function SummaryCard({
               {formatMoney(expected.amount)}
               <span className="revenue-stat-sub">
                 {expected.count === 0
-                  ? "nenhum confirmado pela frente"
-                  : `${countLabel(expected.count, "confirmado", "confirmados")} pela frente`}
+                  ? "nenhum confirmado"
+                  : countLabel(expected.count, "confirmado", "confirmados")}
               </span>
             </dd>
           </div>
@@ -419,6 +495,7 @@ function ChartCard({
         caption={`${title}. ${bestText}`}
         onOpen={onOpen}
         period={report.period}
+        today={report.today}
       />
     </section>
   );

@@ -21,6 +21,7 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { OnboardingState } from "@/data";
+import { markDemoSeen } from "@/features/onboarding/blocks/ai";
 import { OnboardingRuntimeProvider } from "@/features/onboarding/OnboardingRuntime";
 import { OnboardingScreen } from "@/features/onboarding/OnboardingScreen";
 
@@ -210,6 +211,7 @@ async function recordSequence(): Promise<Frame[]> {
 const CONTINUE = { name: "Continuar" } as const;
 
 beforeEach(() => {
+  markDemoSeen(false);
   vi.useFakeTimers();
   // Quarta-feira, 2026-09-30, meio-dia em America/Sao_Paulo.
   vi.setSystemTime(new Date("2026-09-30T15:00:00.000Z"));
@@ -346,6 +348,7 @@ describe("Sequência da demonstração (§6.2)", () => {
     const durations: number[] = [];
     for (const reduce of [false, true]) {
       stubMatchMedia(reduce);
+      markDemoSeen(false);
       await renderDemo(readyState());
 
       expect(screen.queryByRole("button", CONTINUE)).toBeNull();
@@ -388,6 +391,19 @@ describe("Sequência da demonstração (§6.2)", () => {
     expect(
       screen.getByRole("log", { name: "Conversa de exemplo da IA" }),
     ).toBeInTheDocument();
+  });
+
+  // Revisão de 2026-12-25: eram uns 17 s sem saída, também para quem voltava.
+  test("dá para pular, e quem já viu não espera de novo", async () => {
+    stubMatchMedia(false);
+    await renderDemo(readyState());
+    fireEvent.click(screen.getByRole("button", { name: "Pular demonstração" }));
+    expect(push).toHaveBeenCalledWith("/onboarding/tom-da-ia");
+    cleanup();
+
+    await renderDemo(readyState());
+    expect(screen.getByRole("button", CONTINUE)).toBeInTheDocument();
+    expect(demoItems(chat()).length).toBeGreaterThan(5);
   });
 
   test("Continuar avança para tom-da-ia sem escrever nada", async () => {

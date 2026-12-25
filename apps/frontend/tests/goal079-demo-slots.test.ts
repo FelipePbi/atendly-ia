@@ -190,7 +190,7 @@ describe("respostas de preço da demonstração", () => {
       demoPriceReply(
         draftFixture({ servicePrice: "", servicePriceType: "NOT_INFORMED" }),
       ),
-    ).toBe("O valor de Corte feminino ainda não foi informado.");
+    ).toBe("O valor de Corte feminino a profissional confirma com você.");
   });
 });
 

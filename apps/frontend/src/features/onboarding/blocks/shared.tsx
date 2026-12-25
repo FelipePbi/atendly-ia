@@ -8,6 +8,8 @@ import type { OnboardingDraft } from "../OnboardingRuntime";
 import type { OnboardingScenario } from "../scenarios";
 
 export type OnboardingStepContext = {
+  /** Esvazia "Adicionar outro serviço" depois que o "Continuar" o salvou. */
+  clearAdditionalService?: () => void;
   draft: OnboardingDraft;
   go: (step: OnboardingScenario) => void;
   refresh: () => Promise<unknown>;
@@ -174,7 +176,15 @@ function ensureFieldId(control: ValidatableControl): string {
 function fieldErrorMessage(control: ValidatableControl): string {
   const validity = control.validity;
   const overrideMessage = control.dataset.errorMessage;
-  if (validity.customError) return control.validationMessage;
+  // No campo `readOnly` (toque) o navegador sabe que há erro, mas devolve a
+  // mensagem vazia: a borda ficava vermelha sem dizer por quê (2026-12-25).
+  if (validity.customError) {
+    return (
+      control.validationMessage ||
+      control.dataset.customError ||
+      "Revise esta informação."
+    );
+  }
   if (validity.valueMissing) {
     return overrideMessage ?? "Preencha este campo.";
   }
@@ -244,6 +254,7 @@ function markFieldError(
     (
       element.closest("[data-error-anchor]") ??
       element.closest("label") ??
+      element.closest(".picker-field") ??
       element
     ).insertAdjacentElement("afterend", messageEl);
   }
@@ -262,6 +273,41 @@ function ensureElementId(element: HTMLElement): string {
   generatedFieldIdCounter += 1;
   element.id = `onboarding-group-${generatedFieldIdCounter}`;
   return element.id;
+}
+
+/**
+ * O navegador deixa campo `readOnly` fora da validação, e no toque os campos
+ * de hora ficam assim (tocar abre o seletor). Sem esta exceção, "fim antes do
+ * início" passava no celular e só o servidor recusava.
+ */
+function isCheckable(control: ValidatableControl): boolean {
+  return (
+    control.willValidate ||
+    ("readOnly" in control &&
+      control.readOnly &&
+      !control.disabled &&
+      control.type !== "hidden")
+  );
+}
+
+function errorMessageOf(element: HTMLElement): string | null {
+  if (element.matches(GROUP_SELECTOR)) {
+    return element.dataset.groupError || null;
+  }
+  const control = element as ValidatableControl;
+  return control.validity.valid ? null : fieldErrorMessage(control);
+}
+
+/**
+ * Tira da tela o erro que a pessoa já corrigiu, sem esperar o próximo envio.
+ * Nunca acusa nada novo: quem está digitando não é interrompido.
+ */
+export function clearFixedErrors(root: HTMLElement): void {
+  for (const element of root.querySelectorAll<HTMLElement>(
+    '[aria-invalid="true"]',
+  )) {
+    if (errorMessageOf(element) === null) clearFieldError(root, element);
+  }
 }
 
 function focusTargetOf(element: HTMLElement): HTMLElement | null {
@@ -297,16 +343,12 @@ export function applyInlineValidation(root: HTMLElement): boolean {
     if (element.matches(GROUP_SELECTOR)) return true;
     // Controles dentro de um grupo são decididos pelo grupo.
     if (element.closest(GROUP_SELECTOR)) return false;
-    return (element as ValidatableControl).willValidate;
+    return isCheckable(element as ValidatableControl);
   });
 
   let firstInvalid: HTMLElement | null = null;
   for (const element of elements) {
-    const message = element.matches(GROUP_SELECTOR)
-      ? element.dataset.groupError || null
-      : (element as ValidatableControl).validity.valid
-        ? null
-        : fieldErrorMessage(element as ValidatableControl);
+    const message = errorMessageOf(element);
     if (message === null) {
       clearFieldError(root, element);
       continue;

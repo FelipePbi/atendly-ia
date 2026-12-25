@@ -170,7 +170,7 @@ function AuthLayout({
               15:00, por favor
             </div>
             <div className="entry-mock-bubble entry-mock-bubble--ai">
-              Marcado: sexta, 19/09 às 15:00. Te lembro na véspera.
+              Marcado: amanhã às 15:00. Te espero!
             </div>
           </div>
         </div>
@@ -347,6 +347,10 @@ function focusFirstError(
   if (field instanceof HTMLElement) field.focus();
 }
 
+const EMAIL_TAKEN_MESSAGE = "Já existe uma conta com este e-mail.";
+const TOO_MANY_ATTEMPTS_MESSAGE =
+  "Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar de novo.";
+
 export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
   const router = useRouter();
   const { refreshSession } = useProductRuntime();
@@ -354,6 +358,17 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [resetSucceeded, setResetSucceeded] = useState(false);
+
+  function clearErrorOf(target: EventTarget) {
+    if (!(target instanceof HTMLInputElement)) return;
+    const { id } = target;
+    setFieldErrors((current) => {
+      if (!current[id]) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -428,9 +443,7 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
           return;
         }
         if (error.status === 429) {
-          setSubmitError(
-            "Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar de novo.",
-          );
+          setSubmitError(TOO_MANY_ATTEMPTS_MESSAGE);
           return;
         }
       }
@@ -585,6 +598,9 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
         )}
         <form
           className="auth-form"
+          method="post"
+          // O erro sai assim que a pessoa mexe no campo, sem outro envio.
+          onInput={(event) => clearErrorOf(event.target)}
           onSubmit={(event) => void submit(event)}
           noValidate
         >
@@ -634,6 +650,14 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
               {fieldErrors.email && (
                 <span id="email-error" className="field-help" role="alert">
                   {fieldErrors.email}
+                  {fieldErrors.email === EMAIL_TAKEN_MESSAGE && (
+                    <>
+                      {" "}
+                      <Link className="auth-link" href="/login">
+                        Entrar com ele
+                      </Link>
+                    </>
+                  )}
                 </span>
               )}
             </label>
@@ -669,9 +693,20 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
                 <span className="check-box" aria-hidden="true" />
                 <span className="auth-check-text">
                   Li e concordo com os{" "}
-                  <Link href="/termos-de-uso">Termos de Uso</Link> e declaro que
-                  li a{" "}
-                  <Link href="/politica-de-privacidade">
+                  {/* Em nova aba: na mesma, voltar apagava o cadastro inteiro. */}
+                  <Link
+                    href="/termos-de-uso"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Termos de Uso
+                  </Link>{" "}
+                  e declaro que li a{" "}
+                  <Link
+                    href="/politica-de-privacidade"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
                     Política de Privacidade
                   </Link>
                   .
@@ -774,8 +809,11 @@ function mapAuthError(
     }
     if (scenario === "signup" && error.code === "CONFLICT") {
       return {
-        fieldErrors: { email: "Já existe uma conta com este e-mail." },
+        fieldErrors: { email: EMAIL_TAKEN_MESSAGE },
       };
+    }
+    if (error.status === 429) {
+      return { fieldErrors: {}, formError: TOO_MANY_ATTEMPTS_MESSAGE };
     }
   }
   return {

@@ -361,7 +361,7 @@ describe("progresso: trilho e barra segmentada mostram o mesmo capítulo", () =>
     }
   });
 
-  test("a etapa importacao, na moldura, usa o mesmo progresso e não ganha chevron", async () => {
+  test("a etapa importacao, na moldura, usa o mesmo progresso e volta para quando-importar", async () => {
     renderStep(
       "importacao",
       stateFixture({ ...businessState(["ONLINE"]), ...calendarDone }),
@@ -377,7 +377,12 @@ describe("progresso: trilho e barra segmentada mostram o mesmo capítulo", () =>
     expect(items[1]).toHaveAttribute("aria-current", "step");
     expect(items[0]).toHaveAccessibleName(/concluído/);
     expect(screen.getByRole("button", { name: "Sair" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Voltar" })).toBeNull();
+    // Até 2026-12-25 não havia chevron, e quem não usa o Minha Agenda ficava
+    // preso aqui (D-217).
+    expect(screen.getByRole("link", { name: "Voltar" })).toHaveAttribute(
+      "href",
+      "/onboarding/quando-importar",
+    );
   });
 });
 

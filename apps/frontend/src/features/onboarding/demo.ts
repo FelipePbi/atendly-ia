@@ -80,7 +80,8 @@ export function demoPriceReply(
     raw === "" ||
     !Number.isFinite(value)
   ) {
-    return `O valor de ${name} ainda não foi informado.`;
+    // O mesmo que a IA responde de verdade a um serviço sem valor.
+    return `O valor de ${name} a profissional confirma com você.`;
   }
   const price = currencyFormatter.format(value);
   return draft.servicePriceType === "STARTING_AT"

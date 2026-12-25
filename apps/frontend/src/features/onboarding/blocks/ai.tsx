@@ -259,6 +259,13 @@ function CalendarGlyph() {
   );
 }
 
+/** A demonstração já terminou (ou foi pulada) nesta visita. */
+let demoSeen = false;
+
+export function markDemoSeen(seen = true): void {
+  demoSeen = seen;
+}
+
 function DemoConversationView({
   items,
   onDemoDone,
@@ -266,13 +273,16 @@ function DemoConversationView({
   items: DemoItem[];
   onDemoDone?: (done: boolean) => void;
 }) {
-  const [shown, setShown] = useState(0);
+  // Quem já viu (voltou para rever, ou pulou) abre com a conversa inteira.
+  const [seen] = useState(() => demoSeen);
+  const [shown, setShown] = useState(seen ? items.length : 0);
   const [typing, setTyping] = useState<"ai" | "client" | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
     const signal = { cancelled: false };
+    if (seen) return;
     async function run() {
       await playDemoIntro(chatRef.current, signal);
       for (let index = 0; index < items.length; index += 1) {
@@ -308,9 +318,10 @@ function DemoConversationView({
 
   // O "Continuar" espera a última mensagem assentar antes de entrar, para o
   // fim da conversa não atropelar a chegada do botão.
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(seen);
   useEffect(() => {
     if (shown < items.length) return;
+    demoSeen = true;
     const timer = window.setTimeout(() => setDone(true), DEMO_DONE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [shown, items.length]);

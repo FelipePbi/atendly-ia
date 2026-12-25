@@ -107,5 +107,45 @@ describe("login e cadastro — integração real com erro junto ao campo", () =>
       }),
     );
     expect(register.mock.calls[0][0]).not.toHaveProperty("confirmPassword");
+
+    // Revisão de 2026-12-25: a mensagem não oferecia saída, e o erro ficava na
+    // tela depois de a pessoa corrigir o campo.
+    expect(screen.getByRole("link", { name: "Entrar com ele" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+    await user.type(screen.getByLabelText(/^E-mail/), "x");
+    expect(screen.queryByText(/Já existe uma conta/)).toBeNull();
+  });
+
+  // Revisão de 2026-12-25: abrir os Termos na mesma aba e voltar apagava nome,
+  // e-mail, senha e aceite.
+  test("Termos e Privacidade abrem em outra aba, sem apagar o cadastro", () => {
+    render(<AuthScreen scenario="signup" />);
+    for (const name of ["Termos de Uso", "Política de Privacidade"]) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  test("muitas tentativas no cadastro dizem para esperar, não 'tente de novo'", async () => {
+    register.mockRejectedValueOnce(
+      new BffHttpError({
+        code: "RATE_LIMITED",
+        message: "Too many requests.",
+        requestId: "req-3",
+        status: 429,
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AuthScreen scenario="signup" />);
+    await user.type(screen.getByLabelText(/^Nome/), "Dona do Studio");
+    await user.type(screen.getByLabelText(/^E-mail/), "dona@studio.com");
+    await user.type(screen.getByLabelText(/^Crie uma senha/), "senha-forte-1");
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Criar conta" }));
+
+    expect(await screen.findByText(/Aguarde alguns minutos/)).toBeVisible();
   });
 });

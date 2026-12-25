@@ -140,7 +140,7 @@ describe("nenhum heading dentro de botão ou label", () => {
     {
       scenario: "sistema-atual",
       state: stateFixture(businessOnline),
-      wait: "Sim, quero importar",
+      wait: "Sim, importar do Minha Agenda",
     },
     {
       scenario: "tom-da-ia",
@@ -166,7 +166,7 @@ describe("nenhum heading dentro de botão ou label", () => {
   test("sistema-atual: os botões continuam alcançáveis pelo nome do título", async () => {
     renderStep("sistema-atual", stateFixture(businessOnline));
     expect(
-      await screen.findByRole("button", { name: /Sim, quero importar/ }),
+      await screen.findByRole("button", { name: /Sim, importar do Minha Agenda/ }),
     ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: /Não, começar do zero/ }),

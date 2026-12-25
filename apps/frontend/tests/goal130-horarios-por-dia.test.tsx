@@ -182,7 +182,7 @@ describe("abrir e voltar: a tela por dia é da mesma etapa", () => {
     ).toBeNull();
   });
 
-  test("na tela por dia o chevron é um botão: volta ao horário-base e devolve os dias ao intervalo-base", async () => {
+  test("na tela por dia o chevron é um botão: volta ao horário-base e mantém os dias ajustados", async () => {
     const { user } = await renderHorarios(quadro);
 
     expect(screen.queryByRole("link", { name: "Voltar" })).toBeNull();
@@ -194,17 +194,14 @@ describe("abrir e voltar: a tela por dia é da mesma etapa", () => {
     expect(screen.getByRole("link", { name: "Voltar" })).toBeVisible();
     expect(push).not.toHaveBeenCalled();
 
-    // Os dias voltaram ao intervalo-base: o que se grava é o que está na tela.
+    // O dia ajustado aparece aqui e continua valendo: o que se grava é o que
+    // está na tela (revisão de 2026-12-25).
+    expect(screen.getByText(/^Só sábado:/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() => expect(updateOnboarding).toHaveBeenCalled());
     expect(
-      savedRules().every(
-        (rule) => rule.startTime === "09:00" && rule.endTime === "18:00",
-      ),
-    ).toBe(true);
-    expect(savedRules().find((rule) => rule.dayOfWeek === 6)?.endTime).toBe(
-      "18:00",
-    );
+      savedRules().find((rule) => rule.dayOfWeek === 6)?.endTime,
+    ).not.toBe("18:00");
   });
 
   test("o foco vai ao título ao abrir e volta ao cartão ao voltar", async () => {

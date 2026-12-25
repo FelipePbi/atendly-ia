@@ -447,6 +447,12 @@ export function OnboardingIgnoredContacts({
         {contactRows.length > 0 && (
           <>
             <p className="ignored-section">Contatos do WhatsApp</p>
+            {(contacts?.length ?? 0) >= CONTACTS_LIMIT && (
+              <p className="ignored-status">
+                Mostrando {CONTACTS_LIMIT}. Busque pelo nome para achar os
+                outros.
+              </p>
+            )}
             <ul className="ignored-list">
               {contactRows.map((contact) => {
                 const name =

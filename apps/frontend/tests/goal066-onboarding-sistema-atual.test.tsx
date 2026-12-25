@@ -4,7 +4,7 @@
  * "fonte-da-agenda", "agenda-atendly-confirmar" e "agenda-atendly-metodo"
  * (QA O-17, O-18, O-19, O-22). As três rotas antigas redirecionam para
  * "sistema-atual" (mesmo mecanismo de `legacyStepRedirects` do Goal065).
- * "Sim, quero importar" só navega; "Importar agora", "Fazer depois" e "Não,
+ * "Sim, importar do Minha Agenda" só navega; "Importar agora", "Fazer depois" e "Não,
  * começar do zero" gravam `calendar.source` e só avançam com 200 (evidência
  * 5 do Goal066: a importação exige `calendarSettings`).
  *
@@ -167,7 +167,7 @@ describe("sistema-atual: dois cards de ação, sem marcação e sem Continuar", 
     ).toBeVisible();
 
     const importCard = screen.getByRole("button", {
-      name: /Sim, quero importar/,
+      name: /Sim, importar do Minha Agenda/,
     });
     const scratchCard = screen.getByRole("button", {
       name: /Não, começar do zero/,
@@ -185,7 +185,7 @@ describe("sistema-atual: dois cards de ação, sem marcação e sem Continuar", 
 
   test("não oferece Continuar", async () => {
     await renderStep("sistema-atual", stateFixture(businessDone));
-    await screen.findByRole("button", { name: /Sim, quero importar/ });
+    await screen.findByRole("button", { name: /Sim, importar do Minha Agenda/ });
     expect(
       screen.queryByRole("button", { name: "Continuar" }),
     ).toBeNull();
@@ -216,10 +216,10 @@ describe("sistema-atual: dois cards de ação, sem marcação e sem Continuar", 
     ).toHaveAttribute("href", "/onboarding/endereco");
   });
 
-  test("'Sim, quero importar' só navega para quando-importar, sem gravar nada", async () => {
+  test("'Sim, importar do Minha Agenda' só navega para quando-importar, sem gravar nada", async () => {
     const user = await renderStep("sistema-atual", stateFixture(businessDone));
     await user.click(
-      await screen.findByRole("button", { name: /Sim, quero importar/ }),
+      await screen.findByRole("button", { name: /Sim, importar do Minha Agenda/ }),
     );
     expect(updateOnboarding).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith("/onboarding/quando-importar");
@@ -249,7 +249,7 @@ describe("sistema-atual: dois cards de ação, sem marcação e sem Continuar", 
 
     await waitFor(() => expect(scratchCard).toBeDisabled());
     expect(
-      screen.getByRole("button", { name: /Sim, quero importar/ }),
+      screen.getByRole("button", { name: /Sim, importar do Minha Agenda/ }),
     ).toBeDisabled();
     await user.click(scratchCard);
     expect(updateOnboarding).toHaveBeenCalledTimes(1);
@@ -273,7 +273,7 @@ describe("sistema-atual: dois cards de ação, sem marcação e sem Continuar", 
 
   test("nenhuma etapa do bloco mostra fuso horário, 'Fonte oficial' ou 'Agenda Avenly' como escolha", async () => {
     await renderStep("sistema-atual", stateFixture(businessDone));
-    await screen.findByRole("button", { name: /Sim, quero importar/ });
+    await screen.findByRole("button", { name: /Sim, importar do Minha Agenda/ });
     expect(screen.queryByText(/America\//)).toBeNull();
     expect(screen.queryByText("Fonte oficial")).toBeNull();
     expect(screen.queryByText(/Agenda Avenly cuidará/)).toBeNull();
@@ -281,7 +281,7 @@ describe("sistema-atual: dois cards de ação, sem marcação e sem Continuar", 
 
   test("servicePopulation e o aviso antigo de importação saíram do rascunho e da tela", async () => {
     await renderStep("sistema-atual", stateFixture(businessDone));
-    await screen.findByRole("button", { name: /Sim, quero importar/ });
+    await screen.findByRole("button", { name: /Sim, importar do Minha Agenda/ });
     expect(
       screen.queryByText(/A importação acontece depois, em Configurações/),
     ).toBeNull();

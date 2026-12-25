@@ -40,6 +40,24 @@ function ShieldIcon() {
   );
 }
 
+/** "0.1-draft" vira "0.1 (em revisão)"; o valor aceito no cadastro é o mesmo. */
+function versionLabel(version: string): string {
+  return version.replace(/-draft$/u, " (em revisão)");
+}
+
+/** "2026-08-14" vira "14 de agosto de 2026". */
+function longDate(value: string): string {
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("pt-BR", {
+        day: "numeric",
+        month: "long",
+        timeZone: "UTC",
+        year: "numeric",
+      });
+}
+
 export function LegalDocumentLayout({
   document,
   contactEmail,
@@ -86,22 +104,22 @@ export function LegalDocumentLayout({
           <div className="legal-note" role="note">
             <ShieldIcon />
             <span>
-              <strong>Revisão jurídica:</strong> conteúdo técnico sujeito à
-              aprovação formal antes da publicação.
+              <strong>Texto em revisão:</strong> este documento ainda passa por
+              revisão jurídica e pode mudar. Avisaremos se algo mudar.
             </span>
           </div>
           <dl className="legal-meta">
             <div>
               <dt>Versão</dt>
-              <dd>{document.version}</dd>
+              <dd>{versionLabel(document.version)}</dd>
             </div>
             <div>
               <dt>Vigência</dt>
-              <dd>{document.effectiveDate}</dd>
+              <dd>{longDate(document.effectiveDate)}</dd>
             </div>
             <div>
               <dt>Última atualização</dt>
-              <dd>{document.lastUpdatedDate}</dd>
+              <dd>{longDate(document.lastUpdatedDate)}</dd>
             </div>
           </dl>
           <div className="legal-sections">

@@ -79,7 +79,7 @@ describe("demonstração sem artigo fixo antes do nome do serviço", () => {
         servicePrice: "",
         servicePriceType: "NOT_INFORMED",
       }),
-    ).toBe("O valor de Escova ainda não foi informado.");
+    ).toBe("O valor de Escova a profissional confirma com você.");
     expect(
       demoPriceReply({ ...base, servicePriceType: "STARTING_AT" }),
     ).toMatch(/^Escova custa a partir de R\$\s90,00\.$/u);

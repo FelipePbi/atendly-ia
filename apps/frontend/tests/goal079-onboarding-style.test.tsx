@@ -165,7 +165,7 @@ describe("estilo da IA (§6.5)", () => {
           tone,
         ),
       );
-      expect(notInformed).toContain("ainda não foi informado");
+      expect(notInformed).toContain("a profissional confirma com você");
       expect(notInformed).not.toContain("R$");
     }
   });

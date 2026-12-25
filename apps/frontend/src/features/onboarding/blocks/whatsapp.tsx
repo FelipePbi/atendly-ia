@@ -102,7 +102,7 @@ const PERSONAL_NUMBER_POINTS: Array<{
 ];
 
 /** Conclusão sem WhatsApp (quadro 4.10): a tela só é alcançada sem número
- * conectado, então a pílula diz "IA inativa" sempre e não lê o status. */
+ * conectado, então a pílula diz "IA desligada" sempre e não lê o status. */
 function WhatsappConclusion({ text, title }: { text: string; title: string }) {
   return (
     <div className="onboarding-completion is-inactive">
@@ -129,7 +129,7 @@ function WhatsappConclusion({ text, title }: { text: string; title: string }) {
         <p>{text}</p>
         <span className="completion-pill is-inactive">
           <span aria-hidden="true" className="completion-pill-dot" />
-          IA inativa até conectar
+          IA desligada até conectar
         </span>
       </div>
     </div>

@@ -216,6 +216,8 @@ export function TimeRangeFields({
       data-server-field="availability.startTime"
       id={startId}
       required
+      // Expediente não começa "agora": o atalho só confunde aqui.
+      showNow={false}
       value={startTime}
       onValueChange={(value) => onChangeStart(value)}
     />
@@ -224,10 +226,13 @@ export function TimeRangeFields({
     <TimeField
       aria-invalid={invalid || undefined}
       className={inputClass}
+      // No toque o campo é `readOnly`, e o navegador não devolve a mensagem.
+      data-custom-error={END_BEFORE_START_MESSAGE}
       data-server-field="availability.endTime"
       id={endId}
       ref={endRef}
       required
+      showNow={false}
       value={endTime}
       onValueChange={(value) => onChangeEnd(value)}
     />

@@ -414,7 +414,7 @@ function inactiveState(missingPhrase: string): OperationalState {
     alert: true,
     description: missingPhrase,
     icon: "shield",
-    title: "IA inativa",
+    title: "IA desligada",
     tone: "warning",
     variant: "inactive",
   };

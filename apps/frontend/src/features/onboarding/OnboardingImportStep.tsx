@@ -22,16 +22,42 @@ import type { OnboardingScenario } from "./scenarios";
  * pessoa, na tela de conectar.
  */
 export function OnboardingImportStep({
+  busy = false,
   go,
   onExit,
+  onStartFromScratch,
 }: {
+  busy?: boolean;
   go: (step: OnboardingScenario) => void;
   onExit: () => void;
+  onStartFromScratch: () => void;
 }) {
   const reader = useImportState();
   const { draft } = useOnboardingRuntime();
+  // Antes de conectar a origem ainda dá para desistir: sem isto, quem usa
+  // outro sistema ficava preso no login do Minha Agenda. Com a importação
+  // aberta, a saída é a do próprio módulo ("descartar").
+  const canLeave =
+    reader.error ||
+    (reader.state !== null && !reader.state.session && !reader.state.history);
   return (
-    <OnboardingFrame onExit={onExit} scenario="importacao">
+    <OnboardingFrame
+      back={canLeave ? { href: "/onboarding/quando-importar" } : undefined}
+      footer={
+        canLeave ? (
+          <button
+            className="onboarding-link-action"
+            disabled={busy}
+            type="button"
+            onClick={onStartFromScratch}
+          >
+            {busy ? "Salvando..." : "Uso outro sistema, começar do zero"}
+          </button>
+        ) : null
+      }
+      onExit={onExit}
+      scenario="importacao"
+    >
       <ImportsFrameProvider frame="onboarding">
         <ImportsFlow
           historyActions={<ImportDoneActions go={go} />}

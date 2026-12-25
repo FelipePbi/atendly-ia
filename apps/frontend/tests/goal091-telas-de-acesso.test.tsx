@@ -296,12 +296,19 @@ describe.each(legalDocuments)(
         screen.getByRole("heading", { level: 1, name: document.title }),
       ).toBeVisible();
       expect(screen.getByText(document.intro)).toBeVisible();
-      expect(screen.getByRole("note")).toHaveTextContent("Revisão jurídica");
+      expect(screen.getByRole("note")).toHaveTextContent("Texto em revisão");
 
+      const longDate = (value: string) =>
+        new Date(`${value}T12:00:00Z`).toLocaleDateString("pt-BR", {
+          day: "numeric",
+          month: "long",
+          timeZone: "UTC",
+          year: "numeric",
+        });
       for (const [term, value] of [
-        ["Versão", document.version],
-        ["Vigência", document.effectiveDate],
-        ["Última atualização", document.lastUpdatedDate],
+        ["Versão", document.version.replace(/-draft$/u, " (em revisão)")],
+        ["Vigência", longDate(document.effectiveDate)],
+        ["Última atualização", longDate(document.lastUpdatedDate)],
       ] as const) {
         const dt = screen.getByText(term, { selector: "dt" });
         expect(dt.nextElementSibling).toHaveTextContent(value);

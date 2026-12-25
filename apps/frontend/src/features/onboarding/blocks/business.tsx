@@ -9,6 +9,10 @@ import {
 } from "@/shared/ui/AddressFields";
 
 import type { OnboardingDraft } from "../OnboardingRuntime";
+import {
+  forgetPendingModalities,
+  rememberPendingModalities,
+} from "../pendingModalities";
 import type { OnboardingScenario } from "../scenarios";
 import { segmentExamples, welcomeAskFor } from "../segmentExamples";
 import type { OnboardingStepContext } from "./shared";
@@ -167,6 +171,7 @@ function SegmentAndNameStepBody({
       draft.businessCategory !== "" &&
       !FREQUENT_BUSINESS_SEGMENTS.includes(draft.businessCategory),
   );
+  const [customSegmentChosen, setCustomSegmentChosen] = useState(false);
   // Sem chip escolhido, o erro fica no grupo; com "Outro", o campo curto
   // obrigatório decide.
   const segmentMissing = !customSegment && draft.businessCategory === "";
@@ -210,6 +215,9 @@ function SegmentAndNameStepBody({
             className={`chip${customSegment ? " is-active" : ""}`}
             type="button"
             onClick={() => {
+              // Só quando a pessoa toca em "Outro": na retomada o campo já
+              // vem preenchido e não rouba o foco.
+              setCustomSegmentChosen(true);
               setCustomSegment(true);
               setDraft((value) => ({ ...value, businessCategory: "" }));
             }}
@@ -221,6 +229,7 @@ function SegmentAndNameStepBody({
         {customSegment && (
           <input
             aria-label="Qual é o seu segmento?"
+            autoFocus={customSegmentChosen}
             className="input"
             data-error-message="Digite seu segmento."
             data-server-field="business.category"
@@ -376,9 +385,11 @@ export async function persistBusinessStep(
     // aqui, e `endereco` grava endereço e modalidades juntos. Sem `refresh`,
     // o rascunho não é sobrescrito pelo valor ainda não gravado.
     if (ctx.draft.businessModalities.includes("ON_SITE")) {
+      rememberPendingModalities(ctx.draft.businessModalities);
       ctx.go("endereco");
       return;
     }
+    forgetPendingModalities();
     await onboarding.update({
       business: {
         category: ctx.draft.businessCategory,
@@ -391,21 +402,22 @@ export async function persistBusinessStep(
     ctx.go("sistema-atual");
     return;
   }
-  // "endereco": sem Local próprio no rascunho (página aberta direto ou
-  // recarregada) não há endereço a gravar; a escolha volta para `modalidade`.
-  if (!ctx.draft.businessModalities.includes("ON_SITE")) {
-    ctx.go("modalidade");
-    return;
-  }
+  // "endereco": quem preencheu o endereço atende em local próprio, mesmo que a
+  // escolha tenha se perdido numa recarga.
+  const modalities: BusinessModality[] =
+    ctx.draft.businessModalities.includes("ON_SITE")
+      ? ctx.draft.businessModalities
+      : ["ON_SITE", ...ctx.draft.businessModalities];
   await onboarding.update({
     business: {
       addressParts: addressPartsFromDraft(ctx.draft.businessAddress),
       category: ctx.draft.businessCategory,
-      modalities: ctx.draft.businessModalities,
+      modalities,
       name: ctx.draft.businessName,
       timezone: ctx.draft.timezone,
     },
   });
+  forgetPendingModalities();
   await ctx.refresh();
   ctx.go("sistema-atual");
 }

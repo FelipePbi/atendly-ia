@@ -39,10 +39,17 @@ const getOnboarding = vi.fn();
 const updateOnboarding = vi.fn();
 const listServiceCatalog = vi.fn();
 const createServiceCatalog = vi.fn();
+const addressByPostalCode = vi.fn();
+const logout = vi.fn();
 
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
-    onboarding: { get: getOnboarding, update: updateOnboarding },
+    auth: { logout },
+    onboarding: {
+      addressByPostalCode,
+      get: getOnboarding,
+      update: updateOnboarding,
+    },
     serviceCatalog: { create: createServiceCatalog, list: listServiceCatalog },
   }),
   useProductRuntime: () => ({
@@ -117,6 +124,12 @@ function availabilityFor(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  logout.mockResolvedValue(undefined);
+  addressByPostalCode.mockResolvedValue({
+    address: null,
+    postalCode: "",
+    status: "UNAVAILABLE",
+  });
   updateOnboarding.mockResolvedValue(emptyState());
   listServiceCatalog.mockResolvedValue({
     editable: true,
@@ -300,12 +313,41 @@ describe("3. servicos-adicionais: a lista traz o serviço do rascunho e os adici
     );
     const rows = within(list).getAllByRole("listitem");
 
-    expect(normalized(rows[0])).toMatch(/^Corte\s*45 min · R\$ 90$/);
-    expect(normalized(rows[1])).toMatch(/^Barba\s*30 min · sem preço informado$/);
+    expect(normalized(rows[0])).toMatch(/^Corte\s*45 min · R\$ 90Editar$/);
+    expect(normalized(rows[1])).toMatch(/^Barba\s*30 min · sem preço informadoEditarRemover$/);
     expect(normalized(rows[2])).toMatch(
-      /^Coloração\s*120 min · a partir de R\$ 200$/,
+      /^Coloração\s*120 min · a partir de R\$ 200EditarRemover$/,
     );
     expect(screen.queryByText("Antigo")).toBeNull();
+  });
+
+  // Revisão de 2026-12-25: um preço errado só se corrigia fora do onboarding.
+  test("serviço da lista pode ser corrigido ou removido ali mesmo", async () => {
+    listServiceCatalog.mockResolvedValue({
+      editable: true,
+      items: [
+        serviceFixture({ id: "svc-1", name: "Corte" }),
+        serviceFixture({ id: "svc-2", name: "Barba", price: 30 }),
+      ],
+      source: "AVENLY",
+    });
+    const user = await renderStep(
+      "servicos-adicionais",
+      stateFixture({ service: serviceFixture({ id: "svc-1", name: "Corte" }) }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Editar Barba" }));
+    expect(screen.getByLabelText("Nome do serviço")).toHaveValue("Barba");
+    await user.clear(screen.getByLabelText("Nome do serviço"));
+    await user.type(screen.getByLabelText("Nome do serviço"), "Barba completa");
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() =>
+      expect(updateOnboarding).toHaveBeenCalledWith({
+        service: expect.objectContaining({
+          id: "svc-2",
+          name: "Barba completa",
+        }) as unknown,
+      }),
+    );
   });
 
   test("sem preço informado aparece como texto discreto, nunca como alerta", async () => {
@@ -389,7 +431,7 @@ describe("5. horarios: descrição pelos dias do rascunho e rótulos Começa/Ter
     );
     expect(
       await screen.findByText(
-        `${sentence} Pausas e bloqueios você configura depois.`,
+        `${sentence} Pausas e folgas você configura depois. Feriado conta como dia normal.`,
       ),
     ).toBeVisible();
   });
@@ -449,14 +491,37 @@ describe("6. regressão de gravação: o corpo de cada PATCH e POST não mudou",
     );
   });
 
-  test("dias-de-atendimento não grava e segue para horarios", async () => {
+  // Revisão de 2026-12-25: recarregar em "Horários" trocava os dias escolhidos
+  // por segunda a sexta. Eles são gravados ao continuar, inativos até o
+  // horário ser confirmado, para a IA não oferecer antes da hora.
+  test("dias-de-atendimento grava os dias, inativos, e segue para horarios", async () => {
     const user = await renderStep("dias-de-atendimento");
     await user.click(await screen.findByRole("checkbox", { name: "Sábado" }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/onboarding/horarios"),
     );
-    expect(updateOnboarding).not.toHaveBeenCalled();
+    const [patch] = updateOnboarding.mock.calls.at(-1) as [
+      { availability: { rules: Array<{ active: boolean; dayOfWeek: number }> } },
+    ];
+    expect(patch.availability.rules.map((rule) => rule.dayOfWeek)).toContain(6);
+    expect(patch.availability.rules.every((rule) => !rule.active)).toBe(true);
+  });
+
+  test("recarregar em horarios mantém os dias gravados sem horário confirmado", async () => {
+    const saved = availabilityFor([2, 3, 6]);
+    await renderStep(
+      "horarios",
+      stateFixture({
+        availability: {
+          ...saved,
+          rules: saved.rules.map((rule) => ({ ...rule, active: false })),
+        },
+      }),
+    );
+    expect(
+      await screen.findByText(/^Vale para terça, quarta e sábado\./),
+    ).toBeVisible();
   });
 
   test("horarios sem dia personalizado grava uma regra por dia com o intervalo-base", async () => {
@@ -551,5 +616,79 @@ describe("6. regressão de gravação: o corpo de cada PATCH e POST não mudou",
     );
     expect(await screen.findByText("Barba")).toBeVisible();
     expect(createServiceCatalog).not.toHaveBeenCalled();
+  });
+});
+
+// Revisão da criação de conta, 2026-12-25.
+describe("7. o cadastro ajuda e não perde nada", () => {
+  test("o CEP preenche o endereço e leva ao número", async () => {
+    addressByPostalCode.mockResolvedValue({
+      address: {
+        city: "São Paulo",
+        district: "Bela Vista",
+        state: "SP",
+        street: "Avenida Paulista",
+      },
+      postalCode: "01310100",
+      status: "FOUND",
+    });
+    const user = await renderStep("endereco", stateFixture(businessState(["ON_SITE"])));
+    await screen.findByLabelText("CEP");
+    await user.type(addressField("CEP"), "01310100");
+
+    await waitFor(() =>
+      expect(addressField("Rua")).toHaveValue("Avenida Paulista"),
+    );
+    expect(addressField("Bairro")).toHaveValue("Bela Vista");
+    expect(addressField("Cidade")).toHaveValue("São Paulo");
+    expect(addressField("Estado")).toHaveValue("SP");
+    expect(addressField("Número")).toHaveFocus();
+    expect(addressByPostalCode).toHaveBeenCalledTimes(1);
+  });
+
+  test("CEP não encontrado avisa e deixa preencher à mão", async () => {
+    addressByPostalCode.mockResolvedValue({
+      address: null,
+      postalCode: "00000000",
+      status: "NOT_FOUND",
+    });
+    const user = await renderStep("endereco", stateFixture(businessState(["ON_SITE"])));
+    await screen.findByLabelText("CEP");
+    await user.type(addressField("CEP"), "00000000");
+
+    expect(await screen.findByText(/Não achamos este CEP/)).toBeVisible();
+    await user.type(addressField("Rua"), "Rua Um");
+    expect(addressField("Rua")).toHaveValue("Rua Um");
+  });
+
+  test("Sair pergunta antes e diz que o progresso fica salvo", async () => {
+    const user = await renderStep("boas-vindas");
+    await user.click(await screen.findByRole("button", { name: "Sair" }));
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Sair da configuração?",
+    });
+    expect(within(dialog).getByText(/fica salvo/)).toBeVisible();
+    expect(logout).not.toHaveBeenCalled();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Continuar configurando" }),
+    );
+    expect(logout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Sair" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Sair",
+      }),
+    );
+    await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+  });
+
+  test("escolher horário de funcionamento não oferece 'Agora'", async () => {
+    const user = await renderStep(
+      "horarios",
+      stateFixture({ availability: availabilityFor([1, 2]) }),
+    );
+    await user.click(await screen.findByLabelText("Começa"));
+    expect(screen.queryByRole("button", { name: "Agora" })).toBeNull();
   });
 });

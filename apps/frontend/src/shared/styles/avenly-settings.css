@@ -556,6 +556,26 @@
   text-align: center;
   cursor: pointer;
 }
+/* O círculo diz que é uma escolha: só com texto e borda, as duas opções
+   pareciam botões desabilitados antes de a pessoa responder. */
+.settings-segmented span {
+  color: var(--fg);
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: 8px;
+}
+.settings-segmented span::before {
+  content: "";
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.settings-segmented input:checked + span::before {
+  border: 5px solid var(--accent);
+}
 .settings-segmented input:checked + span {
   color: var(--accent);
   border-color: var(--accent);
@@ -3227,6 +3247,17 @@ button.account-danger-card {
   padding-bottom: 0;
   display: flex;
   flex-direction: column;
+}
+/* "Uso outro sistema" acompanha o botão da tela, em vez de sobrar sozinho na
+   borda de baixo. */
+.onboarding-content.is-frame:has(> .onboarding-link-action)
+  :is(.imports-origin-actions, .imports-credentials-actions) {
+  margin-bottom: 0;
+  padding-bottom: 4px;
+}
+.onboarding-content.is-frame > .onboarding-link-action {
+  flex: none;
+  margin-bottom: max(20px, env(safe-area-inset-bottom, 0px));
 }
 .imports-page:has(.imports-origin) {
   flex: 1;

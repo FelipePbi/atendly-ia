@@ -26,8 +26,30 @@ import {
 import { BrandLoader, BrandMark } from "@/shared/ui/Brand";
 
 import { activationTestScenarioFor } from "./blocks/activation-test";
+import { readPendingModalities } from "./pendingModalities";
+
+/** O formulário de "Adicionar outro serviço": fica no rascunho para o
+ * "Continuar" da etapa salvar o que está preenchido, em vez de descartar. */
+export type AdditionalServiceDraft = {
+  duration: number;
+  /** Presente ao editar um serviço da lista. */
+  id?: string;
+  name: string;
+  open: boolean;
+  price: string;
+  priceType: OnboardingDraft["servicePriceType"];
+};
+
+export const EMPTY_ADDITIONAL_SERVICE: AdditionalServiceDraft = {
+  duration: 60,
+  name: "",
+  open: false,
+  price: "",
+  priceType: "FIXED",
+};
 
 export type OnboardingDraft = {
+  additionalService: AdditionalServiceDraft;
   businessAddress: AddressDraft;
   businessCategory: string;
   businessModalities: BusinessModality[];
@@ -66,6 +88,7 @@ type OnboardingRuntimeValue = {
 };
 
 const initialDraft: OnboardingDraft = {
+  additionalService: EMPTY_ADDITIONAL_SERVICE,
   businessAddress: EMPTY_ADDRESS_DRAFT,
   businessCategory: "",
   businessModalities: [],
@@ -298,16 +321,19 @@ function draftFromState(
   state: OnboardingState,
   current: OnboardingDraft,
 ): OnboardingDraft {
-  const activeRules =
-    state.availability?.rules.filter((rule) => rule.active) ?? [];
+  const rules = state.availability?.rules ?? [];
+  const activeRules = rules.filter((rule) => rule.active);
+  // Os dias escolhidos são gravados antes dos horários como regras inativas:
+  // sobrevivem à recarga sem que a IA já ofereça esses dias.
+  const savedRules = activeRules.length > 0 ? activeRules : rules;
   // Reconstrói o intervalo por dia do que está gravado, não só a primeira
   // regra. O intervalo-base é o mais frequente (empate: o primeiro da semana,
   // a partir da segunda), e `dayHours` guarda só os dias que diferem dele:
   // um dia sem personalização real acompanha o intervalo-base quando a
   // pessoa o muda na retomada (Goal065, rodada 2).
-  const baseHours = mostFrequentInterval(activeRules);
+  const baseHours = mostFrequentInterval(savedRules);
   const dayHours = Object.fromEntries(
-    activeRules
+    savedRules
       .filter(
         (rule) =>
           baseHours !== null &&
@@ -325,14 +351,17 @@ function draftFromState(
       ? addressDraftFrom(state.business.addressParts)
       : current.businessAddress,
     businessCategory: state.business?.category ?? current.businessCategory,
-    businessModalities:
-      state.business?.modalities ?? current.businessModalities,
+    businessModalities: state.business?.modalities?.length
+      ? state.business.modalities
+      : current.businessModalities.length > 0
+        ? current.businessModalities
+        : readPendingModalities(),
     businessName: state.business?.name ?? current.businessName,
     calendarSource: state.calendar.source,
-    days: activeRules.length
-      ? [...new Set(activeRules.map((rule) => rule.dayOfWeek))]
+    days: savedRules.length
+      ? [...new Set(savedRules.map((rule) => rule.dayOfWeek))]
       : current.days,
-    dayHours: activeRules.length ? dayHours : current.dayHours,
+    dayHours: savedRules.length ? dayHours : current.dayHours,
     endTime: baseHours?.endTime ?? current.endTime,
     // Mesma definição de "operacional" do checklist pós-onboarding e do
     // Scheduling (`isOperationalService`): ativo e com duração definida.

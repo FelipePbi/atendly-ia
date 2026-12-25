@@ -56,6 +56,8 @@ export type TimePickerProps = {
   onChange: (value: string) => void;
   /** Passo dos minutos no tambor. */
   minuteStep?: 5 | 10 | 15 | 30;
+  /** O atalho "Agora"; desligado em horário de funcionamento. */
+  showNow?: boolean;
   /** `comercial` vai das 07 às 21; `24h`, de 00 a 23. */
   hourRange?: "comercial" | "24h";
   /** Duração em minutos: mostra "até 15:15 · 45 min". */
@@ -86,6 +88,7 @@ export function TimePicker({
   label = "Horário",
   minuteStep = 5,
   onChange,
+  showNow = true,
   value,
 }: TimePickerProps) {
   const id = useId();
@@ -344,9 +347,11 @@ export function TimePicker({
               )}
             </div>
           </div>
-          <button className="picker-pill" onClick={now} type="button">
-            Agora
-          </button>
+          {showNow && (
+            <button className="picker-pill" onClick={now} type="button">
+              Agora
+            </button>
+          )}
         </div>
         {hoursLabel && parsed && outOfHours && (
           <p className="time-picker-warning">

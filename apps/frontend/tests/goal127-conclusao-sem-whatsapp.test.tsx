@@ -5,7 +5,7 @@
  * O que esta suíte prova, pelo que a usuária encontra:
  *
  * - a tela mostra a arte decorativa, o título e o texto de `scenarios.ts`, a
- *   pílula "IA inativa até conectar", sem eyebrow e sem chevron;
+ *   pílula "IA desligada até conectar", sem eyebrow e sem chevron;
  * - "Ir para o início" vem antes de "Conectar agora", no DOM, e conclui o
  *   onboarding; "Conectar agora" leva a `/onboarding/whatsapp`;
  * - o quarto segmento da barra fica vazio e o WhatsApp não ganha ✓ na sidebar;
@@ -105,7 +105,7 @@ describe("4.10: a tela como o quadro", () => {
     const { container } = await renderConclusion();
 
     expect(screen.getByText(TEXT)).toBeVisible();
-    expect(screen.getByText("IA inativa até conectar")).toBeVisible();
+    expect(screen.getByText("IA desligada até conectar")).toBeVisible();
 
     const art = container.querySelector(".completion-art");
     expect(art).toHaveAttribute("aria-hidden", "true");

@@ -231,6 +231,40 @@ function expectOnlyOnboardingLinks(container: HTMLElement) {
   }
 }
 
+// Revisão de 2026-12-25: quem escolhia importar sem usar o Minha Agenda ficava
+// preso no login dele, sem voltar e sem começar do zero.
+describe("a importação tem saída antes de começar", () => {
+  test("Voltar e 'Uso outro sistema, começar do zero'", async () => {
+    const user = userEvent.setup();
+    renderStep("importacao", stateFixture({ ...businessDone, ...calendarDone }));
+
+    const leave = await screen.findByRole("button", {
+      name: "Uso outro sistema, começar do zero",
+    });
+    expect(screen.getByRole("link", { name: "Voltar" })).toHaveAttribute(
+      "href",
+      "/onboarding/quando-importar",
+    );
+    await user.click(leave);
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/onboarding/servico-nome"),
+    );
+  });
+
+  test("com a importação em andamento, a saída é a do módulo", async () => {
+    getImportState.mockResolvedValue({
+      ...availableImportState(),
+      session: sessionFixture(),
+    });
+    renderStep("importacao", stateFixture({ ...businessDone, ...calendarDone }));
+    await waitFor(() => expect(getImportState).toHaveBeenCalled());
+    await screen.findByRole("heading", { level: 1 });
+    expect(
+      screen.queryByRole("button", { name: /Uso outro sistema/ }),
+    ).toBeNull();
+  });
+});
+
 describe("importacao sem sessão: a tela de conectar, na moldura do onboarding", () => {
   test("mostra a origem do módulo, sem o link Configurações e com um <h1> só", async () => {
     const user = userEvent.setup();

@@ -420,7 +420,13 @@ describe("5. Sair: um único nome acessível e logout nas duas molduras", () => 
       expect(exits).toHaveLength(1);
       expect(exits[0]).toHaveAccessibleName("Sair");
 
+      // O toque pergunta antes (D-217); só a confirmação encerra a sessão.
       await user.click(exits[0]);
+      const dialog = await screen.findByRole("dialog", {
+        name: "Sair da configuração?",
+      });
+      expect(logout).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole("button", { name: "Sair" }));
       await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
       expect(setUnauthenticated).toHaveBeenCalledTimes(1);

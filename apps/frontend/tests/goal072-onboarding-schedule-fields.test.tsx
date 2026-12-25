@@ -326,7 +326,7 @@ describe("horas: intervalo em texto e barra decorativa (§6.9)", () => {
     });
     expect(
       await screen.findByText(
-        "Vale para segunda a quarta. Pausas e bloqueios você configura depois.",
+        "Vale para segunda a quarta. Pausas e folgas você configura depois. Feriado conta como dia normal.",
       ),
     ).toBeVisible();
   });

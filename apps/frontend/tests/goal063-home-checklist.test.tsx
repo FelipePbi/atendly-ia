@@ -247,7 +247,7 @@ describe("checklist da Home: cada item é uma ação alcançável", () => {
     expect(within(checklist).queryByRole("link", { name: "Conectar" })).toBeNull();
   });
 
-  test("todos os 4 passos concluídos: o checklist some (vira 'IA pausada', não 'IA inativa')", async () => {
+  test("todos os 4 passos concluídos: o checklist some (vira 'IA pausada', não 'IA desligada')", async () => {
     dashboardGet.mockResolvedValue(
       dashboardFixture(
         {

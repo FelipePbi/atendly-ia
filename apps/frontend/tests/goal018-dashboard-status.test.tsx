@@ -295,7 +295,7 @@ describe("checklist pós-onboarding da Home", () => {
 });
 
 describe("PENDING tem apresentação própria", () => {
-  test("distinta de 'IA inativa' (OFF) e de 'IA não confirmada' (erro)", async () => {
+  test("distinta de 'IA desligada' (OFF) e de 'IA não confirmada' (erro)", async () => {
     dashboardGet.mockResolvedValue(dashboardFixture());
     statusGet.mockResolvedValue(aiStatusWhatsappConnected("PENDING"));
 
@@ -317,7 +317,7 @@ describe("PENDING tem apresentação própria", () => {
     expect(band?.querySelector(".status-dot")).toBeNull();
   });
 
-  test("OFF continua distinto: 'IA inativa' com a configuração incompleta", async () => {
+  test("OFF continua distinto: 'IA desligada' com a configuração incompleta", async () => {
     dashboardGet.mockResolvedValue(dashboardFixture());
     statusGet.mockResolvedValue(aiStatusWhatsappConnected("OFF"));
 
@@ -329,7 +329,7 @@ describe("PENDING tem apresentação própria", () => {
       </ShellConfigProvider>,
     );
 
-    expect(await screen.findByText("IA inativa")).toBeVisible();
+    expect(await screen.findByText("IA desligada")).toBeVisible();
   });
 
   test("UNKNOWN continua 'IA não confirmada'", async () => {

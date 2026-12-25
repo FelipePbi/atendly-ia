@@ -86,6 +86,7 @@ function businessRefused() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
   refreshSession.mockResolvedValue(null);
   stored = {
     address: null,
@@ -213,7 +214,9 @@ describe("Local próprio contra o dublê que aplica a regra do BFF", () => {
 });
 
 describe("endereco sem Local próprio no rascunho", () => {
-  test("continuar não grava nada e leva para modalidade", async () => {
+  // Revisão de 2026-12-25: quem recarregava aqui preenchia tudo, continuava e
+  // voltava para "Onde você atende?", sem explicação.
+  test("quem preenche o endereço atende em local próprio: grava e segue", async () => {
     const user = userEvent.setup();
     render(screens("endereco"));
 
@@ -221,11 +224,28 @@ describe("endereco sem Local próprio no rascunho", () => {
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
     await waitFor(() =>
-      expect(push).toHaveBeenCalledWith("/onboarding/modalidade"),
+      expect(push).toHaveBeenCalledWith("/onboarding/sistema-atual"),
     );
-    expect(updateOnboarding).not.toHaveBeenCalled();
-    expect(stored.modalities).toEqual([]);
-    expect(stored.address).toBeNull();
-    expect(stored.addressParts).toBeNull();
+    expect(stored.modalities).toEqual(["ON_SITE"]);
+    expect(stored.addressParts).not.toBeNull();
+  });
+
+  test("a escolha feita antes da recarga volta inteira", async () => {
+    window.sessionStorage.setItem(
+      "avenly:onboarding:modalidades",
+      JSON.stringify(["ON_SITE", "AT_HOME"]),
+    );
+    const user = userEvent.setup();
+    render(screens("endereco"));
+
+    await fillAddress(user, FLORES_ADDRESS);
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+
+    await waitFor(() =>
+      expect(stored.modalities).toEqual(["ON_SITE", "AT_HOME"]),
+    );
+    expect(
+      window.sessionStorage.getItem("avenly:onboarding:modalidades"),
+    ).toBeNull();
   });
 });

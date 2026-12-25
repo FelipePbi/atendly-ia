@@ -46,7 +46,7 @@ const blockScenarios: Record<OnboardingBlockId, readonly OnboardingScenario[]> =
  * em `modalidade` (vault §"Modalidade"), então não é um passo sequencial do
  * caminho principal — `blockForScenario`, `OnboardingScreen` (Voltar) e
  * `progressPercent` tratam esse desvio explicitamente. `quando-importar`
- * segue a mesma regra: só existe para quem responde "Sim, quero importar"
+ * segue a mesma regra: só existe para quem responde "Sim, importar do Minha Agenda"
  * em `sistema-atual` (Goal066), então usa a posição de `sistema-atual`; e
  * `importacao` também, porque só existe depois de "Importar agora".
  *

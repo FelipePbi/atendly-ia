@@ -313,7 +313,7 @@ describe("servicos-adicionais: cria pelo onboarding, sem cor, sem trocar o servi
     expect(createServiceCatalog).not.toHaveBeenCalled();
   });
 
-  test("Adicionar com o formulário vazio mostra os erros no campo, sem gravar nada", async () => {
+  test("Adicionar com o formulário vazio mostra o erro no nome, sem gravar nada", async () => {
     const user = await renderStep(
       "servicos-adicionais",
       stateFixture({ service: serviceFixture() }),
@@ -327,21 +327,70 @@ describe("servicos-adicionais: cria pelo onboarding, sem cor, sem trocar o servi
     const priceInput = screen.getByLabelText("Preço em reais");
     expect(nameInput).toHaveAttribute("aria-invalid", "true");
     expect(nameInput).toHaveAccessibleDescription("Informe o nome do serviço.");
-    expect(priceInput).toHaveAttribute("aria-invalid", "true");
-    expect(priceInput).toHaveAccessibleDescription("Informe o valor do serviço.");
-    const priceBox = priceInput.closest(".price-value-field");
-    expect(priceBox?.nextElementSibling).toBe(
-      screen.getByText("Informe o valor do serviço."),
-    );
+    // O preço diz "(opcional)": em branco não é erro (revisão de 2026-12-25).
+    expect(priceInput).not.toHaveAttribute("aria-invalid");
     expect(nameInput).toHaveFocus();
     expect(createServiceCatalog).not.toHaveBeenCalled();
     expect(updateOnboarding).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
   });
+
+  // Revisão de 2026-12-25: "Continuar" com o formulário preenchido avançava e
+  // jogava fora o que a pessoa tinha digitado.
+  test("Continuar salva o serviço digitado antes de avançar", async () => {
+    const user = await renderStep(
+      "servicos-adicionais",
+      stateFixture({ service: serviceFixture() }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Adicionar outro serviço" }),
+    );
+    await user.type(screen.getByLabelText("Nome do serviço"), "Barba");
+    await user.click(
+      screen.getByRole("button", { name: "Salvar serviço e continuar" }),
+    );
+
+    await waitFor(() =>
+      expect(updateOnboarding).toHaveBeenCalledWith({
+        service: {
+          active: true,
+          durationMinutes: 60,
+          name: "Barba",
+          price: null,
+          priceType: "NOT_INFORMED",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/onboarding/dias-de-atendimento"),
+    );
+  });
+
+  test("com só o preço digitado, Continuar aponta o nome que falta e não avança", async () => {
+    const user = await renderStep(
+      "servicos-adicionais",
+      stateFixture({ service: serviceFixture() }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Adicionar outro serviço" }),
+    );
+    await user.type(screen.getByLabelText("Preço em reais"), "50");
+    await user.click(
+      screen.getByRole("button", { name: "Salvar serviço e continuar" }),
+    );
+    const nameInput = screen.getByLabelText("Nome do serviço");
+    expect(nameInput).toHaveAccessibleDescription("Informe o nome do serviço.");
+    expect(push).not.toHaveBeenCalled();
+
+    // O erro some assim que a pessoa corrige, sem esperar outro envio.
+    await user.type(nameInput, "Barba");
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText("Informe o nome do serviço.")).toBeNull();
+  });
 });
 
 describe("servico-nome: validação inline e recusa do servidor no campo", () => {
-  test("envio vazio mostra os erros de nome e valor juntos, foca o nome e não grava", async () => {
+  test("envio vazio mostra o erro do nome, aceita preço em branco e não grava", async () => {
     const user = await renderStep("servico-nome", emptyState());
     const nameInput = await screen.findByLabelText("Nome do serviço");
     await user.click(screen.getByRole("button", { name: "Salvar serviço" }));
@@ -349,15 +398,24 @@ describe("servico-nome: validação inline e recusa do servidor no campo", () =>
     const priceInput = screen.getByLabelText("Preço em reais");
     expect(nameInput).toHaveAttribute("aria-invalid", "true");
     expect(nameInput).toHaveAccessibleDescription("Informe o nome do serviço.");
-    expect(priceInput).toHaveAttribute("aria-invalid", "true");
-    expect(priceInput).toHaveAccessibleDescription("Informe o valor do serviço.");
-    const priceBox = priceInput.closest(".price-value-field");
-    const priceError = screen.getByText("Informe o valor do serviço.");
-    expect(priceBox).not.toBeNull();
-    expect(priceBox).not.toContainElement(priceError);
-    expect(priceBox?.nextElementSibling).toBe(priceError);
+    expect(priceInput).not.toHaveAttribute("aria-invalid");
     expect(nameInput).toHaveFocus();
     expect(updateOnboarding).not.toHaveBeenCalled();
+  });
+
+  test("preço em branco grava 'Sem preço', como o campo promete", async () => {
+    const user = await renderStep("servico-nome", emptyState());
+    await user.type(await screen.findByLabelText("Nome do serviço"), "Corte");
+    await user.click(screen.getByRole("button", { name: "Salvar serviço" }));
+    await waitFor(() =>
+      expect(updateOnboarding).toHaveBeenCalledWith({
+        service: expect.objectContaining({
+          name: "Corte",
+          price: null,
+          priceType: "NOT_INFORMED",
+        }) as unknown,
+      }),
+    );
   });
 
   test("400 VALIDATION_ERROR com fieldErrors.service sobre price cai no campo do valor", async () => {
@@ -434,7 +492,7 @@ describe("demonstracao-da-ia: a resposta de preço segue os quatro tipos", () =>
     ["FIXED", 80, "Corte custa R$ 80,00."],
     ["STARTING_AT", 80, "Corte custa a partir de R$ 80,00."],
     ["ON_REQUEST", null, "O valor de Corte é sob consulta."],
-    ["NOT_INFORMED", null, "O valor de Corte ainda não foi informado."],
+    ["NOT_INFORMED", null, "O valor de Corte a profissional confirma com você."],
   ] as const)("%s responde \"%s\"", async (priceType, price, reply) => {
     await renderStep(
       "demonstracao-da-ia",
@@ -681,7 +739,9 @@ describe("horarios: Personalizar dias diferentes grava uma regra por dia", () =>
     expect(byDay).toEqual({ 1: "10:00-18:00", 2: "10:00-18:00", 3: "08:00-13:00" });
   });
 
-  test("voltar ao horário-base devolve todos os dias ao intervalo-base", async () => {
+  // Revisão de 2026-12-25: "Voltar" descartava o ajuste de cada dia. Agora
+  // ele continua valendo, à vista, e só sai quando a pessoa pede.
+  test("voltar ao horário-base mantém os dias ajustados e oferece igualar todos", async () => {
     const user = await renderStep(
       "horarios",
       stateFixture({
@@ -692,23 +752,40 @@ describe("horarios: Personalizar dias diferentes grava uma regra por dia", () =>
         ]),
       }),
     );
-    // A leitura abre "Horários por dia"; o chevron volta ao horário-base e
-    // devolve todos os dias ao intervalo-base.
+    // A leitura abre "Horários por dia"; o chevron volta ao horário-base.
     expect(
       await screen.findByRole("heading", { name: "Horários por dia" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByText("Só terça: 08:00 às 13:00")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
+    type Rules = {
+      availability: {
+        rules: Array<{ dayOfWeek: number; endTime: string; startTime: string }>;
+      };
+    };
     await waitFor(() => expect(updateOnboarding).toHaveBeenCalled());
-    const [patch] = updateOnboarding.mock.calls.at(-1) as [
-      { availability: { rules: Array<{ startTime: string; endTime: string }> } },
-    ];
-    expect(
-      patch.availability.rules.every(
-        (rule) => rule.startTime === "09:00" && rule.endTime === "18:00",
-      ),
-    ).toBe(true);
+    const saved = () =>
+      (updateOnboarding.mock.calls.at(-1) as [Rules])[0].availability.rules;
+    expect(saved().find((rule) => rule.dayOfWeek === 2)).toMatchObject({
+      endTime: "13:00",
+      startTime: "08:00",
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Usar o mesmo horário em todos os dias",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await waitFor(() =>
+      expect(
+        saved().every(
+          (rule) => rule.startTime === "09:00" && rule.endTime === "18:00",
+        ),
+      ).toBe(true),
+    );
   });
 
   test("fim antes do início no intervalo-base marca o campo final, com a mensagem ligada a ele, e não grava", async () => {
@@ -747,6 +824,22 @@ describe("horarios: Personalizar dias diferentes grava uma regra por dia", () =>
     expect(screen.queryByLabelText("Segunda · Fim")).toBeNull();
     expect(updateOnboarding).not.toHaveBeenCalled();
   });
+
+  // Reteste de 2026-12-25 no Chromium com toque: o campo é `readOnly`, e aí o
+  // navegador marca o erro mas devolve `validationMessage` vazio. A borda
+  // ficava vermelha sem dizer por quê; o jsdom sozinho não mostra isso.
+  test("no toque, sem a mensagem do navegador, o motivo aparece assim mesmo", async () => {
+    const user = await renderStep("horarios", stateFixture({ availability: null }));
+    const end = await screen.findByLabelText("Termina");
+    await user.clear(end);
+    await user.type(end, "08:00");
+    Object.defineProperty(end, "validationMessage", { value: "" });
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+
+    expect(end).toHaveAccessibleDescription(
+      "O horário final deve ser depois do horário inicial.",
+    );
+  });
 });
 
 describe("agenda-avenly-pronta: resumo completo, sem texto de desenvolvimento nem Fonte oficial", () => {
@@ -774,11 +867,13 @@ describe("agenda-avenly-pronta: resumo completo, sem texto de desenvolvimento ne
     expect(await screen.findByText("Corte")).toBeVisible();
     expect(screen.getByText("45 minutos")).toBeVisible();
     expect(screen.getByText("R$ 120,00")).toBeVisible();
-    expect(screen.getByText("Segunda, Terça, Quarta")).toBeVisible();
+    expect(screen.getByText("Segunda a quarta")).toBeVisible();
     expect(screen.getByText("09:00 às 18:00")).toBeVisible();
   });
 
-  test("com um dia personalizado, o resumo lista o horário de cada dia a partir do que está gravado", async () => {
+  // Revisão de 2026-12-25: os horários viravam um parágrafo dia a dia, e só o
+  // primeiro serviço aparecia.
+  test("com um dia personalizado, o resumo agrupa os dias de mesmo horário", async () => {
     await renderStep(
       "agenda-avenly-pronta",
       stateFixture({
@@ -790,11 +885,10 @@ describe("agenda-avenly-pronta: resumo completo, sem texto de desenvolvimento ne
         service: serviceFixture(),
       }),
     );
-    expect(
-      await screen.findByText(
-        "Segunda 09:00–18:00, Terça 09:00–18:00, Quarta 08:00–13:00",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText("Segunda e terça")).toBeVisible();
+    expect(screen.getByText("09:00 às 18:00")).toBeVisible();
+    expect(screen.getByText("Quarta")).toBeVisible();
+    expect(screen.getByText("08:00 às 13:00")).toBeVisible();
   });
 
   test("não contém texto de desenvolvimento nem Fonte oficial", async () => {

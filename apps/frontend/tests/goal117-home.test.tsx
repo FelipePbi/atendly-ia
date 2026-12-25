@@ -14,7 +14,7 @@
  * - "Pausar" só abre a confirmação; "Pausar IA" grava `{ enabled: false, tone }`;
  *   "Continuar atendendo" e `Escape` fecham sem gravar e o foco volta a "Pausar";
  * - o checklist do H4 e a frase do que falta, e a exceção do H4: com o
- *   checklist na tela e "Conectar o WhatsApp" pendente, "IA inativa" vence
+ *   checklist na tela e "Conectar o WhatsApp" pendente, "IA desligada" vence
  *   "WhatsApp desconectado" (review117, rodada 1);
  * - "Hoje · {n} restantes" com pendências e "Hoje · {n} atendimentos" sem elas;
  * - "Esta semana" fora com pendências ou checklist (H2, H4) e na tela em H1 e H5;
@@ -693,7 +693,7 @@ describe("Goal117: checklist e faixa do H4", () => {
 
     const { container } = await renderHome();
 
-    expect(await screen.findByText("IA inativa")).toBeVisible();
+    expect(await screen.findByText("IA desligada")).toBeVisible();
     expect(
       screen.getByText(
         "Falta definir os horários de atendimento e fazer o teste",
@@ -744,7 +744,7 @@ describe("Goal117: checklist e faixa do H4", () => {
     expect(screen.getByText("depois do WhatsApp")).toBeVisible();
   });
 
-  test("exceção do H4: com o checklist e o WhatsApp pendente, 'IA inativa' vence 'WhatsApp desconectado'", async () => {
+  test("exceção do H4: com o checklist e o WhatsApp pendente, 'IA desligada' vence 'WhatsApp desconectado'", async () => {
     dashboardGet.mockResolvedValue(
       dashboardFixture([], {
         activationTestCompleted: false,
@@ -757,7 +757,7 @@ describe("Goal117: checklist e faixa do H4", () => {
     await renderHome();
 
     const band = await screen.findByRole("alert");
-    expect(within(band).getByText("IA inativa")).toBeVisible();
+    expect(within(band).getByText("IA desligada")).toBeVisible();
     expect(
       within(band).getByText("Falta conectar o WhatsApp e fazer o teste"),
     ).toBeVisible();
@@ -782,7 +782,7 @@ describe("Goal117: checklist e faixa do H4", () => {
     expect(
       screen.getByRole("link", { name: "Reconectar WhatsApp" }),
     ).toHaveAttribute("href", "/configuracoes/whatsapp");
-    expect(screen.queryByText("IA inativa")).toBeNull();
+    expect(screen.queryByText("IA desligada")).toBeNull();
     expect(screen.queryByText("Ative sua IA")).toBeNull();
   });
 
@@ -802,7 +802,7 @@ describe("Goal117: checklist e faixa do H4", () => {
     expect(
       await screen.findByText("Não foi possível consultar a agenda"),
     ).toBeVisible();
-    expect(screen.queryByText("IA inativa")).toBeNull();
+    expect(screen.queryByText("IA desligada")).toBeNull();
   });
 });
 

@@ -100,13 +100,17 @@ export function OnboardingShell({
 /** Moldura do onboarding sem o formulário da etapa (Goal066): a etapa
  * `importacao` monta as telas do módulo de importação, que têm os próprios
  * formulários, título e ações. Topo, sidebar e painel são os mesmos das outras
- * etapas; a navegação de volta é a do módulo de importação, sem chevron. */
+ * etapas; o chevron só aparece antes de a importação começar. */
 export function OnboardingFrame({
+  back,
   children,
+  footer,
   onExit,
   scenario,
 }: {
+  back?: OnboardingBack;
   children: ReactNode;
+  footer?: ReactNode;
   onExit: () => void;
   scenario: OnboardingScenario;
 }) {
@@ -116,11 +120,15 @@ export function OnboardingFrame({
       <div className="onboarding-panel">
         <div className="onboarding-column">
           <OnboardingTop
+            back={back}
             eyebrow={onboardingScenarios[scenario][0]}
             onExit={onExit}
             scenario={scenario}
           />
-          <div className="onboarding-content is-frame">{children}</div>
+          <div className="onboarding-content is-frame">
+            {children}
+            {footer}
+          </div>
         </div>
       </div>
     </main>

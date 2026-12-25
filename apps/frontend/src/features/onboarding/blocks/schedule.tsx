@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Service } from "@/data";
@@ -17,7 +18,11 @@ import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { CurrencyInput } from "@/shared/ui/CurrencyInput";
 
-import type { OnboardingDraft } from "../OnboardingRuntime";
+import {
+  type AdditionalServiceDraft,
+  EMPTY_ADDITIONAL_SERVICE,
+  type OnboardingDraft,
+} from "../OnboardingRuntime";
 import type { OnboardingScenario } from "../scenarios";
 import {
   applyInlineValidation,
@@ -55,7 +60,56 @@ function formatPrice(
     : "";
 }
 
+/** O serviço como vai para o servidor. Valor em branco é "Sem preço": o campo
+ * diz "(opcional)", então deixar vazio não pode travar a etapa. */
+function servicePayload(input: {
+  duration: number;
+  id?: string;
+  name: string;
+  price: string;
+  priceType: PriceType;
+}) {
+  const value = input.price.trim();
+  const priced = priceRequiresValue(input.priceType) && value !== "";
+  return {
+    active: true,
+    durationMinutes: input.duration,
+    ...(input.id ? { id: input.id } : {}),
+    name: input.name.trim(),
+    price: priced ? Number(value.replace(",", ".")) : null,
+    priceType:
+      priceRequiresValue(input.priceType) && !priced
+        ? ("NOT_INFORMED" as const)
+        : input.priceType,
+  };
+}
+
+/** Há algo digitado no formulário de "Adicionar outro serviço"? */
+export function hasPendingService(draft: OnboardingDraft): boolean {
+  const pending = draft.additionalService;
+  return (
+    pending.open &&
+    (pending.id !== undefined ||
+      pending.name.trim() !== "" ||
+      pending.price.trim() !== "")
+  );
+}
+
+async function saveAdditionalService(
+  service: AdditionalServiceDraft,
+): Promise<void> {
+  // Decisão de 2026-10-12: o onboarding não pergunta a cor. O adicional é
+  // criado por `PATCH /v1/onboarding` (sem `id`), que não exige cor — o
+  // servidor sorteia uma da paleta.
+  await getProductServices().onboarding.update({
+    service: servicePayload(service),
+  });
+}
+
 type ListedService = {
+  /** Serviço da lista que pode ser editado e removido aqui; o primeiro é
+   * editado na própria etapa dele. */
+  item?: Service;
   duration: number;
   key: string;
   name: string;
@@ -103,7 +157,10 @@ function centsToPrice(cents: number | null): string {
 /** Descrição da etapa "horarios": o mesmo resumo dos dias da etapa anterior. */
 export function hoursStepDescription(days: number[]): string {
   const head = daysHead(days);
-  const tail = "Pausas e bloqueios você configura depois.";
+  // Feriado não é tratado sozinho (vault, Agenda §Feriados): a pessoa precisa
+  // saber disso aqui, antes de a IA oferecer 25/12.
+  const tail =
+    "Pausas e folgas você configura depois. Feriado conta como dia normal.";
   if (head === "") return tail;
   return `Vale para ${head.charAt(0).toLowerCase()}${head.slice(1)}. ${tail}`;
 }
@@ -126,23 +183,80 @@ function dayHourOf(
   };
 }
 
-function summarizeHours(draft: OnboardingDraft): string {
-  const selectedDays = weekOrder.filter((day) => draft.days.includes(day));
-  const perDay = selectedDays.map((day) => dayHourOf(draft, day));
-  const first = perDay[0];
-  const uniform =
-    first !== undefined &&
-    perDay.every(
-      (hours) =>
-        hours.startTime === first.startTime && hours.endTime === first.endTime,
-    );
-  if (uniform && first) return `${first.startTime} às ${first.endTime}`;
-  return selectedDays
-    .map((day) => {
-      const hours = dayHourOf(draft, day);
-      return `${weekdayLabels[day]} ${hours.startTime}–${hours.endTime}`;
-    })
-    .join(", ");
+/** Os dias marcados agrupados por horário igual, na ordem da semana. */
+function hoursGroups(
+  draft: OnboardingDraft,
+): Array<{ days: number[]; hours: string }> {
+  const groups: Array<{ days: number[]; hours: string }> = [];
+  for (const day of weekOrder.filter((item) => draft.days.includes(item))) {
+    const { endTime, startTime } = dayHourOf(draft, day);
+    const hours = `${startTime} às ${endTime}`;
+    const same = groups.find((group) => group.hours === hours);
+    if (same) same.days.push(day);
+    else groups.push({ days: [day], hours });
+  }
+  return groups;
+}
+
+/** "Seu negócio em resumo": serviços por nome e os horários agrupados
+ * ("Terça a sexta, 09:00 às 18:00"), em vez de um parágrafo dia a dia. */
+function AgendaReadySummary({ draft }: { draft: OnboardingDraft }) {
+  const [others, setOthers] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    getProductServices()
+      .serviceCatalog.list()
+      .then((result) => {
+        if (!active) return;
+        setOthers(
+          result.items
+            .filter((item) => item.active && item.id !== draft.serviceId)
+            .map((item) => item.name),
+        );
+      })
+      // Sem a lista, o resumo mostra o primeiro serviço, que já é conhecido.
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [draft.serviceId]);
+
+  const names = [draft.serviceName, ...others].filter(Boolean);
+  const groups = hoursGroups(draft);
+  const serviceRows: Array<[string, string]> =
+    names.length > 1
+      ? [
+          [
+            `${names.length} serviços`,
+            names.length > 3
+              ? `${names.slice(0, 3).join(", ")} e mais ${names.length - 3}`
+              : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`,
+          ],
+        ]
+      : [
+          ["Serviço", draft.serviceName],
+          ["Duração", `${draft.serviceDuration} minutos`],
+          ["Preço", formatPrice(draft.servicePriceType, draft.servicePrice)],
+        ];
+  return (
+    <Summary
+      rows={[
+        ...serviceRows,
+        ...(groups.length > 1
+          ? groups.map((group): [string, string] => [
+              // "Sábado", e não "Só sábado": aqui a linha já é só dele.
+              group.days.length === 1
+                ? (weekdayLabels[group.days[0] ?? 0] ?? "")
+                : daysHead(group.days),
+              group.hours,
+            ])
+          : ([
+              ["Dias", daysHead(draft.days)],
+              ["Horário", groups[0]?.hours ?? ""],
+            ] satisfies Array<[string, string]>)),
+      ]}
+    />
+  );
 }
 
 function ServiceFields({
@@ -295,7 +409,6 @@ function ServiceFields({
                 hideSymbol
                 key={priceType}
                 placeholder="0,00"
-                required
                 onValueChange={(cents) => onChangePrice(centsToPrice(cents))}
               />
             </label>
@@ -306,18 +419,29 @@ function ServiceFields({
   );
 }
 
-function AdditionalServicesStepBody({ draft }: { draft: OnboardingDraft }) {
+function AdditionalServicesStepBody({
+  draft,
+  setDraft,
+}: {
+  draft: OnboardingDraft;
+  setDraft: (updater: (value: OnboardingDraft) => OnboardingDraft) => void;
+}) {
   const [items, setItems] = useState<Service[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [duration, setDuration] = useState(60);
-  const [priceType, setPriceType] = useState<PriceType>("FIXED");
-  const [price, setPrice] = useState("");
   const [busy, setBusy] = useState(false);
-  // O formulário de adicional valida só ao "Adicionar": o "Continuar" da
-  // etapa não o confere (`data-validation-scope`) e segue sem adicional.
-  const formScopeRef = useRef<HTMLDivElement>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const form = draft.additionalService;
+  const pending = hasPendingService(draft);
+  // Em branco, o formulário não impede o "Continuar" da etapa
+  // (`data-validation-scope`). Com algo digitado, ele é conferido e salvo.
+  const formRef = useRef<HTMLDivElement>(null);
+
+  function changeForm(change: Partial<AdditionalServiceDraft>) {
+    setDraft((current) => ({
+      ...current,
+      additionalService: { ...current.additionalService, ...change },
+    }));
+  }
 
   useEffect(() => {
     let active = true;
@@ -350,6 +474,7 @@ function AdditionalServicesStepBody({ draft }: { draft: OnboardingDraft }) {
       .filter((item) => item.active && item.id !== draft.serviceId)
       .map((item) => ({
         duration: item.durationMinutes ?? 0,
+        item,
         key: item.id,
         name: item.name,
         price: item.price,
@@ -357,37 +482,39 @@ function AdditionalServicesStepBody({ draft }: { draft: OnboardingDraft }) {
       })),
   ];
 
-  async function addService() {
+  async function reload() {
+    const refreshed = await getProductServices().serviceCatalog.list();
+    setItems(refreshed.items);
+  }
+
+  async function save() {
     setError(null);
-    if (formScopeRef.current && !applyInlineValidation(formScopeRef.current)) {
-      return;
-    }
+    if (formRef.current && !applyInlineValidation(formRef.current)) return;
     setBusy(true);
     try {
-      // Decisão de 2026-10-12: o onboarding não pergunta a cor. O adicional
-      // é criado por `PATCH /v1/onboarding` (sem `id`), que não exige cor —
-      // o servidor sorteia uma da paleta —, e a lista é relida em seguida.
-      const services = getProductServices();
-      await services.onboarding.update({
-        service: {
-          active: true,
-          durationMinutes: duration,
-          name,
-          price: priceRequiresValue(priceType)
-            ? Number(price.replace(",", "."))
-            : null,
-          priceType,
-        },
-      });
-      const refreshed = await services.serviceCatalog.list();
-      setItems(refreshed.items);
-      setName("");
-      setDuration(60);
-      setPriceType("FIXED");
-      setPrice("");
-      setFormOpen(false);
+      await saveAdditionalService(form);
+      await reload();
+      changeForm({ ...EMPTY_ADDITIONAL_SERVICE, id: undefined });
     } catch {
-      setError("Não foi possível adicionar este serviço.");
+      setError(
+        form.id
+          ? "Não foi possível salvar este serviço."
+          : "Não foi possível adicionar este serviço.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setError(null);
+    setBusy(true);
+    try {
+      await getProductServices().serviceCatalog.update(id, { active: false });
+      await reload();
+      setRemoving(null);
+    } catch {
+      setError("Não foi possível remover este serviço.");
     } finally {
       setBusy(false);
     }
@@ -397,15 +524,82 @@ function AdditionalServicesStepBody({ draft }: { draft: OnboardingDraft }) {
     <div className="onboarding-form">
       {listed.length > 0 && (
         <ul className="service-list">
-          {listed.map((item) => (
-            <li className="service-list-row" key={item.key}>
-              <span className="service-list-name">{item.name}</span>
+          {listed.map(({ item, ...service }) => (
+            <li className="service-list-row" key={service.key}>
+              <span className="service-list-name">{service.name}</span>
               <span className="service-list-meta">
-                {item.duration > 0
-                  ? `${item.duration} min`
+                {service.duration > 0
+                  ? `${service.duration} min`
                   : "Duração pendente"}{" "}
-                · <ListedPrice priceType={item.priceType} price={item.price} />
+                ·{" "}
+                <ListedPrice
+                  priceType={service.priceType}
+                  price={service.price}
+                />
               </span>
+              {removing === service.key && item ? (
+                <span className="service-list-actions" role="group">
+                  <button
+                    className="service-list-action"
+                    disabled={busy}
+                    type="button"
+                    onClick={() => setRemoving(null)}
+                  >
+                    Manter
+                  </button>
+                  <button
+                    className="service-list-action is-danger"
+                    disabled={busy}
+                    type="button"
+                    onClick={() => void remove(item.id)}
+                  >
+                    {busy ? "Removendo..." : `Remover ${service.name}`}
+                  </button>
+                </span>
+              ) : (
+                <span className="service-list-actions">
+                  {item ? (
+                    <>
+                      <button
+                        aria-label={`Editar ${service.name}`}
+                        className="service-list-action"
+                        disabled={busy}
+                        type="button"
+                        onClick={() =>
+                          changeForm({
+                            duration: item.durationMinutes ?? 60,
+                            id: item.id,
+                            name: item.name,
+                            open: true,
+                            price:
+                              item.price === null ? "" : String(item.price),
+                            priceType: item.priceType,
+                          })
+                        }
+                      >
+                        Editar
+                      </button>
+                      <button
+                        aria-label={`Remover ${service.name}`}
+                        className="service-list-action"
+                        disabled={busy}
+                        type="button"
+                        onClick={() => setRemoving(service.key)}
+                      >
+                        Remover
+                      </button>
+                    </>
+                  ) : (
+                    <Link
+                      aria-label={`Editar ${service.name}`}
+                      className="service-list-action"
+                      href="/onboarding/servico-nome"
+                    >
+                      Editar
+                    </Link>
+                  )}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -416,34 +610,46 @@ function AdditionalServicesStepBody({ draft }: { draft: OnboardingDraft }) {
           <span>{error}</span>
         </div>
       )}
-      {formOpen ? (
-        <div data-validation-scope="" ref={formScopeRef}>
+      {form.open ? (
+        <div
+          ref={formRef}
+          {...(pending ? {} : { "data-validation-scope": "" })}
+        >
           <ServiceFields
-            duration={duration}
-            name={name}
-            price={price}
-            priceType={priceType}
-            onChangeDuration={setDuration}
-            onChangeName={setName}
-            onChangePrice={setPrice}
-            onChangePriceType={setPriceType}
+            duration={form.duration}
+            key={form.id ?? "novo"}
+            name={form.name}
+            price={form.price}
+            priceType={form.priceType}
+            onChangeDuration={(duration) => changeForm({ duration })}
+            onChangeName={(name) => changeForm({ name })}
+            onChangePrice={(price) => changeForm({ price })}
+            onChangePriceType={(priceType) => changeForm({ priceType })}
           />
           <div className="onboarding-actions is-single">
             <button
               className="btn btn-secondary"
               disabled={busy}
               type="button"
-              onClick={() => setFormOpen(false)}
+              onClick={() =>
+                changeForm({ ...EMPTY_ADDITIONAL_SERVICE, id: undefined })
+              }
             >
               Cancelar
             </button>
             <button
-              className="btn btn-primary"
+              className="btn btn-secondary"
               disabled={busy}
               type="button"
-              onClick={() => void addService()}
+              onClick={() => void save()}
             >
-              {busy ? "Adicionando..." : "Adicionar"}
+              {form.id
+                ? busy
+                  ? "Salvando..."
+                  : "Salvar alterações"
+                : busy
+                  ? "Adicionando..."
+                  : "Adicionar"}
             </button>
           </div>
         </div>
@@ -451,7 +657,7 @@ function AdditionalServicesStepBody({ draft }: { draft: OnboardingDraft }) {
         <button
           className="service-add-button"
           type="button"
-          onClick={() => setFormOpen(true)}
+          onClick={() => changeForm({ ...EMPTY_ADDITIONAL_SERVICE, open: true })}
         >
           <Icon name="plus" />
           Adicionar outro serviço
@@ -590,6 +796,10 @@ function HoursStepBody({
   const rootRef = useRef<HTMLDivElement>(null);
   const customRef = useRef<HTMLButtonElement>(null);
   const previousOpen = useRef(open);
+  // Dias com horário próprio continuam valendo ao voltar para esta tela, e
+  // por isso aparecem nela: o que se grava é o que está à vista.
+  const base = `${draft.startTime} às ${draft.endTime}`;
+  const adjusted = hoursGroups(draft).filter((group) => group.hours !== base);
 
   // Só a troca de tela move o foco (não a abertura pela leitura): ao abrir, o
   // título "Horários por dia"; ao voltar, o cartão que abriu a tela.
@@ -629,6 +839,26 @@ function HoursStepBody({
               setDraft((current) => ({ ...current, startTime: value }))
             }
           />
+          {adjusted.length > 0 && (
+            <div className="hours-adjusted">
+              <p>
+                {adjusted
+                  .map(
+                    (group) => `${daysHead(group.days)}: ${group.hours}`,
+                  )
+                  .join(" · ")}
+              </p>
+              <button
+                className="hours-copy"
+                type="button"
+                onClick={() =>
+                  setDraft((current) => ({ ...current, dayHours: {} }))
+                }
+              >
+                Usar o mesmo horário em todos os dias
+              </button>
+            </div>
+          )}
           <button
             aria-describedby={`${customId}-hint`}
             aria-labelledby={`${customId}-title`}
@@ -642,7 +872,9 @@ function HoursStepBody({
                 Personalizar dias diferentes
               </span>
               <span className="hours-custom-hint" id={`${customId}-hint`}>
-                Ex.: sábado até mais cedo
+                {adjusted.length > 0
+                  ? "Rever os dias que você ajustou"
+                  : "Ex.: sábado até mais cedo"}
               </span>
             </span>
             <Icon name="chevron-right" />
@@ -686,7 +918,7 @@ export function scheduleStepBody(
       />
     );
   if (scenario === "servicos-adicionais")
-    return <AdditionalServicesStepBody draft={draft} />;
+    return <AdditionalServicesStepBody draft={draft} setDraft={setDraft} />;
   if (scenario === "dias-de-atendimento")
     return (
       <div className="onboarding-form">
@@ -711,23 +943,21 @@ export function scheduleStepBody(
     return (
       <HoursStepBody dayView={hoursDayView} draft={draft} setDraft={setDraft} />
     );
-  return (
-    <Summary
-      rows={[
-        ["Serviço", draft.serviceName],
-        ["Duração", `${draft.serviceDuration} minutos`],
-        ["Preço", formatPrice(draft.servicePriceType, draft.servicePrice)],
-        [
-          "Dias",
-          weekOrder
-            .filter((day) => draft.days.includes(day))
-            .map((day) => weekdayLabels[day])
-            .join(", "),
-        ],
-        ["Horário", summarizeHours(draft)],
-      ]}
-    />
-  );
+  return <AgendaReadySummary draft={draft} />;
+}
+
+/** Uma regra por dia com o intervalo daquele dia, personalizado ou não
+ * (Goal065/WU-03) — nunca só o intervalo compartilhado. */
+function availabilityRules(draft: OnboardingDraft, active: boolean) {
+  return draft.days.map((dayOfWeek) => {
+    const hours = dayHourOf(draft, dayOfWeek);
+    return {
+      active,
+      dayOfWeek,
+      endTime: hours.endTime,
+      startTime: hours.startTime,
+    };
+  });
 }
 
 export async function persistScheduleStep(
@@ -747,49 +977,50 @@ export async function persistScheduleStep(
       ctx.go("importacao");
       return;
     case "servico-nome": {
-      const requiresPrice = priceRequiresValue(ctx.draft.servicePriceType);
-      const price = requiresPrice
-        ? Number(ctx.draft.servicePrice.replace(",", "."))
-        : null;
       // Os quatro tipos gravam e releem sem conversão: um serviço lido como
       // STARTING_AT continua STARTING_AT ao gravar (Goal065/WU-03).
       await onboarding.update({
-        service: {
-          active: true,
-          durationMinutes: ctx.draft.serviceDuration,
+        service: servicePayload({
+          duration: ctx.draft.serviceDuration,
           id: ctx.draft.serviceId,
           name: ctx.draft.serviceName,
-          price,
+          price: ctx.draft.servicePrice,
           priceType: ctx.draft.servicePriceType,
-        },
+        }),
       });
       await ctx.refresh();
       ctx.go("servicos-adicionais");
       return;
     }
     case "servicos-adicionais":
+      // O que está digitado é salvo antes de avançar; em branco, segue.
+      if (hasPendingService(ctx.draft)) {
+        await saveAdditionalService(ctx.draft.additionalService);
+        ctx.clearAdditionalService?.();
+        await ctx.refresh();
+      }
       ctx.go("dias-de-atendimento");
       return;
     // "Nenhum dia" e "fim antes do início" são decididos no campo, por
     // `applyInlineValidation`, antes de chegar aqui.
+    // Os dias ficam gravados já aqui, para uma recarga em "Horários" não os
+    // trocar por segunda a sexta. Sem horário confirmado, entram inativos: a
+    // IA não oferece e a retomada volta para esta etapa.
     case "dias-de-atendimento":
+      await onboarding.update({
+        availability: {
+          timezone: ctx.draft.timezone,
+          rules: availabilityRules(ctx.draft, ctx.draft.hoursValid),
+        },
+      });
+      await ctx.refresh();
       ctx.go("horarios");
       return;
     case "horarios": {
       await onboarding.update({
         availability: {
           timezone: ctx.draft.timezone,
-          // Uma regra por dia com o intervalo daquele dia, personalizado ou
-          // não (Goal065/WU-03) — nunca só o intervalo compartilhado.
-          rules: ctx.draft.days.map((dayOfWeek) => {
-            const hours = dayHourOf(ctx.draft, dayOfWeek);
-            return {
-              active: true,
-              dayOfWeek,
-              endTime: hours.endTime,
-              startTime: hours.startTime,
-            };
-          }),
+          rules: availabilityRules(ctx.draft, true),
         },
       });
       await ctx.refresh();

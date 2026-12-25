@@ -590,7 +590,7 @@ describe("Goal074: faixa de estado quando a IA não está ativa", () => {
     ).toBeVisible();
   });
 
-  test("OFF com checklist incompleto: 'IA inativa', com o checklist visível", async () => {
+  test("OFF com checklist incompleto: 'IA desligada', com o checklist visível", async () => {
     dashboardGet.mockResolvedValue(
       dashboardWithCapabilities(incompleteCapabilities()),
     );
@@ -598,7 +598,7 @@ describe("Goal074: faixa de estado quando a IA não está ativa", () => {
 
     const { container } = await renderHome();
 
-    await expectSingleBand(container, "IA inativa");
+    await expectSingleBand(container, "IA desligada");
     expect(screen.queryByText("IA pausada")).toBeNull();
     expect(
       screen.getByRole("heading", { level: 2, name: "Ative sua IA" }),

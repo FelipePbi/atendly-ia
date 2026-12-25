@@ -10,16 +10,18 @@ import {
   getProductServices,
   useProductRuntime,
 } from "@/shared/runtime/ProductRuntime";
+import { Dialog } from "@/shared/ui/Dialog";
 
 import { blockForScenario, onboardingFlow } from "./blocks";
 import { skipActivationTestStep } from "./blocks/activation-test";
-import { effectiveTone, toneLabel } from "./blocks/ai";
+import { effectiveTone, markDemoSeen, toneLabel } from "./blocks/ai";
 import {
   onboardingError,
   stepBodyByBlock,
   stepPersistByBlock,
 } from "./blocks/registry";
 import {
+  hasPendingService,
   hoursStepDescription,
   skipImportAndGoToScratch,
 } from "./blocks/schedule";
@@ -27,6 +29,7 @@ import {
   ActionCard,
   applyInlineValidation,
   applyServerFieldErrors,
+  clearFixedErrors,
 } from "./blocks/shared";
 import {
   completeWithoutWhatsapp,
@@ -34,7 +37,11 @@ import {
   skipWhatsappStep,
 } from "./blocks/whatsapp";
 import { OnboardingImportStep } from "./OnboardingImportStep";
-import { RuntimeMessage, useOnboardingRuntime } from "./OnboardingRuntime";
+import {
+  EMPTY_ADDITIONAL_SERVICE,
+  RuntimeMessage,
+  useOnboardingRuntime,
+} from "./OnboardingRuntime";
 import { type OnboardingBack, OnboardingShell } from "./OnboardingShell";
 import { type OnboardingScenario, onboardingScenarios } from "./scenarios";
 
@@ -57,6 +64,8 @@ export function OnboardingScreen({
   } = useOnboardingRuntime();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exitOpen, setExitOpen] = useState(false);
+  const closeExit = useCallback(() => setExitOpen(false), []);
   // Só lido em whatsapp-conectar: enquanto falso, a etapa não tem rodapé. Quem
   // avança é a conexão, e as ações são as do painel (D-214).
   const [whatsappConnected, setWhatsappConnected] = useState(false);
@@ -143,6 +152,12 @@ export function OnboardingScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [importWithoutSource]);
 
+  // Erro corrigido sai da tela na hora, sem esperar o próximo envio.
+  useEffect(() => {
+    const form = document.querySelector<HTMLElement>("form.onboarding-column");
+    if (form) clearFixedErrors(form);
+  }, [draft]);
+
   if (loading || importWithoutSource)
     return <RuntimeMessage message="Carregando sua configuração..." />;
   if (loadError) {
@@ -154,6 +169,7 @@ export function OnboardingScreen({
   const isSistemaAtual = scenario === "sistema-atual";
   const isQuandoImportar = scenario === "quando-importar";
   const isServicoNome = scenario === "servico-nome";
+  const isAdditionalServices = scenario === "servicos-adicionais";
   const isAiDemo = scenario === "demonstracao-da-ia";
   const isToneStep = scenario === "tom-da-ia";
   const isWhatsappIntro = scenario === "whatsapp";
@@ -169,7 +185,7 @@ export function OnboardingScreen({
   // "endereco" é condicional (só existe para Local próprio) e por isso fica
   // fora de onboardingFlow; e o passo anterior de "sistema-atual" depende da
   // mesma escolha. "quando-importar" também é condicional (só existe para
-  // quem respondeu "Sim, quero importar"), e volta sempre para
+  // quem respondeu "Sim, importar do Minha Agenda"), e volta sempre para
   // "sistema-atual". Os três precisam de Voltar calculado pelo rascunho ou
   // pelo cenário, não pela posição fixa no array.
   const previous: OnboardingScenario | undefined =
@@ -193,16 +209,13 @@ export function OnboardingScreen({
     isWhatsappConclusion
   );
   // Conectado, o espaço do chevron fica vazio, como no quadro 4.4. Na tela
-  // "Horários por dia" o chevron volta ao horário-base, na mesma etapa, e
-  // devolve os dias ao intervalo-base (o que se grava é o que está na tela).
+  // "Horários por dia" o chevron volta ao horário-base, na mesma etapa, e os
+  // dias ajustados continuam valendo: a tela de lá os mostra.
   const back: OnboardingBack | undefined = isWelcomeStep
     ? { disabled: true }
     : inHoursDayView
       ? {
-          onClick: () => {
-            setDraft((current) => ({ ...current, dayHours: {} }));
-            setHoursDayViewOpen(false);
-          },
+          onClick: () => setHoursDayViewOpen(false),
         }
       : showsBack && previous && !inConnectedPhase
         ? { href: `/onboarding/${previous}` }
@@ -245,6 +258,11 @@ export function OnboardingScreen({
     setError(null);
     try {
       await stepPersistByBlock[blockId](scenario, {
+        clearAdditionalService: () =>
+          setDraft((current) => ({
+            ...current,
+            additionalService: EMPTY_ADDITIONAL_SERVICE,
+          })),
         draft,
         go,
         refresh,
@@ -347,10 +365,42 @@ export function OnboardingScreen({
     router.replace("/login");
   }
 
+  // "Sair" encerra a sessão: no celular é só um ícone ao lado da barra, então
+  // pergunta antes.
+  const exitDialog = (
+    <Dialog open={exitOpen} title="Sair da configuração?" onClose={closeExit}>
+      <p>
+        O que você já preencheu fica salvo. Para continuar, é só entrar de novo.
+      </p>
+      <div className="modal-actions">
+        <button
+          className="btn btn-secondary"
+          type="button"
+          onClick={() => void logout()}
+        >
+          Sair
+        </button>
+        <button className="btn btn-primary" type="button" onClick={closeExit}>
+          Continuar configurando
+        </button>
+      </div>
+    </Dialog>
+  );
+
   // A importação tem as próprias telas, formulários e títulos (Goal066): a
   // etapa usa só a barra superior do onboarding, sem o formulário da etapa.
   if (scenario === "importacao") {
-    return <OnboardingImportStep go={go} onExit={() => void logout()} />;
+    return (
+      <>
+        <OnboardingImportStep
+          busy={busy}
+          go={go}
+          onExit={() => setExitOpen(true)}
+          onStartFromScratch={() => void chooseWithoutImportNow()}
+        />
+        {exitDialog}
+      </>
+    );
   }
 
   const actions = isWelcomeStep ? (
@@ -364,8 +414,20 @@ export function OnboardingScreen({
         Seu progresso fica salvo a cada etapa.
       </p>
     </>
-  ) : isAiDemo &&
-    !demoDone ? null : isSistemaAtual ? // Os dois cards do corpo já são a ação (QA O-19, O-22): não há
+  ) : isAiDemo && !demoDone ? (
+    // A conversa leva uns 17 s até o "Continuar": quem não quer esperar segue.
+    <button
+      className="onboarding-link-action"
+      disabled={busy}
+      type="button"
+      onClick={() => {
+        markDemoSeen();
+        go("tom-da-ia");
+      }}
+    >
+      Pular demonstração
+    </button>
+  ) : isSistemaAtual ? // Os dois cards do corpo já são a ação (QA O-19, O-22): não há
   // "Continuar" aqui; a volta é o chevron do topo.
   null : isQuandoImportar ? (
     // Principal primeiro, como no protótipo (quadro 2.2), no DOM e na tela.
@@ -489,9 +551,21 @@ export function OnboardingScreen({
       </Link>
     </>
   ) : inConsentPhase ? (
-    <button className="btn btn-primary" disabled={!consentReady} type="submit">
-      Continuar
-    </button>
+    <>
+      <button
+        aria-describedby={consentReady ? undefined : "consent-pending"}
+        className="btn btn-primary"
+        disabled={!consentReady}
+        type="submit"
+      >
+        Continuar
+      </button>
+      {!consentReady && (
+        <p className="onboarding-actions-note" id="consent-pending">
+          Marque o aceite e responda à pergunta para continuar.
+        </p>
+      )}
+    </>
   ) : inConnectedPhase ? (
     // Quadro 4.4: "Sim, continuar" em largura total e, embaixo, o link de
     // número errado. A folha de desconexão é a de hoje e pede confirmação.
@@ -555,12 +629,15 @@ export function OnboardingScreen({
               ? "Salvar serviço"
               : inHoursDayView
                 ? "Salvar horários"
-                : "Continuar"}
+                : isAdditionalServices && hasPendingService(draft)
+                  ? "Salvar serviço e continuar"
+                  : "Continuar"}
       </button>
     </>
   );
 
   return (
+    <>
     <OnboardingShell
       actions={actions}
       actionsStacked={
@@ -578,10 +655,10 @@ export function OnboardingScreen({
           <div className="choice-grid">
             <ActionCard
               accent
-              copy="Trazemos seus serviços, clientes e agendamentos para a Avenly."
+              copy="Se você usa o Minha Agenda, trazemos seus serviços, clientes e agendamentos."
               disabled={busy}
               icon={<Icon name="import" />}
-              title="Sim, quero importar"
+              title="Sim, importar do Minha Agenda"
               onClick={() => go("quando-importar")}
             />
             <ActionCard
@@ -621,10 +698,12 @@ export function OnboardingScreen({
       description={description}
       error={error}
       eyebrow={eyebrow}
-      onExit={() => void logout()}
+      onExit={() => setExitOpen(true)}
       onSubmit={(event) => void submit(event)}
       scenario={scenario}
       title={title}
     />
+      {exitDialog}
+    </>
   );
 }

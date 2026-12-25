@@ -65,13 +65,13 @@ export const onboardingScenarios = {
   horarios: [
     "Sua agenda",
     "Qual é seu horário de atendimento?",
-    "Pausas e bloqueios você configura depois.",
+    "Pausas e folgas você configura depois. Feriado conta como dia normal.",
     "hours",
   ],
   "agenda-avenly-pronta": [
     "Agenda configurada",
     "Sua Agenda Avenly está pronta",
-    "Serviço e disponibilidade foram salvos.",
+    "Seus serviços e horários foram salvos.",
     "ready",
   ],
   "demonstracao-da-ia": [

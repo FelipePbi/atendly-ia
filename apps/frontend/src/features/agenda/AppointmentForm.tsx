@@ -34,7 +34,7 @@ import {
 } from "@/shared/ui/pickers/dateTime";
 import { TimePicker } from "@/shared/ui/pickers/TimePicker";
 
-import { appointmentHref } from "./agendaLinks";
+import { appointmentHref, internalReturnTo } from "./agendaLinks";
 import {
   forgetAgendaChanges,
   recalledCalendar,
@@ -50,20 +50,22 @@ import {
   formatMoney,
   ReadOnlyState,
 } from "./AppointmentFlowShell";
+import { bookingError, useAttemptKey } from "./bookingRules";
 import { occupyingEntries } from "./ConflictPanel";
 import {
   holdLostMessage,
   isHoldLostError,
   isSlotConflictError,
-  newIdempotencyKey,
   useHoldSession,
 } from "./holdSession";
 import { MoreServicesSheet } from "./MoreServicesSheet";
 import {
   CustomerField,
   durationLabel,
+  isPhoneIncomplete,
   MOST_USED_SERVICES,
   personLabel,
+  sameNameCustomers,
   servicesByUsage,
   weekdayShort,
 } from "./NewAppointmentFields";
@@ -97,6 +99,8 @@ type AppointmentFormProps = {
   initialDate?: string;
   /** "Repetir este atendimento" já ligado (o link antigo `/agenda/serie`, D-171). */
   initialRepeat?: boolean;
+  /** `?voltar=`: de onde a pessoa veio (o perfil da cliente); só caminho interno. */
+  returnTo?: string;
 };
 
 /**
@@ -116,9 +120,11 @@ export function AppointmentForm({
   customerId,
   initialDate,
   initialRepeat = false,
+  returnTo,
 }: AppointmentFormProps = {}) {
   const router = useRouter();
   const hold = useHoldSession();
+  const attemptKey = useAttemptKey();
   // Vindo da Agenda, o calendário e as listas já estão na memória da aba
   // (D-167; a folha do "+ Novo" as pré-lê, D-168): a tela abre pronta, e a
   // leitura abaixo revalida no lugar.
@@ -154,6 +160,9 @@ export function AppointmentForm({
   const [customerPhone, setCustomerPhone] = useState("");
   // Nome digitado assumido como cliente novo (saiu do campo ou "Cadastrar").
   const [nameCommitted, setNameCommitted] = useState(false);
+  // Nome igual ao de quem já está cadastrada: só vira cadastro novo quando a
+  // pessoa pede, com este nome exato (2026-12-25).
+  const [duplicateName, setDuplicateName] = useState<string | null>(null);
   // Recorrência no próprio agendamento (D-171, pedido de 2026-10-12): a
   // revisão reserva um horário por ocorrência; as reservas vivas ficam fora
   // do render para serem liberadas ao sair da tela.
@@ -164,7 +173,14 @@ export function AppointmentForm({
     SeriesOccurrencePreview[] | null
   >(null);
   const seriesHoldsRef = useRef<string[]>([]);
-  useEffect(() => () => releaseHolds(seriesHoldsRef.current), []);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      void releaseHolds(seriesHoldsRef.current);
+    };
+  }, []);
   // O horário não vem junto: ele é escolhido entre os livres do serviço, e
   // escolher reserva (hold); só o dia é pré-preenchido.
   const [date, setDate] = useState(() =>
@@ -174,6 +190,11 @@ export function AppointmentForm({
   );
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  // Falha da consulta não é falta de vaga: a tela dizia "Nenhum horário
+  // disponível" sem ter lido a agenda (revisão de 2026-12-25).
+  const [slotsFailed, setSlotsFailed] = useState(false);
+  // Relê os horários do mesmo dia: depois de uma recusa e em "Tentar novamente".
+  const [slotsVersion, setSlotsVersion] = useState(0);
   const [startTime, setStartTime] = useState("");
   const [manualTime, setManualTime] = useState("");
   const [showManual, setShowManual] = useState(false);
@@ -314,21 +335,16 @@ export function AppointmentForm({
       )
       .then((result) => {
         setSlots(result.filter((slot) => slot.date === date));
+        setSlotsFailed(false);
       })
-      .catch((caught: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            requestError(
-              caught,
-              "Não foi possível consultar os horários disponíveis.",
-            ),
-          );
+      .catch(() => {
+        if (!controller.signal.aborted) setSlotsFailed(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setSlotsLoading(false);
       });
     return () => controller.abort();
-  }, [calendar, date, durationKey, serviceKey]);
+  }, [calendar, date, durationKey, serviceKey, slotsVersion]);
 
   const colors = serviceColorMap(services?.items);
   const selectableServices = (services?.items ?? []).filter(
@@ -383,9 +399,16 @@ export function AppointmentForm({
     : undefined;
   // Telefone não identifica ninguém aqui: uma pessoa já cadastrada é agendada
   // pelo próprio ID, mesmo sem telefone nenhum no perfil.
+  const newName = customerName.trim();
+  const sameName = selectedCustomer
+    ? []
+    : sameNameCustomers(customers, newName);
+  const newCustomerReady =
+    newName.length > 0 && (sameName.length === 0 || duplicateName === newName);
+  const phoneIncomplete = !selectedCustomer && isPhoneIncomplete(customerPhone);
   const identityReady = selectedCustomer
     ? true
-    : customerName.trim().length > 0;
+    : newCustomerReady && !phoneIncomplete;
   const serviceReady = other ? otherReady : serviceIds.length > 0;
   const canSubmit =
     identityReady &&
@@ -397,7 +420,9 @@ export function AppointmentForm({
     hold.phase !== "reserving" &&
     hold.phase !== "expired";
   const blockedReason = !identityReady
-    ? "Escolha ou cadastre o cliente."
+    ? phoneIncomplete && newCustomerReady
+      ? "Complete o telefone com DDD ou deixe em branco."
+      : "Escolha ou cadastre o cliente."
     : !serviceReady
       ? other
         ? "Informe o título e a duração do atendimento."
@@ -464,7 +489,7 @@ export function AppointmentForm({
   const serviceChosen = other || serviceIds.length > 0;
   const customerChosen = selectedCustomer
     ? true
-    : nameCommitted && customerName.trim().length > 0;
+    : nameCommitted && newCustomerReady;
   // Com o horário escolhido, "Repetir este atendimento" (D-171); "Outro, sem
   // cadastro" não repete, porque a série exige serviço cadastrado.
   const readyStage = !customerChosen
@@ -539,6 +564,10 @@ export function AppointmentForm({
   }
 
   function commitName(fromChoice: boolean) {
+    // Sair do campo com o nome de quem já é cadastrada não decide nada: a tela
+    // pergunta quem é. Só o botão cadastra outra com o mesmo nome.
+    if (sameName.length > 0 && !fromChoice) return;
+    if (fromChoice) setDuplicateName(newName);
     setNameCommitted(true);
     if (!fromChoice || shownStage >= 1) return;
     pendingFocusRef.current = () =>
@@ -576,7 +605,7 @@ export function AppointmentForm({
       setSeriesPreview(result);
     } catch (caught) {
       setError(
-        requestError(caught, "Não foi possível revisar os agendamentos."),
+        bookingError(caught, "Não foi possível revisar os agendamentos."),
       );
     } finally {
       setBusy(false);
@@ -584,30 +613,40 @@ export function AppointmentForm({
   }
 
   /** "Voltar": nada é criado, as reservas da revisão voltam e o horário escolhido é reservado de novo. */
-  function closeReview() {
-    releaseHolds(seriesHoldsRef.current);
-    seriesHoldsRef.current = [];
-    setSeriesPreview(null);
-    if (startTime) void chooseTime(startTime);
+  async function closeReview() {
+    await dropReview();
+    if (startTime && mountedRef.current) await chooseTime(startTime);
   }
 
   async function retryReview() {
-    releaseHolds(seriesHoldsRef.current);
+    await dropReview();
+    if (mountedRef.current) await reviewSeries();
+  }
+
+  /**
+   * Fecha a revisão e espera as reservas dela caírem: pedir o horário antes
+   * disso batia na reserva da própria tela, e a agenda recusava um horário
+   * livre (revisão de 2026-12-25).
+   */
+  async function dropReview() {
+    const holds = seriesHoldsRef.current;
     seriesHoldsRef.current = [];
     setSeriesPreview(null);
-    await reviewSeries();
+    setBusy(true);
+    await releaseHolds(holds);
+    setBusy(false);
   }
 
   function finishSeries(created: Appointment[], leftover: string[]) {
     // As reservas confirmadas viraram atendimento; só as das datas puladas
     // ainda existem.
-    releaseHolds(leftover);
+    void releaseHolds(leftover);
     seriesHoldsRef.current = [];
     forgetAgendaChanges();
     const first = created[0];
     if (!first) return;
     rememberAppointment(first);
-    router.replace(appointmentHref(first.id));
+    router.replace(appointmentHref(first.id, returnTo));
   }
 
   function swapCustomer() {
@@ -698,11 +737,14 @@ export function AppointmentForm({
         await openConflict(time);
         return;
       }
-      setError(requestError(caught, "Não foi possível reservar o horário."));
+      setError(bookingError(caught, "Não foi possível reservar o horário."));
     }
   }
 
   async function openConflict(time: string, reason = "") {
+    // A agenda mudou desde a última leitura: sem reler, o horário recusado e
+    // os vizinhos continuavam oferecidos como livres (2026-12-25).
+    setSlotsVersion((current) => current + 1);
     setShowManual(false);
     setConflict({
       entries: null,
@@ -755,18 +797,22 @@ export function AppointmentForm({
       };
       const appointment = await getProductServices().calendar.createAppointment(
         input,
-        newIdempotencyKey(),
+        attemptKey(input),
       );
       // O que a Agenda leu antes da criação deixou de valer (D-167).
       forgetAgendaChanges();
       rememberAppointment(appointment);
-      router.replace(appointmentHref(appointment.id));
+      // O botão segue ocupado até a tela sair: liberado antes, um segundo
+      // toque numa rede lenta era lido como outro pedido (2026-12-25).
+      router.replace(appointmentHref(appointment.id, returnTo));
     } catch (caught) {
+      setBusy(false);
       if (isHoldLostError(caught)) {
         hold.markLost();
         setStartTime("");
         setConflict(null);
         setError(holdLostMessage(caught));
+        setSlotsVersion((current) => current + 1);
         return;
       }
       if (isSlotRefusal(caught)) {
@@ -774,9 +820,7 @@ export function AppointmentForm({
         await openConflict(startTime, overlapReason);
         return;
       }
-      setError(requestError(caught, "Não foi possível criar o agendamento."));
-    } finally {
-      setBusy(false);
+      setError(bookingError(caught, "Não foi possível criar o agendamento."));
     }
   }
 
@@ -804,20 +848,26 @@ export function AppointmentForm({
     setFocusTimeRequest((current) => current + 1);
   }
 
+  // Com o rodapé na tela, a mensagem fica junto do botão que falhou. No topo do
+  // formulário ela ficava fora da vista no celular, e a pessoa não sabia que
+  // nada tinha sido marcado (revisão de 2026-12-25).
+  const errorNotice = error && (
+    <p className="form-error" role="alert">
+      {error}
+    </p>
+  );
+
   return (
     <AppointmentFlowShell
       agendaBar={false}
       appointmentRoute={{ date }}
+      backHref={internalReturnTo(returnTo) ?? "/agenda"}
       calendar={calendar}
       closeLabel="Fechar novo agendamento"
       loading={loading}
       title="Novo agendamento"
     >
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+      {shownStage < 2 && errorNotice}
       {!loading && calendar && !calendar.capabilities.createAppointments ? (
         <ReadOnlyState operation="criar agendamentos" />
       ) : (
@@ -854,6 +904,8 @@ export function AppointmentForm({
                   onPhone={setCustomerPhone}
                   onSwap={swapCustomer}
                   phone={customerPhone}
+                  phoneIncomplete={phoneIncomplete}
+                  sameName={duplicateName === newName ? [] : sameName}
                   selected={selectedCustomer}
                 />
               </div>
@@ -1116,6 +1168,22 @@ export function AppointmentForm({
                         </p>
                       ) : slotsLoading ? (
                         <p>Consultando disponibilidade…</p>
+                      ) : slotsFailed ? (
+                        <div className="agenda-new-slots-failed" role="alert">
+                          <p>
+                            Não foi possível consultar os horários disponíveis.
+                          </p>
+                          <button
+                            className="btn btn-secondary"
+                            onClick={() => {
+                              setSlotsLoading(true);
+                              setSlotsVersion((current) => current + 1);
+                            }}
+                            type="button"
+                          >
+                            Tentar novamente
+                          </button>
+                        </div>
                       ) : slots.length === 0 ? (
                         <p className="muted">
                           Nenhum horário disponível para esta seleção.
@@ -1268,6 +1336,11 @@ export function AppointmentForm({
                   loading={conflict.loading}
                   startTime={conflict.startTime}
                 />
+                {repeating && (
+                  <p className="agenda-new-once" role="status">
+                    O encaixe não se repete: só este atendimento será criado.
+                  </p>
+                )}
                 <div className="agenda-new-block">
                   <label className="label" htmlFor="agenda-new-reason">
                     Motivo do encaixe
@@ -1313,6 +1386,7 @@ export function AppointmentForm({
                       <span className="label">Observações</span>
                       <textarea
                         className="input agenda-new-textarea"
+                        maxLength={2_000}
                         onChange={(event) => setComments(event.target.value)}
                         rows={3}
                         value={comments}
@@ -1334,6 +1408,7 @@ export function AppointmentForm({
             )}
             {shownStage < 2 ? null : conflict ? (
               <div className="agenda-new-footer is-conflict">
+                {errorNotice}
                 <Button
                   className="agenda-new-cta"
                   disabled={conflict.loading}
@@ -1355,6 +1430,7 @@ export function AppointmentForm({
               </div>
             ) : (
               <div className={clsx("agenda-new-footer", enterClass(2))}>
+                {errorNotice}
                 <p className="agenda-hold-status" role="status">
                   {!other && hold.phase !== "none"
                     ? holdNotice(hold, calendar?.timezone)
@@ -1391,7 +1467,8 @@ export function AppointmentForm({
                 }
                 intervalDays={intervalDays}
                 occurrences={seriesPreview}
-                onBack={closeReview}
+                maxLeadDays={availabilitySettings?.maxLeadDays}
+                onBack={() => void closeReview()}
                 onConfirmed={finishSeries}
                 onRetry={() => void retryReview()}
                 serviceIds={serviceIds}
@@ -1464,6 +1541,8 @@ export async function readOccupancy(
 
 export interface AgreementTotal {
   amount: number | null;
+  /** Sem valor porque algum serviço é "sob consulta", não por falta do preço. */
+  onRequest?: boolean;
   type: "FIXED" | "STARTING_AT" | "NONE";
 }
 
@@ -1482,14 +1561,20 @@ export function agreementTotal(
     (item) =>
       item.priceType === "ON_REQUEST" || item.priceType === "NOT_INFORMED",
   );
-  if (hasUnpriced) return { amount: null, type: "NONE" };
+  if (hasUnpriced)
+    return {
+      amount: null,
+      onRequest: items.some((item) => item.priceType === "ON_REQUEST"),
+      type: "NONE",
+    };
   const amount = items.reduce((sum, item) => sum + (item.price ?? 0), 0);
   const allFixed = items.every((item) => item.priceType === "FIXED");
   return { amount, type: allFixed ? "FIXED" : "STARTING_AT" };
 }
 
 export function totalLabel(total: AgreementTotal): string {
-  if (total.type === "NONE" || total.amount === null) return "Sob consulta";
+  if (total.type === "NONE" || total.amount === null)
+    return total.onRequest ? "Sob consulta" : "Sem preço informado";
   if (total.type === "STARTING_AT") {
     return `A partir de ${formatMoney(total.amount)}`;
   }

@@ -531,6 +531,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       if (persisted.status === "CANCELLED") {
         return this.commitAppointment(transaction, persisted, commit);
       }
+      assertCanCancel(persisted, input.policyExemption);
       // Depois do atalho de replay acima: cancelar o que ja esta cancelado
       // nunca esbarra na politica, porque nao ha segundo efeito para conferir
       // antecedencia (Goal073).
@@ -1033,6 +1034,27 @@ function assertCanReschedule(appointment: AppointmentRecord): void {
       { status: appointment.status },
     );
   }
+}
+
+/**
+ * Atendimento concluido ou com falta ja aconteceu (revisao de 2026-12-25):
+ * cancelar um concluido avisava a cliente recem-atendida de que o horario tinha
+ * sido cancelado e tirava o valor do faturamento. Se ela nao veio, a correcao e
+ * a falta. A limpeza do teste de ativacao continua livre: o atendimento dela e
+ * de teste e pode ter sido concluido sozinho antes da limpeza.
+ */
+function assertCanCancel(
+  appointment: AppointmentRecord,
+  exemption?: "ACTIVATION_TEST_CLEANUP",
+): void {
+  if (appointment.status === "CONFIRMED") return;
+  if (exemption === "ACTIVATION_TEST_CLEANUP") return;
+  throw new AppError(
+    "APPOINTMENT_CANCEL_INVALID",
+    `Appointment with status ${appointment.status} cannot be cancelled.`,
+    409,
+    { status: appointment.status },
+  );
 }
 
 /**

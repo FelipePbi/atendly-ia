@@ -153,7 +153,7 @@ describe("BlockForm: bloqueio e compromisso pessoal são coisas distintas", () =
     await waitFor(() => expect(createTimeBlock).toHaveBeenCalledTimes(1));
     expect(createTimeBlock.mock.calls[0][0]).toMatchObject({ kind: "BLOCK" });
     expect(
-      await screen.findByText("Bloqueio operacional confirmado"),
+      await screen.findByText("Bloqueio confirmado"),
     ).toBeVisible();
   });
 
@@ -246,7 +246,7 @@ describe("BlockSeriesForm: série finita com exatamente um término", () => {
 
     expect(
       await screen.findByText(
-        "2 ocorrência(s) cobrem um atendimento confirmado",
+        "2 datas já têm atendimento marcado",
       ),
     ).toBeVisible();
     expect(screen.getByText("28 de setembro de 2026")).toBeVisible();
@@ -277,7 +277,7 @@ describe("BlockSeriesForm: série finita com exatamente um término", () => {
     await screen.findByRole("heading", { name: "Criar série de bloqueio" });
     await user.click(screen.getByRole("checkbox", { name: "Seg" }));
     await user.click(screen.getByRole("button", { name: "Criar série" }));
-    await screen.findByText("1 ocorrência(s) cobrem um atendimento confirmado");
+    await screen.findByText("1 data já tem atendimento marcado");
 
     await user.click(
       screen.getByRole("button", { name: "Forçar sobreposição" }),
@@ -322,6 +322,7 @@ describe("OccurrenceActions: esta ocorrência não é a série a partir daqui", 
     await user.click(
       screen.getByRole("button", { name: "Remover esta ocorrência" }),
     );
+    await user.click(screen.getByRole("button", { name: "Remover" }));
 
     await waitFor(() =>
       expect(removeBlockOccurrence).toHaveBeenCalledWith("block-1"),
@@ -343,10 +344,12 @@ describe("OccurrenceActions: esta ocorrência não é a série a partir daqui", 
     await user.click(
       screen.getByRole("button", { name: "Remover a série a partir daqui" }),
     );
+    // Nada some antes da resposta, e a pergunta diz desde quando.
+    expect(removeBlockSeries).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /^Remover/ }));
 
-    await waitFor(() =>
-      expect(removeBlockSeries).toHaveBeenCalledWith("series-1"),
-    );
+    await waitFor(() => expect(removeBlockSeries).toHaveBeenCalledTimes(1));
+    expect(removeBlockSeries.mock.calls[0]?.[0]).toBe("series-1");
     expect(removeBlockOccurrence).not.toHaveBeenCalled();
   });
 

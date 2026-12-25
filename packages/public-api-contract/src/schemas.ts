@@ -533,6 +533,12 @@ export function isActiveAppointmentStatus(status: string): boolean {
   return normalized !== "CANCELLED" && normalized !== "NO_SHOW";
 }
 
+/** Observação interna do agendamento, depois de `POST /comments`. */
+export const appointmentCommentsSchema = z.object({
+  id: z.string().min(1),
+  comments: z.string().nullable(),
+});
+
 /** Ciclo de vida devolvido pelas rotas de conclusão, falta, valor e presença. */
 export const appointmentLifecycleSchema = z.object({
   id: z.string().min(1),
@@ -614,6 +620,8 @@ export const appointmentEventSchema = z.object({
     "OVERLAP_OVERRIDE",
     // Duração dos serviços ajustada depois de marcado (D-207).
     "DURATION_CHANGED",
+    // Observação interna alterada depois de marcado.
+    "COMMENTS_CHANGED",
   ]),
   source: z.enum(["AI", "USER", "SYSTEM", "INTEGRATION"]),
   actor: z.string().nullable(),
@@ -1645,6 +1653,7 @@ export type BusinessContextProjectionStatus = z.infer<
   typeof businessContextProjectionStatusSchema
 >;
 export type Appointment = z.infer<typeof appointmentSchema>;
+export type AppointmentComments = z.infer<typeof appointmentCommentsSchema>;
 export type AppointmentLifecycle = z.infer<typeof appointmentLifecycleSchema>;
 export type AppointmentEvent = z.infer<typeof appointmentEventSchema>;
 export type AppointmentNotificationKind = z.infer<

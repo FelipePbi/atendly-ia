@@ -21,7 +21,7 @@
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   type AvailabilityException,
@@ -110,10 +110,11 @@ function exceptionFixture(
 }
 
 function renderForm(url = "/agenda/bloquear") {
-  window.history.pushState({}, "", url);
+  // Como a página: os parâmetros vêm do servidor, por propriedade.
+  const start = Object.fromEntries(new URL(url, "http://localhost").searchParams);
   return render(
     <ShellConfigProvider>
-      <BlockForm />
+      <BlockForm start={start} />
     </ShellConfigProvider>,
   );
 }
@@ -127,11 +128,17 @@ const PERSONAL = { name: "É um compromisso pessoal" };
 const ALL_DAY = { name: "Dia inteiro" };
 
 beforeEach(() => {
+  // A tela recusa data que já passou (revisão de 2026-12-25): o "hoje" destes
+  // casos fica antes das datas usadas neles. Só `Date`, para o clique andar.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-12T12:00:00-03:00"));
   vi.clearAllMocks();
   getCalendar.mockResolvedValue(calendarFixture());
   listAppointments.mockResolvedValue([]);
   listTimeBlocks.mockResolvedValue([]);
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("a tela abre direto no período, sem perguntar o tipo", () => {
   test("sem etapa 1, sem barra de etapas: Data, Dia inteiro desligado, Início e Fim", async () => {
@@ -242,7 +249,7 @@ describe("cada combinação grava o payload de antes no mesmo endpoint", () => {
     });
     expect(createUnavailability).not.toHaveBeenCalled();
     expect(
-      await screen.findByText("Bloqueio operacional confirmado"),
+      await screen.findByText("Bloqueio confirmado"),
     ).toBeVisible();
 
     deleteTimeBlock.mockResolvedValue({ deleted: true });

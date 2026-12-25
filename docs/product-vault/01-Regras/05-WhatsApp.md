@@ -43,6 +43,8 @@ Exemplo: um amigo pode ser um contato pessoal e iniciar uma conversa comercial q
 
 Classificação manual do usuário prevalece sobre classificação automática.
 
+Cliente cadastrada não cai em Não classificadas: sem assunto pessoal reconhecido nem decisão manual, a conversa dela fica em Comercial, também quando é a profissional quem volta a escrever depois de 24 h.
+
 ## Contatos ignorados
 
 Usuário pode cadastrar contatos para os quais a IA nunca responde.

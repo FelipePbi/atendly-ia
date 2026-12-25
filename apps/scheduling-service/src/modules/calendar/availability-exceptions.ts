@@ -80,6 +80,52 @@ async function assertNoConfirmedConflict(
   }
 }
 
+/**
+ * A data ja tem uma excecao do mesmo tipo cobrindo o intervalo pedido: gravar
+ * outra igual fazia o dia continuar fechado (ou aberto) depois de remover uma
+ * (revisao de 2026-12-25). Horario ausente e o dia inteiro.
+ */
+async function assertNotCovered(
+  transaction: Prisma.TransactionClient,
+  input: {
+    tenantId: string;
+    date: string;
+    startTime: string | null;
+    endTime: string | null;
+    available: boolean;
+  },
+): Promise<void> {
+  const start = input.startTime ?? "00:00";
+  const end = input.endTime ?? "24:00";
+  const existing = await transaction.availabilityException.findMany({
+    where: {
+      tenantId: input.tenantId,
+      date: {
+        gte: databaseDateOnly(input.date),
+        lte: databaseDateOnly(input.date),
+      },
+      available: input.available,
+    },
+  });
+  const covered = existing.some(
+    (item) =>
+      (item.startTime ? timeText(item.startTime) : "00:00") <= start &&
+      (item.endTime ? timeText(item.endTime) : "24:00") >= end,
+  );
+  if (covered) {
+    throw new AppError(
+      "AVAILABILITY_EXCEPTION_DUPLICATE",
+      "An equivalent availability exception already covers this date.",
+      409,
+      { available: input.available },
+    );
+  }
+}
+
+function timeText(value: Date): string {
+  return value.toISOString().slice(11, 16);
+}
+
 export async function createExtraAvailability(
   prisma: PrismaClient,
   input: ExceptionScope & { date: string; startTime: string; endTime: string },
@@ -93,6 +139,7 @@ export async function createExtraAvailability(
   }
   return runCalendarWrite(prisma, async (transaction) => {
     await lockCalendarDays(transaction, input.tenantId, [input.date]);
+    await assertNotCovered(transaction, { ...input, available: true });
     return transaction.availabilityException.create({
       data: {
         tenantId: input.tenantId,
@@ -124,6 +171,7 @@ export async function createUnavailability(
   }
   return runCalendarWrite(prisma, async (transaction) => {
     await lockCalendarDays(transaction, input.tenantId, [input.date]);
+    await assertNotCovered(transaction, { ...input, available: false });
     await assertNoConfirmedConflict(transaction, {
       tenantId: input.tenantId,
       timeZone: input.timeZone,

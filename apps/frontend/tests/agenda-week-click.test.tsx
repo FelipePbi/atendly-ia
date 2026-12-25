@@ -249,19 +249,19 @@ describe("2 — o cartão de bloqueio abre as ações da ocorrência, como no Di
 
     await user.click(block);
     expect(
-      screen.getByRole("dialog", { name: "Ações de Bloqueio operacional" }),
+      screen.getByRole("dialog", { name: "Ações de Bloqueio" }),
     ).toBeVisible();
     expect(block).toHaveAttribute("aria-pressed", "true");
 
     await user.keyboard("{Escape}");
     expect(
-      screen.queryByRole("dialog", { name: "Ações de Bloqueio operacional" }),
+      screen.queryByRole("dialog", { name: "Ações de Bloqueio" }),
     ).toBeNull();
     expect(block).toHaveFocus();
 
     await user.keyboard("{Enter}");
     expect(
-      screen.getByRole("dialog", { name: "Ações de Bloqueio operacional" }),
+      screen.getByRole("dialog", { name: "Ações de Bloqueio" }),
     ).toBeVisible();
   });
 
@@ -281,15 +281,16 @@ describe("2 — o cartão de bloqueio abre as ações da ocorrência, como no Di
 
     await user.click(block);
     const dialog = screen.getByRole("dialog", {
-      name: "Ações de Bloqueio operacional",
+      name: "Ações de Bloqueio",
     });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
-    expect(within(dialog).getByText("Bloqueio operacional")).toBeVisible();
+    expect(within(dialog).getByText("Bloqueio")).toBeVisible();
     expect(
       within(dialog).getByRole("heading", { name: "Esta ocorrência" }),
     ).toBeVisible();
-    expect(within(dialog).getByText(/^Afeta só/)).toBeVisible();
+    // Bloqueio avulso não tem série para "continuar como está".
+    expect(within(dialog).queryByText(/^Afeta só/)).toBeNull();
     expect(
       within(dialog).getByRole("button", { name: "Remover esta ocorrência" }),
     ).toBeVisible();
@@ -440,14 +441,13 @@ describe('3 — a hora vazia abre o "Novo" com dia e hora', () => {
 
 describe("4 — os formulários recebem o dia e a hora como sugestão", () => {
   test("Bloqueio: data, início e fim de uma hora vindos da Semana", async () => {
-    window.history.pushState(
-      {},
-      "",
-      "/agenda/bloquear?type=BLOCK&date=2026-09-30&time=15%3A00",
-    );
+    // A página passa o que leu no servidor: na navegação pelo app a URL da
+    // janela ainda é a da Agenda (revisão de 2026-12-25).
     render(
       <ShellConfigProvider>
-        <BlockForm />
+        <BlockForm
+          start={{ date: "2026-09-30", time: "15:00", type: "BLOCK" }}
+        />
       </ShellConfigProvider>,
     );
 

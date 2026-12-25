@@ -12,6 +12,7 @@ import { ChatSheetShell } from "@/features/conversations/ConversationActionsShee
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Button } from "@/shared/ui/Button";
+import { daysFromToday } from "@/shared/ui/pickers/dateTime";
 
 import { formatMoney } from "./AppointmentFlowShell";
 import { newIdempotencyKey } from "./holdSession";
@@ -194,6 +195,7 @@ export function RepeatReviewSheet({
   customer,
   customerLabel,
   intervalDays,
+  maxLeadDays,
   occurrences,
   onBack,
   onConfirmed,
@@ -206,6 +208,8 @@ export function RepeatReviewSheet({
   customer: RepeatCustomer;
   customerLabel: string;
   intervalDays: number;
+  /** Até quantos dias à frente o negócio aceita marcar (Configurações > Agenda). */
+  maxLeadDays?: number;
   occurrences: SeriesOccurrencePreview[];
   /** Voltar ao formulário: quem chama libera as reservas da revisão. */
   onBack: () => void;
@@ -315,8 +319,12 @@ export function RepeatReviewSheet({
               <span className="agenda-repeat-service">{serviceLabel}</span>
               {unavailable ? (
                 <span className="agenda-repeat-note">
-                  <Icon name="alert" /> Sem horário livre perto desta data. Fica
-                  de fora.
+                  <Icon name="alert" />{" "}
+                  {maxLeadDays !== undefined &&
+                  daysFromToday(parseDate(occurrence.requestedDate)) >
+                    maxLeadDays
+                    ? `Sua agenda aceita marcar com até ${maxLeadDays} dias de antecedência. Fica de fora.`
+                    : "Sem horário livre perto desta data. Fica de fora."}
                 </span>
               ) : occurrence.adjusted ? (
                 <span className="agenda-repeat-note">
@@ -481,11 +489,16 @@ function readCap(details: Record<string, unknown>): number | null {
   return typeof details.cap === "number" ? details.cap : null;
 }
 
-/** Liberação em melhor esforço: se falhar, o TTL do banco fecha o caso. */
-export function releaseHolds(holdIds: string[]) {
-  for (const holdId of holdIds) {
-    void getProductServices()
-      .calendar.releaseHold(holdId)
-      .catch(() => undefined);
-  }
+/**
+ * Liberação em melhor esforço: se falhar, o TTL do banco fecha o caso. Quem vai
+ * pedir o mesmo horário em seguida espera por ela.
+ */
+export async function releaseHolds(holdIds: string[]): Promise<void> {
+  await Promise.all(
+    holdIds.map((holdId) =>
+      getProductServices()
+        .calendar.releaseHold(holdId)
+        .catch(() => undefined),
+    ),
+  );
 }

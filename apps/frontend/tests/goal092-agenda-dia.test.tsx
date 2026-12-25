@@ -347,7 +347,7 @@ describe("2 — o Dia é uma lista cronológica", () => {
 
     await screen.findByText("Ana Paula");
     expect(rowOf("Ana Paula")).toHaveTextContent(
-      "presença confirmada pelo lembrete",
+      "presença confirmada",
     );
     expect(rowOf("Bia Castro")).not.toHaveTextContent("presença confirmada");
     expect(rowOf("Carla Nunes")).not.toHaveTextContent("presença confirmada");

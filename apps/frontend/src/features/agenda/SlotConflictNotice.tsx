@@ -4,8 +4,10 @@ import {
   type AgendaEntry,
   customerLabel,
   describeEntry,
+  formatDuration,
   minutesToTime,
   timeToMinutes,
+  zonedDateTimeParts,
 } from "./occupancy";
 
 /** Triângulo do quadro A7 (`M12 4 21 20H3z`), portado como está. */
@@ -42,21 +44,31 @@ export const CONFLICT_UNREAD_TITLE =
   "Não foi possível ver o que ocupa este horário";
 export const CONFLICT_OFF_GRID_TITLE =
   "Esse horário não está entre os que a sua agenda oferece";
+export const CONFLICT_PAST_TITLE = "Esse horário já passou";
+export const CONFLICT_LEAD_TITLE =
+  "Esse horário está fora da antecedência da sua agenda";
 export const CONFLICT_NOT_RELEASED_TITLE =
   "Esse horário não foi liberado pela agenda";
 
 /** O que a tela sabe do expediente, lido de Configurações > Agenda. */
 export interface ConflictAvailability {
   granularityMinutes: number;
+  /** Até quantos dias à frente e com quanta antecedência dá para marcar. */
+  maxLeadDays?: number;
+  minLeadMinutes?: number;
   rules: Array<{
     active: boolean;
     dayOfWeek: number;
     endTime: string;
     startTime: string;
   }>;
+  timezone?: string;
 }
 
 export type FreeRefusal =
+  | { kind: "past" }
+  | { kind: "too-soon"; minLeadMinutes: number }
+  | { kind: "too-far"; maxLeadDays: number }
   | { kind: "outside"; intervals: Array<{ end: number; start: number }> }
   | { kind: "off-grid"; granularityMinutes: number }
   | { kind: "unknown" };
@@ -68,20 +80,39 @@ export type FreeRefusal =
  * início desse período. Bug de 2026-10-12: toda recusa sem ocupante virava
  * "fora do seu horário de atendimento", inclusive sexta 13:30, que está
  * dentro do expediente e na grade. Sem as regras, a tela não afirma motivo.
+ * Horário que já passou e os limites de antecedência vêm antes (revisão de
+ * 2026-12-25): sem eles, uma data além dos 90 dias aparecia como "reservada
+ * numa confirmação em andamento".
  */
 export function classifyFreeRefusal({
   availability,
   date,
   durationMinutes,
+  now = new Date(),
   startTime,
 }: {
   availability?: ConflictAvailability | null;
   date?: string;
   durationMinutes: number;
+  now?: Date;
   startTime: string;
 }): FreeRefusal {
   if (!availability || !date) return { kind: "unknown" };
   const [year, month, day] = date.split("-").map(Number);
+  // Quanto falta, no relógio do negócio: os dois lados são hora local dele.
+  const local = zonedDateTimeParts(now.toISOString(), availability.timezone);
+  const [nowYear, nowMonth, nowDay] = local.date.split("-").map(Number);
+  const minutesAhead =
+    (Date.UTC(year, month - 1, day) -
+      Date.UTC(nowYear, nowMonth - 1, nowDay)) /
+      60_000 +
+    timeToMinutes(startTime) -
+    local.minutes;
+  const { maxLeadDays, minLeadMinutes = 0 } = availability;
+  if (minutesAhead < 0) return { kind: "past" };
+  if (minutesAhead < minLeadMinutes) return { kind: "too-soon", minLeadMinutes };
+  if (maxLeadDays !== undefined && minutesAhead > maxLeadDays * 1_440)
+    return { kind: "too-far", maxLeadDays };
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   const intervals = availability.rules
     .filter((rule) => rule.active && rule.dayOfWeek === weekday)
@@ -111,6 +142,23 @@ export function classifyFreeRefusal({
     return { granularityMinutes: step, kind: "off-grid" };
   }
   return { kind: "unknown" };
+}
+
+/**
+ * O motivo de um limite de antecedência, em frase: o que segue "Nada ocupa
+ * este horário, mas". `null` para as recusas de expediente, grade e reserva.
+ */
+export function leadRefusalReason(refusal: FreeRefusal): string | null {
+  switch (refusal.kind) {
+    case "past":
+      return "esse horário já passou";
+    case "too-soon":
+      return `sua agenda pede pelo menos ${formatDuration(refusal.minLeadMinutes)} de antecedência`;
+    case "too-far":
+      return `sua agenda aceita marcar com até ${refusal.maxLeadDays} dias de antecedência`;
+    default:
+      return null;
+  }
 }
 
 export function stepLabel(minutes: number): string {
@@ -216,6 +264,16 @@ export function describeSlotConflict({
       durationMinutes,
       startTime,
     });
+    const lead = leadRefusalReason(refusal);
+    if (lead) {
+      return {
+        body: `${free}, mas ${lead}. Você pode encaixar mesmo assim.`,
+        title:
+          refusal.kind === "past"
+            ? CONFLICT_PAST_TITLE
+            : CONFLICT_LEAD_TITLE,
+      };
+    }
     if (refusal.kind === "outside") {
       return {
         body: `${free}, mas esse intervalo fica fora do seu horário de atendimento: ${hoursLabel(refusal.intervals)}. Você pode encaixar mesmo assim.`,

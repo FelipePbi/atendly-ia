@@ -157,7 +157,7 @@ describe("A2 — dia vazio num dia em que o negócio não atende", () => {
     ).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Criar agendamento" }),
-    ).toHaveAttribute("href", "/agenda/novo");
+    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-30");
   });
 
   test("sábado leva 'aos'", async () => {

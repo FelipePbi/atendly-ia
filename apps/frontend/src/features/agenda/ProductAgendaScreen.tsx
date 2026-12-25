@@ -4,7 +4,7 @@ import { AgendaBoard } from "./AgendaBoard";
 import { AppointmentDetail } from "./AppointmentDetail";
 import { AppointmentForm } from "./AppointmentForm";
 import { AvailabilityExceptions } from "./AvailabilityExceptions";
-import { BlockForm } from "./BlockForm";
+import { BlockForm, type BlockStart } from "./BlockForm";
 import { BlockSeriesForm } from "./BlockSeriesForm";
 import { CancelFlow } from "./CancelFlow";
 import { RescheduleFlow } from "./RescheduleFlow";
@@ -30,6 +30,7 @@ type AgendaScenario =
 
 export function ProductAgendaScreen({
   appointmentId,
+  blockStart,
   customerId,
   initialDate,
   repeat = false,
@@ -37,6 +38,8 @@ export function ProductAgendaScreen({
   scenario = "list",
 }: {
   appointmentId?: string;
+  /** `?date=`, `?time=` e `?type=` de "Bloquear horário". */
+  blockStart?: BlockStart;
   /** Pessoa escolhida de antemão para um agendamento novo (Goal075). */
   customerId?: string;
   /**
@@ -57,9 +60,10 @@ export function ProductAgendaScreen({
         customerId={customerId}
         initialDate={initialDate}
         initialRepeat={repeat}
+        returnTo={returnTo}
       />
     );
-  if (scenario === "block-time") return <BlockForm />;
+  if (scenario === "block-time") return <BlockForm start={blockStart} />;
   if (scenario === "block-series") return <BlockSeriesForm />;
   if (scenario === "exceptions") return <AvailabilityExceptions />;
   if (scenario === "detail")

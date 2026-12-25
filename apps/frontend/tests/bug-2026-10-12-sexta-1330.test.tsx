@@ -10,7 +10,15 @@
  */
 
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import type { AppointmentHold, CreateHoldInput } from "@/data";
 import { useHoldSession } from "@/features/agenda/holdSession";
@@ -52,6 +60,15 @@ function text(node: unknown): string {
 }
 
 describe("aviso de recusa sem ocupante diz o motivo verdadeiro", () => {
+  // O aviso agora diz também quando o horário já passou (2026-12-25): o
+  // relógio para na segunda anterior à sexta do bug.
+  beforeAll(() => {
+    vi.useFakeTimers({ now: new Date("2026-10-12T12:00:00-03:00") });
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
   test("sexta 13:30 (75 min) está no expediente e na grade: não diz 'fora do horário'", () => {
     const { body, title } = describeSlotConflict({
       availability,

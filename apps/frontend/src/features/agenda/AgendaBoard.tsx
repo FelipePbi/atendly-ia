@@ -31,6 +31,7 @@ import {
   type ViewTransitionType,
 } from "@/shared/motion/viewTransition";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLiveRefresh } from "@/shared/runtime/useLiveRefresh";
 import { StatePanel } from "@/shared/ui/States";
 
 import { AgendaCalendarSheet } from "./AgendaCalendarSheet";
@@ -74,6 +75,7 @@ import {
   entriesForDate,
   formatAppointmentDate,
   formatDate,
+  isClosedDay,
   isoDate,
   parseDate,
   requestError,
@@ -149,6 +151,21 @@ function resolveView(initialView: AgendaInitialView | null): AgendaView {
   return automaticView();
 }
 
+/**
+ * O dia em que a Agenda abre. No voltar do navegador o Next devolve a página
+ * como ela nasceu, sem o dia para onde a pessoa andou; a janela já está na URL
+ * certa. Numa navegação pelo app é o contrário: a janela ainda está na tela
+ * anterior, e vale o que o servidor leu.
+ */
+function openingDay(initialDate?: string): string | null {
+  if (typeof window !== "undefined" && window.location.pathname === "/agenda") {
+    const here = new URLSearchParams(window.location.search).get("dia");
+    const day = agendaDayParam(here ?? undefined);
+    if (day) return day;
+  }
+  return agendaDayParam(initialDate);
+}
+
 function rangeForView(
   view: AgendaView,
   cursor: Date,
@@ -185,7 +202,7 @@ export function AgendaBoard({
   // estava em voo.
   const viewLockedRef = useRef(rememberedView !== null);
   const [cursor, setCursor] = useState(() => {
-    const day = agendaDayParam(initialDate);
+    const day = openingDay(initialDate);
     return day ? parseDate(day) : new Date();
   });
   // Voltar à Agenda (do detalhe, de um fluxo, de outra seção) remonta a tela:
@@ -226,6 +243,14 @@ export function AgendaBoard({
   const [loading, setLoading] = useState(seed?.window === null || !seed);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  // Releitura automática (`useLiveRefresh`): só a janela, em silêncio.
+  const [refresh, setRefresh] = useState(0);
+  const seenRefreshRef = useRef(0);
+  // O dia marcado no Mês, para o "Novo" abrir nele; vale enquanto o cursor não muda.
+  const [monthDay, setMonthDay] = useState<{
+    cursor: string;
+    day: string;
+  } | null>(null);
   // A visão e o período pedidos cuja janela ainda não chegou: as abas já
   // mostram o pedido, o conteúdo antigo fica na tela com `aria-busy`, e a
   // troca de verdade (conteúdo → conteúdo, numa View Transition) acontece
@@ -352,6 +377,8 @@ export function AgendaBoard({
   // na tela não é relida.
   useEffect(() => {
     const key = `${targetRange.startDate}:${targetRange.endDate}`;
+    const quiet = seenRefreshRef.current !== refresh;
+    seenRefreshRef.current = refresh;
     if (freshKeyRef.current === key) return;
     const controller = new AbortController();
     const services = getProductServices().calendar;
@@ -413,6 +440,9 @@ export function AgendaBoard({
     load()
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
+        // A releitura automática que falha não troca a agenda na tela por um
+        // erro: a próxima tenta de novo.
+        if (quiet) return;
         setPending(null);
         setError(requestError(caught, "Não foi possível carregar a agenda."));
       })
@@ -423,7 +453,28 @@ export function AgendaBoard({
     // `cursor` e `view` só nomeiam a visão na tela para a pré-leitura das
     // vizinhas; a leitura em si é da `targetRange`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetRange.endDate, targetRange.startDate, reload]);
+  }, [targetRange.endDate, targetRange.startDate, reload, refresh]);
+
+  // O que a IA marca aparece sem recarregar (revisão de 2026-12-25): relê a
+  // janela na tela no lugar, sem mexer na seleção, na folha aberta nem na
+  // rolagem.
+  useLiveRefresh(() => {
+    if (pending || error || loading || !calendar?.source) return;
+    freshKeyRef.current = null;
+    setRefresh((value) => value + 1);
+  });
+
+  // O dia fica na URL: sem isto, recarregar ou usar o voltar do navegador
+  // abria sempre em hoje (revisão de 2026-12-25). Troca, não empilha: cada
+  // seta não vira um passo do histórico.
+  const shownDay = isoDate(cursor);
+  useEffect(() => {
+    if (window.location.pathname !== "/agenda") return;
+    const href =
+      shownDay === isoDate(new Date()) ? "/agenda" : agendaDayHref(shownDay);
+    if (`${window.location.pathname}${window.location.search}` === href) return;
+    window.history.replaceState(null, "", href);
+  }, [shownDay]);
 
   // O catálogo é lido uma vez por carga (e de novo após uma mutação), não a
   // cada navegação de dia/semana/mês: só a cor do serviço depende dele.
@@ -463,6 +514,13 @@ export function AgendaBoard({
   const selectedAppointment = selectedAppointmentId
     ? (appointments.find((item) => item.id === selectedAppointmentId) ?? null)
     : null;
+  // O dia que a pessoa está vendo: "Novo" abre nele, não sempre em hoje. Dia que
+  // já passou não serve para criar, e aí os formulários começam em hoje.
+  const openDay =
+    view === "month" && monthDay?.cursor === shownDay
+      ? monthDay.day
+      : isoDate(view === "week" ? weekDay : cursor);
+  const newDay = openDay > isoDate(new Date()) ? openDay : null;
   const hasAvailability =
     view === "day" && availableWeekdays !== null
       ? availableWeekdays.has(cursor.getDay())
@@ -787,6 +845,7 @@ export function AgendaBoard({
               </div>
               <AgendaNewMenu
                 capabilities={calendar.capabilities}
+                day={newDay}
                 onClose={() => setNewSheet(null)}
                 onToggle={() =>
                   setNewSheet((current) => (current ? null : { slot: null }))
@@ -854,10 +913,10 @@ export function AgendaBoard({
                         calendar={calendar}
                         seed={selectedAppointment}
                         serviceColors={serviceColors}
-                        closedDay={
-                          hasAvailability === false &&
-                          entriesForDate(entries, isoDate(cursor)).length === 0
-                        }
+                        closedDay={dayWithoutAppointments(
+                          entriesForDate(entries, isoDate(cursor)),
+                          hasAvailability,
+                        )}
                         onReplaced={appointmentReplaced}
                         onUpdated={appointmentUpdated}
                         returnTo={agendaDayHref(isoDate(cursor))}
@@ -881,6 +940,7 @@ export function AgendaBoard({
                     }
                     onSelectBlock={selectBlock}
                     onSelectDay={focusWeekDay}
+                    onShowHiddenDays={() => setVisibleDaysOpen(true)}
                     selectedBlockId={selectedBlock?.id ?? null}
                     selectedDate={isoDate(weekDay)}
                     serviceColors={serviceColors}
@@ -908,6 +968,9 @@ export function AgendaBoard({
                   hiddenWeekdays={hiddenWeekdays}
                   key={isoDate(cursor)}
                   month={cursor}
+                  onFocusDay={(day) =>
+                    setMonthDay({ cursor: shownDay, day: isoDate(day) })
+                  }
                   onSelectDay={selectDay}
                   selectedDate={isoDate(cursor)}
                   serviceColors={serviceColors}
@@ -918,6 +981,18 @@ export function AgendaBoard({
         )}
       </div>
     </>
+  );
+}
+
+/** Dia fechado e sem atendimento: não há o que selecionar para o painel. */
+function dayWithoutAppointments(
+  dayEntries: ReturnType<typeof entriesForDate>,
+  hasAvailability: boolean | null,
+): boolean {
+  if (dayEntries.some((entry) => entry.kind === "appointment")) return false;
+  return (
+    dayEntries.some(isClosedDay) ||
+    (hasAvailability === false && dayEntries.length === 0)
   );
 }
 
@@ -1077,11 +1152,14 @@ function ViewTab({
  */
 function AgendaNewMenu({
   capabilities,
+  day,
   onClose,
   onToggle,
   sheet,
 }: {
   capabilities: CalendarState["capabilities"];
+  /** O dia aberto na Agenda, quando ele ainda está por vir. */
+  day: string | null;
   onClose: () => void;
   onToggle: () => void;
   /** Aberta pelo botão (`slot: null`) ou por uma hora vazia da Semana. */
@@ -1118,15 +1196,15 @@ function AgendaNewMenu({
         <AgendaNewSheet
           capabilities={capabilities}
           onClose={close}
-          slot={sheet.slot}
+          slot={sheet.slot ?? (day ? { date: day } : null)}
         />
       )}
     </div>
   );
 }
 
-/** Dia e hora escolhidos numa hora vazia da Semana, levados ao formulário. */
-type NewSlot = { date: string; time: string };
+/** Dia (e hora, numa hora vazia da Semana) levados ao formulário. */
+type NewSlot = { date: string; time?: string };
 
 function withSlot(
   href: string,
@@ -1136,7 +1214,10 @@ function withSlot(
   if (!slot) return href;
   const [path, query = ""] = href.split("?");
   const params = new URLSearchParams(query);
-  for (const field of fields) params.set(field, slot[field]);
+  for (const field of fields) {
+    const value = slot[field];
+    if (value) params.set(field, value);
+  }
   return `${path}?${params.toString()}`;
 }
 

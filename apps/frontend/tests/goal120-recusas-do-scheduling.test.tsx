@@ -682,12 +682,7 @@ describe("exceção do dia: o envelope real abre a decisão com motivo", () => {
     const user = userEvent.setup();
 
     // Desde 2026-10-12 (D-169) o dia fechado nasce em "Bloquear horário".
-    window.history.pushState(
-      {},
-      "",
-      `/agenda/bloquear?type=CLOSED&date=${ISO_TODAY}`,
-    );
-    withShell(<BlockForm />);
+    withShell(<BlockForm start={{ date: ISO_TODAY, type: "CLOSED" }} />);
 
     await user.click(
       await screen.findByRole("button", { name: "Confirmar fechamento" }),
@@ -752,7 +747,7 @@ describe("série de bloqueio: o envelope real abre o SeriesConflictPanel com ups
 
     expect(
       await screen.findByText(
-        "2 ocorrência(s) cobrem um atendimento confirmado",
+        "2 datas já têm atendimento marcado",
       ),
     ).toBeVisible();
     expect(screen.getByText("28 de setembro de 2026")).toBeVisible();
@@ -791,7 +786,7 @@ describe("série de bloqueio: o envelope real abre o SeriesConflictPanel com ups
 
     expect(
       await screen.findByText(
-        "1 ocorrência(s) cobrem um atendimento confirmado",
+        "1 data já tem atendimento marcado",
       ),
     ).toBeVisible();
     expect(screen.getByText("28 de setembro de 2026")).toBeVisible();

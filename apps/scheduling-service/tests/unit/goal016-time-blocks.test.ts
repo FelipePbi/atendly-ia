@@ -363,6 +363,50 @@ describe("GET /internal/time-blocks", () => {
     expect(response.statusCode).toBe(400);
   });
 
+  // Revisão de 2026-12-25: a rota de remover a série não recebia a data que a
+  // pessoa escolheu, e apagava de hoje em diante.
+  it("remover a série respeita o fromDate da query e recusa data malformada", async () => {
+    seedCalendar(database, tenantId);
+    app = await buildTestApp(database.client as never);
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const created = await app.inject({
+      headers: headers(),
+      method: "POST",
+      payload: {
+        rule: {
+          daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+          endTime: "13:00",
+          occurrenceCount: 4,
+          seriesStartDate: day(2),
+          startTime: "12:00",
+        },
+      },
+      url: "/internal/block-series",
+    });
+    expect(created.statusCode).toBe(201);
+    const url = `/internal/block-series/${created.json().data.id}`;
+
+    const malformed = await app.inject({
+      headers: headers(),
+      method: "DELETE",
+      url: `${url}?fromDate=ontem`,
+    });
+    expect(malformed.statusCode).toBe(400);
+
+    const removed = await app.inject({
+      headers: headers(),
+      method: "DELETE",
+      url: `${url}?fromDate=${day(4)}`,
+    });
+    expect(removed.statusCode).toBe(200);
+    expect(
+      database.tables.timeBlock.rows.map((row) =>
+        row.occurrenceDate.toISOString().slice(0, 10),
+      ),
+    ).toEqual([day(2), day(3)]);
+  });
+
   it("exige autenticacao interna", async () => {
     seedCalendar(database, tenantId);
     app = await buildTestApp(database.client as never);

@@ -256,6 +256,14 @@ export class CalendarService {
     return (await this.lifecycle(context)).setFinalValue(appointmentId, amount);
   }
 
+  async setComments(
+    context: CalendarRequestContext,
+    appointmentId: string,
+    comments: string | null,
+  ): Promise<{ id: string; comments: string | null }> {
+    return (await this.lifecycle(context)).setComments(appointmentId, comments);
+  }
+
   /**
    * `source` vem da credencial do chamador, nunca do corpo (Goal021): a
    * confirmacao que chega pela resposta do cliente ao lembrete e da IA, e a

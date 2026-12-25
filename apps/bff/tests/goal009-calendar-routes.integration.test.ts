@@ -322,6 +322,28 @@ describe.skipIf(!RUN_INTEGRATION)("Goal009: rotas públicas de agenda", () => {
     expect(upstream[0].tenantId).toBe(owner.tenantId);
   });
 
+  // Revisão de 2026-12-25: a data escolhida na Agenda não atravessava o BFF, e
+  // "remover a partir daqui" apagava também o que vinha antes.
+  it("remover a série leva a data escolhida, e recusa data malformada", async () => {
+    const owner = created[0]!;
+    stubScheduling({ data: { deleted: true }, requestId: "upstream-remove" });
+    const remove = (query: string) =>
+      app.inject({
+        method: "DELETE",
+        url: `/v1/block-series/block-series-1${query}`,
+        headers: browserMutation(owner),
+      });
+
+    expect((await remove("?fromDate=2027-01-28")).statusCode).toBe(200);
+    expect(upstream.at(-1)?.url).toContain(
+      "/internal/block-series/block-series-1?fromDate=2027-01-28",
+    );
+    expect((await remove("")).statusCode).toBe(200);
+    expect(upstream.at(-1)?.url).not.toContain("fromDate");
+    expect((await remove("?fromDate=28/01/2027")).statusCode).toBe(400);
+    expect(upstream).toHaveLength(2);
+  });
+
   it("a indisponibilidade sobre atendimento confirmado leva o motivo da decisão humana, e o ator vem da sessão (Goal016)", async () => {
     const owner = created[0]!;
     stubScheduling(

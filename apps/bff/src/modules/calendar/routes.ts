@@ -130,6 +130,9 @@ const holdBodySchema = z.object({
 const noShowSchema = z.object({
   note: z.string().trim().max(2_000).optional(),
 });
+const commentsSchema = z.object({
+  comments: z.string().trim().max(2_000),
+});
 const finalValueSchema = z.object({
   amount: z.number().min(0).max(99_999_999.99),
 });
@@ -437,6 +440,22 @@ export async function registerV1CalendarRoutes(
   );
 
   app.post(
+    "/v1/appointments/:id/comments",
+    { preHandler: requireTenantContext },
+    async (request) => {
+      const { id } = parseParams(idSchema, request.params);
+      return dataResponse(
+        request,
+        await scheduling.setAppointmentComments(
+          internalContext(request),
+          id,
+          parseBody(commentsSchema, request.body),
+        ),
+      );
+    },
+  );
+
+  app.post(
     "/v1/appointments/:id/final-value",
     { preHandler: requireTenantContext },
     async (request) => {
@@ -678,9 +697,18 @@ export async function registerV1CalendarRoutes(
     { preHandler: requireTenantContext },
     async (request) => {
       const { id } = parseParams(idSchema, request.params);
+      // A data que a pessoa escolheu na Agenda: sem ela, de hoje em diante.
+      const { fromDate } = parseQuery(
+        z.object({ fromDate: dateSchema.optional() }),
+        request.query,
+      );
       return dataResponse(
         request,
-        await scheduling.removeBlockSeries(internalContext(request), id),
+        await scheduling.removeBlockSeries(
+          internalContext(request),
+          id,
+          fromDate,
+        ),
       );
     },
   );

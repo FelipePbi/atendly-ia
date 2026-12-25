@@ -7,9 +7,10 @@ export default async function NewAppointmentPage({
     date?: string;
     dia?: string;
     repetir?: string;
+    voltar?: string;
   }>;
 }) {
-  const { customerId, date, dia, repetir } = await searchParams;
+  const { customerId, date, dia, repetir, voltar } = await searchParams;
   return (
     <ProductAgendaScreen
       customerId={customerId}
@@ -17,6 +18,7 @@ export default async function NewAppointmentPage({
       initialDate={date ?? dia}
       // `?repetir=1`: o link antigo da série (D-171).
       repeat={repetir === "1"}
+      returnTo={voltar}
       scenario="new"
     />
   );

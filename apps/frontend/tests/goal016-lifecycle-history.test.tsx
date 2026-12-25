@@ -198,12 +198,13 @@ describe("eixos distintos do ciclo de vida", () => {
 
     await waitFor(() => expect(completeAppointment).toHaveBeenCalledWith("apt-1"));
     expect(await screen.findByText("Concluído")).toBeVisible();
-    // Concluir não mexe nos outros dois eixos: a presença continua por
-    // confirmar e o valor final continua por registrar, ambos no menu.
+    // Concluir não registra o valor final, que continua no menu. Confirmar
+    // presença é de quem ainda vem: depois de concluído ela não aparece mais
+    // (revisão de 2026-12-25).
     await openMenu(user);
     expect(
-      screen.getByRole("menuitem", { name: "Confirmar presença" }),
-    ).toBeVisible();
+      screen.queryByRole("menuitem", { name: "Confirmar presença" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Registrar valor final" }),
     ).toBeVisible();
@@ -344,7 +345,7 @@ describe("histórico cronológico com desempate por sequence", () => {
         id: "evt-2",
         occurredAt: "2026-09-14T13:00:00.000Z",
         sequence: "20",
-        type: "HOLD_CONSUMED",
+        type: "PRESENCE_CONFIRMED",
       }),
       eventFixture({
         actor: "cus-ana",
@@ -361,7 +362,36 @@ describe("histórico cronológico com desempate por sequence", () => {
     // sequence "9" vem antes de "20" mesmo com occurredAt igual — se o
     // desempate fosse por string, "20" venceria "9" na ordem errada.
     expect(within(items[0]).getByText(/Criado/)).toBeVisible();
-    expect(within(items[1]).getByText(/Reserva consumida/)).toBeVisible();
+    expect(within(items[1]).getByText(/Presença confirmada/)).toBeVisible();
+  });
+
+  test("a reserva de 5 minutos não vira linha, e o valor final diz de quanto para quanto (revisão de 2026-12-25)", async () => {
+    getAppointment.mockResolvedValue(appointmentFixture());
+    listAppointmentEvents.mockResolvedValue([
+      eventFixture({ id: "evt-1", sequence: "1", type: "CREATED" }),
+      eventFixture({ id: "evt-2", sequence: "2", type: "HOLD_CONSUMED" }),
+      eventFixture({
+        after: { finalValue: 80 },
+        before: { finalValue: null },
+        id: "evt-3",
+        sequence: "3",
+        type: "FINAL_VALUE_SET",
+      }),
+      eventFixture({
+        after: { finalValue: 95.5 },
+        before: { finalValue: 80 },
+        id: "evt-4",
+        sequence: "4",
+        type: "FINAL_VALUE_SET",
+      }),
+    ]);
+    renderDetail();
+
+    const items = await screen.findAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(screen.queryByText(/Reserva consumida/)).not.toBeInTheDocument();
+    expect(items[1]).toHaveTextContent(/R\$\s80,00/);
+    expect(items[2]).toHaveTextContent(/R\$\s80,00 → R\$\s95,50/);
   });
 
   test("cada evento mostra tipo, origem e motivo, com origem AI lida como IA; ator sem correspondência na sessão não aparece (Goal069 AG-07)", async () => {

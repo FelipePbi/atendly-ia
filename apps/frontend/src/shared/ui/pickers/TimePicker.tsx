@@ -25,8 +25,9 @@ import {
 
 /** Altura de cada linha do tambor (alvo de toque de 44 px). */
 const ROW = 44;
-/** Onde o tambor centraliza antes de qualquer escolha. */
+/** Onde o tambor centraliza antes de qualquer escolha, sem expediente lido. */
 const PLACEHOLDER: Clock = { hour: 9, minute: 0 };
+const HOURS = range(0, 23, 1);
 /** Tempo sem rolagem que conta como "o tambor parou". */
 const SETTLE_MS = 90;
 /** Quanto o dedo (ou o mouse) anda antes de virar arrasto em vez de toque. */
@@ -58,8 +59,6 @@ export type TimePickerProps = {
   minuteStep?: 5 | 10 | 15 | 30;
   /** O atalho "Agora"; desligado em horário de funcionamento. */
   showNow?: boolean;
-  /** `comercial` vai das 07 às 21; `24h`, de 00 a 23. */
-  hourRange?: "comercial" | "24h";
   /** Duração em minutos: mostra "até 15:15 · 45 min". */
   duration?: number;
   /** Horário de atendimento: fora dele aparece um aviso âmbar, nunca um
@@ -75,16 +74,14 @@ export type TimePickerProps = {
  * tambores com imã de rolagem, horas e minutos, e o horário grande em Literata
  * confirmando a escolha.
  *
- * Um valor que não cabe no tambor (06:00 num tambor comercial, 14:20 num passo
- * de 15) entra na lista em vez de ser arredondado: abrir o seletor nunca muda
- * o que já estava salvo.
+ * Um valor que não cabe no tambor (14:20 num passo de 15) entra na lista em
+ * vez de ser arredondado: abrir o seletor nunca muda o que já estava salvo.
  */
 export function TimePicker({
   autoFocus = false,
   businessHours,
   className,
   duration,
-  hourRange = "comercial",
   label = "Horário",
   minuteStep = 5,
   onChange,
@@ -93,11 +90,11 @@ export function TimePicker({
 }: TimePickerProps) {
   const id = useId();
   const parsed = parseClock(value);
-  const current = parsed ?? PLACEHOLDER;
-  const hours = withValue(
-    hourRange === "24h" ? range(0, 23, 1) : range(7, 21, 1),
-    current.hour,
-  );
+  // Sem escolha ainda, o tambor abre no início do expediente do dia.
+  const current = parsed ?? parseClock(businessHours?.start) ?? PLACEHOLDER;
+  // O dia inteiro (revisão de 2026-12-25): o tambor ia só das 07 às 21, e fora
+  // do expediente o produto avisa, nunca bloqueia.
+  const hours = HOURS;
   const minutes = withValue(range(0, 59, minuteStep), current.minute);
   const [tick, setTick] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -116,6 +113,11 @@ export function TimePicker({
   const drag = useRef<Drag | null>(null);
   // O clique que o navegador manda depois de um arrasto não é uma escolha.
   const suppressClick = useRef(false);
+  // Para onde a rolagem animada pelo próprio seletor está indo. Enquanto ela
+  // anda, parar no meio não é escolha: cada seta do teclado gravava o número
+  // por onde o tambor passava, e 8 setas rápidas viravam 4 (revisão de
+  // 2026-12-25).
+  const aim = useRef<Partial<Record<Part, number>>>({});
 
   useLayoutEffect(() => {
     latest.current = { clock: current, chosen: parsed !== null };
@@ -129,20 +131,22 @@ export function TimePicker({
     const smooth = mounted.current;
     mounted.current = true;
     const dragging = drag.current?.moved ? drag.current.part : null;
-    align(
+    const hourAim = align(
       hourRef.current,
       hours.indexOf(current.hour),
       smooth,
       timers.current.hour,
       dragging === "hour",
     );
-    align(
+    if (hourAim !== null) aim.current.hour = hourAim;
+    const minuteAim = align(
       minuteRef.current,
       minutes.indexOf(current.minute),
       smooth,
       timers.current.minute,
       dragging === "minute",
     );
+    if (minuteAim !== null) aim.current.minute = minuteAim;
   });
 
   useEffect(() => {
@@ -170,6 +174,11 @@ export function TimePicker({
   function handleScroll(part: Part, element: HTMLDivElement) {
     // Durante o arrasto quem decide é o soltar, não a pausa da rolagem.
     if (drag.current?.moved && drag.current.part === part) return;
+    const target = aim.current[part];
+    if (target !== undefined) {
+      if (Math.abs(element.scrollTop - target) < 1) delete aim.current[part];
+      return;
+    }
     window.clearTimeout(timers.current[part]);
     timers.current[part] = window.setTimeout(() => {
       timers.current[part] = undefined;
@@ -251,6 +260,7 @@ export function TimePicker({
       0,
       list.length - 1,
     );
+    aim.current[part] = index * ROW;
     scrollToIndex(active.element, index);
     commit(part, list[index]);
   }
@@ -297,8 +307,7 @@ export function TimePicker({
       minute = 0;
       hour = (hour + 1) % 24;
     }
-    const base = hourRange === "24h" ? range(0, 23, 1) : range(7, 21, 1);
-    const updated = { hour: nearest(base, hour), minute };
+    const updated = { hour, minute };
     latest.current = { clock: updated, chosen: true };
     setTick((n) => n + 1);
     onChange(formatClock(updated));
@@ -316,6 +325,12 @@ export function TimePicker({
     parsed && open && close
       ? clockMinutes(parsed) < clockMinutes(open) ||
         clockMinutes(parsed) >= clockMinutes(close)
+      : false;
+  // Começa dentro e termina depois: 18:00 com 2 h de duração aparecia como
+  // "dentro do seu horário" num dia que fecha às 19:00 (2026-12-25).
+  const endsLate =
+    parsed && close && !outOfHours
+      ? clockMinutes(parsed) + span > clockMinutes(close)
       : false;
 
   return (
@@ -353,16 +368,18 @@ export function TimePicker({
             </button>
           )}
         </div>
-        {hoursLabel && parsed && outOfHours && (
+        {hoursLabel && parsed && (outOfHours || endsLate) && (
           <p className="time-picker-warning">
             <Icon name="alert" />
             <span>
-              Fora do seu horário de atendimento ({hoursLabel}). Dá para marcar
-              mesmo assim.
+              {endsLate
+                ? "Termina depois do seu horário de atendimento"
+                : "Fora do seu horário de atendimento"}{" "}
+              ({hoursLabel}). Dá para marcar mesmo assim.
             </span>
           </p>
         )}
-        {hoursLabel && parsed && !outOfHours && (
+        {hoursLabel && parsed && !outOfHours && !endsLate && (
           <p className="time-picker-hint">
             Dentro do seu horário de atendimento · {hoursLabel}
           </p>
@@ -384,6 +401,7 @@ export function TimePicker({
           onPointerMove={(event) => handlePointerMove("hour", event)}
           onPointerUp={(event) => handlePointerEnd("hour", event)}
           onScroll={(event) => handleScroll("hour", event.currentTarget)}
+          onWheel={() => delete aim.current.hour}
           part="hour"
           refObject={hourRef}
           selected={current.hour}
@@ -405,6 +423,7 @@ export function TimePicker({
           onPointerMove={(event) => handlePointerMove("minute", event)}
           onPointerUp={(event) => handlePointerEnd("minute", event)}
           onScroll={(event) => handleScroll("minute", event.currentTarget)}
+          onWheel={() => delete aim.current.minute}
           part="minute"
           refObject={minuteRef}
           selected={current.minute}
@@ -428,6 +447,7 @@ function Drum({
   onPointerMove,
   onPointerUp,
   onScroll,
+  onWheel,
   part,
   refObject,
   selected,
@@ -445,6 +465,8 @@ function Drum({
   onPointerMove: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerUp: (event: PointerEvent<HTMLDivElement>) => void;
   onScroll: (event: { currentTarget: HTMLDivElement }) => void;
+  /** A pessoa girando a roda: a rolagem volta a ser escolha dela. */
+  onWheel: () => void;
   part: Part;
   refObject: RefObject<HTMLDivElement | null>;
   selected: number;
@@ -464,6 +486,7 @@ function Drum({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onScroll={onScroll}
+      onWheel={onWheel}
       ref={refObject}
       role="listbox"
       tabIndex={0}
@@ -490,21 +513,24 @@ function Drum({
   );
 }
 
+/** Devolve para onde a rolagem animada foi mandada; `null` se não há nenhuma. */
 function align(
   element: HTMLDivElement | null,
   index: number,
   smooth: boolean,
   pendingTimer: number | undefined,
   dragging: boolean,
-) {
-  if (!element || index < 0 || pendingTimer !== undefined || dragging) return;
+): number | null {
+  if (!element || index < 0 || pendingTimer !== undefined || dragging)
+    return null;
   const top = index * ROW;
-  if (Math.abs(element.scrollTop - top) < 1) return;
+  if (Math.abs(element.scrollTop - top) < 1) return null;
   if (smooth && typeof element.scrollTo === "function") {
     element.scrollTo({ top, behavior: "smooth" });
-  } else {
-    element.scrollTop = top;
+    return top;
   }
+  element.scrollTop = top;
+  return null;
 }
 
 function range(from: number, to: number, step: number): number[] {
@@ -515,14 +541,6 @@ function range(from: number, to: number, step: number): number[] {
 
 function withValue(list: number[], value: number): number[] {
   return list.includes(value) ? list : [...list, value].sort((a, b) => a - b);
-}
-
-function nearest(list: number[], value: number): number {
-  return list.reduce(
-    (best, item) =>
-      Math.abs(item - value) < Math.abs(best - value) ? item : best,
-    list[0],
-  );
 }
 
 function clamp(value: number, low: number, high: number): number {

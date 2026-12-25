@@ -179,6 +179,49 @@ describe("versão notificável: o que incrementa", () => {
     expect(versionOf(database, appointment.id)).toBe(2);
   });
 
+  // Revisão de 2026-12-25: cancelar um atendimento já concluído avisava a
+  // cliente recém-atendida e tirava o valor do faturamento.
+  it.each(["COMPLETED", "NO_SHOW"] as const)(
+    "recusa cancelar atendimento em %s, sem mudar a linha nem avisar a cliente",
+    async (status) => {
+      const { calendar, lifecycle, database } = setup();
+      const appointment = await createConfirmedAppointment(calendar);
+      if (status === "COMPLETED") {
+        await lifecycle.complete(appointment.id, { origin: "MANUAL" });
+      } else {
+        await lifecycle.markNoShow(appointment.id);
+      }
+      const version = versionOf(database, appointment.id);
+
+      await expect(
+        calendar.cancelAppointment(context, {
+          appointmentId: appointment.id,
+          idempotencyKey: `key-cancel-${status}`,
+          notifyCustomer: true,
+        }),
+      ).rejects.toMatchObject({
+        code: "APPOINTMENT_CANCEL_INVALID",
+        details: { status },
+        statusCode: 409,
+      });
+      expect(versionOf(database, appointment.id)).toBe(version);
+    },
+  );
+
+  it("a limpeza do teste de ativação ainda cancela o que concluiu sozinho", async () => {
+    const { calendar, lifecycle, database } = setup();
+    const appointment = await createConfirmedAppointment(calendar);
+    await lifecycle.complete(appointment.id, { origin: "AUTO" });
+
+    const cancelled = await calendar.cancelAppointment(context, {
+      appointmentId: appointment.id,
+      idempotencyKey: "key-cleanup",
+      policyExemption: "ACTIVATION_TEST_CLEANUP",
+    });
+    expect(cancelled.status).toBe("CANCELLED");
+    expect(versionOf(database, appointment.id)).toBe(3);
+  });
+
   it("incrementa ao concluir, na mesma transação do efeito e do evento", async () => {
     const { calendar, lifecycle, database } = setup();
     const appointment = await createConfirmedAppointment(calendar);

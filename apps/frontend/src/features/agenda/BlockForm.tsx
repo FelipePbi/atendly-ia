@@ -24,11 +24,13 @@ import { PushedBar } from "@/shared/layout/PushedBar";
 import { useSplashPresenting } from "@/shared/motion/splash";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { remember } from "@/shared/runtime/sessionMemory";
 import { Button } from "@/shared/ui/Button";
 import { DateField, TimeField } from "@/shared/ui/pickers/PickerFields";
 
 import { AgendaLoading } from "./AgendaBoard";
-import { recalledCalendar } from "./agendaMemory";
+import { agendaDayHref, agendaDayParam } from "./agendaLinks";
+import { forgetAgendaChanges, recalledCalendar } from "./agendaMemory";
 import {
   AppointmentFlowShell,
   ReadOnlyState,
@@ -36,15 +38,18 @@ import {
   zonedDateTimeToIso,
 } from "./AppointmentFlowShell";
 import { readOccupancy } from "./AppointmentForm";
+import { BlockConflict } from "./BlockConflict";
+import { blockRefusalText, isAppointmentConflict } from "./blockRefusal";
 import { occupyingEntries } from "./ConflictPanel";
 import {
   type AgendaEntry,
-  describeEntry,
   formatDate,
   isoDate,
   MINUTES_PER_DAY,
   requestError,
   timeBlockKindLabel,
+  timeToMinutes,
+  zonedDateTimeParts,
 } from "./occupancy";
 
 type Field = "date" | "decidedReason" | "endTime" | "startTime";
@@ -59,14 +64,39 @@ interface Conflict {
 }
 
 /**
+ * `?date=`, `?time=` e `?type=` da URL. Vêm da página, no servidor: na
+ * navegação pelo app, `window.location` ainda tem a URL anterior no primeiro
+ * render, e a hora tocada na Semana virava hoje às 09:00 (revisão de
+ * 2026-12-25).
+ */
+export interface BlockStart {
+  date?: string;
+  time?: string;
+  type?: string;
+}
+
+/** O que "Repetir em dias fixos" leva para a tela da série, só nesta aba. */
+export interface BlockDraft {
+  date: string;
+  endTime: string;
+  kind: TimeBlockKind;
+  startTime: string;
+  title: string;
+}
+
+export const BLOCK_DRAFT_KEY = "agenda:block-draft";
+
+/** Limites do contrato (`time-blocks` e exceções). */
+const MAX_TITLE = 200;
+const MAX_REASON = 500;
+
+/**
  * `?type=` de antes da tela única (D-169, revisão de 2026-10-12) só
  * pré-configura a tela: `PERSONAL` liga "É um compromisso pessoal" e
  * `CLOSED` liga "Dia inteiro". O que é gravado continua vindo do que a pessoa
  * deixa marcado.
  */
-function initialTypeFromLocation(): TimeBlockKind | "CLOSED" {
-  if (typeof window === "undefined") return "BLOCK";
-  const requested = new URLSearchParams(window.location.search).get("type");
+function initialTypeFrom(requested?: string): TimeBlockKind | "CLOSED" {
   return requested === "PERSONAL" || requested === "CLOSED"
     ? requested
     : "BLOCK";
@@ -76,7 +106,7 @@ function initialTypeFromLocation(): TimeBlockKind | "CLOSED" {
  * Dia e hora de uma hora vazia da Semana (`?date=AAAA-MM-DD&time=HH:MM`):
  * só a sugestão inicial do intervalo, de uma hora; tudo continua editável.
  */
-function initialSlotFromLocation(): {
+function initialSlotFrom({ date, time }: BlockStart): {
   date: string;
   endTime: string;
   startTime: string;
@@ -86,11 +116,7 @@ function initialSlotFromLocation(): {
     endTime: "10:00",
     startTime: "09:00",
   };
-  if (typeof window === "undefined") return fallback;
-  const params = new URLSearchParams(window.location.search);
-  const date = params.get("date");
-  const time = params.get("time");
-  const validDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+  const validDate = agendaDayParam(date);
   const hour =
     time && /^\d{2}:00$/.test(time) ? Number(time.slice(0, 2)) : null;
   if (hour === null || hour > 23) {
@@ -123,17 +149,17 @@ function initialSlotFromLocation(): {
  * só reenvia com `decidedReason` explícito. `decidedBy` não é campo: o ator
  * vem da sessão.
  */
-export function BlockForm() {
+export function BlockForm({ start = {} }: { start?: BlockStart } = {}) {
   // O calendário que a Agenda já leu nesta aba (D-167) abre o formulário na
   // hora; a leitura abaixo revalida (D-168).
   const [calendar, setCalendar] = useState<CalendarState | null>(
     recalledCalendar,
   );
-  const [initialType] = useState(initialTypeFromLocation);
+  const [initialType] = useState(() => initialTypeFrom(start.type));
   const [personal, setPersonal] = useState(initialType === "PERSONAL");
   const [allDay, setAllDay] = useState(initialType === "CLOSED");
   const [title, setTitle] = useState("");
-  const [initialSlot] = useState(initialSlotFromLocation);
+  const [initialSlot] = useState(() => initialSlotFrom(start));
   const [date, setDate] = useState(initialSlot.date);
   const [startTime, setStartTime] = useState(initialSlot.startTime);
   const [endTime, setEndTime] = useState(initialSlot.endTime);
@@ -213,6 +239,9 @@ export function BlockForm() {
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
     if (!date) errors.date = "Informe a data.";
+    else if (date < isoDate(new Date())) {
+      errors.date = "Escolha hoje ou uma data à frente.";
+    }
     if (!allDay) {
       if (!startTime) errors.startTime = "Informe o início.";
       if (!endTime) errors.endTime = "Informe o fim.";
@@ -260,10 +289,15 @@ export function BlockForm() {
         startAt: zonedDateTimeToIso(date, startTime, timezone),
         title: title.trim() || null,
       });
+      forgetAgendaChanges();
       setCreated({ block, type: "block" });
     } catch (caught) {
+      if (isAppointmentConflict(caught)) {
+        await openConflict();
+        return;
+      }
       setError(
-        requestError(
+        blockRefusalText(
           caught,
           kind === "PERSONAL"
             ? "Não foi possível criar o compromisso pessoal."
@@ -283,6 +317,7 @@ export function BlockForm() {
           reason: reason.trim() || undefined,
           startTime: undefined,
         });
+      forgetAgendaChanges();
       setConflict(null);
       setDecidedReason("");
       setCreated({ exception, type: "closed" });
@@ -294,7 +329,7 @@ export function BlockForm() {
         await openConflict();
         return;
       }
-      setError(requestError(caught, "Não foi possível fechar a agenda."));
+      setError(blockRefusalText(caught, "Não foi possível fechar a agenda."));
     }
   }
 
@@ -305,8 +340,10 @@ export function BlockForm() {
       entries: entries
         ? occupyingEntries(entries, {
             date,
-            durationMinutes: MINUTES_PER_DAY,
-            startTime: "00:00",
+            durationMinutes: allDay
+              ? MINUTES_PER_DAY
+              : timeToMinutes(endTime) - timeToMinutes(startTime),
+            startTime: allDay ? "00:00" : startTime,
           }).filter((entry) => entry.kind === "appointment")
         : null,
     });
@@ -325,9 +362,10 @@ export function BlockForm() {
           created.exception.id,
         );
       }
+      forgetAgendaChanges();
       setCreated(null);
     } catch (caught) {
-      setError(requestError(caught, "Não foi possível remover."));
+      setError(blockRefusalText(caught, "Não foi possível remover."));
     } finally {
       setBusy(false);
     }
@@ -446,6 +484,7 @@ export function BlockForm() {
                   aberta continua sem rolar no celular. */}
               <BlockField id="block-title" label="Título (opcional)">
                 <input
+                  maxLength={MAX_TITLE}
                   onChange={(event) => setTitle(event.target.value)}
                   placeholder={personal ? "Ex.: Dentista" : "Ex.: Almoço"}
                   value={title}
@@ -460,6 +499,7 @@ export function BlockForm() {
               wide={allDay}
             >
               <input
+                maxLength={MAX_REASON}
                 onChange={(event) => setReason(event.target.value)}
                 placeholder={allDay ? "Ex.: Feriado local" : undefined}
                 value={reason}
@@ -486,6 +526,18 @@ export function BlockForm() {
                 <Link
                   className="block-flow-extra"
                   href="/agenda/bloquear/serie"
+                  // O que já foi preenchido segue junto (revisão de
+                  // 2026-12-25); pela memória da aba, para o título não ir
+                  // parar no endereço.
+                  onClick={() =>
+                    remember(BLOCK_DRAFT_KEY, {
+                      date,
+                      endTime,
+                      kind: personal ? "PERSONAL" : "BLOCK",
+                      startTime,
+                      title,
+                    } satisfies BlockDraft)
+                  }
                 >
                   <Icon name="refresh" />
                   Repetir em dias fixos
@@ -493,10 +545,20 @@ export function BlockForm() {
               )}
             </div>
           )}
-          {allDay && conflictLoading && (
+          {conflictLoading && (
             <p className="block-flow-wide muted" role="status">
-              Consultando o que este fechamento afeta…
+              {allDay
+                ? "Consultando o que este fechamento afeta…"
+                : "Consultando o que ocupa este horário…"}
             </p>
+          )}
+          {!allDay && conflict && !conflictLoading && (
+            <BlockConflict
+              className="block-flow-wide"
+              entries={conflict.entries}
+              hint="Escolha outro horário, ou remarque o atendimento antes de bloquear."
+              title="Já tem atendimento neste horário"
+            />
           )}
           {allDay && conflict && !conflictLoading && (
             <ClosedConflict
@@ -540,7 +602,11 @@ export function BlockForm() {
         data-presenting={presenting ? "true" : undefined}
       >
         <PushedBar
-          backHref="/agenda"
+          backHref={
+            agendaDayParam(start.date)
+              ? agendaDayHref(initialSlot.date)
+              : "/agenda"
+          }
           backIcon="x"
           backLabel="Fechar bloqueio"
           title="Bloquear horário"
@@ -594,40 +660,12 @@ function ClosedConflict({
   onDecidedReason: (value: string) => void;
 }) {
   return (
-    <section
-      aria-labelledby="block-conflict-title"
-      className="agenda-conflict block-flow-wide"
+    <BlockConflict
+      className="block-flow-wide"
+      entries={conflict.entries}
+      hint="Fechar o dia não cancela nem remarca estes atendimentos: eles continuam na agenda."
+      title="Este fechamento cobre atendimento já confirmado"
     >
-      <h3 id="block-conflict-title">
-        Este fechamento cobre atendimento já confirmado
-      </h3>
-      {conflict.entries === null ? (
-        <p className="muted">
-          Não foi possível listar o que este fechamento afeta. A agenda recusou
-          o pedido mesmo assim.
-        </p>
-      ) : conflict.entries.length === 0 ? (
-        <p className="muted">
-          Nenhum atendimento desta agenda cobre o intervalo, mas a agenda
-          recusou o pedido: confirme com um motivo para seguir mesmo assim.
-        </p>
-      ) : (
-        <ul className="agenda-conflict-list">
-          {conflict.entries.map((entry) => {
-            const presentation = describeEntry(entry);
-            return (
-              <li key={entry.key}>
-                <span className="agenda-item-kind">
-                  <Icon name={presentation.icon} />
-                  {presentation.typeLabel}
-                </span>
-                <strong>{presentation.title}</strong>
-                {presentation.detail && <span>{presentation.detail}</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
       <BlockField
         error={error}
         id="block-decidedReason"
@@ -635,11 +673,12 @@ function ClosedConflict({
         wide
       >
         <input
+          maxLength={MAX_REASON}
           onChange={(event) => onDecidedReason(event.target.value)}
           value={decidedReason}
         />
       </BlockField>
-    </section>
+    </BlockConflict>
   );
 }
 
@@ -656,11 +695,13 @@ function CreatedState({
   onRemove: () => void;
   timezone?: string | null;
 }) {
+  let day: string;
   let eyebrow: string;
   let heading: string;
   let rows: Array<{ label: string; value: string }>;
   if (created.type === "block") {
     const { block } = created;
+    day = zonedDateTimeParts(block.startAt, timezone).date;
     eyebrow = `${timeBlockKindLabel(block.kind)} confirmado`;
     heading = block.title ?? timeBlockKindLabel(block.kind);
     rows = [
@@ -670,6 +711,7 @@ function CreatedState({
     ];
   } else {
     const { exception } = created;
+    day = exception.date;
     const whole = !exception.startTime || !exception.endTime;
     eyebrow = whole ? "Dia fechado confirmado" : "Período fechado confirmado";
     heading = formatDate(exception.date);
@@ -707,7 +749,7 @@ function CreatedState({
         >
           Remover
         </Button>
-        <Button href="/agenda">Voltar à agenda</Button>
+        <Button href={agendaDayHref(day)}>Voltar à agenda</Button>
       </div>
     </section>
   );

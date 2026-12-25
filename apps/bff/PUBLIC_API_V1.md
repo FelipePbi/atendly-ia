@@ -188,6 +188,7 @@ O cliente é uma **pessoa**, identificada pelo ID dentro do negócio. O telefone
 - `phone` é opcional na criação e na resposta. Um cliente pode existir só com nome — criança, pessoa agendada presencialmente. O que a criação recusa é um cadastro sem nome **e** sem telefone.
 - o mesmo número pode pertencer a mais de uma pessoa do mesmo negócio. `GET /v1/customers?phone=...` devolve **candidatos** (zero, um ou vários) e marca a resposta com `filteredByPhone: true`; nenhuma rota resolve identidade a partir do número.
 - nome e telefone só mudam por `PATCH /v1/customers/:id`. Nenhuma outra rota renomeia, funde ou deduplica pessoas.
+- em `POST` e `PATCH`, `phone` só aceita número do Brasil com DDD (com ou sem `+55` e máscara); outro valor é `400 VALIDATION_ERROR`. Número que chega pelo WhatsApp, pela confirmação de agendamento ou pela importação não passa por esta regra.
 - `GET /v1/customers/:id` devolve, além dos dados básicos, `primaryGuardian`, `notes` e `tags`. Consumidores que só conhecem o contrato anterior continuam válidos: os campos novos são adicionais.
 
 ### Próximo e último atendimento, e números do histórico (Goal075)
@@ -214,7 +215,7 @@ Os dois campos existem só na lista. `GET /v1/customers/:id` segue trazendo `pri
 - com `limit` ou `cursor`, a resposta é uma página. `nextCursor` é a continuação opaca (passe-a de volta em `cursor`, com o mesmo `q`) ou `null` no fim. Sem `limit`, uma página tem 50 itens. Um `cursor` que não veio desta lista é recusado com `400`.
 - sem `limit` e sem `cursor`, a lista sai inteira, como antes. Quem depende dela inteira (seletores de cliente) continua válido.
 - a ordem é a mesma nos dois modos: nome, sem nome por último, depois data do cadastro e `id`. O cursor guarda a chave da última pessoa entregue, não um deslocamento: cadastro criado ou removido entre páginas não repete nem pula ninguém.
-- `q` busca no negócio inteiro, não só no que já foi carregado: trecho do nome, sem diferenciar maiúscula, ou, quando não tem letra, trecho dos dígitos do telefone. `%` e `_` são texto.
+- `q` busca no negócio inteiro, não só no que já foi carregado: o nome, sem diferenciar maiúscula, acento nem apóstrofo, com cada palavra em qualquer ordem (com número no texto, o trecho inteiro), ou, quando não tem letra, trecho dos dígitos do telefone. `%` e `_` são texto. A tela de Clientes busca sem `status`, para achar também quem está inativa.
 - `total` conta tudo o que o filtro casa (`q` e `phone`), não só a página. Sem filtro, é o número de clientes do negócio.
 
 `total` e `nextCursor` são opcionais no contrato: resposta anterior a esta mudança continua válida sem eles.
@@ -240,6 +241,8 @@ A seção `service` de `PATCH /v1/onboarding` admite os mesmos quatro valores de
 `durationMinutes` é opcional: ausente é a única forma de um serviço entrar em `needsReview: true` (`Precisa de revisão`), estado distinto de `active`. Serviço em revisão continua listável e editável no catálogo, mas não aparece em `/internal/services` (o que a IA pode oferecer), não entra em `POST /v1/appointments` e não conta para `calendar.capabilities.aiActivationReady` (usada por `PATCH /v1/settings/ai` para recusar `enabled: true` com `409 CONFLICT` sem nenhum serviço operacional). Corrigir a duração retira a pendência automaticamente.
 
 Atributos adicionais do catálogo: `description` (texto livre opcional), `colorToken` (uma das seis cores sugeridas — `ROSE | AMBER | EMERALD | SKY | VIOLET | SLATE`), `colorHex` (cor personalizada `#rrggbb`, escolhida no seletor de cores; exclusiva com `colorToken`), `bufferBeforeMinutes`/`bufferAfterMinutes` (minutos, default `0` — com efeito operacional na ocupação desde o Goal009, ver abaixo) e `recurrenceIntervalDays` (intervalo em dias; uso pela IA para propor recorrência proativamente é do Goal011, mas a série já pode ser criada via `POST /v1/appointments/series/preview`/`confirm` desde já).
+
+**Nome e limites (2026-12-25).** Criar, renomear ou reativar um serviço com o nome de outro serviço ativo (sem diferenciar maiúsculas nem espaços sobrando) responde `409 SERVICE_NAME_ALREADY_EXISTS` e não grava; nomes repetidos que vieram da importação continuam editáveis. `price` vai até `999999.99`. No `PATCH`, `active` ausente não muda a situação do serviço.
 
 **Uso do serviço (D-170, 2026-10-12).** Cada item de `GET /v1/services` traz `usageCount`: em quantos atendimentos não cancelados dos últimos 90 dias (até agora) o serviço aparece, contado uma vez por atendimento. É lido pelo novo agendamento para mostrar primeiro os 5 mais usados. O campo é opcional no contrato (o Scheduling anterior não o envia) e não existe nas respostas de `POST`/`PATCH`.
 
@@ -305,10 +308,11 @@ O histórico ganha o evento `DURATION_CHANGED` (`before`/`after` com `durationMi
 | `POST /v1/appointments/:id/no-show` | `{ "note"?: string }` | marca `NO_SHOW`; aceito a partir de `CONFIRMED` (falta direta) ou `COMPLETED` (correção) |
 | `POST /v1/appointments/:id/final-value` | `{ "amount": number }` | registra o valor final com data e ator |
 | `POST /v1/appointments/:id/presence` | — | confirma presença; campo separado da conclusão |
+| `POST /v1/appointments/:id/comments` | `{ "comments": string }` (até 2.000; vazio apaga) | troca a observação interna, em qualquer estado; devolve `{ id, comments }`, grava `COMMENTS_CHANGED` no histórico, não avisa a cliente nem muda lembrete |
 
 Estas rotas **não** usam `Idempotency-Key`: elas não ocupam nem liberam horário, e a idempotência é a própria transição. Como toda mutação por cookie, exigem CSRF e resolvem o negócio pela sessão.
 
-Transições inválidas devolvem `409` com código próprio: `APPOINTMENT_COMPLETION_INVALID` (concluir cancelado), `APPOINTMENT_NO_SHOW_INVALID` (falta em cancelado), `APPOINTMENT_RESCHEDULE_INVALID` (remarcar concluído ou falta).
+Transições inválidas devolvem `409` com código próprio: `APPOINTMENT_COMPLETION_INVALID` (concluir cancelado), `APPOINTMENT_NO_SHOW_INVALID` (falta em cancelado), `APPOINTMENT_RESCHEDULE_INVALID` (remarcar concluído ou falta) e `APPOINTMENT_CANCEL_INVALID` (cancelar concluído ou falta).
 
 Valor final é dado **separado** do acordo comercial: nunca é inferido do preço previsto, não altera `totalPrice`/`totalPriceType` e não toca os itens do agendamento.
 
@@ -378,7 +382,7 @@ O atendimento ocupa `[startAt − bufferBeforeMinutes, endAt + bufferAfterMinute
 | `POST /v1/availability-exceptions/unavailable` | cria indisponibilidade pontual (`date`, `startTime`/`endTime` opcionais para dia inteiro, `reason`) |
 | `DELETE /v1/availability-exceptions/:id` | remove |
 
-Indisponibilidade que cobre um atendimento confirmado é recusada com `409 EXCEPTION_APPOINTMENT_CONFLICT`, salvo decisão humana explícita: `decidedReason` no corpo, gravada na própria exceção junto com quem decidiu. `decidedBy` não é mais um campo do corpo (Goal016): o ator é sempre derivado da sessão autenticada; um corpo antigo que ainda envie `decidedBy` é aceito e o valor é ignorado. A exceção nunca altera atendimento existente.
+Exceção já coberta por outra do mesmo tipo na mesma data é recusada com `409 AVAILABILITY_EXCEPTION_DUPLICATE` (`details.available`: horário extra ou fechamento). Indisponibilidade que cobre um atendimento confirmado é recusada com `409 EXCEPTION_APPOINTMENT_CONFLICT`, salvo decisão humana explícita: `decidedReason` no corpo, gravada na própria exceção junto com quem decidiu. `decidedBy` não é mais um campo do corpo (Goal016): o ator é sempre derivado da sessão autenticada; um corpo antigo que ainda envie `decidedBy` é aceito e o valor é ignorado. A exceção nunca altera atendimento existente.
 
 ### Séries de bloqueio e compromisso pessoal
 
@@ -391,7 +395,7 @@ Desde 2026-10-12 a resposta de bloco também traz `createdAt` (instante ISO em q
 | `GET /v1/time-blocks?startDate&endDate` | lista blocos do período, escopado por tenant; a janela é obrigatória. Mesma forma de `POST /v1/time-blocks` |
 | `POST /v1/block-series` | cria série (`rule`: `kind`, `title`, `daysOfWeek`, `startTime`, `endTime`, `seriesStartDate`, e **um** entre `seriesEndDate`/`occurrenceCount`); materializa as ocorrências na criação |
 | `PATCH /v1/block-series/:id/from-date` | edita a série a partir de `fromDate`: encerra a série atual (ocorrências passadas intocadas) e cria outra com o novo `rule` |
-| `DELETE /v1/block-series/:id` | remove as ocorrências futuras da série (a partir de hoje); passadas preservadas |
+| `DELETE /v1/block-series/:id?fromDate=AAAA-MM-DD` | remove as ocorrências da série de `fromDate` em diante (opcional; sem ela, a partir de hoje); as anteriores e as passadas são preservadas |
 | `DELETE /v1/time-blocks/:id/occurrence` | remove uma única ocorrência, sem tocar a série |
 | `PATCH /v1/time-blocks/:id/occurrence` | move uma única ocorrência (`startAt`/`endAt`), sem tocar a série |
 
@@ -752,6 +756,8 @@ Com o modo sandbox ligado (D-199, seção própria abaixo), a saída para quem n
 | `201` | a saída foi gravada e o transporte aceitou o despacho | a entrega no WhatsApp — quem diz isso é `deliveryState` |
 | `202` | a saída foi gravada e a tentativa está registrada | o despacho não foi confirmado; a mensagem volta com `deliveryState` `FAILED` ou `UNKNOWN` |
 
+Com o WhatsApp do negócio fora do ar a recusa é `409 WHATSAPP_DISCONNECTED`: nada foi enviado nem gravado, e a tela leva a reconectar.
+
 Nos dois casos o corpo é o mesmo envelope com a mensagem criada, e nenhum dos dois significa que o WhatsApp entregou. Um cliente que trate `202` como `201` apresenta como enviada uma tentativa que a plataforma não conseguiu despachar; quem só precisa saber se houve escrita durável pode tratar qualquer `2xx` como sucesso e ler `deliveryState`.
 
 ## Mensagem: kind e attachment de mídia, rota de mídia sob demanda (Goal013)
@@ -793,6 +799,10 @@ Resolve o negócio pela sessão autenticada, sem CSRF por ser leitura. Recusas p
 
 ## Conversa: categoria, sessão e atendimento humano
 
+`GET /v1/conversations` devolve as conversas mais recentes primeiro. `limit` vai de 1 a 500 (padrão 50); "Mostrar mais" pede de novo com um limite maior. Com `category`, quem aguarda a profissional vem sempre, mesmo fora do limite, no fim da lista. `search` ignora acentos e maiúsculas no nome e compara só os dígitos quando a busca parece telefone.
+
+`GET /v1/conversations/:id/messages` devolve as mensagens mais novas em ordem de leitura. `limit` vai de 1 a 500 (padrão 200) e `before` (id de uma mensagem) traz as anteriores a ela; menos itens que `limit` quer dizer que a conversa começa ali.
+
 `GET /v1/conversations` aceita, além de `status`, `search` e `limit`:
 
 | Filtro | Valores | Significado |
@@ -817,6 +827,8 @@ O DTO de conversa ganhou campos **opcionais**; respostas anteriores a esta vers�
 | `contactCategory` | `COMMERCIAL`, `UNCLASSIFIED`, `PERSONAL` ou `null` | a decisão manual do **contato** (Goal116), lida de `contact.categoryOverride` e independente da categoria vigente na conversa: com "Só esta conversa" o contato em `COMMERCIAL` e a conversa em `PERSONAL` devolvem `category: PERSONAL`, `categoryScope: CONVERSATION` e `contactCategory: COMMERCIAL`. `null` quando o contato não tem decisão. Opcional: ausente no estoque anterior a este campo. Vem na lista, no detalhe e nas respostas de `PUT category` e `PUT ignore` |
 | `session` | objeto ou `null` | `id`, `startedAt`, `expiresAt`, `lastContactMessageAt`, `humanHandlingSince` |
 | `contentExpiredThrough` | data ISO ou `null` | até quando o conteúdo desta conversa já foi purgado (Goal023); `null` enquanto nada expirou. Só avança, nunca retrocede. É o campo que a interface lê para dizer que mensagens antigas expiraram — não se infere expiração pela ausência de mensagem. A exclusão é assíncrona e irreversível: o conteúdo apagado não volta, nem aumentando o prazo depois |
+
+Marcar como `PERSONAL` ou ignorar o contato encerra a espera aberta (`Aguardando você`) de uma conversa que ninguém assumiu.
 
 Precedência: `ignored` do contato prevalece sobre a sessão; o override manual (`categorySource: MANUAL`) prevalece sobre `suggestedCategory`. Entre os overrides manuais, o da conversa (`categoryScope: CONVERSATION`) prevalece sobre o do contato (`CONTACT`); só o do contato atravessa a troca de sessão. A classificação automática nunca escreve override.
 
@@ -1174,7 +1186,7 @@ Query:
 
 Formato inválido responde `400 VALIDATION_ERROR` sem chamar o Scheduling.
 
-Regra do valor: atendimento `COMPLETED` vale o valor final registrado; sem ele, a soma dos preços gravados no acordo (snapshot do dia), só quando todos os itens são `FIXED`; senão, não tem valor e conta em `unvaluedCount`. Mudar o preço do serviço não muda o passado. `expected` são os `CONFIRMED` que ainda vão começar; `lost` usa o preço do acordo de `CANCELLED` e `NO_SHOW`. Valores em reais.
+Regra do valor: atendimento `COMPLETED` vale o valor final registrado; sem ele, a soma dos preços gravados no acordo (snapshot do dia), só quando todos os itens são `FIXED`; senão, não tem valor e conta em `unvaluedCount`. Mudar o preço do serviço não muda o passado. `expected` são os `CONFIRMED` ainda não concluídos, inclusive o que está em andamento (o que terminou há mais de 24 h fica fora); com o período em curso, `previous` só conta o que já estava concluído na mesma hora (D-219); `lost` usa o preço do acordo de `CANCELLED` e `NO_SHOW`. Valores em reais.
 
 | Campo | Significado |
 | --- | --- |
@@ -1232,7 +1244,7 @@ Query opcional: `level` (`INFO`, `ATTENTION`, `CRITICAL`), `unread` (booleano), 
 }
 ```
 
-`kind` e `subjectId` são o alvo de navegação — quem lê decide para onde levar o negócio (a conversa, o agendamento, a sessão de importação); o BFF não embute URL de frontend no contrato. `payload` traz só o que a copy precisa, nunca telefone, credencial ou payload cru do dono (Goal022/WU-03) — em `CUSTOMER_WAITING_HUMAN`, `contactName` é o nome do contato e **não aparece** quando a conversa ainda não tem um; não há queda para telefone formatado, e quem exibe usa a frase genérica da espécie.
+`kind` e `subjectId` são o alvo de navegação — quem lê decide para onde levar o negócio (a conversa, o agendamento, a sessão de importação); o BFF não embute URL de frontend no contrato. `payload` traz só o que a copy precisa, nunca telefone, credencial ou payload cru do dono (Goal022/WU-03) — em `CUSTOMER_WAITING_HUMAN`, `contactName` é o nome do contato e **não aparece** quando a conversa ainda não tem um; não há queda para telefone formatado, e quem exibe usa a frase genérica da espécie. Em `REMINDER_FAILED`, `kind` distingue o lembrete (`REMINDER`) do aviso de mudança (`CHANGE_NOTICE`), e `customerName`, `service`, `date` e `startTime` dizem de quem é a falha; no aviso de mudança, `cancelled` diz se a mudança foi o cancelamento. Os cinco faltam nas linhas antigas e quando o dono não tem mais o conteúdo.
 
 `shape: CONDITION` é estado corrente, e uma condição pode acontecer de novo: quando a fonte volta a reportar uma condição que já tinha sido resolvida, a **mesma** notificação reabre — `resolvedAt` volta a `null`, `occurredAt` passa a ser o instante do episódio novo e ela conta como **não lida** outra vez. O identificador é estável ao longo dos episódios; o WhatsApp que cai, volta e cai de novo é uma linha só, aberta de novo, nunca uma segunda linha e nunca silêncio. Condição ainda aberta não é tocada: `readAt` de quem já viu sobrevive à reconciliação seguinte.
 

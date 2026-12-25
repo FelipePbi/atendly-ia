@@ -1,41 +1,60 @@
 "use client";
 
 import clsx from "clsx";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 
 import {
+  type Appointment,
   type BlockSeries,
   type BlockSeriesRuleInput,
   type CalendarState,
   type TimeBlockKind,
 } from "@/data";
-import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { recall } from "@/shared/runtime/sessionMemory";
 import { Button } from "@/shared/ui/Button";
 import { DateField, TimeField } from "@/shared/ui/pickers/PickerFields";
 
-import { recalledCalendar, rememberCalendar } from "./agendaMemory";
+import { agendaDayHref } from "./agendaLinks";
+import {
+  forgetAgendaChanges,
+  recalledCalendar,
+  rememberCalendar,
+} from "./agendaMemory";
 import {
   AppointmentFlowShell,
   ReadOnlyState,
   Summary,
   SummaryRow,
 } from "./AppointmentFlowShell";
+import { BLOCK_DRAFT_KEY, type BlockDraft } from "./BlockForm";
+import { blockRefusalText } from "./blockRefusal";
 import {
+  addDays,
+  customerLabel,
   formatDate,
   isoDate,
+  parseDate,
   requestError,
   seriesConflicts,
   type SeriesOccurrenceConflict,
+  serviceNames,
   timeBlockKindLabel,
 } from "./occupancy";
 
 const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+/** Segunda primeiro, como no resto da Agenda; o valor gravado continua 0=domingo. */
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+/**
+ * Término sugerido. Antes era hoje, e a série criada com o que já vinha na tela
+ * quase sempre dava erro (revisão de 2026-12-25).
+ */
+const DEFAULT_LENGTH_DAYS = 90;
 
 type Termination = "count" | "date";
 
 const KINDS: Array<{ kind: TimeBlockKind; title: string }> = [
-  { kind: "BLOCK", title: "Bloqueio operacional" },
+  { kind: "BLOCK", title: "Bloqueio" },
   { kind: "PERSONAL", title: "Compromisso pessoal" },
 ];
 
@@ -50,14 +69,22 @@ export function BlockSeriesForm() {
   const [calendar, setCalendar] = useState<CalendarState | null>(
     recalledCalendar,
   );
-  const [kind, setKind] = useState<TimeBlockKind>("BLOCK");
-  const [title, setTitle] = useState("");
-  const [daysOfWeek, setDaysOfWeek] = useState<number[]>([]);
-  const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("10:00");
-  const [seriesStartDate, setSeriesStartDate] = useState(isoDate(new Date()));
+  // "Repetir em dias fixos" traz o que "Bloquear horário" já tinha.
+  const [draft] = useState(() => recall<BlockDraft>(BLOCK_DRAFT_KEY));
+  const [kind, setKind] = useState<TimeBlockKind>(draft?.kind ?? "BLOCK");
+  const [title, setTitle] = useState(draft?.title ?? "");
+  const [daysOfWeek, setDaysOfWeek] = useState<number[]>(() =>
+    draft?.date ? [parseDate(draft.date).getDay()] : [],
+  );
+  const [startTime, setStartTime] = useState(draft?.startTime || "09:00");
+  const [endTime, setEndTime] = useState(draft?.endTime || "10:00");
+  const [seriesStartDate, setSeriesStartDate] = useState(
+    draft?.date || isoDate(new Date()),
+  );
   const [termination, setTermination] = useState<Termination>("date");
-  const [seriesEndDate, setSeriesEndDate] = useState(isoDate(new Date()));
+  const [seriesEndDate, setSeriesEndDate] = useState(() =>
+    defaultEnd(draft?.date || isoDate(new Date())),
+  );
   const [occurrenceCount, setOccurrenceCount] = useState(4);
   const [created, setCreated] = useState<BlockSeries | null>(null);
   const [conflict, setConflict] = useState<{
@@ -104,6 +131,10 @@ export function BlockSeriesForm() {
       setError("O fim deve ser posterior ao início.");
       return null;
     }
+    if (seriesStartDate < isoDate(new Date())) {
+      setError("Comece a série hoje ou numa data à frente.");
+      return null;
+    }
     if (termination === "date" && seriesEndDate < seriesStartDate) {
       setError("A data final deve ser posterior ao início da série.");
       return null;
@@ -135,6 +166,7 @@ export function BlockSeriesForm() {
       setCreated(
         await getProductServices().calendar.createBlockSeries({ rule }),
       );
+      forgetAgendaChanges();
       setConflict(null);
     } catch (caught) {
       const conflicts = seriesConflicts(caught);
@@ -142,7 +174,7 @@ export function BlockSeriesForm() {
         setConflict({ conflicts, reason: "", reasonError: null });
         return;
       }
-      setError(requestError(caught, "Não foi possível criar a série."));
+      setError(blockRefusalText(caught, "Não foi possível criar a série."));
     } finally {
       setBusy(false);
     }
@@ -161,9 +193,10 @@ export function BlockSeriesForm() {
           skipConflicts: true,
         }),
       );
+      forgetAgendaChanges();
       setConflict(null);
     } catch (caught) {
-      setError(requestError(caught, "Não foi possível criar a série."));
+      setError(blockRefusalText(caught, "Não foi possível criar a série."));
     } finally {
       setBusy(false);
     }
@@ -190,9 +223,10 @@ export function BlockSeriesForm() {
           rule,
         }),
       );
+      forgetAgendaChanges();
       setConflict(null);
     } catch (caught) {
-      setError(requestError(caught, "Não foi possível criar a série."));
+      setError(blockRefusalText(caught, "Não foi possível criar a série."));
     } finally {
       setBusy(false);
     }
@@ -242,7 +276,9 @@ export function BlockSeriesForm() {
               />
             </div>
             <div className="agenda-form-footer">
-              <Button href="/agenda">Voltar à agenda</Button>
+              <Button href={agendaDayHref(created.seriesStartDate)}>
+                Voltar à agenda
+              </Button>
             </div>
           </section>
         </div>
@@ -262,17 +298,21 @@ export function BlockSeriesForm() {
       ) : (
         <div className="agenda-flow-layout">
           <form
-            className="agenda-form-card"
+            className="agenda-form-card block-series-form"
             onSubmit={(event) => void submit(event)}
           >
             <h2>Tipo</h2>
             <fieldset>
               <legend className="sr-only">Tipo de série</legend>
-              <div className="choice-grid" role="radiogroup" aria-label="Tipo">
+              <div
+                aria-label="Tipo"
+                className="block-series-options"
+                role="radiogroup"
+              >
                 {KINDS.map((option) => (
                   <label
                     className={clsx(
-                      "choice-card",
+                      "block-series-option",
                       kind === option.kind && "is-selected",
                     )}
                     key={option.kind}
@@ -285,7 +325,7 @@ export function BlockSeriesForm() {
                       type="radio"
                       value={option.kind}
                     />
-                    <h3>{option.title}</h3>
+                    {option.title}
                   </label>
                 ))}
               </div>
@@ -296,16 +336,16 @@ export function BlockSeriesForm() {
               <legend className="sr-only">Dias da semana</legend>
               <div
                 aria-label="Dias da semana"
-                className="choice-grid"
+                className="block-series-options"
                 role="group"
               >
-                {WEEKDAY_LABELS.map((label, day) => (
+                {WEEKDAY_ORDER.map((day) => (
                   <label
                     className={clsx(
-                      "choice-card",
+                      "block-series-option",
                       daysOfWeek.includes(day) && "is-selected",
                     )}
-                    key={label}
+                    key={day}
                   >
                     <input
                       checked={daysOfWeek.includes(day)}
@@ -313,7 +353,7 @@ export function BlockSeriesForm() {
                       onChange={() => toggleDay(day)}
                       type="checkbox"
                     />
-                    <h3>{label}</h3>
+                    {WEEKDAY_LABELS[day]}
                   </label>
                 ))}
               </div>
@@ -322,6 +362,7 @@ export function BlockSeriesForm() {
               <label className="field is-wide">
                 <span>Título (opcional)</span>
                 <input
+                  maxLength={200}
                   onChange={(event) => setTitle(event.target.value)}
                   value={title}
                 />
@@ -348,7 +389,12 @@ export function BlockSeriesForm() {
                   min={isoDate(new Date())}
                   required
                   value={seriesStartDate}
-                  onValueChange={(value) => setSeriesStartDate(value)}
+                  onValueChange={(value) => {
+                    setSeriesStartDate(value);
+                    if (value && value > seriesEndDate) {
+                      setSeriesEndDate(defaultEnd(value));
+                    }
+                  }}
                 />
               </label>
             </div>
@@ -437,6 +483,47 @@ export function BlockSeriesForm() {
   );
 }
 
+function defaultEnd(start: string): string {
+  return isoDate(addDays(parseDate(start), DEFAULT_LENGTH_DAYS));
+}
+
+/**
+ * Quem são os atendimentos do conflito: a recusa só traz a data e o id, e a
+ * tela pedia uma decisão sem dizer de qual cliente (revisão de 2026-12-25).
+ * Sem a leitura, a lista fica só com as datas.
+ */
+function useConflictingAppointments(
+  conflicts: SeriesOccurrenceConflict[],
+): ReadonlyMap<string, Appointment> {
+  const [found, setFound] = useState<ReadonlyMap<string, Appointment>>(
+    new Map(),
+  );
+  const range = useMemo(() => {
+    const dates = conflicts.map((item) => item.date).sort();
+    const [startDate] = dates;
+    const endDate = dates.at(-1);
+    return startDate && endDate ? { endDate, startDate } : null;
+  }, [conflicts]);
+  useEffect(() => {
+    if (!range) return;
+    const controller = new AbortController();
+    Promise.resolve()
+      .then(() =>
+        getProductServices().calendar.listAppointments(
+          range,
+          controller.signal,
+        ),
+      )
+      .then((list) => {
+        if (controller.signal.aborted) return;
+        setFound(new Map((list ?? []).map((item) => [item.id, item])));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [range]);
+  return found;
+}
+
 /**
  * Conflito de série: cada ocorrência listada cobre um atendimento confirmado.
  * A tela mostra a lista antes de perguntar — pular só estas ocorrências ou
@@ -461,6 +548,7 @@ export function SeriesConflictPanel({
   reason: string;
   reasonError: string | null;
 }) {
+  const appointments = useConflictingAppointments(conflicts);
   return (
     <section
       aria-labelledby="series-conflict-title"
@@ -468,7 +556,9 @@ export function SeriesConflictPanel({
     >
       <p className="eyebrow">Conflito na série</p>
       <h2 id="series-conflict-title">
-        {conflicts.length} ocorrência(s) cobrem um atendimento confirmado
+        {conflicts.length === 1
+          ? "1 data já tem atendimento marcado"
+          : `${conflicts.length} datas já têm atendimento marcado`}
       </h2>
       {conflicts.length === 0 ? (
         <p className="muted">
@@ -477,21 +567,27 @@ export function SeriesConflictPanel({
         </p>
       ) : (
         <ul className="agenda-conflict-list">
-          {conflicts.map((item) => (
-            <li key={`${item.date}-${item.appointmentId}`}>
-              <span className="agenda-item-kind">
-                <Icon name="alert" />
-                Será pulada, salvo decisão de forçar
-              </span>
-              <strong>{formatDate(item.date)}</strong>
-            </li>
-          ))}
+          {conflicts.map((item) => {
+            const appointment = appointments.get(item.appointmentId);
+            return (
+              <li key={`${item.date}-${item.appointmentId}`}>
+                <strong>{formatDate(item.date)}</strong>
+                {appointment && (
+                  <span>
+                    {appointment.startTime}–{appointment.endTime} ·{" "}
+                    {customerLabel(appointment)} · {serviceNames(appointment)}
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       <label className="field">
         <span>Motivo da sobreposição (para forçar)</span>
         <textarea
           aria-invalid={reasonError ? true : undefined}
+          maxLength={500}
           onChange={(event) => onReasonChange(event.target.value)}
           rows={3}
           value={reason}
@@ -503,8 +599,8 @@ export function SeriesConflictPanel({
         </p>
       )}
       <p className="muted">
-        Pular mantém as demais ocorrências e ignora as listadas acima. Forçar
-        cria todas, inclusive as em conflito, com o motivo registrado.
+        Pular bloqueia só as outras datas. Forçar bloqueia todas: os
+        atendimentos acima continuam marcados, e o motivo fica no bloqueio.
       </p>
       <div className="agenda-form-footer">
         <Button

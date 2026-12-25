@@ -11,8 +11,10 @@ import {
   type AgendaEntry,
   appointmentServiceColors,
   customerLabel,
+  describeEntry,
   endOfMonth,
   entriesForDate,
+  isClosedDay,
   isFullDayClosure,
   isoDate,
   parseDate,
@@ -71,7 +73,8 @@ function dayLabel(day: Date, marks: AgendaEntry[]): string {
     month: "long",
   }).format(day);
   const appointments = marks.filter((entry) => entry.kind === "appointment");
-  const others = marks.length - appointments.length;
+  const closed = marks.filter(isClosedDay).length;
+  const others = marks.length - appointments.length - closed;
   const parts = [date];
   if (appointments.length > 0) {
     parts.push(plural(appointments.length, "atendimento", "atendimentos"));
@@ -80,6 +83,7 @@ function dayLabel(day: Date, marks: AgendaEntry[]): string {
     parts.push(
       plural(others, "bloqueio ou compromisso", "bloqueios ou compromissos"),
     );
+  if (closed > 0) parts.push("dia fechado");
   if (marks.length === 0) parts.push("sem atendimentos");
   return parts.join(", ");
 }
@@ -105,11 +109,14 @@ function entryTitle(entry: AgendaEntry): string {
       (entry.kind === "personal" ? "Compromisso pessoal" : "Bloqueio")
     );
   }
-  return "Indisponível";
+  return describeEntry(entry).title;
 }
 
-function entrySuffix(entry: AgendaEntry): string {
+function entrySuffix(entry: AgendaEntry): string | null {
   if (entry.kind === "appointment") return appointmentServiceText(entry);
+  if (entry.kind === "exception-unavailable") {
+    return entry.exception?.reason ?? null;
+  }
   return entry.kind === "personal" ? "compromisso pessoal" : "bloqueio";
 }
 
@@ -152,8 +159,18 @@ function Line({
   const tokens = appointment
     ? appointmentServiceColors(appointment, colors)
     : [];
+  const suffix = entrySuffix(entry);
+  // Falta riscada, como na Semana: no Mês ela parecia um atendimento feito
+  // (revisão de 2026-12-25).
+  const noShow = appointment?.status.toUpperCase() === "NO_SHOW";
   return (
-    <span className={clsx("month-line", `is-${entry.kind}`)}>
+    <span
+      className={clsx(
+        "month-line",
+        `is-${entry.kind}`,
+        noShow && "is-no-show",
+      )}
+    >
       {appointment && (
         <i aria-hidden="true" className="month-line-bar">
           {(tokens.length > 0 ? tokens : [null]).map((token, index) => (
@@ -161,8 +178,8 @@ function Line({
           ))}
         </i>
       )}
-      {entryTitle(entry)}
-      <span className="month-line-service"> · {entrySuffix(entry)}</span>
+      <span className="month-line-name">{entryTitle(entry)}</span>
+      {suffix && <span className="month-line-service"> · {suffix}</span>}
     </span>
   );
 }
@@ -172,6 +189,7 @@ export function MonthView({
   entries,
   hiddenWeekdays = [],
   month,
+  onFocusDay,
   onSelectDay,
   selectedDate,
   serviceColors,
@@ -180,6 +198,8 @@ export function MonthView({
   entries: AgendaEntry[];
   hiddenWeekdays?: number[];
   month: Date;
+  /** O dia marcado pelo primeiro toque: é nele que o "Novo" abre. */
+  onFocusDay?: (date: Date) => void;
   onSelectDay: (date: Date) => void;
   selectedDate?: string;
   serviceColors?: ServiceColorMap;
@@ -214,6 +234,7 @@ export function MonthView({
       return;
     }
     setFocused(isoDate(day));
+    onFocusDay?.(day);
   }
 
   return (
@@ -230,7 +251,9 @@ export function MonthView({
             <span
               className={clsx(
                 "month-weekday",
-                visibleColumns[index] === todayDate.getDay() && "is-today",
+                visibleColumns[index] === todayDate.getDay() &&
+                  days.some((day) => isoDate(day) === today) &&
+                  "is-today",
               )}
               key={label}
             >

@@ -670,6 +670,16 @@ const failedNotificationIntentSchema = z.object({
   attemptCount: z.number().int().nonnegative(),
   dueAt: z.string(),
   settledAt: z.string().nullable(),
+  // De quem e de qual horario e a falha, sem telefone (D-038).
+  about: z
+    .object({
+      customerName: z.string().nullable(),
+      service: z.string().nullable(),
+      date: z.string(),
+      startTime: z.string(),
+      cancelled: z.boolean(),
+    })
+    .nullish(),
 });
 const failedNotificationIntentsPageSchema = z.object({
   items: z.array(failedNotificationIntentSchema),
@@ -1037,6 +1047,20 @@ export class SchedulingClient {
     );
   }
 
+  async setAppointmentComments(
+    context: InternalRequestContext,
+    id: string,
+    input: unknown,
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/appointments/${encodeURIComponent(id)}/comments`,
+      input,
+      z.object({ id: z.string(), comments: z.string().nullable() }),
+    );
+  }
+
   async setAppointmentFinalValue(
     context: InternalRequestContext,
     id: string,
@@ -1277,11 +1301,16 @@ export class SchedulingClient {
     );
   }
 
-  async removeBlockSeries(context: InternalRequestContext, id: string) {
+  async removeBlockSeries(
+    context: InternalRequestContext,
+    id: string,
+    fromDate?: string,
+  ) {
+    const query = fromDate ? `?fromDate=${encodeURIComponent(fromDate)}` : "";
     return this.mutate(
       context,
       "DELETE",
-      `/internal/block-series/${encodeURIComponent(id)}`,
+      `/internal/block-series/${encodeURIComponent(id)}${query}`,
       undefined,
       z.object({ deleted: z.literal(true) }),
     );

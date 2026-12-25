@@ -208,8 +208,10 @@
   letter-spacing: 0.04em;
   text-align: center;
 }
+/* Dia sem atendimento e dia de outro mês continuam clicáveis: precisam de 4,5:1
+   (o tom anterior dava 3,3:1, revisão de 2026-12-25). */
 .date-picker-weekdays [data-closed] {
-  color: var(--at-color-ink-faint);
+  color: var(--at-color-ink-muted);
 }
 .date-picker-viewport {
   overflow: hidden;
@@ -260,7 +262,7 @@
   box-shadow: 0 0 0 2px var(--at-color-primary);
 }
 .date-picker-day[data-muted] {
-  color: var(--at-color-ink-faint);
+  color: var(--at-color-ink-muted);
 }
 .date-picker-day[data-today] {
   color: var(--at-color-primary);

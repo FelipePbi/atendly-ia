@@ -273,3 +273,39 @@ describe("criação, reserva e disponibilidade com duração ajustada (D-207)", 
     ).toBeNull();
   });
 });
+
+// Revisão de 2026-12-25: a observação passa a ser editável depois de marcado.
+describe("POST /v1/appointments/:id/comments", () => {
+  it("repassa o texto aparado e devolve o contrato; vazio apaga", async () => {
+    upstreamResponse = {
+      status: 200,
+      body: { data: { id: "apt-1", comments: null }, requestId: "up" },
+    };
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/appointments/apt-1/comments",
+      payload: { comments: "   ", notifyCustomer: true },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data).toEqual({ id: "apt-1", comments: null });
+    expect(upstream[0]).toMatchObject({
+      method: "POST",
+      // Sem `notifyCustomer`: observação nunca avisa a cliente.
+      body: { comments: "" },
+    });
+    expect(upstream[0]?.body).not.toHaveProperty("notifyCustomer");
+    expect(upstream[0]?.url.pathname).toBe(
+      "/internal/appointments/apt-1/comments",
+    );
+  });
+
+  it("recusa texto acima do limite sem chamar o Scheduling", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/appointments/apt-1/comments",
+      payload: { comments: "x".repeat(2_001) },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(upstream).toHaveLength(0);
+  });
+});

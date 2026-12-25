@@ -8593,3 +8593,24 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Alternativas:** extensão `unaccent` do PostgreSQL (rejeitada: exigiria migration e permissão no banco; `translate` resolve).
 
 **Prova:** `goal121-clientes-busca.test.tsx`, `clientes-desativar-em-massa.test.tsx`, `customer-list-pagination.integration.test.ts` e `customer-phone-validation.test.ts`.
+
+## D-223 — Agendamento: só o confirmado muda, repetir o envio não duplica, e a observação é editável
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop.
+
+**Contexto:** com rede lenta, o segundo toque em "Criar" dizia "Nada foi agendado" com o atendimento já gravado, e oferecia encaixar outro por cima. Um atendimento concluído ainda podia ser cancelado: a cliente recém-atendida recebia o aviso e o valor saía do faturado. Digitar o nome exato de uma cliente cadastrada criava outra. A observação, que o vault trata como editável, só existia na criação.
+
+**Decisão:**
+
+1. Só atendimento confirmado é remarcado ou cancelado. Cancelar concluído ou falta é recusado com `409 APPOINTMENT_CANCEL_INVALID`, menos na limpeza do teste de ativação. Se a cliente não veio, a correção é registrar a falta.
+2. A observação é editável em qualquer estado por `POST /v1/appointments/:id/comments`, com evento `COMMENTS_CHANGED` no histórico, sem aviso à cliente nem mudança de lembrete.
+3. Repetir o mesmo pedido de criar, remarcar ou cancelar usa a mesma `Idempotency-Key`; mudar os dados troca a chave.
+4. Nome igual ao de uma cliente cadastrada exige escolha explícita entre usar a cadastrada e criar outra.
+5. O seletor de hora oferece as 24 horas e abre no início do expediente.
+6. Falha ao consultar horários diz que falhou, em vez de "Nenhum horário disponível".
+
+**Migration:** `20261225170000_appointment_comments_changed` (scheduling-service), aditiva.
+
+**Aberto:** o aviso de conflito diz "(em confirmação)" também para atendimento confirmado, como no quadro A7 (D-133), e o vault usa a mesma expressão para a reserva de 5 minutos. Fica para o dono.
+
+**Prova:** `goal016-appointment-create.test.tsx`, `goal093-detalhe-cancelar-remarcar.test.tsx`, `seletor-de-hora.test.tsx`, `appointment-lifecycle.test.ts` e `appointment-notifiable-version.test.ts`.

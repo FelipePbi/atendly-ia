@@ -231,8 +231,15 @@ describe("BlockForm aceita o tipo inicial pela URL (Goal069 §1)", () => {
   // aberto), CLOSED liga "Dia inteiro"; BLOCK ou nada é a pausa no
   // atendimento, com as duas desligadas.
   test("?type=PERSONAL abre com a chave de compromisso pessoal ligada", async () => {
-    window.history.pushState({}, "", "/agenda/bloquear?type=PERSONAL");
-    renderPage(<BlockTimePage />);
+    // Os parâmetros chegam do servidor (revisão de 2026-12-25).
+    const page = BlockTimePage({
+      searchParams: Promise.resolve({ type: "PERSONAL" }),
+    });
+    renderPage(
+      await (page.type as (props: unknown) => Promise<React.ReactElement>)(
+        page.props,
+      ),
+    );
 
     expect(
       await screen.findByRole("switch", { name: "É um compromisso pessoal" }),

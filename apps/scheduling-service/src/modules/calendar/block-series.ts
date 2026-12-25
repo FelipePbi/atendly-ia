@@ -189,9 +189,9 @@ async function materializeOccurrences(
       tenantId: input.tenantId,
       startAt: occurrence.startAt,
       endAt: occurrence.endAt,
-      reason: forced
-        ? `Sobreposicao forcada: ${input.decision?.forceOverlapReason}`
-        : null,
+      // O motivo e da pessoa e aparece na Agenda como "Motivo": sem prefixo.
+      reason: forced ? (input.decision?.forceOverlapReason ?? null) : null,
+      overlapAuthorized: forced,
       kind: input.rule.kind,
       title: input.rule.title,
       seriesId: input.seriesId,
@@ -272,7 +272,9 @@ export async function editBlockSeriesFromDate(
     });
     // Termino tambem herda da serie atual quando nao informado: um
     // `Partial<BlockSeriesRule>` que so muda o horario, por exemplo, nao
-    // pode perder o "por data" ou "por contagem" que a serie ja tinha.
+    // pode perder o "por data" ou "por contagem" que a serie ja tinha. Por
+    // contagem, herda so o que ainda faltava: herdar o total recomecava a
+    // conta e bloqueava dias que ninguem pediu (revisao de 2026-12-25).
     const inheritedTermination =
       input.rule.seriesEndDate !== undefined ||
       input.rule.occurrenceCount !== undefined
@@ -284,7 +286,11 @@ export async function editBlockSeriesFromDate(
             seriesEndDate: current.seriesEndDate
               ? current.seriesEndDate.toISOString().slice(0, 10)
               : undefined,
-            occurrenceCount: current.occurrenceCount ?? undefined,
+            occurrenceCount:
+              current.occurrenceCount === null
+                ? undefined
+                : remainingOccurrences(current, input.fromDate) ||
+                  futureOccurrences.length,
           };
     const newRule: BlockSeriesRule = {
       kind: input.rule.kind ?? current.kind,
@@ -419,10 +425,39 @@ export async function moveBlockOccurrence(
   });
 }
 
-/** Remove a serie dali em diante (Goal009): so ocorrencias futuras, nunca passadas. */
+/** Quantas datas da regra gravada caem em `fromDate` ou depois. */
+function remainingOccurrences(
+  series: {
+    kind: BlockKind;
+    title: string | null;
+    daysOfWeek: number[];
+    startTime: Date;
+    endTime: Date;
+    seriesStartDate: Date;
+    occurrenceCount: number | null;
+  },
+  fromDate: string,
+): number {
+  return computeOccurrenceDates({
+    kind: series.kind,
+    title: series.title,
+    daysOfWeek: series.daysOfWeek,
+    startTime: timeString(series.startTime),
+    endTime: timeString(series.endTime),
+    seriesStartDate: series.seriesStartDate.toISOString().slice(0, 10),
+    occurrenceCount: series.occurrenceCount ?? undefined,
+  }).filter((date) => date >= fromDate).length;
+}
+
+/**
+ * Remove a serie dali em diante (Goal009): so ocorrencias futuras, nunca
+ * passadas. `fromDate` e a data que a pessoa escolheu na Agenda; sem ela, vale
+ * de hoje em diante. Antes a data nao chegava aqui e "a partir de 28/01"
+ * apagava tambem 21 e 26/01 (revisao de 2026-12-25).
+ */
 export async function removeBlockSeriesFuture(
   prisma: PrismaClient,
-  input: SeriesScope & { seriesId: string },
+  input: SeriesScope & { seriesId: string; fromDate?: string },
 ) {
   return runCalendarWrite(prisma, async (transaction) => {
     const series = await transaction.blockSeries.findFirst({
@@ -431,11 +466,13 @@ export async function removeBlockSeriesFuture(
     if (!series) blockSeriesNotFound();
     const now = await databaseNow(transaction);
     const today = instantToLocalDateTime(now, input.timeZone).date;
+    const from =
+      input.fromDate && input.fromDate > today ? input.fromDate : today;
     const futureOccurrences = await transaction.timeBlock.findMany({
       where: {
         tenantId: input.tenantId,
         seriesId: input.seriesId,
-        occurrenceDate: { gte: databaseDateOnly(today) },
+        occurrenceDate: { gte: databaseDateOnly(from) },
       },
     });
     await lockCalendarDays(
@@ -449,12 +486,29 @@ export async function removeBlockSeriesFuture(
       where: {
         tenantId: input.tenantId,
         seriesId: input.seriesId,
-        occurrenceDate: { gte: databaseDateOnly(today) },
+        occurrenceDate: { gte: databaseDateOnly(from) },
       },
     });
+    // Sobrou ocorrencia por vir antes da data escolhida: a serie continua, so
+    // mais curta, e ainda pode ser editada.
+    const kept = (
+      await transaction.timeBlock.findMany({
+        where: {
+          tenantId: input.tenantId,
+          seriesId: input.seriesId,
+          occurrenceDate: { gte: databaseDateOnly(today) },
+        },
+      })
+    )
+      .map((occurrence) => occurrence.occurrenceDate)
+      .filter((date): date is Date => date !== null)
+      .sort((left, right) => left.getTime() - right.getTime());
     await transaction.blockSeries.update({
       where: { tenantId_id: { tenantId: input.tenantId, id: series.id } },
-      data: { status: "ENDED" },
+      data:
+        kept.length > 0 && series.status === "ACTIVE"
+          ? { seriesEndDate: kept[kept.length - 1], occurrenceCount: null }
+          : { status: "ENDED" },
     });
   });
 }

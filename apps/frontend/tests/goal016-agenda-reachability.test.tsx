@@ -231,7 +231,7 @@ describe("as ações da ocorrência partem da própria grade", () => {
     );
 
     const panel = await screen.findByRole("dialog", {
-      name: "Ações de Bloqueio operacional",
+      name: "Ações de Bloqueio",
     });
     expect(
       within(panel).getByRole("heading", { name: "Esta ocorrência" }),
@@ -240,6 +240,7 @@ describe("as ações da ocorrência partem da própria grade", () => {
     await user.click(
       within(panel).getByRole("button", { name: "Remover esta ocorrência" }),
     );
+    await user.click(within(panel).getByRole("button", { name: "Remover" }));
 
     expect(removeBlockOccurrence).toHaveBeenCalledWith("block-1");
   });
@@ -258,7 +259,7 @@ describe("as ações da ocorrência partem da própria grade", () => {
     );
 
     const panel = await screen.findByRole("dialog", {
-      name: "Ações de Bloqueio operacional",
+      name: "Ações de Bloqueio",
     });
     expect(
       within(panel).getByRole("heading", { name: "Esta ocorrência" }),

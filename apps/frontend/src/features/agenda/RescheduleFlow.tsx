@@ -30,12 +30,19 @@ import {
 import { initials, totalPriceLabel } from "./AppointmentDetail";
 import { AppointmentFlowShell, ReadOnlyState } from "./AppointmentFlowShell";
 import { readOccupancy } from "./AppointmentForm";
+import {
+  bookingError,
+  canChangeBooking,
+  closedBookingMessage,
+  customerHasPhone,
+  NO_PHONE_NOTICE,
+  useAttemptKey,
+} from "./bookingRules";
 import { ConflictPanel, occupyingEntries } from "./ConflictPanel";
 import {
   holdLostMessage,
   isHoldLostError,
   isSlotConflictError,
-  newIdempotencyKey,
   useHoldSession,
 } from "./holdSession";
 import {
@@ -46,7 +53,6 @@ import {
   formatDuration,
   isoDate,
   parseDate,
-  requestError,
   type ServiceColorMap,
   serviceColorMap,
   serviceNames,
@@ -73,6 +79,7 @@ export function RescheduleFlow({
 }) {
   const router = useRouter();
   const hold = useHoldSession();
+  const attemptKey = useAttemptKey();
   const moreDateRef = useRef<HTMLButtonElement>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   // Vindo do detalhe, o agendamento e o calendário já estão na memória da
@@ -101,6 +108,10 @@ export function RescheduleFlow({
   const [stripStart, setStripStart] = useState(date);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(Boolean(appointmentId));
+  // Falha da consulta não é falta de vaga, e uma recusa pede outra leitura:
+  // as mesmas regras do novo agendamento (revisão de 2026-12-25).
+  const [slotsFailed, setSlotsFailed] = useState(false);
+  const [slotsVersion, setSlotsVersion] = useState(0);
   const [startTime, setStartTime] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTime, setManualTime] = useState("");
@@ -161,7 +172,7 @@ export function RescheduleFlow({
       .catch((caught: unknown) => {
         if (!controller.signal.aborted)
           setError(
-            requestError(caught, "Não foi possível preparar o reagendamento."),
+            bookingError(caught, "Não foi possível preparar o reagendamento."),
           );
       })
       .finally(() => {
@@ -185,7 +196,12 @@ export function RescheduleFlow({
   }, [appointmentId]);
 
   useEffect(() => {
-    if (!appointment || !calendar?.capabilities.createAppointments || !date)
+    if (
+      !appointment ||
+      !canChangeBooking(appointment.status) ||
+      !calendar?.capabilities.createAppointments ||
+      !date
+    )
       return;
     const controller = new AbortController();
     getProductServices()
@@ -203,23 +219,22 @@ export function RescheduleFlow({
       )
       .then((result) => {
         setSlots(result.filter((slot) => slot.date === date));
+        setSlotsFailed(false);
       })
-      .catch((caught: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            requestError(
-              caught,
-              "Não foi possível consultar os horários disponíveis.",
-            ),
-          );
+      .catch(() => {
+        if (!controller.signal.aborted) setSlotsFailed(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setSlotsLoading(false);
       });
     return () => controller.abort();
-  }, [appointment, calendar, date]);
+  }, [appointment, calendar, date, slotsVersion]);
 
   const durationMinutes = appointment?.durationMinutes ?? 0;
+  // Concluído, falta ou já cancelado: a tela diz por que não remarca, em vez
+  // de deixar escolher tudo e recusar no fim.
+  const closed = appointment !== null && !canChangeBooking(appointment.status);
+  const reachable = appointment === null || customerHasPhone(appointment);
   const canSubmit =
     Boolean(appointment) &&
     Boolean(startTime) &&
@@ -261,11 +276,12 @@ export function RescheduleFlow({
         await openConflict(time);
         return;
       }
-      setError(requestError(caught, "Não foi possível reservar o horário."));
+      setError(bookingError(caught, "Não foi possível reservar o horário."));
     }
   }
 
   async function openConflict(time: string) {
+    setSlotsVersion((current) => current + 1);
     setConflict({
       entries: null,
       loading: true,
@@ -304,7 +320,7 @@ export function RescheduleFlow({
       const input: RescheduleAppointmentInput = {
         date,
         holdId: hold.holdId ?? undefined,
-        notifyCustomer,
+        notifyCustomer: notifyCustomer && reachable,
         overlapOverride: overlapReason ? true : undefined,
         overlapOverrideReason: overlapReason,
         startTime,
@@ -312,18 +328,21 @@ export function RescheduleFlow({
       const result = await getProductServices().calendar.rescheduleAppointment(
         appointment.id,
         input,
-        newIdempotencyKey(),
+        attemptKey(input),
       );
       // O que a Agenda leu antes da remarcação deixou de valer (D-167).
       forgetAgendaChanges();
       rememberAppointment(result);
+      // O botão segue ocupado até a tela sair (2026-12-25).
       router.replace(appointmentHref(result.id, returnTo));
     } catch (caught) {
+      setBusy(false);
       if (isHoldLostError(caught)) {
         hold.markLost();
         setStartTime("");
         setConflict(null);
         setError(holdLostMessage(caught));
+        setSlotsVersion((current) => current + 1);
         return;
       }
       if (isSlotConflictError(caught)) {
@@ -331,9 +350,7 @@ export function RescheduleFlow({
         await openConflict(startTime);
         return;
       }
-      setError(requestError(caught, "Não foi possível reagendar."));
-    } finally {
-      setBusy(false);
+      setError(bookingError(caught, "Não foi possível reagendar."));
     }
   }
 
@@ -366,6 +383,17 @@ export function RescheduleFlow({
         .filter(Boolean)
         .join(" · ")
     : "";
+  const footerShown =
+    !loading &&
+    appointment !== null &&
+    !closed &&
+    Boolean(calendar?.capabilities.createAppointments);
+  // Com o rodapé na tela, a falha fica junto do botão, sempre à vista.
+  const errorNotice = error && (
+    <p className="form-error" role="alert">
+      {error}
+    </p>
+  );
   const noticeText =
     hold.phase === "none" ? "" : holdNotice(hold, calendar?.timezone);
 
@@ -398,19 +426,16 @@ export function RescheduleFlow({
               <span className="skeleton skeleton-line" />
             </>
           )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
+          {!footerShown && errorNotice}
+          {!loading && closed && (
+            <p role="status">{closedBookingMessage(appointment.status)}</p>
           )}
           {!loading &&
             calendar &&
             !calendar.capabilities.createAppointments && (
               <ReadOnlyState operation="reagendar" />
             )}
-          {!loading &&
-            appointment &&
-            calendar?.capabilities.createAppointments && (
+          {footerShown && appointment && (
               <>
                 <div className="agenda-appt-columns">
                   <div className="agenda-appt-main">
@@ -594,7 +619,24 @@ export function RescheduleFlow({
                           </>
                         )}
                       </fieldset>
-                      {!slotsLoading && slots.length === 0 && (
+                      {!slotsLoading && slotsFailed && (
+                        <div className="agenda-new-slots-failed" role="alert">
+                          <p>
+                            Não foi possível consultar os horários disponíveis.
+                          </p>
+                          <button
+                            className="btn btn-secondary"
+                            onClick={() => {
+                              setSlotsLoading(true);
+                              setSlotsVersion((current) => current + 1);
+                            }}
+                            type="button"
+                          >
+                            Tentar novamente
+                          </button>
+                        </div>
+                      )}
+                      {!slotsLoading && !slotsFailed && slots.length === 0 && (
                         <p className="agenda-rs-hint">
                           Nenhum horário disponível para esta seleção.
                         </p>
@@ -628,25 +670,29 @@ export function RescheduleFlow({
                         {noticeText}
                       </p>
                     </div>
-                    <label className="agenda-rs-notify">
-                      <span className="agenda-rs-notify-text">
-                        <strong>Avisar a cliente pelo WhatsApp</strong>
-                        <small>Recomendado: a data e o horário mudaram.</small>
-                      </span>
-                      <span className="agenda-rs-switch">
-                        <input
-                          checked={notifyCustomer}
-                          type="checkbox"
-                          onChange={(event) =>
-                            setNotifyCustomer(event.target.checked)
-                          }
-                        />
-                        <span
-                          aria-hidden="true"
-                          className="agenda-rs-switch-track"
-                        />
-                      </span>
-                    </label>
+                    {reachable ? (
+                      <label className="agenda-rs-notify">
+                        <span className="agenda-rs-notify-text">
+                          <strong>Avisar a cliente pelo WhatsApp</strong>
+                          <small>Recomendado: a data e o horário mudaram.</small>
+                        </span>
+                        <span className="agenda-rs-switch">
+                          <input
+                            checked={notifyCustomer}
+                            type="checkbox"
+                            onChange={(event) =>
+                              setNotifyCustomer(event.target.checked)
+                            }
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="agenda-rs-switch-track"
+                          />
+                        </span>
+                      </label>
+                    ) : (
+                      <p className="agenda-rs-hint">{NO_PHONE_NOTICE}</p>
+                    )}
                   </div>
                 </div>
                 {conflict && (
@@ -676,10 +722,9 @@ export function RescheduleFlow({
               </>
             )}
         </div>
-        {!loading &&
-          appointment &&
-          calendar?.capabilities.createAppointments && (
+        {footerShown && (
             <div className="agenda-appt-footer agenda-rs-footer">
+              {errorNotice}
               <button
                 aria-busy={busy}
                 className="agenda-rs-confirm"

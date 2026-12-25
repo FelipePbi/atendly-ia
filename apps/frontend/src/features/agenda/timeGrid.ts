@@ -66,6 +66,21 @@ export function entryPlacement(
   } as CSSProperties;
 }
 
+/**
+ * A barra tem altura mínima (24 px no CSS): um atendimento de 10 min é
+ * desenhado maior do que dura, e três seguidos ficavam um por cima do outro, sem
+ * como tocar nos primeiros (revisão de 2026-12-25). Para dividir a largura, o
+ * que dura menos do que isto conta como se durasse isto. Intervalo não conta:
+ * ele encosta no próprio atendimento.
+ */
+const MIN_LANE_MINUTES = 30;
+
+function drawnEnd(entry: AgendaEntry): number {
+  return entry.kind === "buffer"
+    ? entry.endMinutes
+    : Math.max(entry.endMinutes, entry.startMinutes + MIN_LANE_MINUTES);
+}
+
 export interface LanedEntry {
   entry: AgendaEntry;
   lane: { index: number; total: number };
@@ -89,7 +104,7 @@ export function layoutDayEntries(entries: AgendaEntry[]): LanedEntry[] {
   // por causa de dois eventos sobrepostos a tarde.
   let cluster: LanedEntry[] = [];
   let clusterEnd = -1;
-  let laneEnds: number[] = [];
+  let laneEnds: Array<{ drawn: number; real: number }> = [];
 
   function closeCluster() {
     const total = Math.max(1, laneEnds.length);
@@ -100,10 +115,14 @@ export function layoutDayEntries(entries: AgendaEntry[]): LanedEntry[] {
 
   for (const entry of sorted) {
     if (entry.startMinutes >= clusterEnd) closeCluster();
-    let index = laneEnds.findIndex((end) => end <= entry.startMinutes);
+    let index = laneEnds.findIndex(
+      (end) =>
+        (entry.kind === "buffer" ? end.real : end.drawn) <= entry.startMinutes,
+    );
     if (index < 0) index = laneEnds.length;
-    laneEnds[index] = entry.endMinutes;
-    clusterEnd = Math.max(clusterEnd, entry.endMinutes);
+    const drawn = drawnEnd(entry);
+    laneEnds[index] = { drawn, real: entry.endMinutes };
+    clusterEnd = Math.max(clusterEnd, drawn);
     const laid: LanedEntry = { entry, lane: { index, total: 1 } };
     cluster.push(laid);
     result.push(laid);

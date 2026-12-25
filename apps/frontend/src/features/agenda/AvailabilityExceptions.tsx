@@ -10,8 +10,15 @@ import { Button } from "@/shared/ui/Button";
 import { DateField, TimeField } from "@/shared/ui/pickers/PickerFields";
 
 import { AppointmentFlowShell, ReadOnlyState } from "./AppointmentFlowShell";
+import { blockRefusalText } from "./blockRefusal";
 import { addDays, formatDate, isoDate, requestError } from "./occupancy";
 import { canPerform, operationLabel } from "./sourceGuard";
+
+/**
+ * Até onde a lista olha. Com 90 dias, um dia fechado para mais longe não
+ * aparecia em lugar nenhum e não dava para reabrir (revisão de 2026-12-25).
+ */
+const HORIZON_DAYS = 730;
 
 function sortExceptions(
   items: AvailabilityException[],
@@ -34,7 +41,7 @@ function exceptionRangeLabel(exception: AvailabilityException): string {
  * da Agenda e fica em Configurações > Agenda > "Quando você atende", ao lado
  * de "Dias e horários". O dia ou período fechado (indisponibilidade por data)
  * passou a ser criado em "Bloquear horário"; esta tela continua listando as
- * duas exceções dos próximos 90 dias para que qualquer uma possa ser removida.
+ * duas exceções daqui para a frente para que qualquer uma possa ser removida.
  * A regra semanal continua em Configurações; aqui só a exceção pontual.
  * Layout (D-191): coluna centrada de leitura, cartões com respiro entre si,
  * campos lado a lado onde cabem e cada item com data, tipo e horário.
@@ -60,7 +67,10 @@ export function AvailabilityExceptions() {
         setCalendar(result);
         if (!canPerform(result, "manageAvailability")) return null;
         return getProductServices().calendar.listAvailabilityExceptions(
-          { endDate: isoDate(addDays(today, 90)), startDate: isoDate(today) },
+          {
+            endDate: isoDate(addDays(today, HORIZON_DAYS)),
+            startDate: isoDate(today),
+          },
           controller.signal,
         );
       })
@@ -80,6 +90,10 @@ export function AvailabilityExceptions() {
   async function submitExtra(event: FormEvent) {
     event.preventDefault();
     if (!calendar?.timezone || busy) return;
+    if (date < isoDate(new Date())) {
+      setError("Escolha hoje ou uma data à frente.");
+      return;
+    }
     if (startTime >= endTime) {
       setError("O fim deve ser posterior ao início.");
       return;
@@ -96,7 +110,7 @@ export function AvailabilityExceptions() {
       setExceptions((current) => sortExceptions([...current, created]));
     } catch (caught) {
       setError(
-        requestError(caught, "Não foi possível liberar o horário extra."),
+        blockRefusalText(caught, "Não foi possível liberar o horário extra."),
       );
     } finally {
       setBusy(false);
@@ -191,7 +205,7 @@ export function AvailabilityExceptions() {
                 <div className="state-icon">
                   <Icon name="calendar" />
                 </div>
-                <p>Nenhum horário extra ou dia fechado nos próximos 90 dias.</p>
+                <p>Nenhum horário extra ou dia fechado daqui para a frente.</p>
               </div>
             ) : (
               <ol className="agenda-exceptions-list">

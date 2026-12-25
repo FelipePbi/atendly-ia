@@ -1766,6 +1766,10 @@ export async function registerManagementRoutes(
     requireHumanCaller(context);
     const calendar = await requireCalendar(prisma, context.tenantId);
     const { id } = parse(idParamsSchema, request.params);
+    const { fromDate } = parse(
+      z.object({ fromDate: dateSchema.optional() }),
+      request.query,
+    );
     const existing = await prisma.blockSeries.findFirst({
       where: { tenantId: context.tenantId, id },
     });
@@ -1773,6 +1777,7 @@ export async function registerManagementRoutes(
       tenantId: context.tenantId,
       timeZone: calendar.timezone,
       seriesId: id,
+      fromDate,
     });
     if (existing) {
       await recordAgendaFact(

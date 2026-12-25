@@ -27,7 +27,7 @@ Ao realizar handoff:
 
 - IA pausa;
 - conversa fica `Aguardando você`;
-- sobe de prioridade na aba Comercial;
+- sobe de prioridade na aba em que está (Comercial ou Não classificadas) e entra no contador dela;
 - profissional recebe notificação relevante.
 
 ## Abrir x assumir
@@ -63,7 +63,7 @@ A sugestão nunca é enviada automaticamente.
 
 Durante a mesma sessão, o profissional precisa escolher `Retomar IA`.
 
-Ao retomar, IA reavalia o contexto atual em vez de simplesmente continuar cegamente do ponto anterior.
+Ao retomar, IA reavalia o contexto atual em vez de simplesmente continuar cegamente do ponto anterior: ela atende a partir da próxima mensagem do cliente. A mensagem que já estava sem resposta continua com a profissional, e a janela de `Retomar IA` avisa.
 
 Uma nova sessão futura, após aproximadamente 24h, pode voltar à IA automaticamente.
 

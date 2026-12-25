@@ -9,6 +9,7 @@ import {
 } from "../../src/modules/calendar/availability-exceptions.js";
 import {
   createBlockSeries,
+  editBlockSeriesFromDate,
   removeBlockOccurrence,
   removeBlockSeriesFuture,
 } from "../../src/modules/calendar/block-series.js";
@@ -142,6 +143,79 @@ describeWithDatabase("goal009 occupancy against PostgreSQL", () => {
       "fulfilled",
       "rejected",
     ]);
+  });
+
+  // Revisao de 2026-12-25, contra o banco de verdade por causa da constraint
+  // `BlockSeries_termination_check`: a data escolhida limita o que se remove, a
+  // edicao nao recomeca a contagem e forcar grava por cima do atendimento.
+  it("serie: remover a partir de uma data, editar por contagem e forcar sobreposicao", async () => {
+    const day = (offset: number) =>
+      new Date(Date.parse(`${date}T12:00:00.000Z`) + offset * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    const scope = { tenantId: tenantA, timeZone, createdBy: "user-1" };
+    const rule = {
+      kind: "BLOCK" as const,
+      title: null,
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      startTime: "14:00",
+      endTime: "15:00",
+      seriesStartDate: date,
+      occurrenceCount: 4,
+    };
+    const dates = async () =>
+      (
+        await prisma.timeBlock.findMany({
+          where: { tenantId: tenantA },
+          orderBy: { startAt: "asc" },
+        })
+      ).map((row) => row.occurrenceDate?.toISOString().slice(0, 10));
+
+    const series = await createBlockSeries(prisma, { ...scope, rule });
+    await removeBlockSeriesFuture(prisma, {
+      tenantId: tenantA,
+      timeZone,
+      seriesId: series.id,
+      fromDate: day(3),
+    });
+    expect(await dates()).toEqual([day(0), day(1), day(2)]);
+
+    // A serie encurtada continua editavel, agora ate a ultima data que ficou.
+    await editBlockSeriesFromDate(prisma, {
+      ...scope,
+      seriesId: series.id,
+      fromDate: day(2),
+      rule: { title: "Almoco" },
+    });
+    expect(await dates()).toEqual([day(0), day(1), day(2)]);
+
+    await prisma.timeBlock.deleteMany({ where: { tenantId: tenantA } });
+    const counted = await createBlockSeries(prisma, { ...scope, rule });
+    const edited = await editBlockSeriesFromDate(prisma, {
+      ...scope,
+      seriesId: counted.id,
+      fromDate: day(3),
+      rule: { title: "Almoco" },
+    });
+    expect(edited.occurrenceCount).toBe(1);
+    expect(await dates()).toEqual([day(0), day(1), day(2), day(3)]);
+
+    await prisma.timeBlock.deleteMany({ where: { tenantId: tenantA } });
+    await provider(tenantA).createAppointment({
+      source: "USER",
+      serviceIds: [serviceIdA],
+      date,
+      startTime: "14:00",
+      customerId: customerIdA,
+      stepMinutes: 30,
+      idempotencyKey: "idem-forced-series",
+    });
+    await createBlockSeries(prisma, {
+      ...scope,
+      rule,
+      forceOverlapReason: "Inadiavel",
+    });
+    expect(await dates()).toHaveLength(4);
   });
 
   it("an occurrence taken between preview and confirmation aborts the whole series, nothing created", async () => {

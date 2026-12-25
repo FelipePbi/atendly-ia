@@ -40,6 +40,7 @@ import type {
   SeriesOccurrencePreview,
   Service,
 } from "@/data";
+import { BffHttpError } from "@/data/http/BffHttpClient";
 import { AppointmentForm } from "@/features/agenda/AppointmentForm";
 import { addDays, isoDate, parseDate } from "@/features/agenda/occupancy";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
@@ -575,5 +576,88 @@ describe("6. a rota antiga", () => {
     AppointmentSeriesPage();
 
     expect(navigation.redirect).toHaveBeenCalledWith("/agenda/novo?repetir=1");
+  });
+});
+
+describe("revisão de 2026-12-25", () => {
+  test("Voltar espera as reservas da revisão caírem antes de reservar de novo", async () => {
+    // Sem esperar, a tela batia na própria reserva e a agenda recusava um
+    // horário livre, oferecendo encaixe com motivo.
+    const { user } = await renderWithTime();
+    await turnOnRepeat(user);
+    await user.click(
+      screen.getByRole("button", { name: "Revisar 4 agendamentos" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const holdsBefore = createHold.mock.calls.length;
+    const pending: Array<() => void> = [];
+    releaseHold.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve(holdFixture({ status: "RELEASED" })));
+        }),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(pending).toHaveLength(4));
+    expect(createHold).toHaveBeenCalledTimes(holdsBefore);
+    for (const release of pending) release();
+    await waitFor(() =>
+      expect(createHold).toHaveBeenCalledTimes(holdsBefore + 1),
+    );
+  });
+
+  test("data além da antecedência do negócio diz o limite, não 'sem horário livre'", async () => {
+    settingsGet.mockResolvedValue({
+      availability: { granularityMinutes: 30, maxLeadDays: 10, rules: [] },
+    });
+    previewAppointmentSeries.mockImplementation((input) =>
+      Promise.resolve(
+        projected(input).map((item) =>
+          item.index === 0
+            ? item
+            : {
+                ...item,
+                date: null,
+                holdId: null,
+                startTime: null,
+                unavailable: true,
+              },
+        ),
+      ),
+    );
+    const { user } = await renderWithTime();
+    await turnOnRepeat(user);
+    await user.click(
+      screen.getByRole("button", { name: "Revisar 4 agendamentos" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    // Dia 7 cabe no limite e não tinha vaga; dias 14 e 21 passam dos 10 dias.
+    expect(within(dialog).getAllByText(/Sem horário livre/)).toHaveLength(1);
+    expect(
+      within(dialog).getAllByText(/até 10 dias de antecedência/),
+    ).toHaveLength(2);
+  });
+
+  test("encaixe com Repetir ligado avisa que só um será criado", async () => {
+    const { user } = await renderWithTime();
+    await turnOnRepeat(user);
+    createHold.mockRejectedValueOnce(
+      new BffHttpError({
+        code: "SLOT_UNAVAILABLE",
+        message: "Slot is unavailable for the service duration.",
+        requestId: "req-1",
+        status: 409,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Outro horário" }));
+    await chooseManualTime(user, "12:10");
+    await user.click(
+      screen.getByRole("button", { name: "Usar este horário" }),
+    );
+    expect(
+      await screen.findByText(
+        "O encaixe não se repete: só este atendimento será criado.",
+      ),
+    ).toBeVisible();
   });
 });

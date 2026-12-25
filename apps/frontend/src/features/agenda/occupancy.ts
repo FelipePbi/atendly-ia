@@ -161,7 +161,7 @@ export function requestError(caught: unknown, fallback: string): string {
 
 /** Rótulo próprio de cada kind — nunca um texto genérico de "bloco" (Goal016). */
 export function timeBlockKindLabel(kind: TimeBlockKind): string {
-  return kind === "PERSONAL" ? "Compromisso pessoal" : "Bloqueio operacional";
+  return kind === "PERSONAL" ? "Compromisso pessoal" : "Bloqueio";
 }
 
 export interface SeriesOccurrenceConflict {
@@ -399,6 +399,11 @@ export function isFullDayClosure(entry: AgendaEntry): boolean {
   );
 }
 
+/** O dia fechado por inteiro em "Bloquear horário": é do dia, não um horário dentro dele. */
+export function isClosedDay(entry: AgendaEntry): boolean {
+  return entry.kind === "exception-unavailable" && isFullDayClosure(entry);
+}
+
 /**
  * Datas com pelo menos um agendamento ativo (Goal069 AG-01) — a faixa da
  * semana marca ponto só nelas, nunca em bloqueio, buffer ou exceção.
@@ -489,10 +494,12 @@ export function describeEntry(entry: AgendaEntry): EntryPresentation {
     icon: extra ? "calendar" : "alert",
     isNoShow: false,
     statusText: null,
-    title: extra ? "Horário extra liberado" : "Indisponível",
-    typeLabel: extra
-      ? "Exceção · horário extra"
-      : "Exceção · indisponibilidade",
+    title: extra
+      ? "Horário extra liberado"
+      : isClosedDay(entry)
+        ? "Dia fechado"
+        : "Horário fechado",
+    typeLabel: extra ? "Horário extra" : "Fechado",
   };
 }
 
@@ -575,6 +582,11 @@ export function serviceLegend(
   const seen = new Map<string, ServiceLegendItem>();
   for (const entry of entries) {
     if (entry.kind !== "appointment" || !entry.appointment) continue;
+    // Atendimento sem serviço do catálogo também tem barra, sem cor: a legenda
+    // precisa explicá-la (revisão de 2026-12-25).
+    if (entry.appointment.services.length === 0 && !seen.has("")) {
+      seen.set("", { color: null, key: "", name: "Sem serviço cadastrado" });
+    }
     for (const service of entry.appointment.services) {
       if (seen.has(service.serviceId)) continue;
       seen.set(service.serviceId, {

@@ -154,6 +154,7 @@ Regras das duas direções:
 - aplicação principalmente em `Semana` e `Mês`;
 - redistribuição do espaço entre os dias visíveis;
 - possibilidade de voltar a exibir qualquer dia;
+- aviso na `Semana` quando um dia oculto tem atendimento ("1 dia oculto com 10 atendimentos"), com `Mostrar` para abrir os dias visíveis;
 - indicação clara de que ocultar não altera disponibilidade nem fecha o dia para atendimento.
 
 ### Identidade visual do serviço nos eventos
@@ -183,9 +184,11 @@ O horário extra (disponibilidade fora do horário de sempre) não aparece aqui.
 - observações;
 - notificar cliente quando alteração relevante.
 
+Se o nome digitado é igual ao de alguém já cadastrado, a tela mostra o cadastro e pergunta quem é; cadastrar outra pessoa com o mesmo nome continua possível, num toque próprio.
+
 No novo agendamento (D-170, 2026-10-12), a tela revela uma etapa por vez: no começo só o Cliente; depois os Serviços; depois a Data (com o dia vindo da Agenda, ou hoje) e os Horários; com o horário, "Criar agendamento" e "Repetir este atendimento". O que já vem preenchido aparece de uma vez.
 
-Data e horário ficam num quadro só (Seletores-de-Data-e-Hora.dc.html, "No formulário"): no topo, o resumo grande repete o dia, o início e o fim, ao lado de quem, o quê e quanto tempo; embaixo, o calendário — que começa recolhido na semana do dia escolhido e abre o mês — e os horários livres, empilhados no celular e lado a lado no tablet e no desktop. Os horários oferecidos pela disponibilidade continuam sendo o caminho principal; "Outro horário" abre o tambor de horas e minutos, com aviso (nunca bloqueio) fora do horário de atendimento, e "Usar este horário" confirma.
+Data e horário ficam num quadro só (Seletores-de-Data-e-Hora.dc.html, "No formulário"): no topo, o resumo grande repete o dia, o início e o fim, ao lado de quem, o quê e quanto tempo; embaixo, o calendário — que começa recolhido na semana do dia escolhido e abre o mês — e os horários livres, empilhados no celular e lado a lado no tablet e no desktop. Os horários oferecidos pela disponibilidade continuam sendo o caminho principal; "Outro horário" abre o tambor de horas e minutos, com o dia inteiro e começando no início do expediente, com aviso (nunca bloqueio) fora do horário de atendimento, e "Usar este horário" confirma.
 
 Serviços mostra os 5 mais usados — os que aparecem em mais atendimentos não cancelados dos últimos 90 dias; no empate, ou sem atendimentos, a ordem do catálogo —, mais "Ver outros serviços" (folha com os demais e busca por nome) e "Outro, sem cadastro".
 
@@ -205,6 +208,12 @@ Repetir (D-171): quantos atendimentos (2 a 12) e o intervalo, com o do serviço 
 - ações;
 - abrir conversa;
 - histórico de alterações.
+
+Remarcar e Cancelar só aparecem em agendamento confirmado. Depois de concluído, se a cliente não veio, a correção é `Não compareceu`.
+
+A observação é editada no próprio bloco, em qualquer estado. É anotação interna: a cliente não é avisada e o lembrete não muda; o histórico registra "Observação alterada".
+
+Cliente sem telefone: o detalhe, Remarcar e Cancelar dizem que ela não recebe lembrete nem aviso, no lugar da promessa de envio e da opção de avisar.
 
 Serviço com duração ajustada mostra "Duração ajustada neste agendamento · padrão 40 min" (D-207). Em agendamento confirmado com serviço do catálogo, "Ajustar duração" abre um modal centralizado com o mesmo − valor + por serviço e o horário novo (início – fim). Aumentar sobre outro compromisso ou fora do expediente mostra o mesmo aviso de recusa da criação, com "Motivo do encaixe" e "Encaixar mesmo assim"; salvo, o fim muda no detalhe e na Agenda, o histórico registra "Duração alterada" (40 min → 1 h) e a cliente não é avisada.
 
@@ -226,7 +235,10 @@ Cada linha:
 - horário;
 - estado IA/humano;
 - destaque de handoff;
-- ponto de "não lida" quando há mensagem do cliente que a profissional ainda não viu (D-195).
+- ponto de "não lida" quando há mensagem do cliente que a profissional ainda não viu (D-195);
+- com a IA desligada ou o WhatsApp fora, nenhuma conversa diz "IA atendendo"; conversa encerrada diz "Resolvida".
+
+Vêm 50 conversas por vez, com "Mostrar mais" no fim. Quem está em `Aguardando você` aparece sempre, no topo da aba dela, e conta no contador da aba (Comercial e Não classificadas), por mais antiga que seja a última mensagem.
 
 Mensagens novas (D-195):
 
@@ -242,7 +254,7 @@ Com o chat ao lado (desktop):
 
 ### Chat
 
-- mensagens;
+- mensagens: abre nas mais novas, com "Ver anteriores" no topo; mantém as quebras de linha e os endereços viram link;
 - autoria interna discreta;
 - áudios e transcrição: o primeiro toque em "Ouvir" já toca; pausar, mudar a posição pela onda (também pelo teclado) e a velocidade (1×, 1,5×, 2×); só um áudio toca por vez;
 - imagens em miniatura no balão (quadrada, legenda embaixo), que aparecem sozinhas e ampliam ao clicar; enquanto vêm, o lugar delas fica parado, sem esqueleto piscando;
@@ -250,7 +262,7 @@ Com o chat ao lado (desktop):
 - documentos e vídeos com rótulo, nome e tamanho, abertos por "Ver mídia";
 - mídia que o WhatsApp não guarda mais (cerca de 30 dias depois do envio) aparece como "Mídia indisponível" (D-175);
 - eventos internos recolhíveis/discretos;
-- campo de resposta;
+- campo de resposta: cresce com o texto; com teclado físico, Enter envia e Shift+Enter quebra linha (no celular, Enter quebra linha); o rascunho de cada conversa fica guardado até ser enviado;
 - sugestão da IA quando humano atende;
 - Retomar IA quando aplicável.
 
@@ -270,7 +282,7 @@ Mobile: tela/drawer acionada pelo cabeçalho.
 - telefone;
 - último/próximo atendimento;
 - criar cliente;
-- carregamento sob demanda: cerca de 15 por vez, mais ao chegar perto do fim da lista; a busca e o total no cabeçalho valem para todos os clientes, não só os já carregados;
+- carregamento sob demanda: cerca de 15 por vez, mais ao chegar perto do fim da lista; a busca e o total no cabeçalho valem para todos os clientes, não só os já carregados; a busca não diferencia acento nem maiúscula e traz também quem está em Inativos, com o aviso "Inativo";
 - título, total, "+" e busca ficam fixos; só os itens rolam;
 - abrir ou trocar de cliente não recarrega a lista: ela mantém o que já carregou, a busca e a rolagem, e só atualiza quando o cadastro muda.
 
@@ -286,7 +298,7 @@ Mobile: tela/drawer acionada pelo cabeçalho.
 - responsável principal: no menu ⋯ do perfil, numa janela; confirmado, aparece no cartão do topo; proposto, um aviso no Resumo leva à janela;
 - trocar de cliente com a lista ao lado: crossfade, sem esqueleto.
 - cabeçalho igual em Resumo, Atendimentos e Notas (nome, telefone, desde quando, tags, responsável confirmado, "Conversa" e "Agendar"): trocar de aba só troca o conteúdo abaixo;
-- "Conversa" fica sempre ao lado de "Agendar" e leva direto ao chat da pessoa (ou do responsável, se ela não tem telefone próprio); sem conversa ainda, aparece desabilitado;
+- "Conversa" fica sempre ao lado de "Agendar" e leva direto ao chat da pessoa (ou do responsável, se ela não tem telefone próprio); sem conversa ainda, aparece desabilitado; se a leitura falhar, vira "Tentar de novo";
 - **Mensagens de retorno** no Resumo (D-206): se ela recebe convites e, quando não, por quê (recusou, até quando; pediu para parar; você bloqueou), a data do último convite e a ação "Voltar a enviar" ou "Não enviar mensagens de retorno", com toast.
 
 ## Retorno de clientes
@@ -350,9 +362,10 @@ Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novame
 
 ### Criar/editar
 
-- nome;
-- duração;
+- nome, sem repetir o de outro serviço ativo (a importação pode manter dois de mesmo nome);
+- duração; sem ela, a tela avisa que a IA não oferece o serviço;
 - preço/tipo;
+- erro aparece no campo, com o bloco aberto e o foco nele; sair com mudança não salva pede confirmação;
 - descrição;
 - identidade visual/cor opcional;
 - preview simples da identidade visual quando apropriado;

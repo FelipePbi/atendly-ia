@@ -193,7 +193,7 @@ describe("TimePicker", () => {
     expect(screen.getByText("16:05")).toBeVisible();
   });
 
-  // Regressão: o tambor comercial vai das 07 às 21 em passos de 5. Um valor
+  // Regressão: o tambor vai das 00 às 23 em passos de 5. Um valor
   // salvo fora disso (06:00, 14:22) não pode ser arredondado só por abrir.
   test("valor fora do tambor entra na lista e não é reescrito", () => {
     const onValue = vi.fn();
@@ -222,7 +222,7 @@ describe("TimePicker", () => {
     expect(onValue).toHaveBeenLastCalledWith("14:35");
     act(() => screen.getByRole("listbox", { name: "Horas" }).focus());
     await userEvent.keyboard("{End}");
-    expect(onValue).toHaveBeenLastCalledWith("21:35");
+    expect(onValue).toHaveBeenLastCalledWith("23:35");
   });
 
   test("Agora arredonda para o próximo passo", async () => {
@@ -302,7 +302,7 @@ describe("TimePicker", () => {
         <Controlled initial="14:30" kind="time-picker" onValue={onValue} />,
       );
       await dragDrum("Horas", -44 * 40, "touch");
-      expect(onValue).toHaveBeenLastCalledWith("21:30");
+      expect(onValue).toHaveBeenLastCalledWith("23:30");
     });
 
     test("soltar ainda em movimento leva o embalo adiante", async () => {

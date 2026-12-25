@@ -1,10 +1,12 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { type Customer, type CustomerList } from "@/data";
+import { initials } from "@/features/customers/initials";
 import { Icon } from "@/shared/icons/Icon";
-import { displayPhone } from "@/shared/phone";
+import { displayPhone, extractPhoneDigits } from "@/shared/phone";
+import { matchesPerson, searchText } from "@/shared/searchText";
 import { ContactPhoto, customerPhotoUrl } from "@/shared/ui/ContactPhoto";
 
 import { parseDate } from "./occupancy";
@@ -33,15 +35,25 @@ export function personLabel(customer: Customer): string {
   );
 }
 
-function initials(label: string): string {
-  const parts = label.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "?";
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
-  return `${first}${last}`.toUpperCase();
+/**
+ * Quem já está cadastrada com este mesmo nome. Digitar o nome inteiro sem
+ * tocar na sugestão criava outra pessoa igual, sem telefone, e o atendimento
+ * saía do histórico da cliente de verdade (revisão de 2026-12-25).
+ */
+export function sameNameCustomers(
+  customers: CustomerList | null,
+  name: string,
+): Customer[] {
+  const wanted = searchText(name);
+  if (!wanted || !customers || customers.managedExternally) return [];
+  return customers.items.filter(
+    (item) => searchText(item.name ?? "") === wanted,
+  );
 }
 
-export function normalize(value: string): string {
-  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/** Telefone começado e sem DDD ou incompleto; em branco é permitido. */
+export function isPhoneIncomplete(phone: string): boolean {
+  return phone.trim().length > 0 && extractPhoneDigits(phone).length < 10;
 }
 
 /** Chips de serviço visíveis antes de "Ver outros serviços" (D-170). */
@@ -69,6 +81,8 @@ export function CustomerField({
   onPhone,
   onSwap,
   phone,
+  phoneIncomplete = false,
+  sameName = [],
   selected,
 }: {
   customers: CustomerList | null;
@@ -84,23 +98,28 @@ export function CustomerField({
   onPhone: (value: string) => void;
   onSwap: () => void;
   phone: string;
+  /** O telefone digitado não dá para usar: diz isso no próprio campo. */
+  phoneIncomplete?: boolean;
+  /** Cadastradas com o nome digitado; vazia quando já se decidiu por outra. */
+  sameName?: Customer[];
   selected: Customer | undefined;
 }) {
   const labelId = useId();
+  const phoneErrorId = useId();
+  // O aviso do telefone espera a pessoa sair do campo: no meio da digitação
+  // todo número está incompleto.
+  const [phoneLeft, setPhoneLeft] = useState(false);
+  const phoneWarning = phoneIncomplete && phoneLeft;
   const query = name.trim();
   const registered =
     customers && !customers.managedExternally ? customers.items : [];
-  const needle = normalize(query);
-  const matches = (
-    needle
-      ? registered.filter((item) =>
-          normalize(`${item.name ?? ""} ${item.phone ?? ""}`).includes(needle),
-        )
-      : registered
-  ).slice(0, SUGGESTED_CUSTOMERS);
-  const exact = registered.some(
-    (item) => normalize(item.name ?? "") === needle,
-  );
+  // Quem tem o mesmo nome vem primeiro: é por ela que a tela pergunta.
+  const matches = [
+    ...sameName,
+    ...registered.filter(
+      (item) => !sameName.includes(item) && matchesPerson(query, item),
+    ),
+  ].slice(0, SUGGESTED_CUSTOMERS);
 
   return (
     <div
@@ -183,25 +202,43 @@ export function CustomerField({
               ))}
             </ul>
           )}
-          {query && !exact && (
+          {sameName.length > 0 && (
+            <p className="agenda-new-same-name" role="status">
+              {sameName.length === 1
+                ? "Já existe um cadastro com este nome. Toque nele para agendar para a mesma pessoa."
+                : `Já existem ${sameName.length} cadastros com este nome. Toque em um deles para agendar para a mesma pessoa.`}
+            </p>
+          )}
+          {query && (
             <button
               className="agenda-new-hint"
               onClick={() => onCommitName?.(true)}
               onMouseDown={(event) => event.preventDefault()}
               type="button"
             >
-              <Icon name="plus" /> Cadastrar “{query}” como novo cliente
+              <Icon name="plus" />{" "}
+              {sameName.length > 0
+                ? "É outra pessoa: cadastrar com o mesmo nome"
+                : `Cadastrar “${query}” como novo cliente`}
             </button>
           )}
           {query && (
             <label className="field">
               <span className="label">Telefone (opcional)</span>
               <input
+                aria-describedby={phoneWarning ? phoneErrorId : undefined}
+                aria-invalid={phoneWarning || undefined}
                 className="input"
                 inputMode="tel"
+                onBlur={() => setPhoneLeft(true)}
                 onChange={(event) => onPhone(event.target.value)}
                 value={phone}
               />
+              {phoneWarning && (
+                <span className="agenda-new-phone-hint" id={phoneErrorId}>
+                  Informe o número com DDD ou deixe em branco.
+                </span>
+              )}
             </label>
           )}
         </>

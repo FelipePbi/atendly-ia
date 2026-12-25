@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { type TimeBlock } from "@/data";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -8,16 +8,36 @@ import { Button } from "@/shared/ui/Button";
 import { DateField, TimeField } from "@/shared/ui/pickers/PickerFields";
 
 import { zonedDateTimeToIso } from "./AppointmentFlowShell";
+import { readOccupancy } from "./AppointmentForm";
+import { BlockConflict } from "./BlockConflict";
+import { blockRefusalText, isAppointmentConflict } from "./blockRefusal";
 import { SeriesConflictPanel } from "./BlockSeriesForm";
+import { occupyingEntries } from "./ConflictPanel";
 import {
+  addDays,
+  type AgendaEntry,
   formatDate,
   formatDuration,
-  requestError,
+  isoDate,
+  parseDate,
   seriesConflicts,
   type SeriesOccurrenceConflict,
   timeBlockKindLabel,
+  timeToMinutes,
   zonedDateTimeParts,
 } from "./occupancy";
+
+/**
+ * Onde procurar as datas de uma série: o servidor aceita até 104 por vez, então
+ * uma por semana cabe em dois anos.
+ */
+const SERIES_HORIZON_DAYS = 731;
+
+/** O que a pessoa pediu para remover, à espera da confirmação. */
+type Removal =
+  | { scope: "occurrence" }
+  /** `count` é `null` enquanto a contagem não chegou ou se ela falhou. */
+  | { count: number | null; fromDate: string; scope: "series" };
 
 /**
  * Uma ocorrência de bloco pode pertencer a uma série (`seriesId` != null).
@@ -39,6 +59,10 @@ export function OccurrenceActions({
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [editingSeries, setEditingSeries] = useState(false);
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  const [moveConflict, setMoveConflict] = useState<{
+    entries: AgendaEntry[] | null;
+  } | null>(null);
 
   const startParts = zonedDateTimeParts(block.startAt, timezone);
   const endParts = zonedDateTimeParts(block.endAt, timezone);
@@ -64,8 +88,9 @@ export function OccurrenceActions({
       onChanged?.(null);
     } catch (caught) {
       setError(
-        requestError(caught, "Não foi possível remover esta ocorrência."),
+        blockRefusalText(caught, "Não foi possível remover esta ocorrência."),
       );
+      setRemoval(null);
     } finally {
       setBusy(false);
     }
@@ -81,6 +106,7 @@ export function OccurrenceActions({
     }
     setBusy(true);
     setError(null);
+    setMoveConflict(null);
     try {
       const moved = await getProductServices().calendar.moveBlockOccurrence(
         block.id,
@@ -89,21 +115,68 @@ export function OccurrenceActions({
       setMoving(false);
       onChanged?.(moved);
     } catch (caught) {
-      setError(requestError(caught, "Não foi possível mover esta ocorrência."));
+      if (isAppointmentConflict(caught)) {
+        const entries = await readOccupancy(moveDate, timezone);
+        setMoveConflict({
+          entries: entries
+            ? occupyingEntries(entries, {
+                date: moveDate,
+                durationMinutes:
+                  timeToMinutes(moveEnd) - timeToMinutes(moveStart),
+                startTime: moveStart,
+              }).filter((entry) => entry.kind === "appointment")
+            : null,
+        });
+        return;
+      }
+      setError(
+        blockRefusalText(caught, "Não foi possível mover esta ocorrência."),
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  async function removeSeriesFromHere() {
+  /**
+   * Remover apagava no primeiro toque, sem volta, e ao lado de "Mover"
+   * (revisão de 2026-12-25). Agora a folha diz antes o que some; na série, com
+   * o número de datas, lido da agenda.
+   */
+  async function askSeriesRemoval() {
+    const { seriesId } = block;
+    if (busy || !seriesId) return;
+    const today = isoDate(new Date());
+    // O que já passou nunca é removido.
+    const fromDate = startParts.date > today ? startParts.date : today;
+    setError(null);
+    setRemoval({ count: null, fromDate, scope: "series" });
+    try {
+      const blocks = await getProductServices().calendar.listTimeBlocks({
+        endDate: isoDate(addDays(parseDate(fromDate), SERIES_HORIZON_DAYS)),
+        startDate: fromDate,
+      });
+      const count = blocks.filter((item) => item.seriesId === seriesId).length;
+      setRemoval((current) =>
+        current?.scope === "series" ? { ...current, count } : current,
+      );
+    } catch {
+      /* Sem a contagem, a pergunta continua dizendo desde quando. */
+    }
+  }
+
+  async function removeSeriesFromHere(fromDate: string) {
     if (busy || !block.seriesId) return;
     setBusy(true);
     setError(null);
     try {
-      await getProductServices().calendar.removeBlockSeries(block.seriesId);
+      await getProductServices().calendar.removeBlockSeries(
+        block.seriesId,
+        fromDate,
+      );
       onChanged?.(null);
     } catch (caught) {
-      setError(requestError(caught, "Não foi possível remover a série."));
+      setError(blockRefusalText(caught, "Não foi possível remover a série."));
+      setRemoval(null);
     } finally {
       setBusy(false);
     }
@@ -146,7 +219,7 @@ export function OccurrenceActions({
         setConflict({ conflicts, reason: "", reasonError: null });
         return;
       }
-      setError(requestError(caught, "Não foi possível editar a série."));
+      setError(blockRefusalText(caught, "Não foi possível editar a série."));
     } finally {
       setBusy(false);
     }
@@ -179,6 +252,32 @@ export function OccurrenceActions({
     );
   }
 
+  if (removal) {
+    const name = block.title?.trim() || timeBlockKindLabel(block.kind);
+    return (
+      <RemovalConfirmation
+        busy={busy}
+        confirmLabel={
+          removal.scope === "series" && removal.count !== null
+            ? `Remover ${removal.count} ${removal.count === 1 ? "data" : "datas"}`
+            : "Remover"
+        }
+        onCancel={() => setRemoval(null)}
+        onConfirm={() =>
+          void (removal.scope === "series"
+            ? removeSeriesFromHere(removal.fromDate)
+            : removeOccurrence())
+        }
+        title={`Remover “${name}”?`}
+      >
+        {removal.scope === "series"
+          ? `${seriesRemovalText(removal.count, removal.fromDate)} O que vem antes continua na agenda.`
+          : `${occurrenceDayLabel(startParts.date)}, das ${startParts.time} às ${endParts.time}.`}{" "}
+        A IA volta a poder marcar clientes nesse horário.
+      </RemovalConfirmation>
+    );
+  }
+
   return (
     <div className="agenda-detail-grid">
       {error && (
@@ -192,9 +291,11 @@ export function OccurrenceActions({
         className="agenda-detail-section"
       >
         <h3 id="occurrence-scope-title">Esta ocorrência</h3>
-        <p className="muted">
-          Afeta só {formatDate(startParts.date)}; a série continua como está.
-        </p>
+        {block.seriesId && (
+          <p className="muted">
+            Afeta só {formatDate(startParts.date)}; a série continua como está.
+          </p>
+        )}
         {moving ? (
           <>
             <div className="agenda-form-grid">
@@ -220,6 +321,13 @@ export function OccurrenceActions({
                 />
               </label>
             </div>
+            {moveConflict && (
+              <BlockConflict
+                entries={moveConflict.entries}
+                hint="Escolha outro horário, ou remarque o atendimento antes de mover."
+                title="Já tem atendimento neste horário"
+              />
+            )}
             <div className="agenda-form-footer">
               <Button
                 disabled={busy}
@@ -249,8 +357,8 @@ export function OccurrenceActions({
               Mover esta ocorrência
             </Button>
             <Button
-              loading={busy}
-              onClick={() => void removeOccurrence()}
+              disabled={busy}
+              onClick={() => setRemoval({ scope: "occurrence" })}
               type="button"
               variant="danger"
             >
@@ -325,8 +433,8 @@ export function OccurrenceActions({
                 Editar a série a partir daqui
               </Button>
               <Button
-                loading={busy}
-                onClick={() => void removeSeriesFromHere()}
+                disabled={busy}
+                onClick={() => void askSeriesRemoval()}
                 type="button"
                 variant="danger"
               >
@@ -337,6 +445,69 @@ export function OccurrenceActions({
         </section>
       )}
     </div>
+  );
+}
+
+/** "Saem 5 datas, de 28 de janeiro de 2027 em diante." */
+function seriesRemovalText(count: number | null, fromDate: string): string {
+  const since = `de ${formatDate(fromDate)} em diante`;
+  if (count === null) return `Saem todas as datas ${since}.`;
+  return count === 1 ? `Sai 1 data, ${since}.` : `Saem ${count} datas, ${since}.`;
+}
+
+/** A pergunta entra no lugar das ações, na mesma folha, com o foco nela. */
+function RemovalConfirmation({
+  busy,
+  children,
+  confirmLabel,
+  onCancel,
+  onConfirm,
+  title,
+}: {
+  busy: boolean;
+  children: ReactNode;
+  confirmLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+  title: string;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+  return (
+    <section
+      aria-labelledby="occurrence-removal-title"
+      className="agenda-occurrence-details"
+    >
+      <h3
+        className="agenda-occurrence-title"
+        id="occurrence-removal-title"
+        ref={headingRef}
+        tabIndex={-1}
+      >
+        {title}
+      </h3>
+      <p aria-live="polite" className="agenda-appt-text">
+        {children}
+      </p>
+      <div className="agenda-form-footer">
+        <Button
+          disabled={busy}
+          onClick={onCancel}
+          type="button"
+          variant="secondary"
+        >
+          Voltar
+        </Button>
+        <Button
+          loading={busy}
+          onClick={onConfirm}
+          type="button"
+          variant="danger"
+        >
+          {confirmLabel}
+        </Button>
+      </div>
+    </section>
   );
 }
 

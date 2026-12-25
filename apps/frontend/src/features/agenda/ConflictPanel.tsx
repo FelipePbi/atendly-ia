@@ -13,6 +13,7 @@ import {
   classifyFreeRefusal,
   type ConflictAvailability,
   hoursLabel,
+  leadRefusalReason,
   stepLabel,
 } from "./SlotConflictNotice";
 
@@ -35,6 +36,8 @@ export function freeRefusalText({
     startTime: interval.startTime,
   });
   const lead = "Nenhum evento da agenda cobre este intervalo";
+  const leadReason = leadRefusalReason(refusal);
+  if (leadReason) return `${lead}, mas ${leadReason}.`;
   if (refusal.kind === "outside") {
     return `${lead}, mas ele fica fora do seu horário de atendimento: ${hoursLabel(refusal.intervals)}.`;
   }

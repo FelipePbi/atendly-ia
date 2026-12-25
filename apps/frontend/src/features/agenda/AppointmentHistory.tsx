@@ -14,6 +14,7 @@ import {
   recalledAppointmentHistory,
   rememberAppointmentHistory,
 } from "./agendaMemory";
+import { formatMoney } from "./AppointmentFlowShell";
 import { formatDuration, requestError } from "./occupancy";
 
 /**
@@ -45,6 +46,7 @@ const EVENT_VERBS: Record<AppointmentEvent["type"], string> = {
   HOLD_CONSUMED: "Reserva consumida",
   OVERLAP_OVERRIDE: "Sobreposição autorizada",
   DURATION_CHANGED: "Duração alterada",
+  COMMENTS_CHANGED: "Observação alterada",
 };
 
 /**
@@ -64,6 +66,25 @@ function durationChange(event: AppointmentEvent): string | null {
   const after = minutes(event.after);
   if (before === null || after === null) return null;
   return `${formatDuration(before)} → ${formatDuration(after)}`;
+}
+
+/**
+ * "R$ 80 → R$ 95,50" (ou só o valor, no primeiro registro). Cada correção
+ * repetia "Valor final registrado" sem dizer qual (revisão de 2026-12-25).
+ */
+function finalValueChange(event: AppointmentEvent): string | null {
+  if (event.type !== "FINAL_VALUE_SET") return null;
+  const amount = (value: unknown) => {
+    const field =
+      value && typeof value === "object"
+        ? (value as { finalValue?: unknown }).finalValue
+        : undefined;
+    return typeof field === "number" ? formatMoney(field) : null;
+  };
+  const before = amount(event.before);
+  const after = amount(event.after);
+  if (after === null) return null;
+  return before === null ? after : `${before} → ${after}`;
 }
 
 /**
@@ -165,7 +186,10 @@ export function AppointmentHistory({
     getProductServices()
       .calendar.listAppointmentEvents(appointmentId, controller.signal)
       .then((result) => {
-        const sorted = [...result].sort(compareAppointmentEvents);
+        const sorted = result
+          // Bastidor da reserva de 5 minutos: não é mudança do atendimento.
+          .filter((event) => event.type !== "HOLD_CONSUMED")
+          .sort(compareAppointmentEvents);
         setEvents(sorted);
         rememberAppointmentHistory(appointmentId, sorted);
         setError(null);
@@ -212,9 +236,9 @@ export function AppointmentHistory({
                 event={event}
               />
             </span>
-            {durationChange(event) && (
+            {(durationChange(event) ?? finalValueChange(event)) && (
               <span className="agenda-appt-history-reason">
-                {durationChange(event)}
+                {durationChange(event) ?? finalValueChange(event)}
               </span>
             )}
             {event.reason && (

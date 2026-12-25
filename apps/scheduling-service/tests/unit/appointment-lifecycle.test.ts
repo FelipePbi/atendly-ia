@@ -460,3 +460,53 @@ describe("conclusão automática", () => {
     ).toBe(true);
   });
 });
+
+// Revisão de 2026-12-25: a observação só podia ser escrita ao criar.
+describe("observação depois de marcado", () => {
+  it("troca o texto, grava um evento e não sobe a versão que avisa a cliente", async () => {
+    const { calendar, lifecycle, database } = setup();
+    const appointment = await createConfirmedAppointment(calendar);
+    const row = () =>
+      database.tables.appointment.rows.find(
+        (item) => item.id === appointment.id,
+      );
+    const version = row()?.notifiableVersion;
+    const intents = database.journal.writesFor("appointmentNotificationIntent");
+
+    await expect(
+      lifecycle.setComments(appointment.id, "Trazer foto"),
+    ).resolves.toEqual({ id: appointment.id, comments: "Trazer foto" });
+
+    expect(row()).toMatchObject({
+      comments: "Trazer foto",
+      notifiableVersion: version,
+    });
+    expect(
+      database.journal.writesFor("appointmentNotificationIntent"),
+    ).toHaveLength(intents.length);
+    expect(database.tables.appointmentEvent.rows.at(-1)).toMatchObject({
+      type: "COMMENTS_CHANGED",
+      source: "USER",
+      actor: "user-1",
+      before: { comments: null },
+      after: { comments: "Trazer foto" },
+    });
+  });
+
+  it("gravar o mesmo texto não é um segundo evento, e vale depois de concluído", async () => {
+    const { calendar, lifecycle, database } = setup();
+    const appointment = await createConfirmedAppointment(calendar);
+    await lifecycle.complete(appointment.id, { origin: "MANUAL" });
+    await lifecycle.setComments(appointment.id, "Usou esmalte 12");
+    const events = database.tables.appointmentEvent.rows.length;
+    await lifecycle.setComments(appointment.id, "Usou esmalte 12");
+    expect(database.tables.appointmentEvent.rows).toHaveLength(events);
+  });
+
+  it("atendimento de outro negócio não é encontrado", async () => {
+    const { lifecycle } = setup();
+    await expect(
+      lifecycle.setComments("nao-existe", "x"),
+    ).rejects.toMatchObject({ code: "APPOINTMENT_NOT_FOUND" });
+  });
+});

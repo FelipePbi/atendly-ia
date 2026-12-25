@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { freeRefusalText } from "@/features/agenda/ConflictPanel";
 
@@ -9,11 +9,22 @@ import { freeRefusalText } from "@/features/agenda/ConflictPanel";
  */
 const availability = {
   granularityMinutes: 30,
+  maxLeadDays: 90,
+  minLeadMinutes: 120,
   rules: [
     { active: true, dayOfWeek: 5, startTime: "08:00", endTime: "12:00" },
     { active: true, dayOfWeek: 5, startTime: "13:00", endTime: "19:00" },
   ],
 };
+// A tela agora diz tambem quando o horario ja passou; o teste para o relogio
+// na segunda anterior para falar dos outros motivos.
+beforeAll(() => {
+  vi.useFakeTimers({ now: new Date("2026-10-12T12:00:00-03:00") });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 // 16/10/2026 e sexta.
 const friday = (startTime: string) => ({
   date: "2026-10-16",
@@ -44,5 +55,44 @@ describe("aviso de recusa no Remarcar", () => {
     expect(freeRefusalText({ availability: null, interval: friday("19:30") })).not.toMatch(
       /fora do seu horário/,
     );
+  });
+});
+
+/**
+ * Revisao de 2026-12-25: alem dos 90 dias, cedo demais ou no passado, o aviso
+ * inventava "pode estar reservado numa confirmacao em andamento".
+ */
+describe("limites de antecedencia no aviso do Remarcar", () => {
+  test("data alem do limite do negocio diz o limite", () => {
+    const text = freeRefusalText({
+      availability,
+      interval: { ...friday("09:00"), date: "2027-05-14" },
+    });
+    expect(text).toContain("aceita marcar com até 90 dias de antecedência");
+    expect(text).not.toContain("reservado");
+  });
+
+  test("horario que ja passou diz que passou", () => {
+    expect(
+      freeRefusalText({
+        availability,
+        interval: { ...friday("09:00"), date: "2026-10-09" },
+      }),
+    ).toContain("esse horário já passou");
+  });
+
+  test("horario perto demais diz a antecedencia minima", () => {
+    expect(
+      freeRefusalText({
+        availability: {
+          ...availability,
+          rules: [
+            { active: true, dayOfWeek: 1, startTime: "08:00", endTime: "19:00" },
+          ],
+          timezone: "America/Sao_Paulo",
+        },
+        interval: { ...friday("13:00"), date: "2026-10-12" },
+      }),
+    ).toContain("pede pelo menos 2 h de antecedência");
   });
 });

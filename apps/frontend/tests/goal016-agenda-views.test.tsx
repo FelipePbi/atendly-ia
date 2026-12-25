@@ -278,9 +278,10 @@ describe("ocupação honesta da grade", () => {
       screen.getByText("Dentista").closest(".agenda-day-row"),
     ).toHaveTextContent("compromisso pessoal · 1 h");
     expect(
-      screen.getByText("Indisponível").closest(".agenda-day-row"),
-    ).toHaveTextContent("exceção · indisponibilidade");
-    expect(screen.getByText("Feriado local")).toBeVisible();
+      screen.getByText("Feriado local").closest(".agenda-day-row"),
+    ).toHaveTextContent(/(Dia|Horário) fechado/);
+    // O tipo saía como "exceção · indisponibilidade" (revisão de 2026-12-25).
+    expect(screen.queryByText(/exceção|indisponibilidade/i)).toBeNull();
   });
 
   test("cancelado não ocupa a grade; falta aparece distinto e sem gerar buffer", async () => {

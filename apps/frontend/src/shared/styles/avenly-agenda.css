@@ -957,6 +957,49 @@ button.week-bar:focus-visible,
   outline: 2px solid var(--at-color-primary);
   outline-offset: 1px;
 }
+/* Dia fechado em "Bloquear horário": a coluna inteira, com a palavra no topo,
+   em vez de uma barra de 24 h ao lado dos atendimentos. */
+.week-map-column.is-closed::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--at-color-surface-active) 0 4px,
+    transparent 4px 8px
+  );
+}
+.week-map-closed {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  left: 0;
+  margin: 0;
+  color: var(--at-color-ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+.week-map-hidden {
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  color: var(--at-color-ink-soft);
+  font-size: 13px;
+}
+.week-map-hidden button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--at-color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 /* Hora da grade: abre o "Novo" nesse dia e hora; as barras ficam por cima. */
 .week-map-slot {
   position: absolute;
@@ -1140,8 +1183,18 @@ button.week-bar:focus-visible,
     line-height: 1.15;
     container-type: size;
   }
+  /* Passado: o traço esmaece e o texto vai para o tom do Dia, em vez de a
+   * barra inteira perder contraste, agora que os dias anteriores também
+   * esmaecem (revisão de 2026-12-25). */
   .week-bar.is-past {
-    opacity: 0.6;
+    opacity: 1;
+    color: var(--at-color-ink-muted);
+  }
+  .week-bar.is-past .week-bar-sub {
+    color: inherit;
+  }
+  .week-bar.is-past .week-bar-stripe {
+    opacity: 0.4;
   }
   .week-bar-stripe {
     inset: 0 auto 0 0;
@@ -1524,6 +1577,9 @@ button.week-bar:focus-visible,
   width: 3px;
   display: flex;
   flex-direction: column;
+}
+.month-line.is-no-show .month-line-name {
+  text-decoration: line-through;
 }
 .month-line-service {
   color: var(--at-color-ink-soft);
@@ -2852,6 +2908,36 @@ button.week-bar:focus-visible,
 .agenda-new-footer .agenda-hold-status:empty {
   display: none;
 }
+/* Falha do envio junto do botão, à vista no celular (revisão de 2026-12-25). */
+.agenda-new-footer .form-error,
+.agenda-rs-footer .form-error {
+  margin: 0 0 8px;
+}
+.agenda-rs-footer {
+  flex-wrap: wrap;
+}
+.agenda-rs-footer .form-error {
+  flex: 1 0 100%;
+}
+.agenda-new-slots-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.agenda-new-slots-failed p,
+.agenda-new-same-name,
+.agenda-new-once {
+  margin: 0;
+  color: var(--at-color-ink-soft);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.agenda-new-phone-hint {
+  color: var(--at-color-danger-ink);
+  font-size: 13px;
+  line-height: 1.35;
+}
 .agenda-new-footer .btn.agenda-new-cta {
   width: 100%;
   height: 52px;
@@ -3409,6 +3495,26 @@ button.agenda-new-hint:focus-visible {
   }
 }
 
+/* Ao rolar o formulário comprido, o "×" e a coluna do dia continuam à vista
+ * (D-170; revisão de 2026-12-25: os dois saíam da tela). */
+@media (min-width: 768px) {
+  .agenda-new-screen > .pushed-bar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--at-color-canvas);
+  }
+}
+@media (min-width: 1280px) {
+  .agenda-appt-split.agenda-appt-split-barless .list-detail-list {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: calc(100dvh - var(--shell-status-h, 0px));
+    overflow-y: auto;
+  }
+}
+
 /* "Ver outros serviços" (D-170): a folha padrão (D-166) com os serviços fora
  * dos 5 mais usados, busca por nome quando são muitos. */
 .chat-sheet.is-agenda-services {
@@ -3954,6 +4060,10 @@ button.agenda-new-hint:focus-visible {
   color: var(--at-color-ink);
   font-size: 14px;
   line-height: 1.4;
+  /* Um link colado alargava a tela inteira, e a quebra de linha digitada se
+     perdia (revisão de 2026-12-25). */
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .agenda-appt-text.is-empty {
   color: var(--at-color-ink-muted);
@@ -4296,7 +4406,8 @@ button.agenda-new-hint:focus-visible {
   background: var(--at-color-surface);
   color: var(--at-color-ink);
   font: inherit;
-  font-size: 15px;
+  /* Abaixo de 16 px o Safari do iPhone amplia a tela ao focar. */
+  font-size: 16px;
 }
 .agenda-cancel-reason::placeholder {
   color: var(--at-color-ink-muted);
@@ -4903,6 +5014,86 @@ button.agenda-new-hint:focus-visible {
 .block-flow-actions .btn-secondary,
 .block-flow-actions .btn-danger {
   min-width: 96px;
+}
+/* Recusa no formulário de bloqueio e na folha de ações: o texto saía igual ao
+   resto da tela (revisão de 2026-12-25). */
+.block-flow-body > .form-error,
+.agenda-flow-page > .form-error,
+.chat-sheet.is-agenda-occurrence .form-error {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-input);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+.block-flow-body > .form-error {
+  margin: 0;
+}
+/* Atendimentos que impedem o bloqueio: uma linha por atendimento, com a hora
+   primeiro, para o motivo e o botão continuarem perto. */
+.agenda-conflict.block-flow-wide {
+  padding: 16px;
+}
+.agenda-conflict h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.agenda-conflict-list.is-compact {
+  gap: 0;
+}
+.agenda-conflict-list.is-compact li {
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.agenda-conflict-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+/* Tipo e dias da série: opções curtas lado a lado, no lugar de cartões de
+   130 px só com "Seg" dentro (revisão de 2026-12-25). */
+.block-series-form h2:not(:first-child) {
+  margin-top: 24px;
+}
+.block-series-form fieldset + .agenda-form-grid {
+  margin-top: 18px;
+}
+.block-series-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.block-series-option {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--at-color-border-strong);
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--at-color-ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.block-series-option.is-selected {
+  border-color: var(--at-color-primary);
+  background: var(--at-color-primary);
+  color: var(--at-color-on-primary);
+}
+.block-series-option:has(input:focus-visible) {
+  outline: 2px solid var(--at-color-primary);
+  outline-offset: 2px;
 }
 /* A altura vem do `main` (a viewport menos a barra inferior) e a tela ocupa
  * o que sobra dele: um aviso da casca acima (WhatsApp desconectado, IA

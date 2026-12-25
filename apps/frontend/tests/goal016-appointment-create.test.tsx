@@ -441,7 +441,9 @@ describe("múltiplos serviços e o total do acordo", () => {
     await user.click(screen.getByRole("checkbox", { name: /Química/ }));
 
     const total = await screen.findByText(totalText(/^2 serviços · 1 h 45/));
-    expect(total).toHaveTextContent("Sob consulta");
+    // "Sob consulta" é outro tipo de preço (D-023); a tela misturava os dois
+    // (revisão de 2026-12-25).
+    expect(total).toHaveTextContent("Sem preço informado");
     expect(total).not.toHaveTextContent(/R\$/);
   });
 });
@@ -774,5 +776,233 @@ describe("acessibilidade das superfícies desta unidade", () => {
     await screen.findByRole("button", { name: "Encaixar mesmo assim" });
 
     await expectNoA11yViolations(container);
+  });
+});
+
+/**
+ * Revisão de 2026-12-25: o que a pessoa via quando algo dava errado (ou quase)
+ * ao criar um agendamento.
+ */
+describe("revisão de 2026-12-25", () => {
+  function serverError(): BffHttpError {
+    return new BffHttpError({
+      code: "INTERNAL_ERROR",
+      message: "Internal server error.",
+      requestId: "req-500",
+      status: 500,
+    });
+  }
+
+  async function readyToCreate() {
+    const user = await pickService(/Corte feminino/);
+    await user.click(await screen.findByRole("radio", { name: "09:00" }));
+    await waitFor(() => expect(createHold).toHaveBeenCalled());
+    const button = await screen.findByRole("button", {
+      name: /^Criar agendamento · /,
+    });
+    await waitFor(() => expect(button).toBeEnabled());
+    return { button, user };
+  }
+
+  test("a falha ao criar aparece junto do botão, não no topo da tela", async () => {
+    createAppointment.mockRejectedValue(serverError());
+    const { button, user } = await readyToCreate();
+    await user.click(button);
+    const alert = await screen.findByText(
+      /Não foi possível criar o agendamento/,
+    );
+    // O rodapé é o que fica preso à vista no celular.
+    expect(alert.closest(".agenda-new-footer")).not.toBeNull();
+    expect(button).toBeEnabled();
+  });
+
+  test("falha na consulta não vira 'Nenhum horário disponível' e dá para tentar de novo", async () => {
+    getAvailability.mockRejectedValueOnce(serverError());
+    const user = await pickService(/Corte feminino/);
+    expect(
+      await screen.findByText(
+        "Não foi possível consultar os horários disponíveis.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Nenhum horário disponível para esta seleção."),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("radio", { name: "09:00" })).toBeVisible();
+  });
+
+  test("nome igual ao de cadastrada: a tela pergunta quem é, e não cadastra outra sozinha", async () => {
+    renderCreate();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: /Ana Paula/ });
+    await user.type(
+      screen.getByRole("textbox", { name: "Nome do cliente" }),
+      "ana paula",
+    );
+    await user.tab();
+    expect(
+      screen.getByText(/Já existe um cadastro com este nome/),
+    ).toBeVisible();
+    // Nada anda enquanto não se escolhe.
+    expect(
+      screen.queryByRole("checkbox", { name: /Corte feminino/ }),
+    ).not.toBeInTheDocument();
+
+    // Criar outra continua possível, de propósito.
+    await user.click(
+      screen.getByRole("button", {
+        name: "É outra pessoa: cadastrar com o mesmo nome",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Corte feminino/ }),
+    );
+    await user.click(await screen.findByRole("radio", { name: "09:00" }));
+    await user.click(
+      await screen.findByRole("button", { name: /^Criar agendamento · / }),
+    );
+    await waitFor(() => expect(createAppointment).toHaveBeenCalled());
+    expect(createAppointment.mock.calls[0][0]).toMatchObject({
+      customerId: undefined,
+      customerName: "ana paula",
+    });
+  });
+
+  test("busca pelo telefone como a tela o mostra acha a cliente", async () => {
+    listCustomers.mockResolvedValue({
+      items: [
+        customerFixture({ name: "Ana Paula", phone: "+5511981000000" }),
+        customerFixture({ id: "cus-2", name: "Bia", phone: "+5511970001111" }),
+      ],
+      managedExternally: false,
+      source: "AVENLY",
+    });
+    renderCreate();
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: /Bia/ });
+    await user.type(
+      screen.getByRole("textbox", { name: "Nome do cliente" }),
+      "(11) 98100-0000",
+    );
+    expect(screen.getByRole("button", { name: /Ana Paula/ })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /Bia/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("telefone incompleto é dito no campo e não vai para o servidor", async () => {
+    renderCreate();
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByRole("textbox", { name: "Nome do cliente" }),
+      "Fulana Nova",
+    );
+    await user.type(screen.getByLabelText(/Telefone \(opcional\)/), "123");
+    await user.tab();
+    expect(
+      screen.getByText("Informe o número com DDD ou deixe em branco."),
+    ).toBeVisible();
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Corte feminino/ }),
+    );
+    await user.click(await screen.findByRole("radio", { name: "09:00" }));
+    expect(
+      await screen.findByRole("button", { name: /^Criar agendamento/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Complete o telefone com DDD ou deixe em branco."),
+    ).toBeVisible();
+  });
+
+  test("repetir o mesmo pedido usa a mesma chave; mudar os dados troca a chave", async () => {
+    createAppointment
+      .mockRejectedValueOnce(serverError())
+      .mockRejectedValueOnce(serverError());
+    const { button, user } = await readyToCreate();
+    await user.click(button);
+    await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(2));
+    expect(createAppointment.mock.calls[1][1]).toBe(
+      createAppointment.mock.calls[0][1],
+    );
+
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(
+      screen.getByRole("button", { name: "Adicionar observação" }),
+    );
+    const notes = screen.getByLabelText("Observações");
+    expect(notes).toHaveAttribute("maxlength", "2000");
+    await user.type(notes, "Trazer foto");
+    await user.click(button);
+    await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(3));
+    expect(createAppointment.mock.calls[2][1]).not.toBe(
+      createAppointment.mock.calls[1][1],
+    );
+  });
+
+  test("depois de criado, o botão segue ocupado até a tela sair: o segundo toque não vira outro pedido", async () => {
+    const { button, user } = await readyToCreate();
+    await user.click(button);
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(createAppointment).toHaveBeenCalledTimes(1);
+  });
+
+  test("a recusa relê os horários: o que a outra aba marcou sai da lista", async () => {
+    createHold.mockRejectedValueOnce(conflictError());
+    const user = await pickService(/Corte feminino/);
+    const taken = await screen.findByRole("radio", { name: "09:00" });
+    getAvailability.mockResolvedValue([
+      { date: ISO_TODAY, endTime: "11:00", startTime: "10:00" },
+    ]);
+    await user.click(taken);
+    await user.click(
+      await screen.findByRole("button", { name: "Escolher outro horário" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("radio", { name: "09:00" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("radio", { name: "10:00" })).toBeVisible();
+  });
+
+  test("aberto pelo perfil da cliente, fechar volta para ela e o detalhe leva a origem", async () => {
+    const profile = "/clientes/detalhes?id=cus-ana";
+    render(
+      <ShellConfigProvider>
+        <AppointmentForm customerId="cus-ana" returnTo={profile} />
+      </ShellConfigProvider>,
+    );
+    const user = userEvent.setup();
+    expect(
+      await screen.findByRole("link", { name: "Fechar novo agendamento" }),
+    ).toHaveAttribute("href", profile);
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Corte feminino/ }),
+    );
+    await user.click(await screen.findByRole("radio", { name: "09:00" }));
+    await user.click(
+      await screen.findByRole("button", { name: /^Criar agendamento · / }),
+    );
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        `/agenda/agendamento?id=apt-1&voltar=${encodeURIComponent(profile)}`,
+      ),
+    );
+  });
+
+  test("origem de outro site é ignorada", async () => {
+    render(
+      <ShellConfigProvider>
+        <AppointmentForm returnTo="//outro.example" />
+      </ShellConfigProvider>,
+    );
+    expect(
+      await screen.findByRole("link", { name: "Fechar novo agendamento" }),
+    ).toHaveAttribute("href", "/agenda");
   });
 });

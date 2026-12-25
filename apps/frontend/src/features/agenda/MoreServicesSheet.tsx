@@ -6,9 +6,10 @@ import type { Service } from "@/data";
 import { ChatSheetShell } from "@/features/conversations/ConversationActionsSheet";
 import { Icon } from "@/shared/icons/Icon";
 import { useSheetClose } from "@/shared/motion/sheetClose";
+import { searchText } from "@/shared/searchText";
 import { type ServiceColor, swatchProps } from "@/shared/serviceColor";
 
-import { durationLabel, normalize } from "./NewAppointmentFields";
+import { durationLabel } from "./NewAppointmentFields";
 import type { ServiceColorMap } from "./occupancy";
 
 /** A partir de quantos serviços a folha ganha a busca por nome. */
@@ -35,9 +36,9 @@ export function MoreServicesSheet({
   const titleId = useId();
   const [query, setQuery] = useState("");
   const searchable = services.length >= SEARCH_FROM;
-  const needle = normalize(query.trim());
+  const needle = searchText(query);
   const shown = needle
-    ? services.filter((item) => normalize(item.name).includes(needle))
+    ? services.filter((item) => searchText(item.name).includes(needle))
     : services;
 
   return (

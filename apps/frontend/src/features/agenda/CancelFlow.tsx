@@ -20,13 +20,15 @@ import {
 } from "./agendaMemory";
 import { longDayLabel } from "./AppointmentDetail";
 import { AppointmentFlowShell, ReadOnlyState } from "./AppointmentFlowShell";
-import { newIdempotencyKey } from "./holdSession";
 import {
-  customerLabel,
-  parseDate,
-  requestError,
-  serviceNames,
-} from "./occupancy";
+  bookingError,
+  canChangeBooking,
+  closedBookingMessage,
+  customerHasPhone,
+  NO_PHONE_NOTICE,
+  useAttemptKey,
+} from "./bookingRules";
+import { customerLabel, parseDate, serviceNames } from "./occupancy";
 
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -47,6 +49,7 @@ export function CancelFlow({
   returnTo?: string;
 }) {
   const router = useRouter();
+  const attemptKey = useAttemptKey();
   const titleId = useId();
   const sheetRef = useRef<HTMLElement>(null);
   // Vindo do detalhe, o agendamento e o calendário já estão na memória da
@@ -101,7 +104,7 @@ export function CancelFlow({
       .catch((caught: unknown) => {
         if (!controller.signal.aborted)
           setError(
-            requestError(caught, "Não foi possível preparar o cancelamento."),
+            bookingError(caught, "Não foi possível preparar o cancelamento."),
           );
       })
       .finally(() => {
@@ -110,9 +113,12 @@ export function CancelFlow({
     return () => controller.abort();
   }, [appointmentId]);
 
+  // Concluído, falta ou já cancelado: a tela diz por que não cancela.
+  const closed = appointment !== null && !canChangeBooking(appointment.status);
   const sheetOpen = Boolean(
-    appointment && calendar?.capabilities.createAppointments,
+    appointment && !closed && calendar?.capabilities.createAppointments,
   );
+  const reachable = appointment === null || customerHasPhone(appointment);
 
   // Foco preso na sheet, Esc volta ao detalhe e o foco retorna a quem estava
   // com ele — o que o diálogo compartilhado já faz, sem o cabeçalho dele.
@@ -158,21 +164,24 @@ export function CancelFlow({
     setBusy(true);
     setError(null);
     try {
+      const input = {
+        comments: comments.trim() || undefined,
+        notifyCustomer: notifyCustomer && reachable,
+      };
       const result = await getProductServices().calendar.cancelAppointment(
         appointment.id,
-        { comments: comments.trim() || undefined, notifyCustomer },
-        newIdempotencyKey(),
+        input,
+        attemptKey(input),
       );
       // O que a Agenda leu antes do cancelamento deixou de valer (D-167).
       forgetAgendaChanges();
       rememberAppointment(result);
       router.replace(appointmentHref(result.id, returnTo));
     } catch (caught) {
-      setError(
-        requestError(caught, "Não foi possível cancelar o agendamento."),
-      );
-    } finally {
       setBusy(false);
+      setError(
+        bookingError(caught, "Não foi possível cancelar o agendamento."),
+      );
     }
   }
 
@@ -212,6 +221,9 @@ export function CancelFlow({
                 )}
                 {readOnly && (
                   <ReadOnlyState operation="cancelar agendamentos" />
+                )}
+                {closed && (
+                  <p role="status">{closedBookingMessage(appointment.status)}</p>
                 )}
                 {appointment && (
                   <>
@@ -258,30 +270,34 @@ export function CancelFlow({
                 </p>
               </div>
               <div className="agenda-cancel-fields">
-                <label className="agenda-cancel-notify">
-                  <span className="agenda-cancel-check">
-                    <input
-                      checked={notifyCustomer}
-                      type="checkbox"
-                      onChange={(event) =>
-                        setNotifyCustomer(event.target.checked)
-                      }
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="agenda-cancel-check-box"
-                    >
-                      <Icon name="check" />
+                {reachable ? (
+                  <label className="agenda-cancel-notify">
+                    <span className="agenda-cancel-check">
+                      <input
+                        checked={notifyCustomer}
+                        type="checkbox"
+                        onChange={(event) =>
+                          setNotifyCustomer(event.target.checked)
+                        }
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="agenda-cancel-check-box"
+                      >
+                        <Icon name="check" />
+                      </span>
                     </span>
-                  </span>
-                  <span className="agenda-cancel-notify-text">
-                    <strong>Avisar a cliente pelo WhatsApp</strong>
-                    <small>
-                      Cancelamento é uma alteração relevante: recomendamos
-                      avisar o cliente.
-                    </small>
-                  </span>
-                </label>
+                    <span className="agenda-cancel-notify-text">
+                      <strong>Avisar a cliente pelo WhatsApp</strong>
+                      <small>
+                        Cancelamento é uma alteração relevante: recomendamos
+                        avisar.
+                      </small>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="agenda-appt-text">{NO_PHONE_NOTICE}</p>
+                )}
                 <input
                   aria-label="Motivo (opcional, só para você)"
                   className="agenda-cancel-reason"

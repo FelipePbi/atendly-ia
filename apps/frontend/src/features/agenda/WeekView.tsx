@@ -17,6 +17,8 @@ import {
   describeEntry,
   entriesForDate,
   formatDuration,
+  isClosedDay,
+  isFullDayClosure,
   isoDate,
   minutesToTime,
   outsideHoursRanges,
@@ -35,11 +37,14 @@ const WEEKDAY_LABELS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
 const MAP_START_HOUR = 8;
 const MAP_END_HOUR = 20;
 
-function mapBounds(entries: AgendaEntry[]): {
+function mapBounds(allEntries: AgendaEntry[]): {
   endHour: number;
   hours: number[];
   startHour: number;
 } {
+  // O dia inteiro fechado vai de 0h a 24h e esticava a semana toda: os
+  // atendimentos iam parar fora da tela (revisão de 2026-12-25).
+  const entries = allEntries.filter((entry) => !isFullDayClosure(entry));
   const startHour = Math.min(
     MAP_START_HOUR,
     ...entries.map((entry) => Math.floor(entry.startMinutes / 60)),
@@ -63,6 +68,19 @@ function weekRangeLabel(days: Date[]): string {
     return `${first.getDate()} – ${last.getDate()} de ${monthName(last)}`;
   }
   return `${first.getDate()} de ${monthName(first)} – ${last.getDate()} de ${monthName(last)}`;
+}
+
+/** A parte da entrada que cabe na grade: só o bloqueio de dia inteiro passa dela. */
+function withinGrid(
+  entry: AgendaEntry,
+  startHour: number,
+  endHour: number,
+): AgendaEntry {
+  return {
+    ...entry,
+    endMinutes: Math.min(entry.endMinutes, endHour * 60),
+    startMinutes: Math.max(entry.startMinutes, startHour * 60),
+  };
 }
 
 function gridHours(startHour: number, endHour: number): number[] {
@@ -101,6 +119,7 @@ export function WeekView({
   onCreateAt,
   onSelectBlock,
   onSelectDay,
+  onShowHiddenDays,
   selectedBlockId = null,
   selectedDate = null,
   serviceColors,
@@ -118,6 +137,8 @@ export function WeekView({
    * da Semana (pedido de 2026-10-12); "Abrir dia" no resumo é que leva ao Dia.
    */
   onSelectDay: (date: Date) => void;
+  /** Abre "Dias visíveis", a partir do aviso de dia oculto com atendimento. */
+  onShowHiddenDays?: () => void;
   selectedBlockId?: string | null;
   /** O dia escolhido: coluna com fundo suave e número cheio, com `aria-pressed`. */
   selectedDate?: string | null;
@@ -141,6 +162,7 @@ export function WeekView({
   const appointmentCount = weekEntries.filter(
     (entry) => entry.kind === "appointment",
   ).length;
+  const hiddenNotice = hiddenDaysNotice(entries, startDate, hiddenSet);
   const legend = serviceLegend(weekEntries, colors);
   const hasUncolored = legend.some((item) => item.color === null);
   const windowStyle = {
@@ -161,6 +183,16 @@ export function WeekView({
           {appointmentCount === 1 ? "atendimento" : "atendimentos"}
         </span>
       </div>
+      {hiddenNotice && (
+        <p className="week-map-hidden">
+          {hiddenNotice}
+          {onShowHiddenDays && (
+            <button onClick={onShowHiddenDays} type="button">
+              Mostrar
+            </button>
+          )}
+        </p>
+      )}
       <div className="week-map-board">
         <div className="week-map-axis" aria-hidden="true">
           {hours.map((hour) => (
@@ -177,7 +209,11 @@ export function WeekView({
           {days.map((day) => {
             const iso = isoDate(day);
             const isToday = iso === today;
-            const dayEntries = entriesForDate(entries, iso);
+            const allDayEntries = entriesForDate(entries, iso);
+            const closure = allDayEntries.find(isClosedDay);
+            const dayEntries = allDayEntries.filter(
+              (entry) => !isClosedDay(entry),
+            );
             const outside = outsideHoursRanges(
               availabilityRules,
               day.getDay(),
@@ -210,7 +246,19 @@ export function WeekView({
                     {`, mostrar ${shortDayLabel(day)}`}
                   </span>
                 </button>
-                <div className="week-map-column">
+                <div
+                  className={clsx("week-map-column", closure && "is-closed")}
+                >
+                  {closure && (
+                    <p className="week-map-closed">
+                      Fechado
+                      {closure.exception?.reason && (
+                        <span className="sr-only">
+                          : {closure.exception.reason}
+                        </span>
+                      )}
+                    </p>
+                  )}
                   {outside.map(([from, to]) => (
                     <span
                       aria-hidden="true"
@@ -247,8 +295,14 @@ export function WeekView({
                   {layoutDayEntries(dayEntries).map(({ entry, lane }) => (
                     <WeekEntryBar
                       colors={colors}
+                      endHour={endHour}
                       entry={entry}
-                      isPast={isToday && entry.endMinutes <= nowMinutes}
+                      // Ontem também passou: só hoje esmaecia, e a semana
+                      // anterior parecia por vir (revisão de 2026-12-25).
+                      isPast={
+                        iso < today ||
+                        (isToday && entry.endMinutes <= nowMinutes)
+                      }
                       key={entry.key}
                       lane={lane}
                       onSelectBlock={onSelectBlock}
@@ -301,8 +355,31 @@ export function WeekView({
   );
 }
 
+/** "1 dia oculto com 10 atendimentos"; sem atendimento escondido, nada a dizer. */
+function hiddenDaysNotice(
+  entries: AgendaEntry[],
+  startDate: Date,
+  hidden: Set<number>,
+): string | null {
+  let count = 0;
+  let days = 0;
+  for (let index = 0; index < 7; index += 1) {
+    const day = addDays(startDate, index);
+    if (!hidden.has(day.getDay())) continue;
+    const inDay = entriesForDate(entries, isoDate(day)).filter(
+      (entry) => entry.kind === "appointment",
+    ).length;
+    if (inDay === 0) continue;
+    count += inDay;
+    days += 1;
+  }
+  if (days === 0) return null;
+  return `${days === 1 ? "1 dia oculto" : `${days} dias ocultos`} com ${count} ${count === 1 ? "atendimento" : "atendimentos"}`;
+}
+
 function WeekEntryBar({
   colors,
+  endHour,
   entry,
   isPast,
   lane,
@@ -311,6 +388,7 @@ function WeekEntryBar({
   startHour,
 }: {
   colors: ServiceColorMap;
+  endHour: number;
   entry: AgendaEntry;
   isPast: boolean;
   lane: { index: number; total: number };
@@ -358,7 +436,11 @@ function WeekEntryBar({
     "is-no-show": presentation.isNoShow,
     "is-past": isPast,
   });
-  const style = entryPlacement(entry, startHour, lane);
+  const style = entryPlacement(
+    withinGrid(entry, startHour, endHour),
+    startHour,
+    lane,
+  );
   const content = (
     <>
       {appointment && (

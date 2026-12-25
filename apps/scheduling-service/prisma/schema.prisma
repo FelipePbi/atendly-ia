@@ -111,6 +111,9 @@ enum AppointmentEventType {
   /// o fim muda. `before`/`after` trazem a duracao total, o fim e a duracao
   /// de cada servico.
   DURATION_CHANGED
+  /// Observacao interna alterada depois de marcado. Nao avisa a cliente nem
+  /// mexe em lembrete.
+  COMMENTS_CHANGED
 }
 
 /// Origem do evento (Goal008): quem/o que disparou a mutacao.

@@ -3,6 +3,7 @@ import { type z } from "zod";
 import { type BffHttpClient, routeSchema } from "../http/BffHttpClient";
 import {
   type Appointment,
+  type AppointmentComments,
   type AppointmentEvent,
   type AppointmentHold,
   type AppointmentLifecycle,
@@ -310,6 +311,23 @@ export class BffCalendarService {
     });
   }
 
+  setAppointmentComments(
+    id: string,
+    input: { comments: string },
+    signal?: AbortSignal,
+  ) {
+    return this.http.request({
+      body: input,
+      method: "POST",
+      path: `/v1/appointments/${encodeURIComponent(id)}/comments`,
+      schema: routeSchema<AppointmentComments>(
+        "POST",
+        "/v1/appointments/:id/comments",
+      ),
+      signal,
+    });
+  }
+
   setAppointmentFinalValue(
     id: string,
     input: { amount: number },
@@ -557,10 +575,11 @@ export class BffCalendarService {
     });
   }
 
-  removeBlockSeries(id: string, signal?: AbortSignal) {
+  /** Remove a série de `fromDate` em diante; o que vem antes fica. */
+  removeBlockSeries(id: string, fromDate: string, signal?: AbortSignal) {
     return this.http.request({
       method: "DELETE",
-      path: `/v1/block-series/${encodeURIComponent(id)}`,
+      path: `/v1/block-series/${encodeURIComponent(id)}?fromDate=${encodeURIComponent(fromDate)}`,
       schema: routeSchema<Deleted>("DELETE", "/v1/block-series/:id"),
       signal,
     });

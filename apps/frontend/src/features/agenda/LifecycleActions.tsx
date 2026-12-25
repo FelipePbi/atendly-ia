@@ -18,7 +18,8 @@ import {
   rememberAppointmentNotifications,
 } from "./agendaMemory";
 import { formatMoney } from "./AppointmentFlowShell";
-import { appointmentHasStarted, requestError } from "./occupancy";
+import { bookingError, NO_PHONE_NOTICE } from "./bookingRules";
+import { appointmentHasStarted } from "./occupancy";
 
 type Busy = "complete" | "confirm-presence" | "final-value" | "no-show" | null;
 
@@ -178,8 +179,10 @@ function useLifecycleOperations(
   const canComplete = status === "CONFIRMED" && started;
   const canMarkNoShow =
     (status === "CONFIRMED" || status === "COMPLETED") && started;
+  // Confirmar presença é para quem ainda vem: aparecia também depois da falta
+  // e do atendimento concluído (revisão de 2026-12-25).
   const canConfirmPresence = Boolean(
-    appointment && status !== "CANCELLED" && !appointment.presenceConfirmedAt,
+    status === "CONFIRMED" && !appointment?.presenceConfirmedAt,
   );
   const canSetFinalValue = Boolean(appointment) && status !== "CANCELLED";
 
@@ -195,7 +198,7 @@ function useLifecycleOperations(
       onUpdated(await call(appointment.id));
       return true;
     } catch (caught) {
-      setError(requestError(caught, fallback));
+      setError(bookingError(caught, fallback));
       return false;
     } finally {
       setBusy(null);
@@ -427,10 +430,22 @@ function reminderSentence(notification: AppointmentNotification): string {
  */
 export function AppointmentReminder({
   appointmentId,
+  hasPhone = true,
+  upcoming = true,
 }: {
   appointmentId: string;
+  /** Sem telefone nada sai, mesmo com a intenção gravada. */
+  hasPhone?: boolean;
+  /** O atendimento ainda vai acontecer. */
+  upcoming?: boolean;
 }) {
-  const visible = useAppointmentNotifications(appointmentId);
+  const notifications = useAppointmentNotifications(appointmentId);
+  const unreachable = !hasPhone && upcoming;
+  // O que já saiu continua contado; o que espera não vai sair sem telefone.
+  const visible =
+    notifications && unreachable
+      ? notifications.filter((notification) => notification.state === "SENT")
+      : notifications;
   // Enquanto lê, reserva o bloco de uma linha (pedido de 2026-10-12): o
   // lembrete que chega não empurra Observações e Histórico para baixo.
   if (visible === null) return <AppointmentReminderReserved />;
@@ -440,10 +455,12 @@ export function AppointmentReminder({
   const changeNotices = visible.filter(
     (notification) => notification.kind === "CHANGE_NOTICE",
   );
-  if (reminders.length === 0 && changeNotices.length === 0) return null;
+  if (!unreachable && reminders.length === 0 && changeNotices.length === 0)
+    return null;
   return (
     <section className="agenda-appt-block agenda-reveal">
       <h2 className="agenda-appt-label">Lembrete</h2>
+      {unreachable && <p className="agenda-appt-text">{NO_PHONE_NOTICE}</p>}
       {reminders.map((notification) => (
         <p className="agenda-appt-text" key={notification.id}>
           {reminders.length > 1 &&

@@ -139,14 +139,9 @@ function renderScreen() {
 // numa tela só desde a revisão do mesmo dia); a tela de /agenda/excecoes
 // ficou só com o "Horário extra" e a lista das duas exceções.
 function renderBlockForm() {
-  window.history.pushState(
-    {},
-    "",
-    `/agenda/bloquear?type=CLOSED&date=${ISO_TODAY}`,
-  );
   return render(
     <ShellConfigProvider>
-      <BlockForm />
+      <BlockForm start={{ date: ISO_TODAY, type: "CLOSED" }} />
     </ShellConfigProvider>,
   );
 }
@@ -227,7 +222,7 @@ describe("disponibilidade extra e indisponibilidade podem ser criadas e removida
     await user.click(within(list).getByRole("button", { name: "Remover" }));
     expect(removeAvailabilityException).toHaveBeenCalledWith("exc-unavailable");
     const empty = await screen.findByText(
-      "Nenhum horário extra ou dia fechado nos próximos 90 dias.",
+      "Nenhum horário extra ou dia fechado daqui para a frente.",
     );
     expect(empty).toBeVisible();
     // D-191: o vazio usa o estado vazio da app, não um parágrafo solto.
@@ -309,7 +304,8 @@ describe("indisponibilidade que cobre atendimento confirmado", () => {
         "Este fechamento cobre atendimento já confirmado",
       ),
     ).toBeVisible();
-    expect(screen.getByText("Atendimento")).toBeVisible();
+    // A hora de cada atendimento, que faltava (revisão de 2026-12-25).
+    expect(screen.getByText(/^10:00–/)).toBeVisible();
     expect(screen.getByText("Ana Paula")).toBeVisible();
     expect(createUnavailability).toHaveBeenCalledTimes(1);
 

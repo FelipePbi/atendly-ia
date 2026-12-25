@@ -29,6 +29,7 @@ const ACTION_BY_EVENT: Partial<Record<AppointmentEventType, string>> = {
   FINAL_VALUE_SET: "appointment.final_value_set",
   PRESENCE_CONFIRMED: "appointment.presence_confirmed",
   DURATION_CHANGED: "appointment.duration_changed",
+  COMMENTS_CHANGED: "appointment.comments_changed",
 };
 
 export interface AppointmentActivityEvent {

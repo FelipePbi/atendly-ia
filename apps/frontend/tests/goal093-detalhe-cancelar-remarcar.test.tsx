@@ -35,7 +35,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type ReactElement, useId } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import PlatformLayout from "@/app/(platform)/layout";
@@ -48,6 +48,7 @@ import type {
   CalendarState,
   CustomerDetail,
 } from "@/data";
+import { BffHttpError } from "@/data/http/BffHttpClient";
 import { AppointmentDetail } from "@/features/agenda/AppointmentDetail";
 import { CancelFlow } from "@/features/agenda/CancelFlow";
 import { RescheduleFlow } from "@/features/agenda/RescheduleFlow";
@@ -95,6 +96,7 @@ const notificationsSummary = vi.fn();
 const releaseHold = vi.fn();
 const rescheduleAppointment = vi.fn();
 const serviceCatalogList = vi.fn();
+const setAppointmentComments = vi.fn();
 const statusGet = vi.fn();
 
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
@@ -116,6 +118,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
       markAppointmentNoShow,
       releaseHold,
       rescheduleAppointment,
+      setAppointmentComments,
     },
     conversations: { list: conversationsList },
     customers: { get: customersGet },
@@ -646,7 +649,9 @@ describe("3. detalhe (A5)", () => {
     expect(markAppointmentNoShow).toHaveBeenCalledTimes(1);
   });
 
-  test("não há Editar nem Adicionar: o contrato não tem essas operações", async () => {
+  // A observação passou a ter rota (revisão de 2026-12-25); editar cliente,
+  // serviço ou adicionar serviço continua fora do contrato.
+  test("só a observação se edita aqui: não há Editar nem Adicionar para o resto", async () => {
     renderBare(<AppointmentDetail appointmentId="apt-1" />);
     const user = userEvent.setup();
 
@@ -658,9 +663,10 @@ describe("3. detalhe (A5)", () => {
       screen.queryByRole("menuitem", { name: /Editar/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Editar|Adicionar/ }),
+      screen.queryByRole("button", {
+        name: /(Editar|Adicionar)(?! observação)/,
+      }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/Adicionar/)).not.toBeInTheDocument();
   });
 });
 
@@ -908,5 +914,181 @@ describe("7. sem Remarcar, Cancelar nem ações do menu fora do que a agenda per
         ).not.toBeInTheDocument();
       }
     }
+  });
+});
+
+/**
+ * Revisão de 2026-12-25: atendimento que já terminou, cliente sem telefone e
+ * falha de leitura no detalhe, em Remarcar e em Cancelar.
+ */
+describe("revisão de 2026-12-25", () => {
+  function serverError() {
+    return new BffHttpError({
+      code: "INTERNAL_ERROR",
+      message: "Internal server error.",
+      requestId: "req-500",
+      status: 500,
+    });
+  }
+
+  function renderIn(node: ReactNode) {
+    return render(<ShellConfigProvider>{node}</ShellConfigProvider>);
+  }
+
+  const withoutPhone = () => {
+    const fixture = appointmentFixture({ date: FUTURE_DATE });
+    return {
+      ...fixture,
+      customer: { ...fixture.customer, phone: null },
+    } as Appointment;
+  };
+
+  beforeEach(() => {
+    setViewport(NARROW);
+  });
+
+  test("concluído não oferece Remarcar nem Cancelar; a correção é a falta, no menu", async () => {
+    getAppointment.mockResolvedValue(
+      appointmentFixture({ date: PAST_DATE, status: "COMPLETED" }),
+    );
+    renderIn(<AppointmentDetail appointmentId="apt-1" />);
+    expect(await screen.findByText("Concluído")).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Remarcar" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Cancelar" }),
+    ).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Mais ações do agendamento" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Não compareceu" }),
+    ).toBeVisible();
+  });
+
+  test("abrir Cancelar de um concluído explica e não deixa cancelar", async () => {
+    getAppointment.mockResolvedValue(
+      appointmentFixture({ date: PAST_DATE, status: "COMPLETED" }),
+    );
+    renderIn(<CancelFlow appointmentId="apt-1" />);
+    expect(
+      await screen.findByText(/Este atendimento já foi concluído/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Cancelar agendamento" }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("abrir Remarcar de um cancelado explica antes de escolher horário", async () => {
+    getAppointment.mockResolvedValue(
+      appointmentFixture({ date: FUTURE_DATE, status: "CANCELLED" }),
+    );
+    renderIn(<RescheduleFlow appointmentId="apt-1" />);
+    expect(
+      await screen.findByText("Este agendamento já foi cancelado."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Confirmar novo horário" }),
+    ).not.toBeInTheDocument();
+    expect(getAvailability).not.toHaveBeenCalled();
+  });
+
+  test("cliente sem telefone: o detalhe não promete lembrete", async () => {
+    getAppointment.mockResolvedValue(withoutPhone());
+    listAppointmentNotifications.mockResolvedValue([notificationFixture()]);
+    renderIn(<AppointmentDetail appointmentId="apt-1" />);
+    expect(
+      await screen.findByText(
+        "Sem telefone cadastrado: esta cliente não recebe lembrete nem aviso.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/Será enviado/)).not.toBeInTheDocument();
+  });
+
+  test("cliente sem telefone: Cancelar diz isso e não pede aviso ao servidor", async () => {
+    getAppointment.mockResolvedValue(withoutPhone());
+    cancelAppointment.mockResolvedValue(
+      appointmentFixture({ status: "CANCELLED" }),
+    );
+    renderIn(<CancelFlow appointmentId="apt-1" />);
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(/Sem telefone cadastrado/),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cancelar agendamento" }),
+    );
+    await waitFor(() => expect(cancelAppointment).toHaveBeenCalled());
+    expect(cancelAppointment.mock.calls[0][1]).toMatchObject({
+      notifyCustomer: false,
+    });
+  });
+
+  test("falha ao abrir o detalhe oferece tentar de novo", async () => {
+    getAppointment.mockRejectedValueOnce(serverError());
+    getAppointment.mockResolvedValue(appointmentFixture({ date: FUTURE_DATE }));
+    renderIn(<AppointmentDetail appointmentId="apt-1" />);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Tentar novamente" }),
+    );
+    expect(await screen.findByRole("link", { name: "Remarcar" })).toBeVisible();
+  });
+
+  test("Remarcar: falha na consulta não vira falta de vaga", async () => {
+    getAppointment.mockResolvedValue(appointmentFixture({ date: FUTURE_DATE }));
+    getAvailability.mockRejectedValueOnce(serverError());
+    renderIn(<RescheduleFlow appointmentId="apt-1" />);
+    expect(
+      await screen.findByText(
+        "Não foi possível consultar os horários disponíveis.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Nenhum horário disponível para esta seleção."),
+    ).not.toBeInTheDocument();
+    const reads = getAvailability.mock.calls.length;
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() =>
+      expect(getAvailability.mock.calls.length).toBeGreaterThan(reads),
+    );
+  });
+
+  test("a observação é editada no próprio bloco, sem aviso à cliente", async () => {
+    getAppointment.mockResolvedValue(
+      appointmentFixture({ comments: null, date: FUTURE_DATE }),
+    );
+    setAppointmentComments
+      .mockRejectedValueOnce(serverError())
+      .mockResolvedValue({ comments: "Trazer foto", id: "apt-1" });
+    renderIn(<AppointmentDetail appointmentId="apt-1" />);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Adicionar observação" }),
+    );
+    await user.type(screen.getByRole("textbox"), "Trazer foto");
+    const saveButton = screen.getByRole("button", {
+      name: "Salvar observação",
+    });
+    await user.click(saveButton);
+    // Falhou: o texto digitado continua na tela.
+    expect(
+      await screen.findByText(/Não foi possível salvar a observação/),
+    ).toBeVisible();
+    expect(screen.getByRole("textbox")).toHaveValue("Trazer foto");
+    await user.click(saveButton);
+    expect(
+      await screen.findByRole("button", { name: "Editar observação" }),
+    ).toBeVisible();
+    expect(screen.getByText("Trazer foto")).toBeVisible();
+    expect(setAppointmentComments).toHaveBeenLastCalledWith("apt-1", {
+      comments: "Trazer foto",
+    });
   });
 });

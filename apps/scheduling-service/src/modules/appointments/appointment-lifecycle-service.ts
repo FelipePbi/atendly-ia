@@ -23,6 +23,7 @@ interface AppointmentRow {
   tenantId: string;
   status: string;
   startAt: Date;
+  comments: string | null;
   /** Versao notificavel (Goal021): quem decide a identidade das intencoes. */
   notifiableVersion: number;
   completedAt: Date | null;
@@ -337,6 +338,49 @@ export async function setFinalValueWithin(
 }
 
 /**
+ * Observacao interna do atendimento, em qualquer estado. Nao muda data,
+ * horario, servicos nem estado: sem `appointmentVersionWrite` e sem recalcular
+ * intencoes, entao a cliente nao recebe nada e o lembrete continua o mesmo.
+ * Gravar o mesmo texto nao e um segundo evento.
+ */
+export async function setCommentsWithin(
+  transaction: TransactionClient,
+  input: {
+    tenantId: string;
+    appointmentId: string;
+    comments: string | null;
+    actor: string;
+  },
+): Promise<{ id: string; comments: string | null }> {
+  const before = await requireAppointmentWithin(
+    transaction,
+    input.tenantId,
+    input.appointmentId,
+  );
+  const result = { id: before.id, comments: input.comments };
+  if (before.comments === input.comments) return result;
+  await transaction.appointment.update({
+    where: {
+      tenantId_id: { tenantId: input.tenantId, id: input.appointmentId },
+    },
+    data: { comments: input.comments },
+  });
+  await recordAppointmentEvent(
+    transaction,
+    input.tenantId,
+    input.appointmentId,
+    {
+      type: "COMMENTS_CHANGED",
+      source: "USER",
+      actor: input.actor,
+      before: { comments: before.comments },
+      after: { comments: input.comments },
+    },
+  );
+  return result;
+}
+
+/**
  * Presença confirmada: campo separado da conclusão, idempotente.
  *
  * `source` é a origem **derivada do chamador** (Goal021): a confirmação que
@@ -456,6 +500,20 @@ export class AvenlyAppointmentLifecycleService {
         now,
       });
     });
+  }
+
+  async setComments(
+    appointmentId: string,
+    comments: string | null,
+  ): Promise<{ id: string; comments: string | null }> {
+    return this.prisma.$transaction((transaction) =>
+      setCommentsWithin(transaction, {
+        tenantId: this.tenantId,
+        appointmentId,
+        comments,
+        actor: this.actor,
+      }),
+    );
   }
 
   /**

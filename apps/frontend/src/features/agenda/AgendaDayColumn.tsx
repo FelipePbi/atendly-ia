@@ -103,6 +103,9 @@ export function AgendaDayColumn({
         <AgendaDayColumnContent
           appointmentId={appointmentId}
           calendar={knownCalendar}
+          // Criar, remarcar e cancelar vêm sem a barra (D-170): ali "Criar
+          // agendamento" só levava à tela em que a pessoa já estava.
+          canCreate={bar && knownCalendar.capabilities.createAppointments}
           cursor={cursor}
           onChangeDay={setCursor}
         />
@@ -359,11 +362,13 @@ function hasViewPreference(): boolean {
 function AgendaDayColumnContent({
   appointmentId,
   calendar,
+  canCreate,
   cursor,
   onChangeDay,
 }: {
   appointmentId?: string;
   calendar: CalendarState;
+  canCreate: boolean;
   cursor: Date;
   onChangeDay: (date: Date) => void;
 }) {
@@ -507,7 +512,7 @@ function AgendaDayColumnContent({
   return (
     <div className={clsx(afterSkeleton && "agenda-reveal")}>
       <DayView
-        canCreateAppointment={calendar.capabilities.createAppointments}
+        canCreateAppointment={canCreate}
         currentAppointmentId={appointmentId ?? null}
         date={isoDate(cursor)}
         entries={entries}

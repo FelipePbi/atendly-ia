@@ -56,6 +56,18 @@ describe("frases do registro de atividade", () => {
     expect(changeLines(rescheduled)).toEqual([]);
   });
 
+  it("observação alterada: a frase diz de quem e de quando", () => {
+    expect(
+      activitySentence(
+        entry({
+          action: "appointment.comments_changed",
+          changes: [],
+          details: { customerName: "Ana", startsAt: "2026-10-20T14:00" },
+        }),
+      ),
+    ).toBe("Você alterou a observação do atendimento de Ana de 20/10 às 14:00");
+  });
+
   it("duração ajustada depois de marcado: a frase e a linha Duração antes → depois (D-207)", () => {
     const changed = entry({
       action: "appointment.duration_changed",
@@ -203,6 +215,7 @@ describe("frases do registro de atividade", () => {
       "appointment.created",
       "appointment.rescheduled",
       "appointment.duration_changed",
+      "appointment.comments_changed",
       "appointment.cancelled",
       "appointment.completed",
       "appointment.no_show",

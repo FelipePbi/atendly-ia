@@ -475,6 +475,41 @@ describe("Goal009: excecoes de disponibilidade", () => {
     });
     expect(database.tables.availabilityException.rows).toHaveLength(0);
   });
+
+  // Revisao de 2026-12-25: o mesmo dia fechava duas vezes, e remover um dos
+  // registros nao o reabria. Horario extra repetido tinha o mesmo efeito.
+  it("recusa excecao que outra igual ou maior ja cobre na mesma data", async () => {
+    const { database } = setup();
+    const date = futureDate(7);
+    const close = (startTime: string | null, endTime: string | null) =>
+      createUnavailability(database.client as never, {
+        tenantId,
+        timeZone,
+        date,
+        startTime,
+        endTime,
+        reason: null,
+      });
+    const open = (startTime: string, endTime: string) =>
+      createExtraAvailability(database.client as never, {
+        tenantId,
+        timeZone,
+        date,
+        startTime,
+        endTime,
+      });
+    const duplicate = { code: "AVAILABILITY_EXCEPTION_DUPLICATE" };
+
+    await close(null, null);
+    await expect(close(null, null)).rejects.toMatchObject(duplicate);
+    await expect(close("10:00", "11:00")).rejects.toMatchObject(duplicate);
+
+    await open("19:00", "21:00");
+    await expect(open("19:00", "21:00")).rejects.toMatchObject(duplicate);
+    // Passar do que ja existe continua valendo: abre mais horario.
+    await open("20:00", "22:00");
+    expect(database.tables.availabilityException.rows).toHaveLength(3);
+  });
 });
 
 describe("Goal009: series de bloqueio/compromisso", () => {
@@ -567,6 +602,102 @@ describe("Goal009: series de bloqueio/compromisso", () => {
     );
     // A ocorrencia do dia com conflito foi pulada; so a seguinte foi criada.
     expect(skippedOccurrences).toHaveLength(1);
+
+    // Forcar nunca funcionava: a linha era recusada de novo por
+    // `TIME_BLOCK_APPOINTMENT_CONFLICT` (revisao de 2026-12-25).
+    const forced = await createBlockSeries(database.client as never, {
+      tenantId,
+      timeZone,
+      createdBy: "user-1",
+      rule: {
+        kind: "BLOCK",
+        title: null,
+        daysOfWeek: [weekday],
+        startTime: "12:00",
+        endTime: "13:00",
+        seriesStartDate: conflictDate,
+        occurrenceCount: 2,
+      },
+      forceOverlapReason: "Compromisso inadiável",
+    });
+    const forcedReasons = database.tables.timeBlock.rows
+      .filter((row) => row.seriesId === forced.id)
+      .map((row) => row.reason);
+    expect(forcedReasons).toEqual(["Compromisso inadiável", null]);
+  });
+
+  // Revisao de 2026-12-25: "Remover a serie a partir daqui" apagava de hoje em
+  // diante, e nao da data escolhida.
+  it("remover a serie a partir de uma data mantem as ocorrencias anteriores a ela", async () => {
+    const { database } = setup();
+    const series = await createBlockSeries(database.client as never, {
+      tenantId,
+      timeZone,
+      createdBy: "user-1",
+      rule: {
+        kind: "BLOCK",
+        title: null,
+        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+        startTime: "12:00",
+        endTime: "13:00",
+        seriesStartDate: futureDate(2),
+        occurrenceCount: 5,
+      },
+    });
+    const dates = () =>
+      database.tables.timeBlock.rows
+        .filter((row) => row.seriesId === series.id)
+        .map((row) => row.occurrenceDate.toISOString().slice(0, 10))
+        .sort();
+
+    await removeBlockSeriesFuture(database.client as never, {
+      tenantId,
+      timeZone,
+      seriesId: series.id,
+      fromDate: futureDate(4),
+    });
+    expect(dates()).toEqual([futureDate(2), futureDate(3)]);
+    const shorter = await database.client.blockSeries.findUnique({
+      where: { tenantId_id: { tenantId, id: series.id } },
+    });
+    expect(shorter?.status).toBe("ACTIVE");
+    expect(shorter?.occurrenceCount).toBeNull();
+    expect(shorter?.seriesEndDate?.toISOString().slice(0, 10)).toBe(
+      futureDate(3),
+    );
+  });
+
+  // Revisao de 2026-12-25: editar a ultima de 4 repeticoes criava outras 3.
+  it("editar uma serie por contagem mantem so o que ainda faltava", async () => {
+    const { database } = setup();
+    const series = await createBlockSeries(database.client as never, {
+      tenantId,
+      timeZone,
+      createdBy: "user-1",
+      rule: {
+        kind: "PERSONAL",
+        title: "Yoga",
+        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+        startTime: "12:00",
+        endTime: "13:00",
+        seriesStartDate: futureDate(2),
+        occurrenceCount: 4,
+      },
+    });
+    const edited = await editBlockSeriesFromDate(database.client as never, {
+      tenantId,
+      timeZone,
+      seriesId: series.id,
+      fromDate: futureDate(5),
+      rule: { title: "Yoga nova" },
+      createdBy: "user-1",
+    });
+    expect(edited.occurrenceCount).toBe(1);
+    expect(
+      database.tables.timeBlock.rows
+        .map((row) => row.occurrenceDate.toISOString().slice(0, 10))
+        .sort(),
+    ).toEqual([futureDate(2), futureDate(3), futureDate(4), futureDate(5)]);
   });
 
   it("remove ou move uma ocorrencia sem tocar a serie", async () => {

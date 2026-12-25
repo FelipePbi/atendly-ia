@@ -9,6 +9,7 @@ import {
   daySummaryHeading,
   describeEntry,
   entriesForDate,
+  isClosedDay,
   parseDate,
   type ServiceColorMap,
 } from "./occupancy";
@@ -16,6 +17,7 @@ import {
 interface ServiceCount {
   color: ServiceColor | null;
   count: number;
+  key: string;
   name: string;
 }
 
@@ -26,6 +28,16 @@ function serviceCounts(
   const counts = new Map<string, ServiceCount>();
   for (const entry of dayEntries) {
     if (entry.kind !== "appointment" || !entry.appointment) continue;
+    // Atendimento sem serviço do catálogo entra pelo título: sem ele, as
+    // etiquetas somavam menos do que o total (revisão de 2026-12-25).
+    if (entry.appointment.services.length === 0) {
+      const name = entry.appointment.title || "Serviço não informado";
+      const key = `title:${name}`;
+      const current = counts.get(key);
+      if (current) current.count += 1;
+      else counts.set(key, { color: null, count: 1, key, name });
+      continue;
+    }
     const tokens = appointmentServiceColors(entry.appointment, colors);
     entry.appointment.services.forEach((service, index) => {
       const current = counts.get(service.serviceId);
@@ -36,6 +48,7 @@ function serviceCounts(
       counts.set(service.serviceId, {
         color: tokens[index] ?? null,
         count: 1,
+        key: service.serviceId,
         name: service.name,
       });
     });
@@ -72,6 +85,11 @@ export function DaySummaryCard({
     .filter((entry) => entry.kind === "block" || entry.kind === "personal")
     .map((entry) => describeEntry(entry).title);
   const heading = daySummaryHeading(date, isToday);
+  // Fechado em "Bloquear horário": o resumo dizia só "Nenhum atendimento".
+  const closure = dayEntries.find(isClosedDay);
+  const closedText = closure
+    ? ["Dia fechado", closure.exception?.reason].filter(Boolean).join(": ")
+    : null;
 
   return (
     <section aria-label="Resumo do dia" className="agenda-day-summary-card">
@@ -90,13 +108,18 @@ export function DaySummaryCard({
       <div className="agenda-summary-chips">
         {appointmentCount === 0 && (
           <span className="agenda-summary-empty">
-            {hasAvailability === false
-              ? "Você não atende neste dia."
-              : "Nenhum atendimento neste dia."}
+            {closedText
+              ? `${closedText}.`
+              : hasAvailability === false
+                ? "Você não atende neste dia."
+                : "Nenhum atendimento neste dia."}
           </span>
         )}
+        {appointmentCount > 0 && closedText && (
+          <span className="agenda-summary-empty">{closedText}</span>
+        )}
         {services.map((service) => (
-          <span className="agenda-summary-chip" key={service.name}>
+          <span className="agenda-summary-chip" key={service.key}>
             <span
               aria-hidden="true"
               className="agenda-summary-dot"

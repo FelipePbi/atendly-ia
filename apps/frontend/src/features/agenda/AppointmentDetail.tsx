@@ -14,7 +14,6 @@ import {
   type Appointment,
   type AppointmentLifecycle,
   type CalendarState,
-  isActiveAppointmentStatus,
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
@@ -38,19 +37,24 @@ import {
   rememberCustomerSummary,
   rememberServiceColors,
 } from "./agendaMemory";
+import { AppointmentComments } from "./AppointmentComments";
 import {
   AppointmentDurationDialog,
   canAdjustDuration,
 } from "./AppointmentDurationDialog";
 import { AppointmentFlowShell, formatMoney } from "./AppointmentFlowShell";
 import { AppointmentHistory } from "./AppointmentHistory";
+import {
+  bookingError,
+  canChangeBooking,
+  customerHasPhone,
+} from "./bookingRules";
 import { AppointmentReminder, useLifecycleMenu } from "./LifecycleActions";
 import {
   appointmentServiceColors,
   customerLabel,
   formatDuration,
   parseDate,
-  requestError,
   type ServiceColorMap,
   serviceColorMap,
   statusLabel,
@@ -167,6 +171,7 @@ export function useAppointmentDetail(
     () => knownCalendar ?? (useRemembered ? recalledCalendar() : null),
   );
   const [historyReload, setHistoryReload] = useState(0);
+  const [retries, setRetries] = useState(0);
   const knownServiceColors = options.serviceColors ?? null;
   const [readServiceColors, setServiceColors] = useState<ServiceColorMap>(
     () => recalledServiceColors() ?? new Map(),
@@ -222,7 +227,7 @@ export function useAppointmentDetail(
         if (controller.signal.aborted) return;
         setLoaded({
           appointment: null,
-          error: requestError(
+          error: bookingError(
             caught,
             "Não foi possível carregar o agendamento.",
           ),
@@ -231,7 +236,7 @@ export function useAppointmentDetail(
         });
       });
     return () => controller.abort();
-  }, [appointmentId, hasKnownCalendar]);
+  }, [appointmentId, hasKnownCalendar, retries]);
 
   const current = appointmentId && loaded?.id === appointmentId ? loaded : null;
   // Sem o pedido na tela, vale o anterior (ocupado) até o novo chegar.
@@ -267,9 +272,12 @@ export function useAppointmentDetail(
     return () => controller.abort();
   }, [hasKnownServiceColors]);
 
+  // Concluído não se remarca nem se cancela: cancelar um atendimento feito
+  // avisava a cliente e tirava o valor do faturamento (revisão de 2026-12-25).
+  // Se ela não veio, o caminho é "Não compareceu", no "•••".
   const writable = Boolean(
     calendar?.capabilities.createAppointments && appointment
-      ? isActiveAppointmentStatus(appointment.status)
+      ? canChangeBooking(appointment.status)
       : false,
   );
   // Ciclo de vida e histórico exigem fonte configurada (Goal016).
@@ -318,6 +326,13 @@ export function useAppointmentDetail(
     busy,
     lifecycleAvailable,
     loading,
+    /** Lê de novo depois de uma falha; sem id não há o que ler. */
+    retry: appointmentId
+      ? () => {
+          setLoaded(null);
+          setRetries((value) => value + 1);
+        }
+      : null,
     serviceColors,
     writable,
   };
@@ -397,6 +412,7 @@ export function AppointmentDetailBody({
     lifecycle,
     lifecycleAvailable,
     loading,
+    retry,
     serviceColors,
     writable,
   } = detail;
@@ -411,8 +427,10 @@ export function AppointmentDetailBody({
     return (
       <div className="agenda-appt-body">
         <StatePanel
-          actionHref="/agenda"
-          actionLabel="Voltar à agenda"
+          // Voltar já está na barra; o que faltava era tentar de novo.
+          {...(retry
+            ? { actionLabel: "Tentar novamente", onAction: retry }
+            : { actionHref: "/agenda", actionLabel: "Voltar à agenda" })}
           description={error ?? "Agendamento não encontrado."}
           icon="alert"
           title="Agendamento indisponível"
@@ -457,19 +475,17 @@ export function AppointmentDetailBody({
           </div>
           <div className="agenda-appt-side">
             {lifecycleAvailable && (
-              <AppointmentReminder appointmentId={appointment.id} />
+              <AppointmentReminder
+                appointmentId={appointment.id}
+                hasPhone={customerHasPhone(appointment)}
+                upcoming={canChangeBooking(appointment.status)}
+              />
             )}
-            <section className="agenda-appt-block">
-              <h2 className="agenda-appt-label">Observações</h2>
-              <p
-                className={clsx(
-                  "agenda-appt-text",
-                  !appointment.comments && "is-empty",
-                )}
-              >
-                {appointment.comments || "Nenhuma observação."}
-              </p>
-            </section>
+            <AppointmentComments
+              appointment={appointment}
+              key={appointment.id}
+              onSaved={lifecycleAvailable ? applyAppointment : undefined}
+            />
             {lifecycleAvailable && (
               <section className="agenda-appt-block is-history">
                 <h2 className="agenda-appt-label">Histórico</h2>

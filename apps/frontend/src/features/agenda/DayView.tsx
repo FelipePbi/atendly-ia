@@ -25,6 +25,7 @@ import {
   entriesForDate,
   formatDate,
   formatDuration,
+  isClosedDay,
   isoDate,
   minutesToTime,
   parseDate,
@@ -86,6 +87,7 @@ export function DayView({
   const blockCount = dayEntries.filter(
     (entry) => entry.kind === "block",
   ).length;
+  const closedByOwner = dayEntries.some(isClosedDay);
   const closedDay = rows.length === 0 && hasAvailability === false;
   const weekStart = startOfWeek(parseDate(date));
   const activeDates = datesWithActiveAppointment(entries);
@@ -115,12 +117,13 @@ export function DayView({
         <span>
           {closedDay
             ? "você não atende neste dia"
-            : daySummaryLabel(appointmentCount, blockCount)}
+            : daySummaryLabel(appointmentCount, blockCount, closedByOwner)}
         </span>
       </div>
       {rows.length === 0 ? (
         <DayEmpty
           canCreateAppointment={canCreateAppointment}
+          date={date > today ? date : null}
           copy={
             closedDay
               ? closedDayCopy(parseDate(date).getDay(), canCreateAppointment)
@@ -201,9 +204,12 @@ function openDayCopy(_canCreateAppointment: boolean): string {
 function DayEmpty({
   canCreateAppointment,
   copy,
+  date,
 }: {
   canCreateAppointment: boolean;
   copy: string;
+  /** O dia aberto, para o agendamento nascer nele; `null` em hoje e no passado. */
+  date: string | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // No quadro A2 o vazio é `flex: 1` até o fim da tela: no celular a barra
@@ -260,7 +266,10 @@ function DayEmpty({
       <p className="agenda-day-empty-title">Nenhum atendimento neste dia.</p>
       <p className="agenda-day-empty-copy">{copy}</p>
       {canCreateAppointment && (
-        <Link className="agenda-day-empty-create" href="/agenda/novo">
+        <Link
+          className="agenda-day-empty-create"
+          href={date ? `/agenda/novo?date=${date}` : "/agenda/novo"}
+        >
           <svg
             aria-hidden="true"
             fill="none"
@@ -538,10 +547,12 @@ function AppointmentContent({
         <span className="agenda-day-main">
           <strong className="agenda-day-name">{title}</strong>
           <span className="agenda-day-meta">{meta.join(" · ")}</span>
+          {/* Sem dizer "pelo lembrete": a própria dona também confirma, pelo
+              "•••", e a leitura não traz quem foi (revisão de 2026-12-25). */}
           {confirmedPresence && (
             <span className="agenda-day-note">
               <CheckIcon size={11} strokeWidth={3} />
-              presença confirmada pelo lembrete
+              presença confirmada
             </span>
           )}
         </span>
@@ -598,14 +609,16 @@ function OccurrenceContent({
       </span>
     );
   } else {
+    // "Dia fechado · Feriado": o tipo saía como "exceção · indisponibilidade ·
+    // 24 h", e a hora como 00:00 (revisão de 2026-12-25).
     body = (
       <span className="agenda-day-personal">
         <strong className="agenda-day-personal-title">
           {presentation.title}
         </strong>
-        <span className="agenda-day-personal-meta">
-          · {presentation.typeLabel.toLowerCase()} · {duration}
-        </span>
+        {!isClosedDay(entry) && (
+          <span className="agenda-day-personal-meta">· {duration}</span>
+        )}
         {presentation.detail && (
           <span className="agenda-day-personal-reason">
             {presentation.detail}
@@ -617,7 +630,7 @@ function OccurrenceContent({
 
   return (
     <>
-      <span className="agenda-day-time">{time}</span>
+      <span className="agenda-day-time">{isClosedDay(entry) ? "" : time}</span>
       <span aria-hidden="true" />
       {body}
     </>
@@ -646,11 +659,22 @@ function priceLabel(appointment: Appointment): string | null {
   return totalPriceType === "STARTING_AT" ? `a partir de ${amount}` : amount;
 }
 
-function daySummaryLabel(appointmentCount: number, blockCount: number): string {
-  const appointmentsPart = `${appointmentCount} ${appointmentCount === 1 ? "atendimento" : "atendimentos"}`;
-  if (blockCount === 0) return appointmentsPart;
-  const blocksPart = `${blockCount} ${blockCount === 1 ? "bloqueio" : "bloqueios"}`;
-  return `${appointmentsPart} · ${blocksPart}`;
+function daySummaryLabel(
+  appointmentCount: number,
+  blockCount: number,
+  closed: boolean,
+): string {
+  const parts = [
+    `${appointmentCount} ${appointmentCount === 1 ? "atendimento" : "atendimentos"}`,
+  ];
+  if (blockCount > 0) {
+    parts.push(`${blockCount} ${blockCount === 1 ? "bloqueio" : "bloqueios"}`);
+  }
+  if (closed) {
+    if (appointmentCount === 0) parts.shift();
+    parts.push("dia fechado");
+  }
+  return parts.join(" · ");
 }
 
 function CheckIcon({

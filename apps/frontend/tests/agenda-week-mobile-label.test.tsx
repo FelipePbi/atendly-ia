@@ -14,7 +14,7 @@
 import path from "node:path";
 
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type Appointment, type ServiceColorToken, type TimeBlock } from "@/data";
 import {
@@ -154,6 +154,14 @@ describe("pedido de 2026-10-12: cor do texto pela luminância do traço", () => 
     );
   });
 });
+
+// O dia dos cartões precisa estar por vir: o que já passou esmaece, também nos
+// dias anteriores a hoje (revisão de 2026-12-25), e a cor do nome muda junto.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 8, 28, 8, 0, 0));
+});
+afterEach(() => vi.useRealTimers());
 
 describe("pedido de 2026-10-12: cartão da Semana no celular", () => {
   test("mostra o nome abreviado e mantém o nome acessível completo", () => {

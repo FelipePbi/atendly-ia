@@ -643,6 +643,8 @@ export function activitySentence(entry: ActivityEntry): string {
     case "appointment.duration_changed":
       // O antes → depois da duração fica na linha embaixo (D-207).
       return `${who} mudou a duração do atendimento de ${person}${on}`;
+    case "appointment.comments_changed":
+      return `${who} alterou a observação do atendimento de ${person}${on}`;
     case "appointment.cancelled":
       return `${who} cancelou o horário de ${person}${on}`;
     case "appointment.completed":

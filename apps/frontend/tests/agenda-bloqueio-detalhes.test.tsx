@@ -48,7 +48,7 @@ function block(overrides: Partial<TimeBlock> = {}): TimeBlock {
 }
 
 function details() {
-  return screen.getByRole("region", { name: /Almoço|Bloqueio operacional|Dentista/ });
+  return screen.getByRole("region", { name: /Almoço|Bloqueio|Dentista/ });
 }
 
 function fact(label: string): string | null {
@@ -78,7 +78,7 @@ describe("detalhes do bloqueio no topo da folha (pedido de 2026-10-12)", () => {
     expect(
       within(details()).getByRole("heading", { name: "Almoço" }),
     ).toBeVisible();
-    expect(within(details()).getByText("Bloqueio operacional")).toBeVisible();
+    expect(within(details()).getByText("Bloqueio")).toBeVisible();
     expect(fact("Quando")).toBe(
       "Terça, 13 de outubro · 10:00 às 11:15 (1 h 15)",
     );
@@ -148,6 +148,9 @@ describe("detalhes do bloqueio no topo da folha (pedido de 2026-10-12)", () => {
     await user.click(
       screen.getByRole("button", { name: "Remover esta ocorrência" }),
     );
+    // Desde a revisão de 2026-12-25 remover pergunta antes.
+    expect(removeBlockOccurrence).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remover" }));
     await waitFor(() =>
       expect(removeBlockOccurrence).toHaveBeenCalledWith("block-1"),
     );

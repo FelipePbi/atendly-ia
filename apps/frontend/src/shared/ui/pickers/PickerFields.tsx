@@ -45,7 +45,7 @@ export type DateFieldProps = FieldBase &
 export type TimeFieldProps = FieldBase &
   Pick<
     TimePickerProps,
-    "businessHours" | "duration" | "hourRange" | "minuteStep" | "showNow"
+    "businessHours" | "duration" | "minuteStep" | "showNow"
   >;
 
 /**
@@ -77,7 +77,6 @@ export function DateField({
 export function TimeField({
   businessHours,
   duration,
-  hourRange = "24h",
   minuteStep,
   showNow,
   ...props
@@ -86,7 +85,7 @@ export function TimeField({
     <PickerField
       {...props}
       kind="time"
-      time={{ businessHours, duration, hourRange, minuteStep, showNow }}
+      time={{ businessHours, duration, minuteStep, showNow }}
     />
   );
 }
@@ -133,7 +132,7 @@ function PickerField({
   date?: Pick<DatePickerProps, "busyDays" | "closedWeekdays" | "max" | "min">;
   time?: Pick<
     TimePickerProps,
-    "businessHours" | "duration" | "hourRange" | "minuteStep" | "showNow"
+    "businessHours" | "duration" | "minuteStep" | "showNow"
   >;
 }) {
   const wrapperRef = useRef<HTMLSpanElement>(null);

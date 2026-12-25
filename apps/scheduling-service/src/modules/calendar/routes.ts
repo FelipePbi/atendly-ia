@@ -202,6 +202,10 @@ const seriesConfirmBodySchema = z.object({
 const noShowBodySchema = z.object({
   note: z.string().trim().max(2_000).optional(),
 });
+const commentsBodySchema = z.object({
+  // Vazio apaga a observacao.
+  comments: z.string().trim().max(2_000),
+});
 const finalValueBodySchema = z.object({
   // Decimal com duas casas: o valor final é dinheiro combinado, não uma
   // média. Negativo é recusado aqui e pela constraint SQL.
@@ -449,6 +453,23 @@ export async function registerCalendarRoutes(
           currentInternalContext(request),
           params.id,
           body.note ?? null,
+        ),
+        requestId: request.id,
+      };
+    },
+  );
+
+  app.post(
+    "/internal/appointments/:id/comments",
+    internalOnly,
+    async (request) => {
+      const params = parse(idParamsSchema, request.params);
+      const body = parse(commentsBodySchema, request.body);
+      return {
+        data: await calendarService().setComments(
+          currentInternalContext(request),
+          params.id,
+          body.comments || null,
         ),
         requestId: request.id,
       };

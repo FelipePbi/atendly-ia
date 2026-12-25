@@ -75,17 +75,25 @@ export async function createTimeBlockRow(
     title?: string | null;
     seriesId?: string;
     occurrenceDate?: string;
+    /**
+     * A pessoa ja viu o conflito e decidiu bloquear por cima, com motivo. Sem
+     * este sinal a serie forcada era recusada aqui sempre (revisao de
+     * 2026-12-25).
+     */
+    overlapAuthorized?: boolean;
   },
 ) {
-  const conflict = await transaction.appointment.findFirst({
-    where: {
-      tenantId: input.tenantId,
-      status: { not: "CANCELLED" },
-      startAt: { lt: input.endAt },
-      endAt: { gt: input.startAt },
-    },
-    select: { id: true },
-  });
+  const conflict = input.overlapAuthorized
+    ? null
+    : await transaction.appointment.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          status: { not: "CANCELLED" },
+          startAt: { lt: input.endAt },
+          endAt: { gt: input.startAt },
+        },
+        select: { id: true },
+      });
   if (conflict) {
     throw new AppError(
       "TIME_BLOCK_APPOINTMENT_CONFLICT",

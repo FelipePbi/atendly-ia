@@ -314,6 +314,38 @@ describe("agenda: retry limitado de aborto serializável", () => {
     expect(isSerializationFailure({ code: "P2002" })).toBe(false);
   });
 
+  // 2026-12-25: duas clientes confirmaram ao mesmo tempo, o conflito veio no
+  // COMMIT sem código e a segunda recebeu erro interno.
+  it("reconhece o conflito do adaptador, que chega sem código, e tenta de novo", async () => {
+    const commitConflict = Object.assign(new Error("TransactionWriteConflict"), {
+      name: "DriverAdapterError",
+      cause: { kind: "TransactionWriteConflict" },
+    });
+    expect(isSerializationFailure(commitConflict)).toBe(true);
+    expect(
+      isSerializationFailure(
+        Object.assign(new Error("slot"), {
+          cause: { kind: "UniqueConstraintViolation" },
+        }),
+      ),
+    ).toBe(false);
+
+    let attempts = 0;
+    const result = await runCalendarWrite(
+      {
+        $transaction: async () => {
+          attempts += 1;
+          if (attempts === 1) throw commitConflict;
+          return "confirmado";
+        },
+      } as never,
+      async () => "confirmado",
+      { maxAttempts: 2 },
+    );
+    expect(result).toBe("confirmado");
+    expect(attempts).toBe(2);
+  });
+
   it("absorve o aborto e confirma uma única vez", async () => {
     const { calendar, database } = setup();
     database.failNextTransactions(1, serializationAbort);

@@ -472,8 +472,9 @@ describe("fatos compostos pelo dono", () => {
       rules: [{ slot: "FIRST", leadMinutes: 1440 }],
     });
     // 12:00 UTC é 09:00 em São Paulo: quem formata é o dono, e o instante
-    // segue junto para quem precisar recalcular.
-    const startAt = new Date("2026-12-10T12:00:00.000Z");
+    // segue junto para quem precisar recalcular. Data longe: com
+    // 10/12/2026 o teste passou a falhar quando esse dia chegou.
+    const startAt = new Date("2099-12-10T12:00:00.000Z");
     seedAppointment(database, {
       id: "appointment-1",
       tenantId: "tenant-a",
@@ -497,7 +498,7 @@ describe("fatos compostos pelo dono", () => {
     );
 
     const facts = result.claimed[0].facts;
-    expect(facts.date).toBe("2026-12-10");
+    expect(facts.date).toBe("2099-12-10");
     expect(facts.time).toBe("09:00");
     expect(facts.timezone).toBe(timeZone);
     expect(facts.startAt).toBe(startAt.toISOString());
@@ -518,7 +519,7 @@ describe("fatos compostos pelo dono", () => {
       }),
     );
     expect(intentRow(database, "intent-1").facts).toMatchObject({
-      date: "2026-12-10",
+      date: "2099-12-10",
       time: "09:00",
     });
   });
@@ -531,7 +532,7 @@ describe("fatos compostos pelo dono", () => {
       seedAppointment(database, {
         id: "appointment-1",
         tenantId: "tenant-a",
-        startAt: new Date("2026-12-10T12:00:00.000Z"),
+        startAt: new Date("2099-12-10T12:00:00.000Z"),
         customerName: "Ana",
         customerPhone: "+5511999990000",
       });

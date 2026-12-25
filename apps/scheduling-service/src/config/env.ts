@@ -57,8 +57,8 @@ const envSchema = z.object({
   // Politica unica de escrita da agenda (Goal008): quantas vezes uma
   // transacao Serializable e tentada antes de devolver erro proprio diante de
   // aborto serializavel (40001/40P01/P2034). Uma tentativa e o comportamento
-  // sem retry; o padrao repete duas vezes antes de desistir.
-  CALENDAR_WRITE_MAX_ATTEMPTS: intEnv(3),
+  // sem retry; as tentativas do padrao esperam cada vez mais, ate 400 ms.
+  CALENDAR_WRITE_MAX_ATTEMPTS: intEnv(8),
   // Hold de confirmacao (Goal008): por quantos segundos um horario fica
   // reservado enquanto a confirmacao acontece. O padrao e os cinco minutos da
   // regra de produto; a vigencia continua sendo decidida pelo relogio do

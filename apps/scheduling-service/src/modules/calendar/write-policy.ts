@@ -120,8 +120,18 @@ export async function runCalendarWrite<TResult>(
           { attempts: attempt },
         );
       }
+      await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
     }
   }
+}
+
+/**
+ * Espera sorteada que dobra a cada tentativa (até 400 ms): repetir na hora faz
+ * as mesmas transações se chocarem de novo. Com 14 clientes no mesmo segundo,
+ * cinco tentativas quase imediatas ainda deixavam alguém sem horário.
+ */
+function retryDelay(attempt: number): number {
+  return Math.min(400, 20 * 2 ** (attempt - 1)) * (0.5 + Math.random());
 }
 
 /**
@@ -129,16 +139,25 @@ export async function runCalendarWrite<TResult>(
  * (deadlock_detected) do PostgreSQL, e o `P2034` com que o Prisma reporta os
  * dois. O código pode vir na causa (driver `pg` embrulhado pelo Prisma), daí
  * a descida limitada pela cadeia de `cause`.
+ *
+ * O conflito que aparece no `COMMIT` chega sem código nenhum: o adaptador
+ * troca o erro do driver por `cause.kind = "TransactionWriteConflict"`. Até
+ * 2026-12-25 esse formato não era reconhecido, e duas clientes confirmando ao
+ * mesmo tempo faziam a segunda receber erro interno em vez da nova tentativa.
  */
 export function isSerializationFailure(error: unknown, depth = 0): boolean {
   if (!error || typeof error !== "object" || depth > 4) return false;
   const candidate = error as {
     code?: unknown;
+    kind?: unknown;
+    originalCode?: unknown;
     meta?: { code?: unknown };
     cause?: unknown;
   };
   if (isSerializationCode(candidate.code)) return true;
   if (isSerializationCode(candidate.meta?.code)) return true;
+  if (isSerializationCode(candidate.originalCode)) return true;
+  if (candidate.kind === "TransactionWriteConflict") return true;
   return isSerializationFailure(candidate.cause, depth + 1);
 }
 

@@ -93,6 +93,12 @@ export interface EvalTurn {
   /** Roteiro do dublê para este turno. Vazio quando o runtime não chama o modelo. */
   modelo?: EvalModelStep[];
   /**
+   * O que o dublê responde em toda chamada além do roteiro: o modelo que
+   * insiste no erro, por mais avisos que receba. O eval prova o que sai para a
+   * cliente mesmo assim, sem depender de quantas vezes o runtime avisa.
+   */
+  insiste?: EvalModelStep;
+  /**
    * Conhecimento e memoria da pessoa (Goal012), ja recuperados como o grafo
    * faria antes do turno (`retrieveKnowledge`/`loadCustomerMemory`). O eval
    * calcula estes valores a partir de `world.knowledge`/`world.customerMemory`
@@ -173,6 +179,10 @@ export interface EvalWorldOptions {
     category?: SessionRow["category"];
     humanHandling?: boolean;
   };
+  /** "Outras informações importantes" escritas pela profissional. */
+  otherInfo?: string;
+  /** Segmento, endereço e fuso do negócio, por cima do contexto padrão. */
+  businessContext?: Partial<typeof DEFAULT_BUSINESS_CONTEXT>;
   /** Config do negocio para o modo sugestao (Goal012). */
   aiTenantConfig?: { enabled?: boolean; tone?: AiConversationStyle };
 }
@@ -281,6 +291,7 @@ export function createEvalWorld(options: EvalWorldOptions = {}) {
     session,
     aiTenantConfig,
     businessName,
+    otherInfo: options.otherInfo,
   });
   const agenda = createAgendaStub({ ...options, services });
   const knowledge = options.knowledgeCatalog
@@ -317,7 +328,7 @@ export function createEvalWorld(options: EvalWorldOptions = {}) {
 
   async function send(turn: EvalTurn) {
     inboundCounter += 1;
-    model.carregar(turn.modelo ?? []);
+    model.carregar(turn.modelo ?? [], turn.insiste);
     const reply = await assistant.handleIncomingText({
       phone,
       text: turn.cliente,
@@ -338,7 +349,11 @@ export function createEvalWorld(options: EvalWorldOptions = {}) {
         userId,
         requestId,
       },
-      businessContext: { ...DEFAULT_BUSINESS_CONTEXT, businessName },
+      businessContext: {
+        ...DEFAULT_BUSINESS_CONTEXT,
+        businessName,
+        ...options.businessContext,
+      },
       aiSettings: { aiEnabled: true, tone: style },
       knowledgeRequested: turn.knowledgeRequested,
       retrievedKnowledge: turn.retrievedKnowledge,
@@ -402,6 +417,7 @@ export type EvalWorld = ReturnType<typeof createEvalWorld>;
 /** Dublê do modelo: responde o roteiro, registra o que recebeu. */
 function createScriptedModel() {
   const steps: EvalModelStep[] = [];
+  let insisted: EvalModelStep | undefined;
   const calls: Array<{
     instructions: string;
     messages: ModelRequest["messages"];
@@ -417,7 +433,7 @@ function createScriptedModel() {
         turns: request.turns,
         toolNames: request.tools.map((definition) => definition.name),
       });
-      const step = steps.shift();
+      const step = steps.shift() ?? insisted;
       if (!step) {
         throw new Error(
           "O dublê recebeu mais uma chamada do que o roteiro previa: a transcrição do eval está incompleta.",
@@ -437,8 +453,9 @@ function createScriptedModel() {
   return {
     invoke,
     calls,
-    carregar(next: EvalModelStep[]) {
+    carregar(next: EvalModelStep[], insiste?: EvalModelStep) {
       steps.push(...next);
+      insisted = insiste;
     },
     passosPendentes() {
       const pendentes = steps.map((step) => step.nota);
@@ -769,6 +786,7 @@ function createPrismaStub(input: {
   session: { category: SessionRow["category"]; humanHandling: boolean };
   aiTenantConfig: { enabled: boolean; tone: AiConversationStyle };
   businessName: string;
+  otherInfo?: string;
 }) {
   const store = {
     state: {} as Record<string, unknown>,
@@ -872,12 +890,34 @@ function createPrismaStub(input: {
           body: args.data.body,
           correlationId: args.data.correlationId ?? null,
           kind: args.data.kind,
-          createdAt: new Date(Date.UTC(2026, 5, 4, 12, messageCounter)),
+          // Segue o relógio do eval: "última resposta velha" depende disto.
+          createdAt: new Date(Date.now() - 60_000 + messageCounter * 100),
         };
         store.messages.push(message);
         return message;
       },
-      findMany: async () => [...store.messages].reverse(),
+      findMany: async (args: any) =>
+        [...store.messages]
+          .reverse()
+          .filter(
+            (item) =>
+              (!args?.where?.direction ||
+                item.direction === args.where.direction) &&
+              (!args?.where?.source || item.source === args.where.source),
+          )
+          .slice(0, args?.take ?? store.messages.length),
+      // As travas das tools leem a última mensagem da cliente e a última
+      // oferta da IA. Sem isto elas não rodavam nos evals (2026-12-25).
+      findFirst: async (args: any) =>
+        [...store.messages]
+          .reverse()
+          .find(
+            (item) =>
+              (!args?.where?.direction ||
+                item.direction === args.where.direction) &&
+              (!args?.where?.createdAt?.lt ||
+                item.createdAt < args.where.createdAt.lt),
+          ) ?? null,
       update: async (args: any) => {
         const message = store.messages.find(
           (item) => item.id === args.where.id,
@@ -899,13 +939,33 @@ function createPrismaStub(input: {
       },
     },
     aiToolCall: {
-      findFirst: async (args: any) =>
-        store.toolLedger.find(
-          (entry) =>
-            entry.externalCallId === args.where.externalCallId &&
-            entry.name === args.where.name &&
-            entry.completedAt,
-        ) ?? null,
+      findFirst: async (args: any) => {
+        const where = args.where;
+        if (where.externalCallId) {
+          return (
+            store.toolLedger.find(
+              (entry) =>
+                entry.externalCallId === where.externalCallId &&
+                entry.name === where.name &&
+                entry.completedAt,
+            ) ?? null
+          );
+        }
+        // "Já marcou nesta conversa?" e "qual foi o último agendamento?":
+        // por nome, desfecho e argumento, da mais nova para a mais antiga.
+        return (
+          [...store.toolLedger].reverse().find((entry: any) => {
+            const path = where.arguments?.path?.[0];
+            return (
+              (!where.aiRunId || entry.aiRunId === where.aiRunId) &&
+              (!where.status || entry.status === where.status) &&
+              (typeof where.name !== "string" || entry.name === where.name) &&
+              (!where.name?.in || where.name.in.includes(entry.name)) &&
+              (!path || entry.arguments?.[path] === where.arguments.equals)
+            );
+          }) ?? null
+        );
+      },
       // Evidência do turno (Goal012): a inferência de memória lê o mesmo
       // ledger que o runtime escreveu, nunca o JSON que o modelo devolveu.
       findMany: async (args: any) =>
@@ -989,6 +1049,14 @@ function createPrismaStub(input: {
             (args.where.messageId?.in ?? []).includes(item.messageId),
         ),
     },
+    ...(input.otherInfo
+      ? {
+          knowledgeDocument: { findFirst: async () => ({ id: "document-1" }) },
+          knowledgeChunk: {
+            findFirst: async () => ({ content: input.otherInfo }),
+          },
+        }
+      : {}),
   } as unknown as PrismaClient;
 
   return { prisma, store };

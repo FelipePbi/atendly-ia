@@ -156,12 +156,47 @@ export function serviceMismatch(
       return catalog.filter((name) => plain.includes(` ${fold(name)} `));
     })
     .find((names) => names.length > 0);
-  if (!latest) return null;
+  if (!latest) return serviceByOneWord(spoken[0] ?? "", requested, catalog);
   const missing = latest.some((name) => !requested.includes(name));
   const extra = requested.some(
     (name) => !spoken.some((text) => mentionsService(text, name)),
   );
   return missing || extra ? latest : null;
+}
+
+/** Partes do corpo servem a mais de um serviço: "fazer a mão" é manicure. */
+const BODY_PARTS = new Set(["mao", "maos", "pes", "unha", "unhas"]);
+
+/**
+ * "unha de gel" não é o nome do serviço, mas "gel" só existe em "Esmaltação em
+ * gel". A IA preparou manicure para quem pediu gel (rodada 3, 2026-12-25). Só
+ * vale na última mensagem e com um candidato único.
+ */
+function serviceByOneWord(
+  message: string,
+  requested: readonly string[],
+  catalog: readonly string[],
+): string[] | null {
+  const said = new Set(
+    message
+      .replace(/[^\p{L}\d ]/gu, " ")
+      .split(" ")
+      .filter(
+        (word) =>
+          word.length >= 3 &&
+          !SERVICE_STOPWORDS.has(word) &&
+          !BODY_PARTS.has(word),
+      ),
+  );
+  const owners = new Set<string>();
+  for (const word of said) {
+    const names = catalog.filter((name) => fold(name).split(" ").includes(word));
+    if (names.length === 1 && names[0]) owners.add(names[0]);
+  }
+  const [only, ...others] = [...owners];
+  return only && others.length === 0 && !requested.includes(only)
+    ? [only]
+    : null;
 }
 
 const NOT_A_SERVICE =

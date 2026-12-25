@@ -475,6 +475,35 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
   return { text, version };
 }
 
+let fixedLines: ReadonlySet<string> | null = null;
+
+/**
+ * So o que o prompt sabe deste negocio e desta conversa, sem as regras.
+ *
+ * As regras trazem exemplos com valor e hora ("custa R$ 120", "as 16h"), e as
+ * conferencias da resposta os aceitavam como prova: "a nail art fica em torno
+ * de R$ 120" passava (evals de 2026-12-25).
+ */
+export function promptFacts(instructions: string): string {
+  fixedLines ??= new Set(
+    (["PROFESSIONAL", "BALANCED", "CASUAL"] as const).flatMap((tone) =>
+      (["assistant", "suggestion"] as const).flatMap((mode) =>
+        buildSystemPrompt({
+          aiSettings: { aiEnabled: true, tone },
+          currentDateTime: "2000-01-01T12:00:00.000Z",
+          mode,
+          state: {},
+        }).text.split("\n"),
+      ),
+    ),
+  );
+  const fixed = fixedLines;
+  return instructions
+    .split("\n")
+    .filter((line) => !fixed.has(line))
+    .join("\n");
+}
+
 function buildLastBookingPrompt(lastBooking: string): string[] {
   if (!lastBooking) return [];
   return [

@@ -1798,8 +1798,18 @@ export class AssistantToolRegistry {
       this.now().toISOString(),
       context.businessContext.timezone,
     );
+    // "pode marcar às 11h30 então" sobre um rascunho das 11h e escolha nova,
+    // nao confirmacao: gravava as 11h (evals de 2026-12-25).
+    const wanted = timeSaid(choice?.reply ?? "");
+    const wantedDay = weekdaySaid(choice?.reply ?? "");
+    const wantedDate = dayOfMonthSaid(choice?.reply ?? "");
+    const choseAnother =
+      (wanted !== null && wanted !== pending.startTime) ||
+      (wantedDay !== null && wantedDay !== weekdayIndexOf(pending.date)) ||
+      (wantedDate !== null && wantedDate !== Number(pending.date.slice(8)));
     if (
       choice &&
+      !choseAnother &&
       asked.has(pending.startTime) &&
       mentionsDate(choice.offer, pending.date, today) &&
       (saysOnlyTime(choice.reply, pending.startTime) ||
@@ -1819,6 +1829,7 @@ export class AssistantToolRegistry {
       pending.type === "schedule" &&
       (await this.namesOtherService(choice.offer, pending.services, context));
     const other =
+      choseAnother ||
       otherDay ||
       otherService ||
       (args.date && args.date !== pending.date) ||

@@ -8473,9 +8473,9 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 **Alternativas:** só aumentar o prompt (rejeitado: a mesma regra escrita falhou em rodadas seguidas); um segundo modelo como revisor (rejeitado: dobra custo e espera, e erra do mesmo jeito); trocar de modelo (não avaliado aqui).
 
-**Consequências:** uma resposta corrigida leva uma chamada a mais ao modelo. O laboratório das conversas fica em `qa/simulador-ia`, fora do Git, como o resto de `qa/`.
+**Consequências:** uma resposta corrigida leva uma chamada a mais ao modelo. O laboratório das conversas fica em `qa/simulador-ia`, fora do Git, como o resto de `qa/`. O estado dos testes e como retomá-los estão em `docs/architecture/testes-da-ia.md`.
 
-**Prova:** `reply-review.test.ts`, `business-calendar.test.ts`, `availability-request.test.ts`, `handoff-notice.test.ts`, `null-characters.test.ts`, `reply-review.eval.test.ts` e `agenda-write-policy.test.ts`.
+**Prova:** as 59 conversas em `conversas-simuladas.eval.test.ts`, com as respostas erradas reais, e as 254 respostas boas em `respostas-aprovadas.eval.test.ts`; `reply-review.test.ts`, `business-calendar.test.ts`, `availability-request.test.ts`, `handoff-notice.test.ts`, `null-characters.test.ts`, `reply-review.eval.test.ts` e `agenda-write-policy.test.ts`.
 
 **Revisar se:** uma conferência começar a recusar resposta certa em conversa real, ou se o modelo trocar.
 

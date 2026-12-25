@@ -355,10 +355,8 @@ describe("efeito dado como feito sem a palavra remarcado", () => {
             },
           ],
         },
-        { nota: "dá por feito", decision: done },
-        { nota: "avisado, insiste", decision: done },
-        { nota: "avisado da despedida, insiste", decision: done },
       ],
+      insiste: { nota: "dá por feito, por mais que avisem", decision: done },
     });
     expect(reply.text).not.toContain("ficou sexta");
     expect(reply.text).toContain("Ainda não ficou registrado");

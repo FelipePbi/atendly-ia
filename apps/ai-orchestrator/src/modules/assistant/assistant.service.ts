@@ -71,7 +71,11 @@ import {
 import type { ReturnInvitationPromptItem } from "../prompts/customer-return.js";
 import type { ServiceInstructionPromptItem } from "../prompts/service-instructions.js";
 import { buildStyleGreeting } from "../prompts/style.js";
-import { buildSystemPrompt, farewellForNow } from "../prompts/system.js";
+import {
+  buildSystemPrompt,
+  farewellForNow,
+  promptFacts,
+} from "../prompts/system.js";
 import type { CategorySuggestionPort } from "../session/SessionService.js";
 import {
   AI_CONVERSATION_STYLES,
@@ -986,11 +990,11 @@ export class AssistantService {
       turns: session.turns,
       tools: this.tools.createDefinitions(toolContext),
     });
-    if (
-      response.toolCalls.length === 0 &&
-      !session.claimNudged &&
-      (await this.claimsEffectWithoutConfirming(session, aiRunId, response.text))
-    ) {
+    const unconfirmedTool =
+      response.toolCalls.length === 0 && !session.claimNudged
+        ? await this.toolOfUnconfirmedClaim(session, aiRunId, response.text)
+        : null;
+    if (unconfirmedTool) {
       this.logger.warn(
         {
           requestId: session.requestId,
@@ -1004,7 +1008,7 @@ export class AssistantService {
         ...session,
         aiRunId,
         claimNudged: true,
-        input: [...session.input, claimWithoutEffectNudge()],
+        input: [...session.input, claimWithoutEffectNudge(unconfirmedTool)],
       });
     }
     if (
@@ -1120,23 +1124,23 @@ export class AssistantService {
    * mentira, mas a cliente tinha de confirmar duas vezes. Antes de chegar ao
    * guard, o modelo recebe um aviso para confirmar de verdade.
    */
-  private async claimsEffectWithoutConfirming(
+  private async toolOfUnconfirmedClaim(
     session: AssistantGraphSession,
     aiRunId: string,
     responseText: string,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const decision = parseAiDecision(responseText);
     const text = (decision.messages ?? []).join(" ");
     const claims = findCommitmentClaims(text);
     const implied = impliesSaved(text);
-    if (claims.length === 0 && !implied) return false;
+    if (claims.length === 0 && !implied) return null;
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
     const pendingAction = normalizeStoredState(conversation?.state)
       .pendingAction;
     if (!isRecord(pendingAction) || typeof pendingAction.type !== "string") {
-      return false;
+      return null;
     }
     const claimType = commitmentKindOfPendingAction(pendingAction.type);
     if (
@@ -1144,13 +1148,15 @@ export class AssistantService {
       (!claims.includes(claimType) &&
         !(implied && draftIsHeld(pendingAction, new Date())))
     ) {
-      return false;
+      return null;
     }
     const confirmed = await this.loadTurnConfirmedEffects(
       session.tenantId,
       aiRunId,
     );
-    return !confirmed.has(claimType);
+    return confirmed.has(claimType)
+      ? null
+      : (toolOfPendingAction(pendingAction.type) ?? "create_appointment");
   }
 
   /**
@@ -1282,6 +1288,8 @@ export class AssistantService {
       (session.turns ?? []).length === 0 &&
       decision.action !== "handoff_human" &&
       asksToReschedule(customer) &&
+      // "Isso, pode remarcar" e o sim, nao um pedido novo.
+      !isClearConfirmation(customer) &&
       (await this.hasBookingEvidence(session, aiRunId))
     ) {
       return {
@@ -1363,13 +1371,7 @@ export class AssistantService {
     // Oferta de um dia que a mensagem anterior nao citava, sem consulta: "pé e
     // mão no sábado, tenho às 9h ou às 10h" saiu da faixa de atendimento e do
     // rascunho de outro dia (rodada 21, 2026-12-25).
-    if (
-      !done.has("time") &&
-      offersTimes(text) &&
-      /\b(tenho|temos)\b/iu.test(text) &&
-      !consultedAvailability(session) &&
-      namesAnotherDay(text, lastAssistantText(session))
-    ) {
+    if (!done.has("time") && this.offersUncheckedTimes(session, text)) {
       return {
         key: "time",
         instruction:
@@ -1447,7 +1449,7 @@ export class AssistantService {
       }
     }
     if (!done.has("amount")) {
-      const invented = inventedAmounts(text, turnEvidence(session));
+      const invented = inventedAmounts(text, amountEvidence(session));
       if (invented.length > 0) {
         return {
           key: "amount",
@@ -1546,11 +1548,7 @@ export class AssistantService {
     });
     const pending = normalizeStoredState(conversation?.state).pendingAction;
     const name = isRecord(pending)
-      ? {
-          cancel: "cancel_appointment",
-          reschedule: "reschedule_appointment",
-          schedule: "create_appointment",
-        }[String(pending.type)]
+      ? toolOfPendingAction(String(pending.type))
       : undefined;
     return name
       ? { id: `runtime-confirm-${randomUUID()}`, name, args: { action: "confirm" } }
@@ -1849,9 +1847,13 @@ export class AssistantService {
     session: AssistantGraphSession,
     response?: ModelResponse,
   ): Promise<AssistantReply> {
+    // Vale tambem para quem insistiu em se calar ("vcs fazem corte de cabelo
+    // masculino?" sem resposta nenhuma).
     const refused =
       !session.immediateDecision &&
-      (session.reviewNudges ?? []).includes("not-offered")
+      (session.reviewNudges ?? []).some(
+        (key) => key === "not-offered" || key === "silence",
+      )
         ? await this.serviceNotOffered(
             session,
             latestCustomerText(session),
@@ -2042,6 +2044,19 @@ export class AssistantService {
    * Ultima barreira das conferencias de `reviewReply`: aqui o texto e
    * corrigido, sem nova chamada ao modelo.
    */
+  /** Horarios de um dia que ninguem consultou neste turno. */
+  private offersUncheckedTimes(
+    session: AssistantGraphSession,
+    text: string,
+  ): boolean {
+    return (
+      offersTimes(text) &&
+      /\b(tenho|temos)\b/iu.test(text) &&
+      !consultedAvailability(session) &&
+      namesAnotherDay(text, lastAssistantText(session))
+    );
+  }
+
   private finishReplyText(session: AssistantGraphSession, text: string): string {
     let result = alignWeekdaysToDates(
       text,
@@ -2092,7 +2107,8 @@ export class AssistantService {
     }
     if (
       (session.reviewNudges ?? []).includes("time") &&
-      inventedTimes(result, turnEvidence(session)).length > 0
+      (inventedTimes(result, turnEvidence(session)).length > 0 ||
+        this.offersUncheckedTimes(session, result))
     ) {
       this.logger.warn(
         {
@@ -2105,7 +2121,7 @@ export class AssistantService {
       );
       return PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod;
     }
-    const invented = inventedAmounts(result, turnEvidence(session));
+    const invented = inventedAmounts(result, amountEvidence(session));
     if (invented.length > 0) {
       this.logger.warn(
         {
@@ -3734,13 +3750,23 @@ function turnEvidence(session: AssistantGraphSession): string[] {
     ...(session.turns ?? []).flatMap((turn) =>
       turn.toolResults.map((result) => result.content),
     ),
-    session.instructions ?? "",
+    promptFacts(session.instructions ?? ""),
     ...(session.input ?? [])
       .filter(
         (message) =>
           message.role === "user" &&
           !message.content.startsWith(INTERNAL_NOTICE_PREFIX),
       )
+      .map((message) => message.content),
+  ];
+}
+
+/** Valor ja dito nesta conversa passou pela conferencia e pode ser repetido. */
+function amountEvidence(session: AssistantGraphSession): string[] {
+  return [
+    ...turnEvidence(session),
+    ...(session.input ?? [])
+      .filter((message) => message.role === "assistant")
       .map((message) => message.content),
   ];
 }
@@ -4100,11 +4126,24 @@ export function alignDecisionToHandoff(
   };
 }
 
-function claimWithoutEffectNudge(): ModelInputMessage {
+/** A tool que grava o rascunho aberto. */
+function toolOfPendingAction(type: string): string | undefined {
+  return {
+    cancel: "cancel_appointment",
+    reschedule: "reschedule_appointment",
+    schedule: "create_appointment",
+  }[type];
+}
+
+/**
+ * Ate 2026-12-25 o aviso mandava sempre chamar create_appointment. Com uma
+ * remarcacao preparada, a IA confirmava pela tool errada e a cliente tinha de
+ * dizer sim duas vezes.
+ */
+function claimWithoutEffectNudge(toolName: string): ModelInputMessage {
   return {
     role: "user",
-    content:
-      "[Aviso interno, nao e mensagem da cliente] Sua resposta diz que o agendamento foi feito, mas voce nao chamou a tool para confirmar. Se a cliente acabou de aceitar o horario preparado, chame create_appointment com action=confirm agora e so depois responda com o resultado. Nao mencione este aviso.",
+    content: `[Aviso interno, nao e mensagem da cliente] Sua resposta diz que o agendamento foi feito, mas voce nao chamou a tool para confirmar. Se a cliente acabou de aceitar o que estava preparado, chame ${toolName} com action=confirm agora e so depois responda com o resultado. Nao mencione este aviso.`,
   };
 }
 

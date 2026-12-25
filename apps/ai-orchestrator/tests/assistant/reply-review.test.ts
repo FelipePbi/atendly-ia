@@ -170,6 +170,33 @@ describe("pedido lido antes do modelo", () => {
     ).toBeNull();
   });
 
+  // Evals de 2026-12-25: "unha de gel" preparada como manicure.
+  it("reconhece o serviço por uma palavra que só ele tem", () => {
+    const catalogo = ["Manicure", "Pedicure", "Pé e mão", "Esmaltação em gel"];
+    expect(
+      serviceMismatch(["quero fazer unha de gel"], ["Manicure"], catalogo),
+    ).toEqual(["Esmaltação em gel"]);
+    expect(
+      serviceMismatch(
+        ["quero fazer unha de gel"],
+        ["Esmaltação em gel"],
+        catalogo,
+      ),
+    ).toBeNull();
+    // "fazer a mão" é manicure, embora "mão" só esteja em "Pé e mão".
+    expect(
+      serviceMismatch(["quero fazer a mão"], ["Manicure"], catalogo),
+    ).toBeNull();
+    // Só a última mensagem conta: ela pode ter mudado de ideia.
+    expect(
+      serviceMismatch(
+        ["melhor o simples mesmo", "quero unha de gel"],
+        ["Manicure"],
+        catalogo,
+      ),
+    ).toBeNull();
+  });
+
   it("lê o serviço perguntado e confere se o negócio faz", () => {
     expect(askedService("vcs fazem corte de cabelo masculino?")).toBe(
       "corte de cabelo masculino",

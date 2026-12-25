@@ -319,7 +319,7 @@ describe("remarcação com afirmação sem confirm: texto fixo (Goal057)", () =>
               args: {
                 action: "prepare",
                 appointmentId: "appointment-1",
-                date: "2026-09-29",
+                date: "2026-06-09",
                 startTime: "11:00",
               },
             },
@@ -385,7 +385,7 @@ describe("remarcação com vocabulário genérico de confirmação sem confirm: 
               args: {
                 action: "prepare",
                 appointmentId: "appointment-1",
-                date: "2026-09-29",
+                date: "2026-06-09",
                 startTime: "11:00",
               },
             },

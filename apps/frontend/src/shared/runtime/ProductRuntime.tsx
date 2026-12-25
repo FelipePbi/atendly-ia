@@ -27,6 +27,7 @@ import {
 } from "@/shared/motion/splash";
 import { BrandLoader, BrandMark } from "@/shared/ui/Brand";
 
+import { dropEarlyReads, readEarly } from "./earlyRead";
 import { claimSessionMemory } from "./sessionMemory";
 import { mayBeSignedIn, rememberSignedIn } from "./signedInHint";
 
@@ -81,6 +82,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
       if (error instanceof BffHttpError && error.status === 401) {
         claimSessionMemory(null);
         rememberSignedIn(false);
+        dropEarlyReads();
         setSession(null);
         setPhase("unauthenticated");
         return null;
@@ -94,6 +96,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
   const setUnauthenticated = useCallback(() => {
     claimSessionMemory(null);
     rememberSignedIn(false);
+    dropEarlyReads();
     setSession(null);
     setPhase("unauthenticated");
   }, []);
@@ -114,8 +117,13 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
     void refreshSession().catch(() => undefined);
   }, [refreshSession]);
 
+  // A primeira conferência sai junto com a leitura da tela que vai abrir.
+  const firstPath = useRef(pathname);
   useEffect(() => {
-    const timer = window.setTimeout(checkSession, 0);
+    const timer = window.setTimeout(() => {
+      checkSession();
+      readFirstScreen(firstPath.current);
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [checkSession]);
 
@@ -289,6 +297,17 @@ function RuntimeError({ onRetry }: { onRetry: () => void }) {
       </section>
     </main>
   );
+}
+
+/** Só com a pista de sessão: sem ela a leitura seria recusada à toa. */
+function readFirstScreen(pathname: string): void {
+  if (!mayBeSignedIn()) return;
+  const services = getProductServices();
+  if (isOnboardingPath(pathname)) {
+    readEarly("onboarding", () => services.onboarding.get());
+  } else if (pathname === "/inicio") {
+    readEarly("dashboard", () => services.dashboard.get());
+  }
 }
 
 function isAuthPath(pathname: string): boolean {

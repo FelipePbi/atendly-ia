@@ -17,6 +17,7 @@ import type {
   ImportState,
   OnboardingState,
 } from "@/data";
+import { takeEarly } from "@/shared/runtime/earlyRead";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import {
   type AddressDraft,
@@ -138,8 +139,10 @@ export function OnboardingRuntimeProvider({
 
   useEffect(() => {
     let active = true;
-    getProductServices()
-      .onboarding.get()
+    (
+      takeEarly<OnboardingState>("onboarding") ??
+      getProductServices().onboarding.get()
+    )
       .then((nextState) => {
         if (!active) return;
         setState(nextState);

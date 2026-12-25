@@ -47,6 +47,7 @@ import {
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
+import { takeEarly } from "@/shared/runtime/earlyRead";
 import {
   getProductServices,
   useProductRuntime,
@@ -102,8 +103,10 @@ export function ProductDashboardScreen() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getProductServices()
-      .dashboard.get(controller.signal)
+    (
+      takeEarly<Dashboard>("dashboard") ??
+      getProductServices().dashboard.get(controller.signal)
+    )
       .then((result) => {
         remember(DASHBOARD_MEMORY_KEY, result);
         setDashboard(result);
@@ -1078,6 +1081,17 @@ function RealDashboard({
   const [variant, setVariant] = useState<HomeVariant>(
     () => recall<HomeVariant>(VARIANT_MEMORY_KEY) ?? "painel",
   );
+  // Na primeira visita, o checklist e o faturamento chegam depois do painel e
+  // empurravam a agenda uns 370 px no tablet (revisão de 2026-12-25). O que
+  // fica abaixo da faixa espera os dois, com teto para nunca prender a tela.
+  const [holdExpired, setHoldExpired] = useState(!arriving);
+  useEffect(() => {
+    if (holdExpired) return;
+    const timer = window.setTimeout(() => setHoldExpired(true), HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [holdExpired]);
+  const holding =
+    !holdExpired && (status.phase === "loading" || !revenue.settled);
   // A coreografia de entrada roda na primeira leitura da visita e a cada
   // troca de direção; a leitura lembrada aparece parada (D-167).
   const [animate, setAnimate] = useState(arriving);
@@ -1463,9 +1477,14 @@ function RealDashboard({
           </section>
         )}
 
-        {checklistVisible && <PostOnboardingChecklist items={checklistItems} />}
-
-        {layout}
+        {!holding && (
+          <>
+            {checklistVisible && (
+              <PostOnboardingChecklist items={checklistItems} />
+            )}
+            {layout}
+          </>
+        )}
       </div>
 
       {pauseOpen && (
@@ -1479,6 +1498,9 @@ function RealDashboard({
     </div>
   );
 }
+
+/** Teto da espera pelo que chega depois do painel na primeira visita. */
+const HOLD_MS = 700;
 
 type HomeVariant = "painel" | "agenda";
 

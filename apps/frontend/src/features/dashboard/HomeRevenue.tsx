@@ -35,6 +35,8 @@ export type HomeReports = {
   day?: RevenueReport;
   week?: RevenueReport;
   month?: RevenueReport;
+  /** As três leituras terminaram, com ou sem sucesso (ou não há serviço). */
+  settled?: boolean;
 };
 
 const PERIODS = ["day", "week", "month"] as const;
@@ -61,17 +63,22 @@ export function useHomeRevenue(refreshKey: unknown): HomeReports {
     const { revenue } = getProductServices() as Partial<
       ReturnType<typeof getProductServices>
     >;
-    if (!revenue) return;
     const controller = new AbortController();
-    for (const period of PERIODS) {
-      revenue
-        .get({ period }, controller.signal)
-        .then((result) => {
-          remember(memoryKey(period), result);
-          setReports((current) => ({ ...current, [period]: result }));
-        })
-        .catch(() => undefined);
-    }
+    const pending = revenue
+      ? PERIODS.map((period) =>
+          revenue
+            .get({ period }, controller.signal)
+            .then((result) => {
+              remember(memoryKey(period), result);
+              setReports((current) => ({ ...current, [period]: result }));
+            })
+            .catch(() => undefined),
+        )
+      : [];
+    void Promise.all(pending).then(() => {
+      if (controller.signal.aborted) return;
+      setReports((current) => ({ ...current, settled: true }));
+    });
     return () => controller.abort();
   }, [refreshKey]);
 

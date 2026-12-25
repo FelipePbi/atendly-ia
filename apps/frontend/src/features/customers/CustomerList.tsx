@@ -26,6 +26,7 @@ import { useWideLayout } from "@/shared/layout/useWideLayout";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { formatBrazilianPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { searchText } from "@/shared/searchText";
 import { Button } from "@/shared/ui/Button";
 import { ContactPhoto, customerPhotoUrl } from "@/shared/ui/ContactPhoto";
 import { Dialog } from "@/shared/ui/Dialog";
@@ -586,10 +587,13 @@ function CustomerCreateRow({ query }: { query: string }) {
   );
 }
 
-function highlightName(name: string, query: string): ReactNode {
-  const index = name
-    .toLocaleLowerCase("pt-BR")
-    .indexOf(query.toLocaleLowerCase("pt-BR"));
+/** Marca o trecho como o servidor o acha: "natalia" marca "Natália". */
+function highlightName(written: string, query: string): ReactNode {
+  const name = written.normalize("NFC");
+  const plain = searchText(name);
+  // Sem o acento cada letra continua no mesmo lugar; se não, nada é marcado.
+  const index =
+    plain.length === name.length ? plain.indexOf(searchText(query)) : -1;
   if (index < 0) return name;
   const end = index + query.length;
   return (
@@ -618,6 +622,8 @@ function CustomerRow({
     ? (formatBrazilianPhone(customer.phone, "plus") ?? customer.phone)
     : null;
   const relation = relationLine(customer);
+  // Só a busca mistura ativos e inativos; na aba Inativos o aviso sobraria.
+  const inactive = Boolean(highlight) && customer.active === false;
   return (
     <div className="customer-panel-row" role="listitem">
       <Link
@@ -645,11 +651,13 @@ function CustomerRow({
                 <span className="customer-panel-phone customer-panel-relation">
                   {relation.guardian && <RelationIcon />}
                   <span className="customer-panel-relation-text">
+                    {inactive && "Inativo · "}
                     {relation.text}
                   </span>
                 </span>
               ) : (
                 <span className="customer-panel-phone">
+                  {inactive && "Inativo · "}
                   {phone ?? "Telefone não informado"}
                 </span>
               )}
@@ -681,6 +689,7 @@ function CustomerRow({
                 {phone ?? "Cliente sem nome"}
               </span>
               <span className="customer-panel-imported">
+                {inactive && "Inativo · "}
                 {phone
                   ? "Cadastro sem nome · importado"
                   : "Telefone não informado"}

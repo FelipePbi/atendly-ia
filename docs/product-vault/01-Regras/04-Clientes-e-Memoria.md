@@ -12,7 +12,7 @@ status: vigente
 Cliente possui:
 
 - nome;
-- telefone quando disponível;
+- telefone quando disponível (no cadastro feito pela profissional, só número do Brasil com DDD);
 - observações internas;
 - tags;
 - histórico de atendimentos;
@@ -76,7 +76,7 @@ Preferências inferidas não devem ser tratadas como verdades eternas; sua relev
 
 ## Observações internas
 
-O profissional pode registrar observações livres.
+O profissional pode registrar observações livres. A observação é um registro: não se edita; "Remover" pede confirmação, porque não dá para recuperar.
 
 A interface deve orientar:
 
@@ -127,7 +127,7 @@ Se o resumo por IA voltar, ele só pode considerar informações que a IA está 
 
 ## Tags
 
-Tags manuais fazem parte do MVP.
+Tags manuais fazem parte do MVP. A mesma tag não entra duas vezes na cliente, sem diferenciar maiúscula nem acento.
 
 A IA só pode considerar uma tag na conversa quando essa tag estiver autorizada para uso pela IA.
 

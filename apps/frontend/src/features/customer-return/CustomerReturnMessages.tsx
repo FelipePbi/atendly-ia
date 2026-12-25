@@ -38,6 +38,9 @@ export function CustomerReturnMessages({ customerId }: { customerId: string }) {
   // estado da anterior enquanto a leitura nova não chega.
   const [loaded, setLoaded] = useState<CustomerReturnStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  // A falha aparece, em vez de o cartão sumir calado (revisão de 2026-12-25).
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const status = loaded?.customerId === customerId ? loaded : null;
   const setStatus = setLoaded;
 
@@ -48,10 +51,37 @@ export function CustomerReturnMessages({ customerId }: { customerId: string }) {
     service
       .customerStatus(customerId, controller.signal)
       .then(setLoaded)
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) setFailedFor(customerId);
+      });
     return () => controller.abort();
-  }, [customerId]);
+  }, [customerId, reload]);
 
+  if (!status && failedFor === customerId) {
+    return (
+      <section
+        aria-labelledby={headingId}
+        className="resume-history return-profile"
+      >
+        <h2 className="resume-heading" id={headingId}>
+          Mensagens de retorno
+        </h2>
+        <p className="return-profile-copy">
+          Não foi possível ver agora se ela recebe convites.
+        </p>
+        <button
+          className="return-link-button return-profile-action"
+          onClick={() => {
+            setFailedFor(null);
+            setReload((value) => value + 1);
+          }}
+          type="button"
+        >
+          Tentar de novo
+        </button>
+      </section>
+    );
+  }
   if (!status) return null;
 
   async function change(blocked: boolean) {

@@ -8535,3 +8535,61 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Prova:** `apps/scheduling-service/tests/unit/revenue-report.test.ts` e 6.959 valores conferidos com SQL próprio na revisão.
 
 **Revisar se:** a espera da conclusão automática deixar de ser 30 minutos, porque o relatório usa esse valor fixo.
+
+## D-220 — A Agenda guarda o dia aberto, e as séries de bloqueio respeitam a data escolhida
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Refina a D-166 e a D-169 e fecha a pendência da D-132.
+
+**Contexto:** "Remover a série a partir daqui" apagava também as repetições anteriores à escolhida; editar uma série por número de repetições recomeçava a conta e criava bloqueios que ninguém pediu; "Forçar sobreposição" na série nunca funcionava. Na tela, "Novo" e o voltar do navegador abriam hoje, e não o dia aberto.
+
+**Decisão:**
+
+1. O dia aberto fica no endereço (`/agenda?dia=`), trocado sem empilhar histórico, e "Novo" abre nele.
+2. `DELETE /v1/block-series/:id` aceita `?fromDate=`: só sai o que vem dessa data em diante. A série que sobra continua ativa, mais curta. Sem a data, vale de hoje em diante, como antes.
+3. Editar uma série por contagem herda só as repetições que faltavam.
+4. Exceção já coberta por outra na mesma data é recusada com `409 AVAILABILITY_EXCEPTION_DUPLICATE`.
+5. Remover bloqueio ou série pergunta antes, dizendo quantas datas saem.
+6. "Horário extra" lista dois anos à frente, no lugar dos 90 dias da D-169.
+7. "Bloqueio operacional" passa a "Bloqueio" na tela.
+8. A Semana avisa quando há atendimento num dia oculto ("1 dia oculto com 10 atendimentos · Mostrar").
+
+**Limite conhecido:** uma data removida sozinha de uma série volta se a série for editada depois.
+
+**Prova:** `goal009-occupancy.test.ts` (unidade e integração), `goal016-time-blocks.test.ts`, `agenda-bloqueio-revisao.test.tsx` e `agenda-visoes-revisao.test.tsx`.
+
+## D-221 — Serviços: nome único entre os ativos, teto de preço, aviso ao sair e a descrição chega à IA
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop.
+
+**Contexto:** a tela tinha a frase "Já existe um serviço com este nome", mas nada no servidor emitia o código, então dois serviços ativos iguais confundiam a escolha no agendamento e a IA. Preço acima do que o banco guarda virava erro interno. A descrição que a profissional escrevia "para a IA" ficava só no formulário.
+
+**Decisão:**
+
+1. Dois serviços **ativos** não podem ter o mesmo nome, sem diferenciar maiúsculas nem espaços sobrando. Vale para criar, renomear e reativar por `/v1/services` (`409 SERVICE_NAME_ALREADY_EXISTS`). Onboarding e importação não passam por ela, e os repetidos que já existem continuam editáveis.
+2. O preço vai até R$ 999.999,99.
+3. Sair do formulário de serviço com mudança não salva pede confirmação (pergunta 838).
+4. A IA recebe a descrição do serviço e pode usá-la para explicar como ele é feito.
+5. `PATCH /v1/services/:id` sem `active` não mexe no estado: antes reativava serviço desativado.
+
+**Limite conhecido:** a conferência do nome é feita antes de gravar, sem trava no banco: dois envios no mesmo instante ainda podem passar.
+
+**Prova:** `servicos-formulario-revisao.test.tsx`, `servicos-nome-repetido.test.ts`, `service-catalog.test.ts` e `assistant-tools.test.ts`.
+
+## D-222 — Clientes: a busca ignora acento e acha as inativas, e só entra telefone do Brasil
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Complementa a D-185 e revê a D-090.
+
+**Contexto:** quem digitava "natalia" não achava "Natália" e a tela oferecia cadastrar de novo; a cliente inativa sumia da busca com o mesmo convite. Um telefone americano digitado virava o número brasileiro de outra pessoa.
+
+**Decisão:**
+
+1. A busca ignora acento, apóstrofo e a ordem das palavras, e traz também as inativas, com o aviso "Inativo".
+2. No cadastro feito pela profissional só entra telefone do Brasil com DDD. WhatsApp, IA e importação não passam por essa regra.
+3. "Cliente desde" ignora um primeiro horário que ainda não chegou.
+4. A mesma tag não entra duas vezes, sem diferenciar maiúscula nem acento.
+5. Observação é um registro: não se edita, e removê-la pede confirmação.
+6. "Desativar em massa" só vale para a lista que está na tela: trocar o período desliga o botão até a nova lista chegar.
+
+**Alternativas:** extensão `unaccent` do PostgreSQL (rejeitada: exigiria migration e permissão no banco; `translate` resolve).
+
+**Prova:** `goal121-clientes-busca.test.tsx`, `clientes-desativar-em-massa.test.tsx`, `customer-list-pagination.integration.test.ts` e `customer-phone-validation.test.ts`.

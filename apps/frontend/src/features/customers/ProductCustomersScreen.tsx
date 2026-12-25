@@ -6,6 +6,8 @@ import { CustomerProfile } from "./CustomerProfile";
 
 type ProductCustomersProps = {
   customerId?: string;
+  initialName?: string;
+  initialPhone?: string;
   initialTab?: string;
   returnTo?: string;
   scenario?: "detail" | "list" | "new";
@@ -23,7 +25,15 @@ export function ProductCustomersScreen(props: ProductCustomersProps) {
     );
   }
   if (scenario === "new") {
-    return <CustomerForm />;
+    // A chave refaz o formulário quando outra busca pede outro cadastro com a
+    // tela já aberta (lista ao lado).
+    return (
+      <CustomerForm
+        initialName={props.initialName}
+        initialPhone={props.initialPhone}
+        key={`${props.initialName ?? ""}|${props.initialPhone ?? ""}`}
+      />
+    );
   }
   return <CustomerList />;
 }

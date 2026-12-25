@@ -38,7 +38,8 @@ export function CustomerHistory({
           <p className="resume-history-total">
             <strong>{stats.completed}</strong>{" "}
             {stats.completed === 1 ? "atendimento" : "atendimentos"}
-            {stats.firstAppointmentDate && (
+            {/* Sem nenhum concluído, o primeiro pode ser futuro ou cancelado. */}
+            {stats.completed > 0 && stats.firstAppointmentDate && (
               <span className="resume-history-since">
                 {" "}
                 desde {monthYearLabel(stats.firstAppointmentDate)}

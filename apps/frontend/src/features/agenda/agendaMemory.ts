@@ -41,6 +41,9 @@ const HIDDEN_WEEKDAYS = "agenda:hidden-weekdays";
 const SERVICE_COLORS = "agenda:service-colors";
 const WINDOW = "agenda:window:";
 const APPOINTMENT = "agenda:appointment:";
+/** Atendimentos por cliente, lidos pela aba do perfil (`CustomerAgenda`). */
+export const CUSTOMER_AGENDA = "customer-agenda:";
+export type CustomerAgendaRead = { data: Appointment[]; at: number };
 
 export function rememberCalendar(calendar: CalendarState): void {
   remember(CALENDAR, calendar);
@@ -97,7 +100,8 @@ export function recalledAgendaWindow(
 
 /**
  * Grava o agendamento lido (ou mudado pelo "•••") e o troca nas janelas que o
- * têm, para a coluna e o detalhe não discordarem.
+ * têm, para a coluna e o detalhe não discordarem, e na aba Atendimentos da
+ * cliente, que volta com o valor final ou a falta que acabou de ser registrada.
  */
 export function rememberAppointment(appointment: Appointment): void {
   for (const [key, window] of recallAll<AgendaWindow>(WINDOW)) {
@@ -106,6 +110,15 @@ export function rememberAppointment(appointment: Appointment): void {
     remember(key, {
       ...window,
       appointments: window.appointments.map((item) =>
+        item.id === appointment.id ? appointment : item,
+      ),
+    });
+  }
+  for (const [key, read] of recallAll<CustomerAgendaRead>(CUSTOMER_AGENDA)) {
+    if (!read.data.some((item) => item.id === appointment.id)) continue;
+    remember(key, {
+      ...read,
+      data: read.data.map((item) =>
         item.id === appointment.id ? appointment : item,
       ),
     });
@@ -236,4 +249,5 @@ export function forgetAgendaChanges(): void {
   forget(NOTIFICATIONS);
   forget(CUSTOMERS);
   forget(CUSTOMER_SUMMARY);
+  forget(CUSTOMER_AGENDA);
 }

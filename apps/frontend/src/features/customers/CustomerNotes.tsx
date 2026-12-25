@@ -5,29 +5,39 @@ import { type FormEvent, useId, useState } from "react";
 import { BffHttpError, type CustomerNote } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { Dialog } from "@/shared/ui/Dialog";
 
 import { AuthorizationControl } from "./AuthorizationControl";
 
 type CustomerNotesProps = {
   customerId: string;
+  /**
+   * A observação que está sendo escrita; `null` com o formulário fechado. Mora
+   * no perfil para não se perder ao trocar de aba (revisão de 2026-12-25).
+   */
+  draft: string | null;
   notes: CustomerNote[];
   onChange: (next: CustomerNote[]) => void;
+  onDraft: (next: string | null) => void;
 };
 
 export function CustomerNotes({
   customerId,
+  draft,
   notes,
   onChange,
+  onDraft,
 }: CustomerNotesProps) {
-  const [creating, setCreating] = useState(false);
+  const creating = draft !== null;
+  // Uma observação removida não volta: pede confirmação antes.
+  const [removing, setRemoving] = useState<CustomerNote | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const bodyId = useId();
 
   async function createNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const body = formText(data, "body");
+    const body = draft?.trim();
     if (!body) return;
     setBusyId("new");
     setError(null);
@@ -37,7 +47,7 @@ export function CustomerNotes({
         { body },
       );
       onChange([created, ...notes]);
-      setCreating(false);
+      onDraft(null);
     } catch (caught: unknown) {
       setError(
         requestError(caught, "Não foi possível registrar a observação."),
@@ -75,7 +85,9 @@ export function CustomerNotes({
     try {
       await getProductServices().customers.deleteNote(customerId, note.id);
       onChange(notes.filter((item) => item.id !== note.id));
+      setRemoving(null);
     } catch (caught: unknown) {
+      setRemoving(null);
       setError(
         requestError(caught, "Não foi possível remover esta observação."),
       );
@@ -114,7 +126,7 @@ export function CustomerNotes({
             <button
               className="customer-note-remove"
               disabled={busyId === note.id}
-              onClick={() => void removeNote(note)}
+              onClick={() => setRemoving(note)}
               type="button"
             >
               Remover
@@ -137,15 +149,17 @@ export function CustomerNotes({
               id={bodyId}
               maxLength={2000}
               name="body"
+              onChange={(event) => onDraft(event.target.value)}
               placeholder="Evite registrar informações pessoais que não sejam necessárias para o atendimento."
               required
+              value={draft}
             />
           </div>
           <div className="customer-form-footer">
             <button
               className="btn btn-secondary"
               disabled={busyId === "new"}
-              onClick={() => setCreating(false)}
+              onClick={() => onDraft(null)}
               type="button"
             >
               Cancelar
@@ -162,7 +176,7 @@ export function CustomerNotes({
       ) : (
         <button
           className="customer-add-row"
-          onClick={() => setCreating(true)}
+          onClick={() => onDraft("")}
           type="button"
         >
           <Icon name="plus" />
@@ -174,6 +188,35 @@ export function CustomerNotes({
         Evite registrar informações pessoais que não sejam necessárias para o
         atendimento.
       </p>
+
+      <Dialog
+        onClose={() => busyId === null && setRemoving(null)}
+        open={removing !== null}
+        title="Remover observação?"
+      >
+        <div className="customer-deactivate">
+          <p className="customer-note-quote">{removing?.body}</p>
+          <p>Ela sai do perfil e não dá para recuperar.</p>
+          <div className="customer-deactivate-actions">
+            <button
+              className="btn btn-secondary"
+              disabled={busyId !== null}
+              onClick={() => setRemoving(null)}
+              type="button"
+            >
+              Cancelar
+            </button>
+            <button
+              className="btn btn-primary"
+              disabled={busyId !== null}
+              onClick={() => removing && void removeNote(removing)}
+              type="button"
+            >
+              {busyId !== null ? "Removendo..." : "Remover observação"}
+            </button>
+          </div>
+        </div>
+      </Dialog>
     </section>
   );
 }
@@ -184,11 +227,6 @@ function formatDateTime(value?: string | null): string {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));
-}
-
-function formText(data: FormData, name: string): string {
-  const value = data.get(name);
-  return typeof value === "string" ? value.trim() : "";
 }
 
 function requestError(error: unknown, fallback: string): string {

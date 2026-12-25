@@ -109,6 +109,42 @@ describe("Desativar em massa", () => {
     );
   });
 
+  // Revisão de 2026-12-25: trocar o período e confirmar antes de a lista
+  // chegar desativava quem estava marcado no período anterior.
+  test("enquanto a lista nova não chega, não há ninguém para desativar", async () => {
+    const user = userEvent.setup();
+    render(<BulkDeactivateDialog onClose={vi.fn()} open />);
+    await screen.findByText("3 de 3 selecionados");
+
+    inactivityCandidates.mockReturnValue(new Promise(() => undefined));
+    await user.click(screen.getByRole("button", { name: "2 anos" }));
+
+    expect(screen.getByText("Buscando clientes...")).toBeVisible();
+    const confirm = screen.getByRole("button", { name: "Desativar" });
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(deactivateMany).not.toHaveBeenCalled();
+  });
+
+  test("com erro na busca, a seleção sai, a frase é em português e dá para tentar de novo", async () => {
+    const user = userEvent.setup();
+    render(<BulkDeactivateDialog onClose={vi.fn()} open />);
+    await screen.findByText("3 de 3 selecionados");
+
+    inactivityCandidates.mockRejectedValueOnce(
+      new Error("Internal Server Error"),
+    );
+    await user.click(screen.getByRole("button", { name: "1 ano" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível buscar os clientes agora.",
+    );
+    expect(screen.getByRole("button", { name: "Desativar" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("1 de 1 selecionados")).toBeVisible();
+  });
+
   test("rótulo do último atendimento", () => {
     const now = new Date("2026-10-18T12:00:00.000Z");
     expect(lastVisitLabel(null, now)).toBe("nunca veio");

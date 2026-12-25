@@ -10,9 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { type FormEvent } from "react";
 
 import { BffHttpError, type CalendarState, type CustomerDetail } from "@/data";
+import { internalReturnTo } from "@/features/agenda/agendaLinks";
 import {
   recalledServiceCatalog,
   rememberCalendar,
@@ -30,11 +30,11 @@ import { formatBrazilianPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { ContactPhoto, customerPhotoUrl } from "@/shared/ui/ContactPhoto";
 import { Dialog } from "@/shared/ui/Dialog";
-import { Field } from "@/shared/ui/Field";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
 import { CustomerAgenda, prefetchCustomerAgenda } from "./CustomerAgenda";
+import { CustomerIdentityForm } from "./CustomerIdentityForm";
 import { CustomerListPanel } from "./CustomerList";
 import { CustomerMemory } from "./CustomerMemory";
 import { CustomerNotes } from "./CustomerNotes";
@@ -76,8 +76,6 @@ export function CustomerProfile({
   );
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
   const [tab, setTab] = useState<ProfileTab>(
     () => profileTab(initialTab) ?? initialTabFromLocation(),
   );
@@ -87,7 +85,10 @@ export function CustomerProfile({
   const [conversation, setConversation] = useState<{
     ownerId: string;
     id: string | null;
+    /** A leitura falhou: não é o mesmo que "ainda não há conversa". */
+    failed?: boolean;
   } | null>(null);
+  const [conversationReload, setConversationReload] = useState(0);
   const [savedNotice, setSavedNotice] = useState(false);
   // A primeira cliente entra com uma animação curta (pedido de 2026-10-15).
   // A troca de uma cliente por outra é um crossfade da View Transition
@@ -95,11 +96,18 @@ export function CustomerProfile({
   // entra, sem passar pelo painel vazio. Trocar de aba não repete a entrada.
   const [enterId, setEnterId] = useState<string | null>(null);
   const [guardianOpen, setGuardianOpen] = useState(false);
+  // A observação em rascunho fica aqui, com a cliente a que pertence: trocar de
+  // aba desmonta as Notas e o texto se perdia (revisão de 2026-12-25).
+  const [noteDraft, setNoteDraft] = useState<{
+    customerId: string;
+    text: string;
+  } | null>(null);
   // Desativar cliente (2026-10-18): pede confirmação; reativar não.
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [activeBusy, setActiveBusy] = useState(false);
   const [activeError, setActiveError] = useState<string | null>(null);
   const shownIdRef = useRef<string | null>(null);
+  const profileRef = useRef<HTMLElement | null>(null);
   const notesPanelRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const tabsId = useId();
@@ -156,8 +164,9 @@ export function CustomerProfile({
       : customer.id
     : null;
 
-  // A conversa mais recente do dono (Goal075): sem conversa ou em erro, a
-  // ação "Conversa" simplesmente não aparece — não é uma falha bloqueante.
+  // A conversa mais recente do dono (Goal075): sem conversa, a ação
+  // "Conversa" fica desabilitada; em erro, tocar nela tenta de novo — não é uma
+  // falha bloqueante.
   // Trocar o dono aborta o pedido anterior e esconde a ação até o novo
   // responder.
   useEffect(() => {
@@ -171,10 +180,11 @@ export function CustomerProfile({
           setConversation({ ownerId, id: result[0]?.id ?? null });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setConversation({ ownerId, id: null });
+        if (!controller.signal.aborted)
+          setConversation({ ownerId, id: null, failed: true });
       });
     return () => controller.abort();
-  }, [conversationOwnerId]);
+  }, [conversationOwnerId, conversationReload]);
 
   const conversationId =
     conversation && conversation.ownerId === conversationOwnerId
@@ -184,33 +194,6 @@ export function CustomerProfile({
     dependent && confirmedGuardian
       ? `Conversa com ${firstName(confirmedGuardian.guardian.name) ?? "o responsável"}`
       : "Conversa";
-
-  async function saveIdentity(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!customer) return;
-    const data = new FormData(event.currentTarget);
-    const name = formText(data, "name");
-    const phone = formText(data, "phone");
-    setBusy(true);
-    setFormError(null);
-    try {
-      const updated = await getProductServices().customers.update(customer.id, {
-        name: name || null,
-        phone: phone || null,
-      });
-      setCustomer((current) =>
-        current ? { ...current, ...updated } : current,
-      );
-      setEditing(false);
-      showToast("Cliente salvo.");
-    } catch (caught: unknown) {
-      setFormError(
-        requestError(caught, "Não foi possível salvar as alterações."),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const applyGuardian = useCallback(
     (guardian: CustomerDetail["primaryGuardian"]) => {
@@ -256,9 +239,11 @@ export function CustomerProfile({
   // abre, não quando a aba é tocada (2026-10-18).
   const profileId = customer?.id;
   const profileTimezone = calendar?.timezone ?? "America/Sao_Paulo";
+  const firstAppointment = customer?.appointmentStats?.firstAppointmentDate;
   useEffect(() => {
-    if (profileId) prefetchCustomerAgenda(profileId, profileTimezone);
-  }, [profileId, profileTimezone]);
+    if (profileId)
+      prefetchCustomerAgenda(profileId, profileTimezone, firstAppointment);
+  }, [profileId, profileTimezone, firstAppointment]);
 
   function selectTab(next: ProfileTab) {
     // Troca de aba com fade (2026-10-18): o conteúdo anterior sai e o novo
@@ -280,6 +265,16 @@ export function CustomerProfile({
   // O responsável principal saiu do Resumo para o menu (pedido de
   // 2026-10-16, como no quadro CL5): abre numa janela própria. Confirmado,
   // ele continua à vista no cartão do topo (CL8).
+  /**
+   * O item do menu some ao ser tocado; o foco vai antes para o "⋯", que fica,
+   * para a janela devolver o foco a ele ao fechar (revisão de 2026-12-25).
+   */
+  function openFromMenu(open: () => void) {
+    profileRef.current
+      ?.querySelector<HTMLButtonElement>(".pushed-bar-more")
+      ?.focus();
+    open();
+  }
   const menuItems =
     customer && !editing
       ? [
@@ -288,7 +283,7 @@ export function CustomerProfile({
             : []),
           {
             label: "Responsável principal",
-            onSelect: () => setGuardianOpen(true),
+            onSelect: () => openFromMenu(() => setGuardianOpen(true)),
           },
           ...(editable
             ? [
@@ -299,10 +294,11 @@ export function CustomerProfile({
                     }
                   : {
                       label: "Desativar cliente",
-                      onSelect: () => {
-                        setActiveError(null);
-                        setDeactivateOpen(true);
-                      },
+                      onSelect: () =>
+                        openFromMenu(() => {
+                          setActiveError(null);
+                          setDeactivateOpen(true);
+                        }),
                     },
               ]
             : []),
@@ -352,6 +348,7 @@ export function CustomerProfile({
           : customer && enterId === customer.id && "is-entering",
       )}
       aria-busy={refreshing || undefined}
+      ref={profileRef}
     >
       <PushedBar
         backHref={back.href}
@@ -452,11 +449,25 @@ export function CustomerProfile({
               {conversationId ? (
                 <Link
                   className="btn btn-secondary"
-                  href={`/conversas/${encodeURIComponent(conversationId)}`}
+                  href={`/conversas/${encodeURIComponent(conversationId)}?voltar=${encodeURIComponent(profileHref(customer.id, tab, returnTo))}`}
                 >
                   <Icon name="nav-chat" />
                   {conversationLabel}
                 </Link>
+              ) : conversation?.failed &&
+                conversation.ownerId === conversationOwnerId ? (
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setConversation(null);
+                    setConversationReload((value) => value + 1);
+                  }}
+                  title="Não foi possível procurar a conversa. Toque para tentar de novo."
+                  type="button"
+                >
+                  <Icon name="nav-chat" />
+                  Tentar de novo
+                </button>
               ) : (
                 <button
                   className="btn btn-secondary"
@@ -475,7 +486,7 @@ export function CustomerProfile({
               {canSchedule && (
                 <Link
                   className="btn btn-secondary"
-                  href={`/agenda/novo?customerId=${encodeURIComponent(customer.id)}`}
+                  href={`/agenda/novo?customerId=${encodeURIComponent(customer.id)}&voltar=${encodeURIComponent(profileHref(customer.id, tab, returnTo))}`}
                 >
                   <Icon name="nav-calendar" />
                   Agendar
@@ -485,58 +496,17 @@ export function CustomerProfile({
           </section>
 
           {editing && (
-            <form
-              className="customer-form-card"
-              onSubmit={(event) => void saveIdentity(event)}
-            >
-              <div className="customer-form-grid">
-                <Field
-                  autoComplete="name"
-                  defaultValue={customer.name ?? ""}
-                  help="Use o nome que ajuda você a reconhecer este cliente."
-                  label="Nome"
-                  maxLength={200}
-                  name="name"
-                />
-                <Field
-                  autoComplete="tel"
-                  defaultValue={customer.phone ?? ""}
-                  help="O telefone identifica o cliente apenas neste negócio. Pode ficar em branco."
-                  inputMode="tel"
-                  label="Telefone"
-                  maxLength={32}
-                  minLength={6}
-                  name="phone"
-                  placeholder="(00) 00000-0000"
-                  type="tel"
-                />
-              </div>
-              {formError && (
-                <div className="customer-inline-error" role="alert">
-                  {formError}
-                </div>
-              )}
-              <div className="customer-form-footer">
-                <button
-                  className="btn btn-secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setEditing(false);
-                    setFormError(null);
-                  }}
-                  type="button"
-                >
-                  Cancelar
-                </button>
-                <button
-                  className="btn btn-primary"
-                  disabled={busy}
-                  type="submit"
-                >
-                  {busy ? "Salvando..." : "Salvar alterações"}
-                </button>
-              </div>
-            </form>
+            <CustomerIdentityForm
+              customer={customer}
+              onCancel={() => setEditing(false)}
+              onSaved={(updated) => {
+                setCustomer((current) =>
+                  current ? { ...current, ...updated } : current,
+                );
+                setEditing(false);
+                showToast("Cliente salvo.");
+              }}
+            />
           )}
 
           <div
@@ -675,7 +645,9 @@ export function CustomerProfile({
             >
               <CustomerAgenda
                 customerId={customer.id}
-                timezone={calendar?.timezone ?? "America/Sao_Paulo"}
+                returnTo={profileHref(customer.id, tab, returnTo)}
+                since={firstAppointment}
+                timezone={profileTimezone}
               />
             </div>
           )}
@@ -691,8 +663,16 @@ export function CustomerProfile({
             >
               <CustomerNotes
                 customerId={customer.id}
+                draft={
+                  noteDraft?.customerId === customer.id ? noteDraft.text : null
+                }
                 notes={customer.notes}
                 onChange={applyNotes}
+                onDraft={(text) =>
+                  setNoteDraft(
+                    text === null ? null : { customerId: customer.id, text },
+                  )
+                }
               />
               <CustomerTags
                 customerId={customer.id}
@@ -770,15 +750,34 @@ export function backTarget(returnTo: string | undefined): {
   href: string;
   label: string;
 } {
-  if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
+  // A mesma regra do atendimento: `//site` e `/\site` são de fora.
+  const origin = internalReturnTo(returnTo);
+  if (origin) {
     return {
-      href: returnTo,
-      label: returnTo.startsWith("/conversas/")
+      href: origin,
+      label: origin.startsWith("/conversas/")
         ? "Voltar para a conversa"
         : "Voltar",
     };
   }
   return { href: "/clientes", label: "Voltar para clientes" };
+}
+
+/**
+ * O endereço deste perfil, para quem sai daqui (atendimento, novo agendamento,
+ * conversa) voltar à mesma cliente e à mesma aba (D-167). Leva junto a origem
+ * do próprio perfil, para o caminho de volta não se perder.
+ */
+function profileHref(
+  customerId: string,
+  tab: ProfileTab,
+  returnTo: string | undefined,
+): string {
+  const params = new URLSearchParams({ id: customerId });
+  if (tab !== "resumo") params.set("aba", tab);
+  const origin = internalReturnTo(returnTo);
+  if (origin) params.set("voltar", origin);
+  return `/clientes/detalhes?${params.toString()}`;
 }
 
 function initialTabFromLocation(): ProfileTab {
@@ -816,7 +815,14 @@ function warmNewAppointment(
 
 function sinceMonth(customer: CustomerDetail): string | null {
   const firstAppointment = customer.appointmentStats?.firstAppointmentDate;
-  const source = firstAppointment ?? customer.createdAt ?? null;
+  const createdAt = customer.createdAt ?? null;
+  // Um primeiro horário que ainda não chegou não conta: quem se cadastrou hoje
+  // para o mês que vem é cliente desde hoje (revisão de 2026-12-25).
+  const source =
+    firstAppointment &&
+    (!createdAt || Date.parse(`${firstAppointment}T00:00:00Z`) <= Date.now())
+      ? firstAppointment
+      : createdAt;
   if (!source) return null;
   const isDateOnly = source.length === 10;
   const date = new Date(isDateOnly ? `${source}T12:00:00Z` : source);
@@ -842,9 +848,4 @@ function requestError(error: unknown, fallback: string): string {
   };
   const message = messages[error.code] ?? fallback;
   return `${message} Referência: ${error.requestId}`;
-}
-
-function formText(data: FormData, name: string): string {
-  const value = data.get(name);
-  return typeof value === "string" ? value.trim() : "";
 }

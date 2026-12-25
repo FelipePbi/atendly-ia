@@ -198,6 +198,15 @@ async function openGuardianPanel(user: ReturnType<typeof userEvent.setup>) {
   return screen.getByRole("dialog", { name: "Responsável principal" });
 }
 
+/**
+ * O perfil manda a si mesmo como origem (D-167): quem sai para a conversa ou
+ * para o novo agendamento volta à mesma cliente (revisão de 2026-12-25).
+ */
+function withReturn(href: string): string {
+  const origin = encodeURIComponent("/clientes/detalhes?id=pedro-1");
+  return `${href}${href.includes("?") ? "&" : "?"}voltar=${origin}`;
+}
+
 describe("De quem é a conversa do perfil (escolha 2)", () => {
   test("o dependente pede só pelo id do responsável, nunca pelo próprio", async () => {
     conversationsByOwner({ "maria-1": "conv-maria", "pedro-1": "conv-pedro" });
@@ -255,7 +264,7 @@ describe("De quem é a conversa do perfil (escolha 2)", () => {
     await renderProfile(detailFixture({ phone: "11991234567" }));
 
     const link = await screen.findByRole("link", { name: "Conversa" });
-    expect(link).toHaveAttribute("href", "/conversas/conv-pedro");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-pedro"));
     expect(requestedOwners()).toEqual(["pedro-1"]);
   });
 
@@ -264,7 +273,7 @@ describe("De quem é a conversa do perfil (escolha 2)", () => {
     await renderProfile(detailFixture({ primaryGuardian: proposedGuardian() }));
 
     const link = await screen.findByRole("link", { name: "Conversa" });
-    expect(link).toHaveAttribute("href", "/conversas/conv-pedro");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-pedro"));
     expect(requestedOwners()).toEqual(["pedro-1"]);
   });
 });
@@ -294,7 +303,7 @@ describe("O rótulo e o destino (escolha 3)", () => {
     const link = await screen.findByRole("link", {
       name: "Conversa com Maria",
     });
-    expect(link).toHaveAttribute("href", "/conversas/conv-9");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-9"));
   });
 
   test("o id da conversa vai codificado na URL", async () => {
@@ -303,7 +312,7 @@ describe("O rótulo e o destino (escolha 3)", () => {
 
     expect(
       await screen.findByRole("link", { name: "Conversa com Maria" }),
-    ).toHaveAttribute("href", "/conversas/a%20b%26c");
+    ).toHaveAttribute("href", withReturn("/conversas/a%20b%26c"));
   });
 
   test("responsável sem nome: 'Conversa com o responsável'", async () => {
@@ -315,7 +324,7 @@ describe("O rótulo e o destino (escolha 3)", () => {
     const link = await screen.findByRole("link", {
       name: "Conversa com o responsável",
     });
-    expect(link).toHaveAttribute("href", "/conversas/conv-9");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-9"));
   });
 
   test("o rótulo usa a primeira palavra do nome do responsável", async () => {
@@ -339,7 +348,7 @@ describe("O rótulo e o destino (escolha 3)", () => {
 
     const link = await screen.findByRole("link", { name: "Conversa" });
     expect(link).toHaveTextContent(/^Conversa$/);
-    expect(link).toHaveAttribute("href", "/conversas/conv-pedro");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-pedro"));
   });
 
   test("o nome acessível é o texto visível, sem aria-label", async () => {
@@ -387,7 +396,7 @@ describe("Trocar o dono da conversa (escolha 2)", () => {
     await renderProfile(detailFixture({ primaryGuardian: proposedGuardian() }));
     expect(
       await screen.findByRole("link", { name: "Conversa" }),
-    ).toHaveAttribute("href", "/conversas/conv-pedro");
+    ).toHaveAttribute("href", withReturn("/conversas/conv-pedro"));
 
     await openGuardianPanel(user);
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
@@ -395,7 +404,7 @@ describe("Trocar o dono da conversa (escolha 2)", () => {
     const link = await screen.findByRole("link", {
       name: "Conversa com Maria",
     });
-    expect(link).toHaveAttribute("href", "/conversas/conv-maria");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-maria"));
     expect(requestedOwners()).toEqual(["pedro-1", "maria-1"]);
     expect(screen.queryByRole("link", { name: "Conversa" })).toBeNull();
   });
@@ -411,7 +420,7 @@ describe("Trocar o dono da conversa (escolha 2)", () => {
     await user.click(screen.getByRole("button", { name: "Remover" }));
 
     const link = await screen.findByRole("link", { name: "Conversa" });
-    expect(link).toHaveAttribute("href", "/conversas/conv-pedro");
+    expect(link).toHaveAttribute("href", withReturn("/conversas/conv-pedro"));
     expect(requestedOwners()).toEqual(["maria-1", "pedro-1"]);
     expect(
       screen.queryByRole("link", { name: "Conversa com Maria" }),
@@ -438,7 +447,7 @@ describe("Trocar o dono da conversa (escolha 2)", () => {
     next.resolve([{ id: "conv-pedro" }]);
     expect(
       await screen.findByRole("link", { name: "Conversa" }),
-    ).toHaveAttribute("href", "/conversas/conv-pedro");
+    ).toHaveAttribute("href", withReturn("/conversas/conv-pedro"));
   });
 
   test("o resultado atrasado do responsável não aparece depois de remover a relação", async () => {
@@ -532,7 +541,7 @@ describe("O que não muda", () => {
 
     expect(screen.getByRole("link", { name: /Agendar/ })).toHaveAttribute(
       "href",
-      "/agenda/novo?customerId=pedro-1",
+      withReturn("/agenda/novo?customerId=pedro-1"),
     );
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Resumo",

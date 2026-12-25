@@ -10,6 +10,11 @@ import {
   BffHttpError,
   isActiveAppointmentStatus,
 } from "@/data";
+import { appointmentHref } from "@/features/agenda/agendaLinks";
+import {
+  CUSTOMER_AGENDA,
+  type CustomerAgendaRead,
+} from "@/features/agenda/agendaMemory";
 import { totalPriceLabel } from "@/features/agenda/AppointmentDetail";
 import {
   appointmentServiceColors,
@@ -22,10 +27,18 @@ import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { recall, remember } from "@/shared/runtime/sessionMemory";
 import { swatchProps } from "@/shared/serviceColor";
 import { BrandLoader } from "@/shared/ui/Brand";
+import { durationLabel } from "@/shared/ui/pickers/dateTime";
 import { StatePanel } from "@/shared/ui/States";
 
 type CustomerAgendaProps = {
   customerId: string;
+  /** Endereço desta aba, para o "voltar" do atendimento trazer de volta. */
+  returnTo?: string;
+  /**
+   * Data do primeiro agendamento da pessoa (`appointmentStats`): a leitura
+   * começa nela, para a aba e o "Valor registrado" baterem com o Resumo.
+   */
+  since?: string | null;
   timezone: string;
 };
 
@@ -34,35 +47,42 @@ type CustomerAgendaProps = {
  * 2026-10-18). O perfil pede a leitura assim que abre
  * (`prefetchCustomerAgenda`), então a aba Atendimentos entra pronta, sem
  * esqueleto; ao abrir, ela mostra o que já tem e relê por baixo se a leitura
- * tiver mais de 30 s.
+ * tiver mais de 30 s. Marcar, remarcar e cancelar apagam o que foi lido
+ * (`forgetAgendaChanges`), para a aba não voltar com o horário antigo.
  */
-type AgendaMemory = { data: Appointment[]; at: number };
 const pendingAgenda = new Map<string, Promise<Appointment[]>>();
 
 /** Leitura mais nova que isso não é refeita ao abrir a aba. */
 const FRESH_MS = 30_000;
 
 function agendaKey(customerId: string, timezone: string) {
-  return `customer-agenda:${customerId}:${todayIso(timezone)}`;
+  return `${CUSTOMER_AGENDA}${customerId}:${todayIso(timezone)}`;
 }
 
 function rememberedAgenda(customerId: string, timezone: string) {
-  return recall<AgendaMemory>(agendaKey(customerId, timezone));
+  return recall<CustomerAgendaRead>(agendaKey(customerId, timezone));
 }
 
-function loadAgenda(customerId: string, timezone: string) {
+function loadAgenda(
+  customerId: string,
+  timezone: string,
+  since?: string | null,
+) {
   const key = agendaKey(customerId, timezone);
   const running = pendingAgenda.get(key);
   if (running) return running;
-  const memory = recall<AgendaMemory>(key);
+  const memory = recall<CustomerAgendaRead>(key);
   if (memory && Date.now() - memory.at < FRESH_MS)
     return Promise.resolve(memory.data);
   const today = todayIso(timezone);
+  const lastYear = addDays(today, -365);
   const pending = getProductServices()
     .calendar.listAppointments({
       customerId,
       endDate: addDays(today, 365),
-      startDate: addDays(today, -365),
+      // Histórico inteiro: parar em um ano escondia atendimentos e valores
+      // que o Resumo conta (revisão de 2026-12-25).
+      startDate: since && since < lastYear ? since : lastYear,
     })
     .then((appointments) => {
       remember(key, { data: appointments, at: Date.now() });
@@ -74,9 +94,13 @@ function loadAgenda(customerId: string, timezone: string) {
 }
 
 /** Lê os atendimentos antes de a aba abrir; falha aqui fica para a aba. */
-export function prefetchCustomerAgenda(customerId: string, timezone: string) {
+export function prefetchCustomerAgenda(
+  customerId: string,
+  timezone: string,
+  since?: string | null,
+) {
   try {
-    void loadAgenda(customerId, timezone).catch(() => undefined);
+    void loadAgenda(customerId, timezone, since).catch(() => undefined);
   } catch {
     // Sem agenda disponível agora: a aba tenta de novo ao abrir.
   }
@@ -87,7 +111,12 @@ export function prefetchCustomerAgenda(customerId: string, timezone: string) {
  * não pode misturar atendimentos de pessoas diferentes, e cliente sem
  * telefone precisa ver a própria agenda normalmente.
  */
-export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
+export function CustomerAgenda({
+  customerId,
+  returnTo,
+  since,
+  timezone,
+}: CustomerAgendaProps) {
   const [appointments, setAppointments] = useState<Appointment[] | null>(
     () => rememberedAgenda(customerId, timezone)?.data ?? null,
   );
@@ -101,7 +130,7 @@ export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
     let active = true;
     // O que já foi lido aparece na hora (estado inicial); a leitura nova —
     // ou a que o perfil já pediu — troca em silêncio quando chegar.
-    loadAgenda(customerId, timezone)
+    loadAgenda(customerId, timezone, since)
       .then((result) => {
         if (active) setAppointments(result);
       })
@@ -117,7 +146,7 @@ export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
     return () => {
       active = false;
     };
-  }, [customerId, timezone, reload]);
+  }, [customerId, since, timezone, reload]);
   const showLoader = useDeferredLoading(!appointments && !error);
 
   // A cor do traço vem do catálogo; sem leitura, o traço fica neutro e a
@@ -179,12 +208,17 @@ export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
     .filter((item) => !upcomingIds.has(item.id))
     .sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
   const footer = recordedValueFooter(appointments);
+  // Um horário futuro cancelado não é "anterior": o título diz o que há ali.
+  const cancelledAhead = history.some(
+    (item) => item.date > today && item.status.toUpperCase() === "CANCELLED",
+  );
+  const lastYear = addDays(today, -365);
 
   return (
     <div className="customer-appts">
       <section aria-labelledby="customer-appts-upcoming">
         <h2 className="customer-appts-heading" id="customer-appts-upcoming">
-          Próximo
+          {upcoming.length > 1 ? "Próximos" : "Próximo"}
         </h2>
         {upcoming.length === 0 ? (
           <p className="muted small">Nenhum agendamento futuro.</p>
@@ -193,6 +227,7 @@ export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
             <AgendaRow
               appointment={appointment}
               key={appointment.id}
+              returnTo={returnTo}
               serviceColors={serviceColors}
             />
           ))
@@ -200,7 +235,7 @@ export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
       </section>
       <section aria-labelledby="customer-appts-history">
         <h2 className="customer-appts-heading" id="customer-appts-history">
-          Anteriores
+          {cancelledAhead ? "Anteriores e cancelados" : "Anteriores"}
         </h2>
         {history.length === 0 ? (
           <p className="muted small">Nenhum atendimento anterior.</p>
@@ -209,6 +244,8 @@ export function CustomerAgenda({ customerId, timezone }: CustomerAgendaProps) {
             <AgendaRow
               appointment={appointment}
               key={appointment.id}
+              returnTo={returnTo}
+              showYear={appointment.date < lastYear}
               serviceColors={serviceColors}
             />
           ))
@@ -255,10 +292,15 @@ function recordedValueFooter(
 
 function AgendaRow({
   appointment,
+  returnTo,
   serviceColors,
+  showYear = false,
 }: {
   appointment: Appointment;
+  returnTo?: string;
   serviceColors: ServiceColorMap;
+  /** Com mais de um ano, "dd/mm" sozinho não diz qual foi. */
+  showYear?: boolean;
 }) {
   const status = appointment.status.toUpperCase();
   const cancelled = status === "CANCELLED";
@@ -277,12 +319,14 @@ function AgendaRow({
         active ? "is-active" : "is-past",
         cancelled && "is-cancelled",
       )}
-      href={`/agenda/agendamento?id=${encodeURIComponent(appointment.id)}`}
+      href={appointmentHref(appointment.id, returnTo)}
     >
       <span className="customer-appt-when">
         {formatShortDate(appointment.date)}
         <br />
-        <span>{appointment.startTime}</span>
+        <span>
+          {showYear ? appointment.date.slice(0, 4) : appointment.startTime}
+        </span>
       </span>
       <span aria-hidden="true" className="customer-appt-stripe">
         {stripe.map((color, index) => (
@@ -331,9 +375,12 @@ function rowDetail(appointment: Appointment) {
     );
   }
   if (status === "CANCELLED" || status === "NO_SHOW") {
-    return `${appointment.durationMinutes} min`;
+    return durationLabel(appointment.durationMinutes);
   }
-  return [`${appointment.durationMinutes} min`, totalPriceLabel(appointment)]
+  return [
+    durationLabel(appointment.durationMinutes),
+    totalPriceLabel(appointment),
+  ]
     .filter(Boolean)
     .join(" · ");
 }

@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { expect } from "vitest";
 
 import type { CustomerListQuery } from "@/data";
+import { searchText } from "@/shared/searchText";
 
 type ListResult = {
   items: Array<{ name: string | null; phone: string | null }>;
@@ -10,8 +11,8 @@ type ListResult = {
 /**
  * A busca de Clientes saiu do navegador e foi para o servidor: o dobro de
  * `customers.list` que devolve a lista inteira passa por aqui para filtrar
- * `q` como o Scheduling filtra — trecho do nome sem diferenciar caixa ou,
- * sem letra, trecho dos dígitos do telefone. A paginação continua por conta
+ * `q` como o Scheduling filtra — trecho do nome sem diferenciar caixa nem
+ * acento ou, sem letra, trecho dos dígitos do telefone. A paginação continua por conta
  * de cada teste.
  */
 export async function asServerSearch<T extends ListResult>(
@@ -19,14 +20,14 @@ export async function asServerSearch<T extends ListResult>(
   query?: CustomerListQuery,
 ): Promise<T> {
   const resolved = await result;
-  const search = query?.q?.trim().toLocaleLowerCase("pt-BR");
+  const search = searchText(query?.q ?? "");
   if (!search || !resolved) return resolved;
   const digits = /\p{L}/u.test(search) ? "" : search.replace(/\D/gu, "");
   return {
     ...resolved,
     items: resolved.items.filter(
       (item) =>
-        (item.name ?? "").toLocaleLowerCase("pt-BR").includes(search) ||
+        searchText(item.name ?? "").includes(search) ||
         (digits !== "" &&
           (item.phone ?? "").replace(/\D/gu, "").includes(digits)),
     ),

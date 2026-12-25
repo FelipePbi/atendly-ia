@@ -41,11 +41,16 @@ import type {
   CustomerNote,
   CustomerTag,
 } from "@/data";
+import {
+  forgetAgendaChanges,
+  rememberAppointment,
+} from "@/features/agenda/agendaMemory";
 import { CustomerList } from "@/features/customers/CustomerList";
 import { ProductCustomersScreen } from "@/features/customers/ProductCustomersScreen";
 import type * as ShellConfigModule from "@/shared/layout/ShellConfig";
 import type { ShellConfig } from "@/shared/layout/ShellConfig";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
+import { forget } from "@/shared/runtime/sessionMemory";
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -264,6 +269,7 @@ function renderProfile(tab?: "atendimentos" | "notas") {
 }
 
 beforeEach(() => {
+  forget();
   shellCallers.clear();
   shellActions.length = 0;
   for (const mock of [
@@ -570,7 +576,7 @@ describe("Goal094 prova 3 (CL6): Atendimentos", () => {
 
     const done = await waitFor(() => {
       const link = document.querySelector<HTMLElement>(
-        'a[href="/agenda/agendamento?id=apt-done-value"]',
+        'a[href^="/agenda/agendamento?id=apt-done-value"]',
       );
       expect(link).not.toBeNull();
       expect(
@@ -603,6 +609,77 @@ describe("Goal094 prova 3 (CL6): Atendimentos", () => {
     expect(text).not.toContain("2 atendimentos sem valor");
   });
 
+  // Revisão de 2026-12-25: a leitura parava em 365 dias, e a aba escondia
+  // atendimentos e valores que o Resumo contava.
+  test("a leitura começa no primeiro agendamento da pessoa, e o antigo diz o ano", async () => {
+    calendarListAppointments.mockResolvedValue([
+      appointmentFixture({
+        date: "2025-03-05",
+        finalValue: 100,
+        id: "apt-old",
+        status: "COMPLETED",
+      }),
+    ]);
+    const { container } = renderProfile("atendimentos");
+
+    await screen.findByRole("heading", { name: "Anteriores" });
+    await waitFor(() => expect(rowOf(/05\/03/)).toHaveTextContent("2025"));
+    expect(calendarListAppointments).toHaveBeenCalledWith(
+      expect.objectContaining({ customerId: "c1", startDate: "2025-03-05" }),
+    );
+    expect(
+      container.querySelector(".customer-appts-footer")?.textContent,
+    ).toMatch(/R\$\s100/);
+  });
+
+  test("mais de um futuro é 'Próximos', e o futuro cancelado não fica só como 'Anteriores'", async () => {
+    calendarListAppointments.mockResolvedValue([
+      history[0],
+      appointmentFixture({
+        date: "2026-10-09",
+        durationMinutes: 90,
+        id: "apt-next-2",
+      }),
+      appointmentFixture({
+        date: "2026-10-10",
+        id: "apt-ahead",
+        status: "CANCELLED",
+      }),
+    ] as Appointment[]);
+    renderProfile("atendimentos");
+
+    expect(
+      await screen.findByRole("heading", { name: "Próximos" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Anteriores e cancelados" }),
+    ).toBeVisible();
+    expect(rowOf(/09\/10/)).toHaveTextContent("1 h 30");
+  });
+
+  // Revisão de 2026-12-25: depois de marcar ou cancelar, a aba ficava até 30 s
+  // dizendo "Nenhum agendamento futuro." ou "Confirmado".
+  test("o que a Agenda gravou aparece na volta ao perfil, sem esperar 30 s", async () => {
+    calendarListAppointments.mockResolvedValue([]);
+    const first = renderProfile("atendimentos");
+    expect(await screen.findByText("Nenhum agendamento futuro.")).toBeVisible();
+    first.unmount();
+
+    forgetAgendaChanges();
+    calendarListAppointments.mockResolvedValue([history[0]]);
+    const second = renderProfile("atendimentos");
+    await waitFor(() => expect(rowOf(/02\/10/)).toBeVisible());
+    second.unmount();
+
+    rememberAppointment(
+      appointmentFixture({ id: "apt-next", status: "NO_SHOW" }),
+    );
+    renderProfile("atendimentos");
+    await waitFor(() =>
+      expect(rowOf(/02\/10/)).toHaveTextContent("Não compareceu"),
+    );
+  });
+
   test("sem concluído, não há rodapé", async () => {
     calendarListAppointments.mockResolvedValue([
       history[0],
@@ -614,7 +691,7 @@ describe("Goal094 prova 3 (CL6): Atendimentos", () => {
     await waitFor(() =>
       expect(
         container.querySelector(
-          'a[href="/agenda/agendamento?id=apt-cancelled"]',
+          'a[href^="/agenda/agendamento?id=apt-cancelled"]',
         ),
       ).not.toBeNull(),
     );
@@ -643,10 +720,10 @@ describe("Goal094 prova 3 (CL6): Atendimentos", () => {
       .closest("section") as HTMLElement;
     expect(upcoming).toHaveTextContent("Nenhum agendamento futuro.");
     expect(
-      upcoming.querySelector('a[href="/agenda/agendamento?id=apt-done-today"]'),
+      upcoming.querySelector('a[href^="/agenda/agendamento?id=apt-done-today"]'),
     ).toBeNull();
     expect(
-      previous.querySelector('a[href="/agenda/agendamento?id=apt-done-today"]'),
+      previous.querySelector('a[href^="/agenda/agendamento?id=apt-done-today"]'),
     ).not.toBeNull();
   });
 
@@ -664,7 +741,9 @@ describe("Goal094 prova 3 (CL6): Atendimentos", () => {
     const register = await screen.findByText("registrar");
     expect(register.closest("a")).toHaveAttribute(
       "href",
-      "/agenda/agendamento?id=apt-done-novalue",
+      // Com a origem: o "voltar" do atendimento traz de volta a esta aba da
+      // mesma cliente, não à Agenda (revisão de 2026-12-25, D-167).
+      `/agenda/agendamento?id=apt-done-novalue&voltar=${encodeURIComponent("/clientes/detalhes?id=c1&aba=atendimentos")}`,
     );
     expect(register.closest("a")).toHaveTextContent("valor não registrado");
   });

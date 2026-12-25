@@ -114,6 +114,30 @@ export interface CustomerListFilter {
 
 export type CustomerListSort = "name" | "last" | "frequency" | "next";
 
+/**
+ * Mesma dobra dos dois lados da busca por nome (revisão de 2026-12-25: quem
+ * digita "natalia" não achava "Natália", e a tela sugeria cadastrar de novo).
+ * A tabela vai inteira para o `translate` do PostgreSQL, sem extensão: letra
+ * com acento vira a letra sem acento, e o apóstrofo, reto ou curvo, some
+ * ("d’arc" acha "D'Arc").
+ */
+const ACCENTED = "ÁÀÂÃÄÅáàâãäåÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñÝýÿ";
+const PLAIN = "AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNnYyy";
+const DROPPED = "'’‘`´";
+const PLAIN_BY_LETTER = new Map(
+  [...ACCENTED].map((letter, index) => [letter, PLAIN[index]] as const),
+);
+
+function foldText(value: string): string {
+  return [...value.normalize("NFC")]
+    .filter((letter) => !DROPPED.includes(letter))
+    .map((letter) => PLAIN_BY_LETTER.get(letter) ?? letter)
+    .join("")
+    .toLowerCase()
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
 /** `contains` do Prisma não escapa os curingas do `LIKE`: `%` e `_` são texto. */
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/gu, (character) => `\\${character}`);
@@ -419,18 +443,20 @@ export class AvenlyCustomerService {
 
   private async sortedList(filter: CustomerListFilter) {
     const customers = await this.database.customer.findMany({
-      where: this.listWhere(filter),
+      where: await this.listWhere(filter),
     });
     return customers.sort(compareCustomerListKey);
   }
 
   /**
    * Telefone devolve candidatos por equivalência de formas (D-005); a busca
-   * livre casa trecho do nome, sem diferenciar maiúscula, ou — quando não
+   * livre casa o nome, sem diferenciar maiúscula nem acento, ou — quando não
    * tem letra — trecho dos dígitos do telefone. Tudo no servidor, para nunca
    * filtrar só o que a tela já carregou.
    */
-  private listWhere(filter: CustomerListFilter): Prisma.CustomerWhereInput {
+  private async listWhere(
+    filter: CustomerListFilter,
+  ): Promise<Prisma.CustomerWhereInput> {
     const phoneCandidates = filter.phone
       ? phoneEquivalenceCandidates(normalizePhone(filter.phone))
       : undefined;
@@ -445,14 +471,38 @@ export class AvenlyCustomerService {
       ...(search
         ? {
             OR: [
-              {
-                name: { contains: escapeLike(search), mode: "insensitive" },
-              },
+              { id: { in: await this.idsByName(search) } },
               ...(digits ? [{ normalizedPhone: { contains: digits } }] : []),
             ],
           }
         : {}),
     };
+  }
+
+  /**
+   * Quem tem no nome cada palavra da busca, em qualquer ordem: "ana ribeiro"
+   * acha "Ana Paula Ribeiro". Com número no meio ("Cliente 2") vale o trecho
+   * inteiro, senão o "2" casaria com todo "02" e "12".
+   */
+  private async idsByName(search: string): Promise<string[]> {
+    const folded = foldText(search);
+    if (!folded) return [];
+    const words = /\d/u.test(folded) ? [folded] : folded.split(" ");
+    const rows = await this.database.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`
+        SELECT "id"
+          FROM "Customer"
+         WHERE "tenantId" = ${this.tenantId}
+           AND ${Prisma.join(
+             words.map(
+               (word) =>
+                 Prisma.sql`lower(translate("name", ${ACCENTED + DROPPED}, ${PLAIN})) LIKE ${`%${escapeLike(word)}%`}`,
+             ),
+             " AND ",
+           )}
+      `,
+    );
+    return rows.map((row) => row.id);
   }
 
   private async withListExtras<T extends { id: string; name: string | null }>(
@@ -1037,7 +1087,8 @@ export class AvenlyCustomerService {
   }
 
   /**
-   * Idempotente por rotulo: repetir uma tag existente nao reescreve
+   * Idempotente por rotulo, sem diferenciar maiuscula nem acento ("Noiva" e
+   * "noiva" sao a mesma tag): repetir uma tag existente nao reescreve
    * `aiAuthorized`. Autorizacao so muda por `setTagAuthorization`, uma
    * decisao explicita — nao um efeito colateral de recriar a mesma tag.
    */
@@ -1047,6 +1098,10 @@ export class AvenlyCustomerService {
     if (!label) {
       throw new AppError("VALIDATION_ERROR", "Tag must not be empty.", 400);
     }
+    const same = (await this.listTags(customerId)).find(
+      (tag) => foldText(tag.label) === foldText(label),
+    );
+    if (same) return same;
     const authorized = input.aiAuthorized === true;
     return this.database.customerTag.upsert({
       where: {

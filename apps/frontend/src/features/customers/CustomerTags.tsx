@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import { BffHttpError, type CustomerTag } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { searchText } from "@/shared/searchText";
 import { Field } from "@/shared/ui/Field";
 
 import { AuthorizationControl } from "./AuthorizationControl";
@@ -29,6 +30,15 @@ export function CustomerTags({
     const data = new FormData(event.currentTarget);
     const label = formText(data, "label");
     if (!label) return;
+    // A mesma tag não entra duas vezes, nem com outra maiúscula ou acento: a
+    // tela mostrava "Noiva" repetida (revisão de 2026-12-25).
+    const same = tags.find(
+      (tag) => searchText(tag.label) === searchText(label),
+    );
+    if (same) {
+      setError(`A tag “${same.label}” já está nesta cliente.`);
+      return;
+    }
     setBusyId("new");
     setError(null);
     try {
@@ -36,7 +46,7 @@ export function CustomerTags({
         customerId,
         { label },
       );
-      onChange([...tags, created]);
+      onChange([...tags.filter((tag) => tag.id !== created.id), created]);
       setCreating(false);
     } catch (caught: unknown) {
       setError(requestError(caught, "Não foi possível criar a tag."));

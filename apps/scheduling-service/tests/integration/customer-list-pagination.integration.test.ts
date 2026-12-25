@@ -245,6 +245,32 @@ describeWithDatabase("customer list pagination against PostgreSQL", () => {
     expect(lower.items.map((item) => item.name)).toEqual(["beatriz Souza"]);
   });
 
+  // Revisão de 2026-12-25: "natalia" não achava Natália, e a tela sugeria
+  // cadastrar a mesma cliente de novo.
+  it("busca por nome não diferencia acento, apóstrofo curvo, espaço a mais nem ordem das palavras", async () => {
+    for (const name of [
+      "Natália Barros",
+      "Joana D'Arc Silva",
+      "Ana Paula Ribeiro",
+      "ÚRSULA Pires",
+    ]) {
+      await prisma.customer.create({ data: { tenantId: tenantA, name } });
+    }
+    const names = async (q: string) =>
+      (await getList(tenantA, { limit: "15", q })).items.map(
+        (item) => item.name,
+      );
+    expect(await names("natalia")).toEqual(["Natália Barros"]);
+    expect(await names("NATÁLIA")).toEqual(["Natália Barros"]);
+    expect(await names("ursula")).toEqual(["ÚRSULA Pires"]);
+    expect(await names("joana d’arc")).toEqual(["Joana D'Arc Silva"]);
+    expect(await names("joana darc")).toEqual(["Joana D'Arc Silva"]);
+    expect(await names("ana  paula")).toEqual(["Ana Paula Ribeiro"]);
+    expect(await names("ribeiro ana")).toEqual(["Ana Paula Ribeiro"]);
+    expect(await names("alvaro")).toEqual(["Álvaro"]);
+    expect(await names("'")).toEqual([]);
+  });
+
   it("busca por trecho do telefone casa os dígitos, com ou sem máscara", async () => {
     const masked = await getList(tenantA, { limit: "15", q: "98888-7777" });
     expect(masked.items.map((item) => item.name)).toEqual(["beatriz Souza"]);

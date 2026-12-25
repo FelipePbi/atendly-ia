@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { BffHttpError, type CustomerInactivityCandidates } from "@/data";
+import type { CustomerInactivityCandidates } from "@/data";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Dialog } from "@/shared/ui/Dialog";
 import { showToast } from "@/shared/ui/toastBus";
@@ -48,6 +48,7 @@ export function BulkDeactivateDialog({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -59,17 +60,13 @@ export function BulkDeactivateDialog({
         setSelected(new Set(result.items.map((item) => item.id)));
         setError(null);
       })
-      .catch((caught: unknown) => {
+      .catch(() => {
         if (controller.signal.aborted) return;
         setCandidates([]);
-        setError(
-          caught instanceof BffHttpError
-            ? caught.message
-            : "Não foi possível buscar os clientes.",
-        );
+        setError("Não foi possível buscar os clientes agora.");
       });
     return () => controller.abort();
-  }, [months, open]);
+  }, [months, open, reload]);
 
   const allSelected = useMemo(
     () =>
@@ -79,9 +76,19 @@ export function BulkDeactivateDialog({
     [candidates, selected],
   );
 
+  /**
+   * A seleção sai junto com a lista: o botão nunca desativa quem não está à
+   * vista (revisão de 2026-12-25).
+   */
+  function clearList() {
+    setCandidates(null);
+    setSelected(new Set());
+    setError(null);
+  }
+
   function choose(next: number) {
     if (next === months) return;
-    setCandidates(null);
+    clearList();
     setMonths(next);
   }
 
@@ -107,12 +114,8 @@ export function BulkDeactivateDialog({
           : `${result.deactivated} clientes desativados.`,
       );
       onClose();
-    } catch (caught: unknown) {
-      setError(
-        caught instanceof BffHttpError
-          ? caught.message
-          : "Não foi possível desativar os clientes.",
-      );
+    } catch {
+      setError("Não foi possível desativar os clientes. Tente de novo.");
     } finally {
       setBusy(false);
     }
@@ -154,10 +157,23 @@ export function BulkDeactivateDialog({
           <p className="bulk-deactivate-status" role="status">
             Buscando clientes...
           </p>
+        ) : candidates.length === 0 && error ? (
+          <div className="bulk-deactivate-status" role="alert">
+            <p>{error}</p>
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                clearList();
+                setReload((value) => value + 1);
+              }}
+              type="button"
+            >
+              Tentar novamente
+            </button>
+          </div>
         ) : candidates.length === 0 ? (
           <p className="bulk-deactivate-status" role="status">
-            {error ??
-              `Ninguém está sem vir há mais de ${periodLabel(months)} e sem horário marcado.`}
+            {`Ninguém está sem vir há mais de ${periodLabel(months)} e sem horário marcado.`}
           </p>
         ) : (
           <>
@@ -222,9 +238,11 @@ export function BulkDeactivateDialog({
           >
             {busy
               ? "Desativando..."
-              : selected.size === 1
-                ? "Desativar 1 cliente"
-                : `Desativar ${selected.size} clientes`}
+              : selected.size === 0
+                ? "Desativar"
+                : selected.size === 1
+                  ? "Desativar 1 cliente"
+                  : `Desativar ${selected.size} clientes`}
           </button>
         </div>
       </div>

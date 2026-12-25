@@ -229,8 +229,9 @@ describe("Clientes — scroll infinito", () => {
     expect(
       await screen.findByRole("link", { name: /^Cliente 38/ }),
     ).toBeVisible();
+    // Sem `status`: a busca vale também para as inativas (2026-12-25).
     expect(customersList).toHaveBeenLastCalledWith(
-      { limit: 15, q: "cliente 38", status: "active", sort: "name" },
+      { limit: 15, q: "cliente 38", status: undefined, sort: "name" },
       expect.any(AbortSignal),
     );
   });

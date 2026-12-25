@@ -175,6 +175,15 @@ async function openGuardianPanel(user: ReturnType<typeof userEvent.setup>) {
   return screen.getByRole("dialog", { name: "Responsável principal" });
 }
 
+/**
+ * O perfil manda a si mesmo como origem (D-167): quem sai para a conversa ou
+ * para o novo agendamento volta à mesma cliente (revisão de 2026-12-25).
+ */
+function withReturn(href: string): string {
+  const origin = encodeURIComponent("/clientes/detalhes?id=pedro-1");
+  return `${href}${href.includes("?") ? "&" : "?"}voltar=${origin}`;
+}
+
 describe("O cartão do responsável (escolhas 2 e 3)", () => {
   test("aparece com a relação CONFIRMED, entre a identidade e as ações", async () => {
     await renderProfile();
@@ -634,7 +643,7 @@ describe("O que não muda (escolha 6)", () => {
 
     expect(screen.getByRole("link", { name: /Agendar/ })).toHaveAttribute(
       "href",
-      "/agenda/novo?customerId=pedro-1",
+      withReturn("/agenda/novo?customerId=pedro-1"),
     );
     expect(screen.queryByRole("link", { name: /^Conversa/ })).toBeNull();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
@@ -654,7 +663,7 @@ describe("O que não muda (escolha 6)", () => {
 
     expect(
       await screen.findByRole("link", { name: "Conversa com Maria" }),
-    ).toHaveAttribute("href", "/conversas/conv-9");
+    ).toHaveAttribute("href", withReturn("/conversas/conv-9"));
     expect(conversationsList).toHaveBeenCalledWith(
       { customerId: "maria-1", limit: 1 },
       expect.anything(),

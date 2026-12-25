@@ -7,7 +7,7 @@
  * rodada 1).
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -20,6 +20,7 @@ import type {
 } from "@/data";
 import { customerDetailSchema } from "@/data/mappers/publicApiSchemas";
 import { ProductAgendaScreen } from "@/features/agenda/ProductAgendaScreen";
+import { backTarget } from "@/features/customers/CustomerProfile";
 import { ProductCustomersScreen } from "@/features/customers/ProductCustomersScreen";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
@@ -222,6 +223,15 @@ beforeEach(() => {
   window.history.pushState({}, "", "/clientes/detalhes?id=c1");
 });
 
+/**
+ * O perfil manda a si mesmo como origem (D-167): quem sai para a conversa ou
+ * para o novo agendamento volta à mesma cliente (revisão de 2026-12-25).
+ */
+function withReturn(href: string): string {
+  const origin = encodeURIComponent("/clientes/detalhes?id=c1");
+  return `${href}${href.includes("?") ? "&" : "?"}voltar=${origin}`;
+}
+
 describe("§6.8 — Conversa e Agendar no cabeçalho", () => {
   test("com conversa e createAppointments, os dois links aparecem com o destino certo", async () => {
     conversationsList.mockResolvedValue([conversationFixture()]);
@@ -229,14 +239,14 @@ describe("§6.8 — Conversa e Agendar no cabeçalho", () => {
     await screen.findByRole("heading", { name: "Ana Paula" });
 
     const conversaLink = await screen.findByRole("link", { name: /Conversa/ });
-    expect(conversaLink).toHaveAttribute("href", "/conversas/conv-9");
+    expect(conversaLink).toHaveAttribute("href", withReturn("/conversas/conv-9"));
     expect(conversationsList).toHaveBeenCalledWith(
       { customerId: "c1", limit: 1 },
       expect.anything(),
     );
 
     const agendarLink = screen.getByRole("link", { name: /Agendar/ });
-    expect(agendarLink).toHaveAttribute("href", "/agenda/novo?customerId=c1");
+    expect(agendarLink).toHaveAttribute("href", withReturn("/agenda/novo?customerId=c1"));
   });
 
   test("sem conversa da pessoa, 'Conversa' não aparece", async () => {
@@ -399,6 +409,164 @@ describe("§6.10 — três abas: clique, seta e endereço direto", () => {
     expect(
       screen.getByRole("link", { name: "Voltar para clientes" }),
     ).toHaveAttribute("href", "/clientes");
+  });
+
+  // Revisão de 2026-12-25: o navegador lê `/\site` como `//site`.
+  test("origem com barra invertida tambem e de fora", () => {
+    expect(backTarget("/\\evil.example").href).toBe("/clientes");
+  });
+
+  // Revisão de 2026-12-25: a IA marcou hoje para o mês que vem, e o perfil
+  // dizia "cliente desde jan 2027".
+  test("primeiro horário ainda por vir: cliente desde o cadastro, e sem 'desde' no Histórico", async () => {
+    const nextYear = new Date().getFullYear() + 1;
+    customersGet.mockResolvedValue(
+      customerDetailFixture({
+        appointmentStats: {
+          averageIntervalDays: null,
+          cancelled: 1,
+          completed: 0,
+          firstAppointmentDate: `${nextYear}-01-09`,
+          noShows: 0,
+        },
+        createdAt: "2026-09-25T15:00:00.000Z",
+      }),
+    );
+    renderProfile();
+    await screen.findByRole("heading", { name: "Ana Paula" });
+
+    expect(screen.getByText(/cliente desde set 2026/)).toBeVisible();
+    expect(screen.queryByText(new RegExp(String(nextYear)))).toBeNull();
+  });
+
+  // Revisão de 2026-12-25: fechar a janela deixava o foco solto na página.
+  test("fechar com Esc a janela aberta pelo menu devolve o foco ao '⋯'", async () => {
+    const user = userEvent.setup();
+    renderProfile();
+    await screen.findByRole("heading", { name: "Ana Paula" });
+    const more = screen.getByRole("button", { name: "Mais ações do cliente" });
+
+    for (const item of ["Desativar cliente", "Responsável principal"]) {
+      await user.click(more);
+      await user.click(screen.getByRole("menuitem", { name: item }));
+      expect(screen.getByRole("dialog")).toBeVisible();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(more).toHaveFocus();
+    }
+  });
+
+  // Revisão de 2026-12-25: o erro virava "Ainda não há conversa".
+  test("falha ao procurar a conversa não vira 'sem conversa': dá para tentar de novo", async () => {
+    conversationsList.mockRejectedValueOnce(new Error("500"));
+    const user = userEvent.setup();
+    renderProfile();
+
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    expect(retry).toBeEnabled();
+    expect(screen.queryByTitle(/Ainda não há conversa/)).toBeNull();
+
+    conversationsList.mockResolvedValue([{ id: "conv-9" }]);
+    await user.click(retry);
+    expect(await screen.findByRole("link", { name: "Conversa" })).toBeVisible();
+  });
+
+  // Revisão de 2026-12-25: "Remover" apagava na hora, sem volta, e trocar de
+  // aba jogava fora a observação que estava sendo escrita.
+  test("remover observação pede confirmação, e o rascunho sobrevive à troca de aba", async () => {
+    customersGet.mockResolvedValue(
+      customerDetailFixture({
+        notes: [
+          {
+            aiAuthorized: false,
+            authorizedAt: null,
+            authorizedBy: null,
+            body: "Alergia a formol.",
+            createdAt: "2026-09-01T10:00:00Z",
+            createdBy: "professional-1",
+            id: "note-1",
+            updatedAt: "2026-09-01T10:00:00Z",
+          },
+        ],
+      }),
+    );
+    customersDeleteNote.mockResolvedValue({ deleted: true });
+    const user = userEvent.setup();
+    renderProfile();
+    await user.click(await screen.findByRole("tab", { name: "Notas" }));
+
+    await user.click(screen.getByRole("button", { name: "Nova observação" }));
+    await user.type(screen.getByLabelText("Observação"), "Prefere à tarde");
+    await user.click(screen.getByRole("tab", { name: "Resumo" }));
+    await user.click(screen.getByRole("tab", { name: "Notas" }));
+    expect(screen.getByLabelText("Observação")).toHaveValue("Prefere à tarde");
+
+    await user.click(screen.getByRole("button", { name: "Remover" }));
+    const dialog = screen.getByRole("dialog", { name: "Remover observação?" });
+    expect(dialog).toHaveTextContent("Alergia a formol.");
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(customersDeleteNote).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Remover" }));
+    await user.click(
+      screen.getByRole("button", { name: "Remover observação" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Alergia a formol.")).toBeNull(),
+    );
+    expect(customersDeleteNote).toHaveBeenCalledWith("c1", "note-1");
+  });
+
+  // Revisão de 2026-12-25: a janela mostrava "Profissional · cmy2x8zev…", e
+  // buscar o telefone como a linha o escreve não achava ninguém.
+  test("responsável: diz quem propôs sem o id da conta e acha por telefone com máscara ou nome sem acento", async () => {
+    customersList.mockResolvedValue({
+      items: [
+        customerFixture({
+          id: "c2",
+          name: "Natália Barros",
+          phone: "+5511981000000",
+        }),
+        customerFixture({ id: "c3", name: "Bia", phone: "+5521999990000" }),
+      ],
+      managedExternally: false,
+      source: "AVENLY",
+    });
+    customersSetPrimaryGuardian.mockResolvedValue({
+      confirmedAt: null,
+      confirmedBy: null,
+      confirmedByActor: null,
+      guardian: { id: "c2", name: "Natália Barros", phone: "+5511981000000" },
+      proposedAt: "2026-12-25T15:09:00.000Z",
+      proposedBy: "PROFESSIONAL",
+      proposedByActor: "cmy2x8zev0007t4i4ebvng41d",
+      status: "PROPOSED",
+    });
+    const user = userEvent.setup();
+    renderProfile();
+    await screen.findByRole("heading", { name: "Ana Paula" });
+    await user.click(
+      screen.getByRole("button", { name: "Mais ações do cliente" }),
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: "Responsável principal" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Propor responsável" }),
+    );
+    const field = await within(dialog).findByRole("searchbox");
+    await within(dialog).findByText("Bia");
+    for (const typed of ["(11) 98100-0000", "natalia"]) {
+      await user.clear(field);
+      await user.type(field, typed);
+      expect(within(dialog).getByText("Natália Barros")).toBeVisible();
+      expect(within(dialog).queryByText("Bia")).toBeNull();
+    }
+
+    await user.click(within(dialog).getByText("Natália Barros"));
+    expect(await within(dialog).findByText(/^por você em /)).toBeVisible();
+    expect(dialog).not.toHaveTextContent("cmy2x8zev");
   });
 
   test("os números aparecem no Histórico em frases (pedido de 2026-10-16)", async () => {

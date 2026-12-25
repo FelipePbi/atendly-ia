@@ -9,7 +9,7 @@ import { ListDetailLayout } from "@/shared/layout/ListDetail";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
-import { displayPhone, maskPhoneInput, phoneInputDigits } from "@/shared/phone";
+import { displayPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Field } from "@/shared/ui/Field";
 import { ListItem } from "@/shared/ui/ListItem";
@@ -17,10 +17,25 @@ import { Spinner } from "@/shared/ui/Spinner";
 import { StatePanel } from "@/shared/ui/States";
 
 import { CustomerListPanel } from "./CustomerList";
+import { phoneFieldValue, readPhoneField } from "./phoneField";
 
 type PendingInput = { name: string; phone: string };
 
-export function CustomerForm() {
+type CustomerFormProps = {
+  /**
+   * `?nome=` e `?telefone=` da linha "Adicionar novo cliente" da busca, lidos
+   * no servidor: na navegação pelo app, `window.location` ainda tem a URL
+   * anterior no primeiro render, e o cadastro abria vazio (revisão de
+   * 2026-12-25). Só preenchem os campos, nada é gravado.
+   */
+  initialName?: string;
+  initialPhone?: string;
+};
+
+export function CustomerForm({
+  initialName = "",
+  initialPhone = "",
+}: CustomerFormProps) {
   const wide = useWideLayout();
   const router = useRouter();
   const [calendar, setCalendar] = useState<CalendarState | null>(null);
@@ -30,9 +45,8 @@ export function CustomerForm() {
   const [message, setMessage] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<Customer[] | null>(null);
   const [pending, setPending] = useState<PendingInput | null>(null);
-  const [prefill] = useState<PendingInput>(() => prefillFromLocation());
   const [phoneInput, setPhoneInput] = useState(() =>
-    maskPhoneInput(prefill.phone),
+    phoneFieldValue(initialPhone),
   );
   const phoneId = useId();
   const phoneHelpId = useId();
@@ -73,8 +87,12 @@ export function CustomerForm() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const name = formText(data, "name");
-    const phone = phoneInputDigits(phoneInput);
+    const { error, phone } = readPhoneField(phoneInput);
     setMessage(null);
+    if (error) {
+      setMessage(error);
+      return;
+    }
     if (!name && !phone) {
       setMessage("Informe ao menos o nome ou o telefone do cliente.");
       return;
@@ -205,7 +223,7 @@ export function CustomerForm() {
           <div className="customer-form-grid">
             <Field
               autoComplete="name"
-              defaultValue={pending?.name ?? prefill.name}
+              defaultValue={pending?.name ?? initialName.trim().slice(0, 200)}
               label="Nome"
               maxLength={200}
               name="name"
@@ -223,10 +241,9 @@ export function CustomerForm() {
                   id={phoneId}
                   inputMode="tel"
                   maxLength={32}
-                  minLength={6}
                   name="phone"
                   onChange={(event) =>
-                    setPhoneInput(maskPhoneInput(event.target.value))
+                    setPhoneInput(phoneFieldValue(event.target.value))
                   }
                   type="tel"
                   value={phoneInput}
@@ -273,16 +290,6 @@ export function CustomerForm() {
       split={wide}
     />
   );
-}
-
-/** `?nome=` e `?telefone=` da linha "Adicionar novo cliente" da busca: só preenchem os campos, nada é gravado. */
-function prefillFromLocation(): PendingInput {
-  if (typeof window === "undefined") return { name: "", phone: "" };
-  const params = new URLSearchParams(window.location.search);
-  return {
-    name: (params.get("nome") ?? "").trim().slice(0, 200),
-    phone: phoneInputDigits(params.get("telefone") ?? ""),
-  };
 }
 
 function requestError(error: unknown, fallback: string): string {

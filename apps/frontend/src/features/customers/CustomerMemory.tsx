@@ -54,7 +54,7 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
           setLoadError(
             requestError(
               caught,
-              "Não foi possível carregar a memória do cliente.",
+              "Não foi possível carregar as preferências.",
             ),
           );
       });
@@ -78,7 +78,7 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
       setCreating(false);
     } catch (caught: unknown) {
       setFormError(
-        requestError(caught, "Não foi possível cadastrar esta memória."),
+        requestError(caught, "Não foi possível cadastrar esta preferência."),
       );
     } finally {
       setBusyId(null);
@@ -101,7 +101,7 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
       setFormError(
         requestError(
           caught,
-          "Não foi possível alterar a permissão desta memória.",
+          "Não foi possível alterar a permissão desta preferência.",
         ),
       );
     } finally {
@@ -119,7 +119,7 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
       );
     } catch (caught: unknown) {
       setFormError(
-        requestError(caught, "Não foi possível remover esta memória."),
+        requestError(caught, "Não foi possível remover esta preferência."),
       );
     } finally {
       setBusyId(null);
@@ -215,16 +215,16 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
               disabled={busyId === "new"}
               type="submit"
             >
-              {busyId === "new" ? "Salvando..." : "Salvar memória"}
+              {busyId === "new" ? "Salvando..." : "Salvar preferência"}
             </button>
           </div>
         </form>
       )}
 
       {!entries && !loadError ? (
-        <Spinner label="Carregando memória do cliente" />
+        <Spinner label="Carregando preferências" />
       ) : entries && entries.length === 0 && !creating ? (
-        <p className="muted small">Nenhuma memória registrada.</p>
+        <p className="muted small">Nenhuma preferência registrada.</p>
       ) : entries ? (
         <div className="resume-pref-list">
           {entries.map((entry) => (
@@ -264,6 +264,7 @@ function formatAge(value: string): string {
   const diffMs = Date.now() - new Date(value).getTime();
   const rtf = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
   const diffMinutes = Math.round(diffMs / 60_000);
+  if (Math.abs(diffMinutes) < 1) return "agora";
   if (Math.abs(diffMinutes) < 60) return rtf.format(-diffMinutes, "minute");
   const diffHours = Math.round(diffMinutes / 60);
   if (Math.abs(diffHours) < 24) return rtf.format(-diffHours, "hour");

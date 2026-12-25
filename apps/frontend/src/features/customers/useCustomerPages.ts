@@ -118,13 +118,16 @@ export function useCustomerPages(
   view: CustomerListView = DEFAULT_VIEW,
 ): CustomerPages {
   const [reload, setReload] = useState(0);
-  const { status, sort } = view;
+  const { sort } = view;
+  // A busca vale para o negócio inteiro: quem está em Inativos aparece com o
+  // aviso, em vez de a tela sugerir cadastrar de novo (revisão de 2026-12-25).
+  const status = search ? undefined : view.status;
   const key = `${reload}:${status}:${sort}:${search}`;
   const [stored, setState] = useState<PagesState>(() =>
     seededState(key, search, view),
   );
   const state =
-    stored.key === key ? stored : seededState(key, search, { status, sort });
+    stored.key === key ? stored : seededState(key, search, view);
   const moreController = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -143,7 +146,7 @@ export function useCustomerPages(
           managedExternally: page.managedExternally,
           nextCursor: page.nextCursor ?? null,
         };
-        if (!search) remember(firstPageKey({ status, sort }), first);
+        if (status) remember(firstPageKey({ status, sort }), first);
         setState({ ...initialState(key), ...first, loaded: true });
       })
       .catch((caught: unknown) => {

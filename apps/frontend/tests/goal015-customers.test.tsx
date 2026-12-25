@@ -189,7 +189,16 @@ describe("cliente sem nome e sem telefone não vira dado inventado", () => {
 describe("autorização de uso pela IA nasce negada e só muda por ação explícita", () => {
   function NotesHarness() {
     const [notes, setNotes] = useState<CustomerNote[]>([]);
-    return <CustomerNotes customerId="c1" notes={notes} onChange={setNotes} />;
+    const [draft, setDraft] = useState<string | null>(null);
+    return (
+      <CustomerNotes
+        customerId="c1"
+        draft={draft}
+        notes={notes}
+        onChange={setNotes}
+        onDraft={setDraft}
+      />
+    );
   }
 
   function TagsHarness() {
@@ -294,6 +303,35 @@ describe("autorização de uso pela IA nasce negada e só muda por ação explí
     );
   });
 
+  // Revisão de 2026-12-25: criar "noiva" de novo mostrava a tag duas vezes.
+  test("tag repetida, com outra maiúscula ou acento, não entra de novo", async () => {
+    customersCreateTag.mockResolvedValue({
+      aiAuthorized: false,
+      authorizedAt: null,
+      authorizedBy: null,
+      createdAt: "2026-09-01T10:00:00Z",
+      createdBy: "professional-1",
+      id: "tag-1",
+      label: "Indicação",
+      updatedAt: "2026-09-01T10:00:00Z",
+    });
+    const user = userEvent.setup();
+    render(<TagsHarness />);
+    for (const label of ["Indicação", "indicacao"]) {
+      await user.click(screen.getByRole("button", { name: "Adicionar tag" }));
+      await user.type(screen.getByLabelText("Tag"), label);
+      await user.click(screen.getByRole("button", { name: "Criar tag" }));
+    }
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A tag “Indicação” já está nesta cliente.",
+    );
+    expect(customersCreateTag).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getAllByRole("button", { name: /Remover tag/ }),
+    ).toHaveLength(1);
+  });
+
   test("memória: criada não autorizada, autoriza só ao clicar em 'Autorizar uso pela IA'", async () => {
     customersListMemory.mockResolvedValue([]);
     customersCreateMemory.mockResolvedValue({
@@ -322,7 +360,7 @@ describe("autorização de uso pela IA nasce negada e só muda por ação explí
       screen.getByLabelText("Descrição"),
       "Prefere atendimentos no fim da tarde",
     );
-    await user.click(screen.getByRole("button", { name: "Salvar memória" }));
+    await user.click(screen.getByRole("button", { name: "Salvar preferência" }));
 
     expect(await screen.findByText("IA não autorizada a usar")).toBeVisible();
     expect(customersCreateMemory).toHaveBeenCalledWith(

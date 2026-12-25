@@ -123,7 +123,14 @@ export function PushedBar({
                   key={item.label}
                   role="menuitem"
                   type="button"
-                  onClick={() => {
+                  onClick={(event) => {
+                    // O item some com o menu: a janela que ele abre devolve o
+                    // foco a quem o tinha, então quem fica com ele é o "⋯"
+                    // (revisão de 2026-12-25: caía no início da página).
+                    event.currentTarget
+                      .closest(".pushed-bar-menu")
+                      ?.querySelector<HTMLButtonElement>(".pushed-bar-more")
+                      ?.focus();
                     setOpen(false);
                     item.onSelect();
                   }}

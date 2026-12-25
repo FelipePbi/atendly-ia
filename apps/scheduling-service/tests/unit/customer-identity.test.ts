@@ -205,6 +205,19 @@ describe("notes and tags authorisation", () => {
     expect(tags[0].aiAuthorized).toBe(true);
   });
 
+  // Revisão de 2026-12-25: "Noiva" e "noiva" viravam duas tags na cliente.
+  it("the same tag never enters twice, whatever the case or accent", async () => {
+    const { customers } = service();
+    const maria = await customers.create({ name: "Maria" });
+    const first = await customers.addTag(maria.id, { label: "Indicação" });
+
+    const again = await customers.addTag(maria.id, { label: " indicacao " });
+
+    expect(again.id).toBe(first.id);
+    const tags = await customers.listTags(maria.id);
+    expect(tags.map((tag) => tag.label)).toEqual(["Indicação"]);
+  });
+
   it("revokes authorisation when it is withdrawn", async () => {
     const { customers } = service();
     const maria = await customers.create({ name: "Maria" });

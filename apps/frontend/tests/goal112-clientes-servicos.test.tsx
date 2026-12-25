@@ -284,20 +284,20 @@ describe("Goal112 CL5: /clientes/detalhes guarda a edição aberta", () => {
     await user.type(phone, "21988887777");
     await user.click(name);
     expect(name).toHaveValue("Ana Paula Silva");
-    expect(phone).toHaveValue("21988887777");
+    expect(phone).toHaveValue("+55 (21) 98888-7777");
 
     media.resize(to);
     expect(screen.getByLabelText("Nome")).toBe(name);
     expect(screen.getByLabelText("Telefone")).toBe(phone);
     expect(name).toHaveValue("Ana Paula Silva");
-    expect(phone).toHaveValue("21988887777");
+    expect(phone).toHaveValue("+55 (21) 98888-7777");
     expect(name).toHaveFocus();
 
     media.resize(from);
     expect(screen.getByLabelText("Nome")).toBe(name);
     expect(screen.getByLabelText("Telefone")).toBe(phone);
     expect(name).toHaveValue("Ana Paula Silva");
-    expect(phone).toHaveValue("21988887777");
+    expect(phone).toHaveValue("+55 (21) 98888-7777");
     expect(name).toHaveFocus();
   });
 });

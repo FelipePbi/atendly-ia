@@ -10,6 +10,7 @@ import {
   parseParams,
   parseQuery,
 } from "../../lib/http.js";
+import { normalizeBrazilianWhatsappPhone } from "../../lib/phone.js";
 import { requireTenantContext } from "../../lib/tenant-context.js";
 import { internalContext } from "../tenant/context.js";
 import { replyContactPhoto } from "../whatsapp/contact-photo.js";
@@ -53,12 +54,29 @@ const listQuerySchema = z.object({
   status: z.enum(["active", "inactive"]).optional(),
   sort: z.enum(["name", "last", "frequency", "next"]).optional(),
 });
+/**
+ * Telefone digitado pela profissional: só número do Brasil, com DDD. Antes,
+ * "119999" era gravado como veio e "+1 415 555 0100" virava "+5514155550100",
+ * o número de outra pessoa (revisão de 2026-12-25). Vale só para estas rotas:
+ * quem chega pelo WhatsApp ou pela importação não passa por aqui.
+ */
+const customerPhoneSchema = z
+  .string()
+  .trim()
+  .min(6)
+  .max(32)
+  .refine(
+    (value) =>
+      !/^\+(?!55)/u.test(value.replace(/[^\d+]/gu, "")) &&
+      normalizeBrazilianWhatsappPhone(value) !== "",
+    { message: "Informe um telefone do Brasil, com DDD." },
+  );
 // Telefone deixou de ser obrigatório: cliente sem telefone existe (criança,
 // pessoa agendada presencialmente). O que não pode é nascer sem nada.
 const customerSchema = z
   .object({
     name: z.string().trim().min(1).max(200).nullable().optional(),
-    phone: z.string().trim().min(6).max(32).nullable().optional(),
+    phone: customerPhoneSchema.nullable().optional(),
   })
   .refine((value) => Boolean(value.name ?? value.phone), {
     path: ["name"],
@@ -67,7 +85,7 @@ const customerSchema = z
 const customerPatchSchema = z
   .object({
     name: z.string().trim().min(1).max(200).nullable().optional(),
-    phone: z.string().trim().min(6).max(32).nullable().optional(),
+    phone: customerPhoneSchema.nullable().optional(),
     // Desativar tira da lista principal; reativar devolve (2026-10-18).
     active: z.boolean().optional(),
   })

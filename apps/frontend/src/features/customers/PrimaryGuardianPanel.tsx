@@ -6,6 +6,7 @@ import { BffHttpError, type Customer, type CustomerDetail } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { displayPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { matchesPerson } from "@/shared/searchText";
 import { Field } from "@/shared/ui/Field";
 import { ListItem } from "@/shared/ui/ListItem";
 import { Spinner } from "@/shared/ui/Spinner";
@@ -21,10 +22,15 @@ type PrimaryGuardianPanelProps = {
   onChange: (next: Guardian) => void;
 };
 
+/**
+ * Quem propôs ou confirmou, como o cartão do topo diz. O id de quem fez
+ * (`proposedByActor`) é da conta e nunca vai para a tela (revisão de
+ * 2026-12-25: aparecia "Profissional · cmy2x8zev…").
+ */
 const ACTOR_TYPE_LABELS: Record<"AI" | "PROFESSIONAL" | "CUSTOMER", string> = {
-  AI: "IA",
-  CUSTOMER: "Cliente",
-  PROFESSIONAL: "Profissional",
+  AI: "pela IA",
+  CUSTOMER: "pelo cliente",
+  PROFESSIONAL: "por você",
 };
 
 export function PrimaryGuardianPanel({
@@ -55,18 +61,14 @@ export function PrimaryGuardianPanel({
     return () => controller.abort();
   }, [picking]);
 
-  const filtered = useMemo(() => {
-    const pool = (candidates ?? []).filter(
-      (candidate) => candidate.id !== customerId,
-    );
-    const normalized = query.trim().toLocaleLowerCase("pt-BR");
-    if (!normalized) return pool;
-    return pool.filter((candidate) =>
-      `${candidate.name ?? ""} ${candidate.phone ?? ""}`
-        .toLocaleLowerCase("pt-BR")
-        .includes(normalized),
-    );
-  }, [candidates, customerId, query]);
+  const filtered = useMemo(
+    () =>
+      (candidates ?? []).filter(
+        (candidate) =>
+          candidate.id !== customerId && matchesPerson(query, candidate),
+      ),
+    [candidates, customerId, query],
+  );
 
   function openPicker() {
     setError(null);
@@ -235,19 +237,14 @@ export function PrimaryGuardianPanel({
             <div className="directory-timeline-item">
               <strong>Proposto</strong>
               <span>
-                {provenanceLabel(guardian.proposedBy, guardian.proposedByActor)}{" "}
-                em {formatDateTime(guardian.proposedAt)}
+                {provenanceLabel(guardian.proposedBy, guardian.proposedAt)}
               </span>
             </div>
             {guardian.status === "CONFIRMED" && (
               <div className="directory-timeline-item">
                 <strong>Confirmado</strong>
                 <span>
-                  {provenanceLabel(
-                    guardian.confirmedBy,
-                    guardian.confirmedByActor,
-                  )}{" "}
-                  em {formatDateTime(guardian.confirmedAt)}
+                  {provenanceLabel(guardian.confirmedBy, guardian.confirmedAt)}
                 </span>
               </div>
             )}
@@ -292,15 +289,19 @@ export function PrimaryGuardianPanel({
 
 function provenanceLabel(
   actorType: "AI" | "PROFESSIONAL" | "CUSTOMER" | null,
-  actor: string | null,
+  at?: string | null,
 ): string {
-  if (!actorType) return "Não informado";
-  const label = ACTOR_TYPE_LABELS[actorType];
-  return actor ? `${label} · ${actor}` : label;
+  return (
+    [
+      actorType && ACTOR_TYPE_LABELS[actorType],
+      at && `em ${formatDateTime(at)}`,
+    ]
+      .filter(Boolean)
+      .join(" ") || "Não informado"
+  );
 }
 
-function formatDateTime(value?: string | null): string {
-  if (!value) return "Não informado";
+function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",

@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import {
@@ -27,6 +28,7 @@ import {
 import { BrandLoader, BrandMark } from "@/shared/ui/Brand";
 
 import { claimSessionMemory } from "./sessionMemory";
+import { mayBeSignedIn, rememberSignedIn } from "./signedInHint";
 
 type RuntimePhase =
   "authenticated" | "checking" | "error" | "onboarding" | "unauthenticated";
@@ -41,6 +43,8 @@ type ProductRuntimeValue = {
 const ProductRuntimeContext = createContext<ProductRuntimeValue | null>(null);
 
 let registry: BffServiceRegistry | undefined;
+
+const neverChanges = () => () => undefined;
 
 /** Intervalo mínimo entre duas conferências da sessão ao voltar para a aba. */
 const SESSION_RECHECK_MS = 60_000;
@@ -61,6 +65,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
       const nextSession = await getProductServices().auth.session();
       // Outra pessoa ou outro negócio nunca vê o que a sessão anterior leu (D-167).
       claimSessionMemory(`${nextSession.user.id}:${nextSession.tenant.id}`);
+      rememberSignedIn(true);
       // A mesma sessão de antes não troca de objeto: a tela não re-renderiza
       // inteira só porque a sessão foi conferida.
       setSession((current) =>
@@ -75,6 +80,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
     } catch (error: unknown) {
       if (error instanceof BffHttpError && error.status === 401) {
         claimSessionMemory(null);
+        rememberSignedIn(false);
         setSession(null);
         setPhase("unauthenticated");
         return null;
@@ -87,8 +93,14 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
 
   const setUnauthenticated = useCallback(() => {
     claimSessionMemory(null);
+    rememberSignedIn(false);
     setSession(null);
     setPhase("unauthenticated");
+  }, []);
+
+  // O React assumiu a página: o envio dos formulários passa a ser dele.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-ready", "");
   }, []);
 
   // A sessão é lida uma vez ao abrir o app, não a cada mudança de URL
@@ -166,8 +178,20 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
   // logada (pedido de 2026-10-21): o splash cobre a verificação da sessão.
   // Logada, a pessoa segue para dentro sob o mesmo splash; deslogada, o
   // formulário aparece quando a verificação termina.
+  //
+  // Quem nunca entrou neste navegador não espera: o formulário vem no HTML. No
+  // servidor não dá para saber (`null`), então saem o formulário e o splash, e
+  // o CSS esconde o splash quando o `<html>` não tem `data-signed-in`.
+  const signedInBefore = useSyncExternalStore<boolean | null>(
+    neverChanges,
+    mayBeSignedIn,
+    () => null,
+  );
   const checkingAuthPage =
-    isAuthPath(pathname) && (phase === "checking" || waitingForRedirect);
+    isAuthPath(pathname) &&
+    ((phase === "checking" && signedInBefore !== false) || waitingForRedirect);
+  const undecidedAuthPage =
+    isAuthPath(pathname) && phase === "checking" && signedInBefore === null;
   // Primeiro carregamento de uma tela logada (D-168, revisão de 2026-10-12):
   // o splash cobre a verificação da sessão E a primeira leitura da tela, que
   // monta por baixo dele; sai quando ela terminou (a casca arma a saída no
@@ -211,8 +235,13 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
   // recomeçar no meio.
   return (
     <ProductRuntimeContext.Provider value={value}>
-      {holdingScreen ? null : children}
-      {splashShown && <RuntimeLoading leaving={splash.leaving} />}
+      {holdingScreen && !undecidedAuthPage ? null : children}
+      {splashShown && (
+        <RuntimeLoading
+          leaving={splash.leaving}
+          onlyIfSignedIn={undecidedAuthPage}
+        />
+      )}
     </ProductRuntimeContext.Provider>
   );
 }
@@ -227,8 +256,20 @@ export function useProductRuntime(): ProductRuntimeValue {
   return value;
 }
 
-function RuntimeLoading({ leaving = false }: { leaving?: boolean }) {
-  return <BrandLoader label="Verificando seu acesso" leaving={leaving} />;
+function RuntimeLoading({
+  leaving = false,
+  onlyIfSignedIn = false,
+}: {
+  leaving?: boolean;
+  onlyIfSignedIn?: boolean;
+}) {
+  return (
+    <BrandLoader
+      label="Verificando seu acesso"
+      leaving={leaving}
+      onlyIfSignedIn={onlyIfSignedIn}
+    />
+  );
 }
 
 function RuntimeError({ onRetry }: { onRetry: () => void }) {

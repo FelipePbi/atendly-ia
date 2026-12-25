@@ -147,6 +147,7 @@ export function BrandLoader({
   inline = false,
   label,
   leaving = false,
+  onlyIfSignedIn = false,
 }: {
   /**
    * Dentro da área do conteúdo, com a casca (sidebar, barras) à vista: o
@@ -156,11 +157,14 @@ export function BrandLoader({
   inline?: boolean;
   label: string;
   leaving?: boolean;
+  /** Só aparece quando o `<html>` tem `data-signed-in` (HTML do servidor). */
+  onlyIfSignedIn?: boolean;
 }) {
   return (
     <div
       className={[
         "brand-loader-screen",
+        onlyIfSignedIn && "is-if-signed-in",
         inline && "is-inline",
         leaving && "is-leaving",
       ]

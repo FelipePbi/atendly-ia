@@ -54,6 +54,7 @@ beforeEach(() => {
   replace.mockReset();
   session.mockReset();
   resetSplashForTests();
+  window.localStorage.setItem("avenly:signed-in", "1");
 });
 
 describe("login acessado de fora", () => {
@@ -73,6 +74,31 @@ describe("login acessado de fora", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/inicio"));
     expect(screen.queryByRole("form", { name: "Entrar" })).toBeNull();
     expect(screen.getByText("Verificando seu acesso")).toBeInTheDocument();
+  });
+
+  // Revisão de 2026-12-25: quem nunca entrou esperava a verificação da sessão
+  // para ver o formulário, até um segundo no celular.
+  test("quem nunca entrou neste navegador vê o formulário na hora", () => {
+    window.localStorage.removeItem("avenly:signed-in");
+    session.mockReturnValue(new Promise<Session>(() => undefined));
+    render(app());
+
+    expect(screen.getByRole("form", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.queryByText("Verificando seu acesso")).toBeNull();
+  });
+
+  test("sair ou ter a sessão vencida apaga a pista", async () => {
+    session.mockRejectedValue(
+      new BffHttpError({
+        code: "UNAUTHENTICATED",
+        message: "Sem sessão",
+        requestId: "r-1",
+        status: 401,
+      }),
+    );
+    render(app());
+    await screen.findByRole("form", { name: "Entrar" });
+    expect(window.localStorage.getItem("avenly:signed-in")).toBeNull();
   });
 
   test("deslogada: o formulário aparece depois da verificação", async () => {

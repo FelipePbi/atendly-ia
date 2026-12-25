@@ -6,6 +6,7 @@ import { z } from "zod";
 import { AiOrchestratorClient } from "../../clients/ai-orchestrator/index.js";
 import { EvolutionClient } from "../../clients/evolution/index.js";
 import { resolveAiConversationStyle } from "../../lib/ai-conversation-style.js";
+import { businessContextPayload } from "../../lib/business-profile.js";
 import { AppError } from "../../lib/errors.js";
 import { dataResponse, parseBody, parseQuery } from "../../lib/http.js";
 import { credentialKeysConfigured } from "../../lib/instance-credentials.js";
@@ -468,10 +469,10 @@ async function provisionChannel(
   await ai.updateTenantConfig(internalContext(request), {
     enabled: settings.enabled,
     tone: resolveAiConversationStyle(settings.tone),
-    businessContext: {
-      businessName: businessProfile.businessName,
-      timezone: businessProfile.timezone,
-    },
+    // O contexto inteiro, como em Configuracoes e na ativacao: ate 2026-12-25
+    // reconectar mandava so nome e fuso, e a IA ligada perdia endereco,
+    // segmento e modalidades.
+    businessContext: businessContextPayload(businessProfile),
   });
 }
 

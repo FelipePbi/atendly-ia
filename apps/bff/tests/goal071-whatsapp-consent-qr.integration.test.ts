@@ -27,6 +27,7 @@ interface UpstreamCall {
   path: string;
   port: string;
   apikey: string | null;
+  body?: unknown;
 }
 
 let calls: UpstreamCall[] = [];
@@ -59,6 +60,7 @@ function stubUpstream(handlers: {
         path: url.pathname,
         port: url.port,
         apikey: request.headers.get("apikey"),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
       };
       calls.push(call);
 
@@ -300,6 +302,60 @@ describe.skipIf(!RUN_INTEGRATION)(
         where: { userId: owner.userId },
       });
       expect(row?.qrcode).toBe("qr-consent071-1");
+    });
+
+    // Achado de 2026-12-25: conectar ou reconectar mandava à IA só nome e fuso.
+    // A cópia que a IA usa perdia endereço, segmento e modalidades.
+    it("connect leva o contexto inteiro do negócio para a IA", async () => {
+      const owner = await business("consent071-context");
+      await getPrisma().businessProfile.upsert({
+        where: { tenantId: owner.tenantId },
+        create: {
+          tenantId: owner.tenantId,
+          address: "Rua das Flores, 12",
+          businessName: "Studio Bela",
+          category: "Unhas",
+          modalities: ["ON_SITE"],
+        },
+        update: {
+          address: "Rua das Flores, 12",
+          businessName: "Studio Bela",
+          category: "Unhas",
+          modalities: ["ON_SITE"],
+        },
+      });
+      const bodies: unknown[] = [];
+      stubUpstream({
+        evolutionCreate: evolutionCreated(
+          "context071-remote",
+          "context071_ok",
+          "wa_tok_context071",
+        ),
+        evolutionConnect: () => jsonResponse({ data: {} }),
+        evolutionQr: evolutionQrOnce("qr-context071-1"),
+        aiChannel: aiOk(),
+        aiTenantConfig: (call) => {
+          bodies.push(call.body);
+          return jsonResponse({ ok: true, config: null });
+        },
+      });
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/whatsapp/connect",
+        headers: browserMutation(owner),
+        payload: { mode: "QR", consentAccepted: true },
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(bodies[0]).toMatchObject({
+        businessContext: {
+          address: "Rua das Flores, 12",
+          businessName: "Studio Bela",
+          modalities: ["ON_SITE"],
+          segment: "Unhas",
+        },
+      });
     });
   },
 );

@@ -20,6 +20,7 @@ import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
 import { runViewTransition } from "@/shared/motion/viewTransition";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import {
   type HexColor,
   isHexColor,
@@ -58,7 +59,6 @@ import {
 } from "./ServiceList";
 import { ServicePriceSheet } from "./ServicePriceSheet";
 import { ServiceRecurrenceSheet } from "./ServiceRecurrenceSheet";
-import { useLeaveGuard } from "./useLeaveGuard";
 
 const priceTypeOptions: Array<{
   value: Service["priceType"];
@@ -282,7 +282,11 @@ export function ServiceForm({
     edit &&
     service !== null &&
     (service.needsReview || service.durationMinutes === null);
-  const guard = useLeaveGuard(dirty, "/servicos");
+  const guard = useLeaveGuard(
+    dirty,
+    "/servicos",
+    "O que você mudou neste serviço vai ser perdido.",
+  );
 
   // O erro aparece onde a pessoa está olhando: com os blocos já abertos, o
   // primeiro campo com problema recebe o foco e vem para a tela.

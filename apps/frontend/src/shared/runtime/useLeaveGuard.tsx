@@ -20,11 +20,14 @@ import { Dialog } from "@/shared/ui/Dialog";
  * recarregar ou fechar usa o aviso do navegador; e o voltar gasta uma entrada
  * repetida do histórico, posta aqui de propósito, em vez de sair da tela.
  *
- * `leave` sai sem perguntar (depois de salvar), tirando essa entrada antes.
+ * `leave` sai sem perguntar (depois de salvar), tirando essa entrada antes. Se
+ * a tela salva e continua aberta, basta `active` virar falso: a entrada
+ * repetida sai junto, e o próximo voltar já volta de verdade.
  */
 export function useLeaveGuard(
   active: boolean,
   fallbackHref: string,
+  lost = "O que você mudou aqui vai ser perdido.",
 ): { dialog: ReactNode; leave: (go: () => void) => void } {
   const router = useRouter();
   const [pending, setPending] = useState<{ go: () => void } | null>(null);
@@ -52,6 +55,15 @@ export function useLeaveGuard(
   useEffect(() => {
     if (!active) {
       leaving.current = false;
+      if (holding.current) {
+        holding.current = false;
+        window.addEventListener(
+          "popstate",
+          (event) => event.stopImmediatePropagation(),
+          { capture: true, once: true },
+        );
+        window.history.back();
+      }
       return;
     }
     function hold() {
@@ -118,7 +130,7 @@ export function useLeaveGuard(
   return {
     dialog: (
       <Dialog onClose={stay} open={pending !== null} title="Sair sem salvar?">
-        <p>O que você mudou neste serviço vai ser perdido.</p>
+        <p>{lost}</p>
         <div className="modal-actions">
           <button className="btn btn-secondary" type="button" onClick={stay}>
             Continuar editando

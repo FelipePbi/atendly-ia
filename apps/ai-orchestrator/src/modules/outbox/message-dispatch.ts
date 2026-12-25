@@ -112,6 +112,11 @@ export function splitAiReplyIntoParts(text: string): string[] {
     const paragraph = raw.trim();
     if (!paragraph) continue;
     const previous = blocks.at(-1);
+    // Paragrafo so de emoji nao vira balao: "Oii, tudo bem?", "😊".
+    if (previous !== undefined && !/[\p{L}\p{N}]/u.test(paragraph)) {
+      blocks[blocks.length - 1] = `${previous} ${paragraph}`;
+      continue;
+    }
     if (
       previous !== undefined &&
       (LIST_ITEM_LINE.test(paragraph) || previous.endsWith(":"))
@@ -131,7 +136,9 @@ function splitOpening(block: string): string[] {
   if (!match) return [block];
   const opening = match[1].trim();
   const rest = match[2].trim();
-  if (!rest || /:\/\/|www\./iu.test(opening)) return [block];
+  if (!/[\p{L}\p{N}]/u.test(rest) || /:\/\/|www\./iu.test(opening)) {
+    return [block];
+  }
   const words = opening.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
   if (words === 0 || words > OPENING_MAX_WORDS) return [block];
   return [opening, rest];

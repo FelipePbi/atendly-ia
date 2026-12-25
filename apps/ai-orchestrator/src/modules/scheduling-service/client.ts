@@ -244,6 +244,18 @@ const reminderConfirmationSettingsSchema = z.object({
 const customerChangePolicySchema = z.object({
   customerChangeMinNoticeMinutes: z.number().int(),
 });
+// Recorte do mesmo endpoint: so a grade semanal, para a IA saber dizer "nesse
+// dia nao atendemos" e "atendemos ate as 18h".
+const weeklyHoursSchema = z.object({
+  rules: z.array(
+    z.object({
+      dayOfWeek: z.number().int().min(0).max(6),
+      startTime: z.string(),
+      endTime: z.string(),
+      active: z.boolean(),
+    }),
+  ),
+});
 // Recorte do snapshot de ciclo de vida do atendimento. `status`,
 // `completedAt` e `noShowAt` sao decodificados nao porque a confirmacao os
 // mude, mas justamente porque ela nao pode muda-los: sem le-los nao ha como
@@ -266,8 +278,8 @@ const DEFAULT_APPOINTMENT_LOOKUP_DAYS = 90;
  */
 const AVAILABILITY_FETCH_MAX_SLOTS = 100;
 /** Dias com horario na oferta e horarios por dia (comeco, meio e fim). */
-const OFFER_MAX_DAYS = 5;
-const OFFER_SLOTS_PER_DAY = 3;
+export const OFFER_MAX_DAYS = 5;
+export const OFFER_SLOTS_PER_DAY = 3;
 /**
  * Pedido de um dia so (ou dois) tambem fica em 3: com 6 a IA repassava todos
  * ("9h, 9h30, 10h, 11h, 15h ou 15h30"), mesmo com o prompt pedindo no maximo
@@ -447,6 +459,13 @@ export interface SchedulingGateway {
   getCustomerChangePolicy(
     context?: SchedulingRequestContext,
   ): Promise<CustomerChangePolicy>;
+  /**
+   * Grade semanal do negocio. Opcional na porta: sem ela, a IA so nao explica
+   * o motivo de um dia sem horario.
+   */
+  getWeeklyHours?(
+    context?: SchedulingRequestContext,
+  ): Promise<WeeklyHoursRange[]>;
 }
 
 export class SchedulingClient implements SchedulingGateway {
@@ -495,6 +514,7 @@ export class SchedulingClient implements SchedulingGateway {
       slotSchema.array(),
       { context },
     );
+    if (options?.allSlots) return slots;
     return spreadSlotsAcrossDays(slots, {
       maxDays: OFFER_MAX_DAYS,
       perDay:
@@ -985,6 +1005,24 @@ export class SchedulingClient implements SchedulingGateway {
     return { minNoticeMinutes: settings.customerChangeMinNoticeMinutes };
   }
 
+  /** Grade semanal vigente (dias e faixas de atendimento). So leitura. */
+  async getWeeklyHours(
+    context?: SchedulingRequestContext,
+  ): Promise<WeeklyHoursRange[]> {
+    const settings = await this.request(
+      "/internal/availability-settings",
+      weeklyHoursSchema,
+      { context },
+    );
+    return settings.rules
+      .filter((rule) => rule.active)
+      .map(({ dayOfWeek, startTime, endTime }) => ({
+        dayOfWeek,
+        startTime,
+        endTime,
+      }));
+  }
+
   private async request<TSchema extends z.ZodType>(
     path: string,
     schema: TSchema,
@@ -1230,6 +1268,21 @@ function extractUpstreamError(value: unknown): {
 export interface AvailabilityQueryOptions {
   /** Dias a partir de `startDate` (1 a 14); sem ele, 14. */
   days?: number;
+  /**
+   * Todos os horarios que o motor devolveu, sem espalhar pela oferta. Quem
+   * pede precisa conferir um horario ou turno dito pela cliente: com a oferta
+   * ja reduzida a 3 por dia, "tem as 16h?" era respondido com "tenho as 9h,
+   * 13h ou 17h" mesmo com as 16h livres (bateria de 2026-12-25).
+   */
+  allSlots?: boolean;
+}
+
+/** Faixa semanal de atendimento, como a profissional configurou. */
+export interface WeeklyHoursRange {
+  /** 0 domingo a 6 sabado. */
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
 }
 
 /**

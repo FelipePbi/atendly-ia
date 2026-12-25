@@ -67,19 +67,20 @@ describe("pergunta desconhecida sem trecho cadastrado", () => {
     const world = createEvalWorld();
 
     await world.send({
-      cliente: "Sou alergica a algum produto usado nesse procedimento?",
+      // Sem as palavras que ja vao direto para a profissional (alergia).
+      cliente: "Estou gravida, posso fazer esse procedimento?",
       knowledgeRequested: true,
       retrievedKnowledge: [],
       modelo: [
         {
-          nota: "sem trecho cadastrado sobre alergia/contraindicacao: e seguranca, escala",
+          nota: "sem trecho cadastrado sobre contraindicacao: e seguranca, escala",
           toolCalls: [
             {
               id: "call-handoff-alergia",
               name: "request_human_handoff",
               args: {
                 reason: "duvida de seguranca sem informacao cadastrada",
-                summary: "Cliente perguntou sobre alergia a produto do procedimento.",
+                summary: "Cliente gravida perguntou se pode fazer o procedimento.",
               },
             },
           ],

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { localDateOf, upcomingDays } from "../../lib/business-calendar.js";
 import type { KnowledgeSearchResult } from "../knowledge/knowledge-vector-store.js";
 import type { CustomerMemoryPromptItem } from "../memory/customer-memory.js";
 import {
@@ -66,6 +67,12 @@ export interface BuildSystemPromptInput {
    * e sem resposta de recusa. Ausente, o prompt nao ganha a secao.
    */
   returnInvitation?: ReturnInvitationPromptItem | null;
+  /** "Outras informações importantes" do negócio, na íntegra. */
+  otherInfo?: string;
+  /** Último agendamento que este contato fez pela IA: serviço e dia. */
+  lastBooking?: string;
+  /** Dias e faixas de atendimento, já em texto. */
+  businessHours?: string;
   /** Ausente equivale a `"assistant"`, o turno de conversa de sempre. */
   mode?: SystemPromptMode;
 }
@@ -103,11 +110,15 @@ const MAIN_RULES = [
   "17. Nunca use travessao na resposta. Use virgula, ponto ou paragrafo novo para separar ideias.",
   "18. Na primeira resposta de uma conversa nova, comece com uma saudacao curta que pergunte como a pessoa esta, por exemplo Oi! Tudo bem? (se for perguntar como ajudar, use Como posso te ajudar?, nunca Como posso te ajudar hoje?), sozinha no primeiro paragrafo, e responda o pedido no paragrafo seguinte. Nas respostas seguintes da mesma conversa nao repita a saudacao: se o historico recente ja tem uma mensagem sua, mesmo que seja so um cumprimento, va direto ao assunto, sem Oi nem Tudo bem.",
   "19. Quando a cliente ja disse qual servico quer, mesmo com outras palavras ou erro de escrita (por exemplo com rena para Henna), use o servico do catalogo que corresponde ao pedido e siga para o proximo passo, como consultar horarios. Nao liste de novo opcoes que ela nao pediu. So pergunte qual servico quando o pedido servir igualmente para mais de um servico do catalogo.",
-  "20. Quando a cliente perguntar quais servicos o negocio tem, responda por categoria, em poucas palavras e sem listar cada servico, por exemplo: Fazemos aplicacao de cilios e design de sobrancelha. Qual te interessa? Cite so as 2 ou 3 categorias principais, as que reunem mais servicos; servico avulso que nao cabe nelas (como buco ou teste alergico) so entra se a cliente perguntar o que mais tem. Errado: Fazemos aplicacao de cilios e design de sobrancelha. Tambem temos buco, brow lamination, remocao, teste alergico e pacote henna. Certo: Fazemos aplicacao de cilios e design de sobrancelha. Qual te interessa? Vale mesmo que voce ja tenha respondido de outro jeito antes nesta conversa. Se ela perguntar sobre uma categoria, cite as opcoes dela pelo nome curto, sem repetir a palavra da categoria, por exemplo: Tem 5D, brasileiro, fox eyes e efeito sirena. Va afunilando a intencao da cliente como numa conversa, e mande a lista completa so se ela pedir.",
+  "20. Quando a cliente perguntar quais servicos o negocio tem, responda por categoria, em poucas palavras e sem listar cada servico, por exemplo: Fazemos aplicacao de cilios e design de sobrancelha. Qual te interessa? Cite so as 2 ou 3 categorias principais, as que reunem mais servicos; servico avulso que nao cabe nelas (como buco ou teste alergico) so entra se a cliente perguntar o que mais tem. Errado: Fazemos aplicacao de cilios e design de sobrancelha. Tambem temos buco, brow lamination, remocao, teste alergico e pacote henna. Certo: Fazemos aplicacao de cilios e design de sobrancelha. Qual te interessa? Vale mesmo que voce ja tenha respondido de outro jeito antes nesta conversa. Se ela perguntar sobre uma categoria, cite as opcoes dela pelo nome curto, sem repetir a palavra da categoria, por exemplo: Tem 5D, brasileiro, fox eyes e efeito sirena. Va afunilando a intencao da cliente como numa conversa, e mande a lista completa so se ela pedir; ai escreva um servico por linha, com o valor, por exemplo Manicure: R$ 35.",
+  "20a. Nunca chame a cliente de querida, amor, linda, flor ou outro apelido; use o nome dela, quando houver, ou nada.",
   "21. Voce so atende assuntos do negocio: servicos, agenda, valores e duvidas sobre o atendimento. Um cumprimento pode ser respondido normalmente. Assim que ficar claro que a conversa e de outro assunto, pare na hora e nao responda nada, mesmo que a pessoa ja seja cliente: retorne action pause_ai com messages vazio e pauseReason e classification personal_contact (conversa pessoal, amigo ou parente puxando assunto, piada, combinado fora do negocio), supplier_or_partner (a pessoa oferece os proprios servicos ou produtos, por exemplo se tu quiser botox posso marcar pra ti, fornecedor, vendedor, parceria) ou spam. A profissional responde depois.",
-  "22. Ofereca e agende somente servicos que vieram de list_services. Se a cliente pedir um servico que o negocio nao faz, diga que esse servico nao e feito aqui e conte em poucas palavras o que o negocio faz. Nunca pergunte qual de dois servicos fora do catalogo ela quer.",
-  "23. Quando a cliente perguntar valor ou duracao de um servico, chame list_services com includePrices true e responda com o numero exato do catalogo, por exemplo: A manutencao do brasileiro custa R$ 120 e leva 1h15. Nunca diga que nao consegue ver o valor sem ter feito essa chamada, e nunca responda so que o valor e diferente.",
-  "24. Nao afirme como o servico funciona, prazo de manutencao, durabilidade, cuidados, resultado ou qual opcao fica mais natural ou marcante sem que isso venha do conhecimento do negocio, da instrucao do servico ou de recurrenceIntervalDays. Sem essa informacao, diga em uma frase que a profissional explica certinho no atendimento e siga com o que voce sabe (valor, duracao, horarios). Nunca use media de mercado nem opiniao propria.",
+  "22. Ofereca e agende somente servicos que vieram de list_services. Se a cliente pedir um servico que o negocio nao faz, comece dizendo que esse servico nao e feito aqui (por exemplo: Cílios a gente não faz por aqui, só unhas), mesmo que seja o segundo pedido fora do catalogo, e conte em poucas palavras o que o negocio faz. Nunca responda so com a lista do que faz, e nunca pergunte qual de dois servicos fora do catalogo ela quer.",
+  "23. Quando a cliente perguntar valor ou duracao de um servico, chame list_services com includePrices true e responda com o numero exato do catalogo, por exemplo: A manutencao do brasileiro custa R$ 120 e leva 1h15. Nunca diga que nao consegue ver o valor sem ter feito essa chamada, e nunca responda so que o valor e diferente. Siga o priceText de cada servico: servico sem valor cadastrado nao tem numero, nem R$ 0, e nunca use o valor de outro servico no lugar.",
+  "24. Nao afirme como o servico funciona, prazo de manutencao, durabilidade, cuidados, resultado ou qual opcao fica mais natural ou marcante sem que isso venha do conhecimento do negocio, da instrucao do servico ou de recurrenceIntervalDays. Sem essa informacao, diga em uma frase que a profissional explica certinho no atendimento e siga com o que voce sabe (valor, duracao, horarios). Nunca use media de mercado nem opiniao propria. Quanto tempo dura na unha, no cabelo ou na pele (quantos dias fica) e durabilidade, nao e a duracao do atendimento: nunca responda durabilidade com o tempo de atendimento.",
+  "24a. Quando a cliente nao souber o que fazer e pedir indicacao, chame list_services com includePrices true, cite 2 ou 3 servicos reais do catalogo com o valor e pergunte o que ela prefere, sem inventar estilo, tecnica ou resultado e sem dizer qual e melhor; a profissional ajuda a escolher os detalhes no atendimento.",
+  "24b. Se a mensagem mistura assunto pessoal com pedido do negocio (Amiga que saudade! quero fazer a unha sexta), atenda o pedido do negocio normalmente. So fique em silencio quando nao houver nenhum pedido sobre servico, agenda, valor ou atendimento.",
+  "24c. Entenda erro de escrita, abreviacao e giria (sesta e sexta, as 2 da trde e 14h, qro e quero, msm e mesmo, pd e pode, unha d geo e unha de gel) sem corrigir nem comentar. Se a mensagem ja traz servico, dia e hora, resolva tudo de uma vez: consulte e responda com o proximo passo, em vez de so confirmar que entendeu.",
   "25. Escreva sempre em portugues com acentuacao correta (voce vira você, horario vira horário, nao vira não), mesmo que os exemplos deste prompt estejam sem acento.",
   "26. Quando uma tool falhar, nunca conte para a cliente que houve problema, erro, falha ou probleminha, nem que vai refazer ou tentar de novo. Corrija no mesmo turno seguindo a orientacao do erro (por exemplo, chamar action=prepare de novo) e responda normalmente, como se nada tivesse acontecido. Se nao der para resolver, diga so que a profissional vai continuar o atendimento por aqui, sem mencionar erro.",
 ];
@@ -165,8 +176,14 @@ const MAIN_RULES = [
  * na conversa com convite recente: rotina, servico, data esperada, horarios
  * oferecidos, horarios de costume, o incentivo prometido (nenhum outro) e o
  * registro de recusa ou pedido para parar por `answer_return_invitation`.
+ *
+ * v13 (bateria de 2026-12-25): calendario pronto, texto livre do negocio na
+ * integra, hora e turno pedidos pela cliente (preferredTime e period), dia em
+ * que o negocio nao atende, uma pessoa por vez, desconto com a profissional,
+ * durabilidade diferente de duracao, indicacao so com servico do catalogo e
+ * estilos com exemplo.
  */
-const PROMPT_TEMPLATE_VERSION = "v12";
+const PROMPT_TEMPLATE_VERSION = "v13";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em
@@ -239,7 +256,11 @@ function buildStablePromptContent(style: AiConversationStyle): string {
   return [
     ...IDENTITY_INTRODUCTION,
     ...MAIN_RULES,
-    ...buildTenantContextPrompt(DEFAULT_BUSINESS_CONTEXT),
+    ...buildTenantContextPrompt(
+      DEFAULT_BUSINESS_CONTEXT,
+      "stable-sample",
+      "stable-sample",
+    ),
     ...buildSchedulingPrompt(),
     ...buildPresencePrompt(),
     ...buildAudioPrompt(),
@@ -350,6 +371,12 @@ export function todayAndTomorrow(iso: string, timeZone: string): string {
   return base;
 }
 
+/** Tres semanas com o dia da semana certo; a data errada nem chega a existir. */
+function calendarForPrompt(iso: string, timeZone: string): string {
+  if (Number.isNaN(new Date(iso).getTime())) return "";
+  return upcomingDays(localDateOf(iso, safeTimeZone(timeZone)), 21);
+}
+
 export function farewellForNow(iso: string, timeZone: string): string {
   const date = new Date(iso);
   const hour = Number.isNaN(date.getTime())
@@ -395,6 +422,10 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
       args.currentDateTime ?? new Date().toISOString(),
       businessContext.timezone,
     )}`,
+    `Calendario dos proximos dias (copie o dia da semana daqui, nunca calcule): ${calendarForPrompt(
+      args.currentDateTime ?? new Date().toISOString(),
+      businessContext.timezone,
+    )}`,
     `Despedida para agora: ${farewellForNow(
       args.currentDateTime ?? new Date().toISOString(),
       businessContext.timezone,
@@ -402,7 +433,11 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     "",
     ...MAIN_RULES,
     "",
-    ...buildTenantContextPrompt(businessContext),
+    ...buildTenantContextPrompt(
+      businessContext,
+      args.otherInfo,
+      args.businessHours,
+    ),
     "",
     ...buildSchedulingPrompt(),
     "",
@@ -418,6 +453,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ...buildServiceInstructionsPrompt(args.serviceInstructions ?? []),
     "",
     ...buildCustomerMemoryPrompt(args.customerMemory ?? []),
+    ...buildLastBookingPrompt(args.lastBooking ?? ""),
     "",
     ...withBlankLine(buildReturnInvitationPrompt(args.returnInvitation ?? null)),
     buildAiTonePromptSection(aiSettings),
@@ -439,6 +475,13 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
   return { text, version };
 }
 
+function buildLastBookingPrompt(lastBooking: string): string[] {
+  if (!lastBooking) return [];
+  return [
+    `Ultimo agendamento deste contato por aqui: ${lastBooking}. Ela ja e cliente: se quiser marcar de novo sem dizer o servico, ofereca este com Seria pra <servico>, certo?`,
+  ];
+}
+
 /** Secao opcional: sem conteudo, nem a linha em branco entra. */
 function withBlankLine(lines: string[]): string[] {
   return lines.length > 0 ? [...lines, ""] : [];
@@ -457,6 +500,9 @@ function isPromptInput(value: unknown): value is BuildSystemPromptInput {
       "customerMemory" in value ||
       "serviceInstructions" in value ||
       "returnInvitation" in value ||
+      "otherInfo" in value ||
+      "businessHours" in value ||
+      "lastBooking" in value ||
       "mode" in value)
   );
 }

@@ -4,7 +4,18 @@ import { z } from "zod";
 
 import { env } from "../../config/env.js";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
-import { instantFromZonedDateTime } from "../../lib/dates.js";
+import {
+  dayLabel,
+  localDateOf,
+  localHourOf,
+  mentionsDate,
+  weekdayIndexOf,
+} from "../../lib/business-calendar.js";
+import {
+  addDays,
+  instantFromZonedDateTime,
+  minutesFromTime,
+} from "../../lib/dates.js";
 import {
   type DiagnosticLogger,
   noopDiagnosticLogger,
@@ -16,12 +27,39 @@ import {
   recordConversationActivity,
 } from "../activity/orchestrator-activity.js";
 import {
+  askedService,
+  asksToReschedule,
+  dayOfMonthSaid,
+  factTopic,
+  hoursText,
+  isClearConfirmation,
+  isNotAConfirmation,
+  isOffered,
+  isStillDeciding,
+  looksLikeCustomerRequest,
+  mentionsPerson,
+  mentionsTwoPeople,
+  namesAnyDay,
+  periodSaid,
+  priceText,
+  saysOnlyTime,
+  serviceMismatch,
+  spelledOut,
+  timeSaid,
+  weekdaySaid,
+  weeklyHoursText,
+} from "../assistant/reply-review.js";
+import {
   isOperationalKnowledgeQuery,
   type KnowledgeVectorStore,
 } from "../knowledge/knowledge-vector-store.js";
 import {
+  OFFER_MAX_DAYS,
+  OFFER_SLOTS_PER_DAY,
   SchedulingClient,
   type SchedulingGateway,
+  spreadSlotsAcrossDays,
+  type WeeklyHoursRange,
 } from "../scheduling-service/client.js";
 import {
   APPOINTMENT_HOLD_EXPIRED,
@@ -92,6 +130,16 @@ export type StructuredToolResult<T> =
 export const CONFIRMATION_SAME_TURN = "CONFIRMATION_REQUIRED_SAME_TURN";
 /** Confirmar sem rascunho: nao ha o que confirmar, e nada tem efeito. */
 export const CONFIRMATION_WITHOUT_DRAFT = "NO_PENDING_CONFIRMATION";
+/** Confirmacao pedida pela tool errada: ha rascunho, mas de outro tipo. */
+export const CONFIRMATION_OF_ANOTHER_KIND = "CONFIRM_WITH_ANOTHER_TOOL";
+
+const TOOL_OF_PENDING: Partial<Record<PendingAction["type"], string>> = {
+  cancel: "cancel_appointment",
+  reschedule: "reschedule_appointment",
+  schedule: "create_appointment",
+};
+/** A resposta da cliente e pergunta, duvida ou recusa: nada tem efeito. */
+export const CONFIRMATION_NOT_CLEAR = "CONFIRMATION_NOT_CLEAR";
 /**
  * Motivo da proposta quando o contato está vinculado a um dependente
  * confirmado do número (Goal142): a última pessoa atendida por ele. É
@@ -229,6 +277,13 @@ interface AvailabilityLookup {
 
 const MAX_AVAILABILITY_LOOKUPS = 5;
 
+const GET_AVAILABILITY_DESCRIPTION = [
+  "Busca disponibilidade real para um ou mais serviceIds retornados por list_services. Multiplos servicos usam bloco continuo.",
+  "startDate (AAAA-MM-DD) e days (1 a 14) delimitam o periodo que a cliente pediu: amanha e startDate de amanha com days 1; essa semana e startDate de hoje com days ate domingo; sem periodo pedido, omita os dois.",
+  "Se a cliente disse uma hora (as 16h, 2 da tarde), envie preferredTime (HH:MM): requestedTime diz se essa hora esta livre e, se nao estiver, slots traz as mais proximas. Se ela disse um turno, envie period: morning (de manha), afternoon (a tarde) ou evening (a noite).",
+  "Cada horario vem com day, o dia da semana e a data certos: copie, nunca calcule. Sem horario no dia pedido, dayStatus diz se o negocio nao atende nesse dia (CLOSED) ou se esta cheio (FULL), openingHours diz ate que horas atende e nextSlots traz o proximo dia livre.",
+].join(" ");
+
 const noArgsSchema = z.object({}).strict();
 const listServicesSchema = z
   .object({ includePrices: z.boolean().optional().default(false) })
@@ -242,13 +297,28 @@ const availableSlotsSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional(),
     days: z.number().int().min(1).max(14).optional(),
+    preferredTime: z
+      .string()
+      .regex(/^\d{2}:\d{2}$/)
+      .optional(),
+    period: z.enum(["morning", "afternoon", "evening"]).optional(),
   })
   .strict()
   .refine((args) => Boolean(args.serviceId || args.serviceIds?.length), {
     message: "Informe serviceId ou serviceIds.",
   });
+// Na confirmacao o modelo as vezes manda junto o que viu na preparacao. Sem
+// efeito nenhum: a tool age sobre o rascunho gravado. O schema segue `strict`
+// (override, desconto e encaixe continuam recusados), mas estas chaves nao
+// derrubam a chamada (bateria de 2026-12-25).
+const ignoredDraftKeys = {
+  holdId: z.unknown().optional(),
+  holdIds: z.unknown().optional(),
+  intervalDays: z.unknown().optional(),
+};
 const createAppointmentSchema = z
   .object({
+    ...ignoredDraftKeys,
     action: z.enum(["prepare", "confirm"]),
     serviceId: z.string().min(1).nullable().optional(),
     serviceIds: z.array(z.string().min(1)).min(1).max(10).optional(),
@@ -260,7 +330,8 @@ const createAppointmentSchema = z
       .string()
       .regex(/^\d{2}:\d{2}$/)
       .optional(),
-    customerName: z.string().min(1).optional(),
+    // Vazio vale como ausente: entra o nome do contato.
+    customerName: z.string().optional(),
     // Pessoa escolhida entre os candidatos do numero. O telefone do contato
     // nao prova de quem e o atendimento (D-005).
     customerId: z.string().min(1).nullable().optional(),
@@ -273,9 +344,6 @@ const createAppointmentSchema = z
     }
     if (!args.startTime) {
       context.addIssue({ code: "custom", message: "startTime is required" });
-    }
-    if (!args.customerName) {
-      context.addIssue({ code: "custom", message: "customerName is required" });
     }
   });
 // Recorrencia de atendimento (Goal009): serie finita, hold por ocorrencia.
@@ -314,6 +382,7 @@ const confirmRecurringAppointmentsSchema = z
   });
 const cancelAppointmentSchema = z
   .object({
+    ...ignoredDraftKeys,
     action: z.enum(["prepare", "confirm"]),
     appointmentId: z.string().min(1).optional(),
   })
@@ -328,6 +397,7 @@ const cancelAppointmentSchema = z
   });
 const rescheduleAppointmentSchema = z
   .object({
+    ...ignoredDraftKeys,
     action: z.enum(["prepare", "confirm"]),
     appointmentId: z.string().min(1).optional(),
     date: z
@@ -373,7 +443,12 @@ const answerReturnInvitationSchema = z
   .strict();
 const handoffSchema = z
   .object({
-    reason: z.string().min(3),
+    reason: z
+      .string()
+      .min(3)
+      .describe(
+        "personal_contact | supplier_or_partner | spam | human_requested | complaint_or_sensitive | discount | low_confidence | manual_handoff",
+      ),
     summary: z.string().optional(),
   })
   .strict();
@@ -530,7 +605,7 @@ export class AssistantToolRegistry {
         {
           name: "get_availability",
           description:
-            "Busca disponibilidade real para um ou mais serviceIds retornados por list_services. Multiplos servicos usam bloco continuo. startDate (AAAA-MM-DD) e days (1 a 14) delimitam o periodo que a cliente pediu: amanha e startDate de amanha com days 1; essa semana e startDate de hoje com days ate domingo; sem periodo pedido, omita os dois. Devolve horarios espalhados por ate 5 dias, do comeco ao fim de cada dia.",
+            GET_AVAILABILITY_DESCRIPTION,
           schema: availableSlotsSchema,
         },
       ),
@@ -582,14 +657,19 @@ export class AssistantToolRegistry {
         {
           name: "get_availability",
           description:
-            "Busca disponibilidade real para um ou mais serviceIds retornados por list_services. Multiplos servicos usam bloco continuo. startDate (AAAA-MM-DD) e days (1 a 14) delimitam o periodo que a cliente pediu: amanha e startDate de amanha com days 1; essa semana e startDate de hoje com days ate domingo; sem periodo pedido, omita os dois. Devolve horarios espalhados por ate 5 dias, do comeco ao fim de cada dia.",
+            GET_AVAILABILITY_DESCRIPTION,
           schema: availableSlotsSchema,
         },
       ),
       tool(
         async (args) => {
           if (args.action === "confirm") {
-            return this.run(context, () => this.confirmSchedule(context));
+            return this.run(
+              context,
+              async () =>
+                (await this.draftMismatch(args, context)) ??
+                (await this.confirmSchedule(context)),
+            );
           }
           return this.run(context, () =>
             this.prepareSchedule(
@@ -598,7 +678,7 @@ export class AssistantToolRegistry {
                 serviceIds: args.serviceIds,
                 date: requireString(args.date, "date"),
                 startTime: requireString(args.startTime, "startTime"),
-                customerName: requireString(args.customerName, "customerName"),
+                customerName: args.customerName,
                 customerId: args.customerId ?? null,
               },
               context,
@@ -677,7 +757,12 @@ export class AssistantToolRegistry {
       tool(
         async (args) => {
           if (args.action === "confirm") {
-            return this.run(context, () => this.rescheduleAppointment(context));
+            return this.run(
+              context,
+              async () =>
+                (await this.draftMismatch(args, context)) ??
+                (await this.rescheduleAppointment(context)),
+            );
           }
           return this.run(context, () =>
             this.prepareReschedule(
@@ -696,7 +781,7 @@ export class AssistantToolRegistry {
         {
           name: "reschedule_appointment",
           description:
-            "Prepara ou confirma remarcacao. Use action=prepare antes de pedir confirmacao; action=confirm somente apos confirmacao clara.",
+            "Prepara ou confirma remarcacao. appointmentId vem de list_customer_appointments, nunca e o id do servico. Se a cliente tem um agendamento so, e dele que ela esta falando: nao pergunte qual. Use action=prepare antes de pedir confirmacao; action=confirm somente apos confirmacao clara.",
           schema: rescheduleAppointmentSchema,
         },
       ),
@@ -720,7 +805,7 @@ export class AssistantToolRegistry {
         {
           name: "cancel_appointment",
           description:
-            "Prepara ou confirma cancelamento. Use action=prepare antes de pedir confirmacao; action=confirm somente apos confirmacao clara.",
+            "Prepara ou confirma cancelamento. appointmentId vem de list_customer_appointments, nunca e o id do servico. Se a cliente tem um agendamento so, e dele que ela esta falando: nao pergunte qual. Use action=prepare antes de pedir confirmacao; action=confirm somente apos confirmacao clara.",
           schema: cancelAppointmentSchema,
         },
       ),
@@ -751,7 +836,7 @@ export class AssistantToolRegistry {
         {
           name: "request_human_handoff",
           description:
-            "Abre handoff e pausa automacao para uma pessoa assumir a conversa.",
+            "Abre handoff e pausa automacao para uma pessoa assumir a conversa. Chame sempre que for dizer que a profissional vai ver, responder ou assumir algo; sem esta chamada ninguem e avisado.",
           schema: handoffSchema,
         },
       ),
@@ -867,6 +952,14 @@ export class AssistantToolRegistry {
         (service.priceType === "FIXED" || service.priceType === "STARTING_AT")
           ? { price: service.price }
           : {}),
+        // Sem valor cadastrado, o texto diz isso em vez de deixar um campo
+        // ausente: a IA respondeu "R$ 45" e "R$ 0" para um servico sem preco
+        // (bateria de 2026-12-25).
+        ...(args.includePrices ||
+        service.priceType === "ON_REQUEST" ||
+        service.priceType === "NOT_INFORMED"
+          ? { priceText: priceText(service) }
+          : {}),
         colorId: service.colorId,
         // Sempre presente, como `priceType`: nulo e informacao (nao ha
         // cadencia cadastrada), nao ausencia de dado. A IA so pode oferecer
@@ -887,30 +980,290 @@ export class AssistantToolRegistry {
     });
     if (!serviceResult.ok) return serviceResult;
 
-    const slots = await this.scheduling.getAvailableSlotsForServices(
+    const unclearDay = await this.lateNightDayQuestion(context);
+    if (unclearDay) return unclearDay;
+    const otherService = await this.otherServiceAsked(
+      serviceResult.services,
+      context,
+    );
+    if (otherService) return otherService;
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    if (args.startDate && args.startDate < today) {
+      return {
+        ok: false as const,
+        code: "DATE_IN_THE_PAST",
+        error: `${dayLabel(args.startDate)} ja passou; hoje e ${dayLabel(today)}. Nao diga que esse dia esta cheio. Consulte a partir de hoje e ofereca o proximo dia com horario, dizendo que o dia que ela tinha pedido ja passou.`,
+      };
+    }
+
+    // A hora ou o turno que a cliente disse precisa ser conferido em todos os
+    // horarios livres, nao na amostra de 3 por dia. O turno vem da propria
+    // mensagem quando o modelo esquece de informar.
+    const period =
+      args.period ??
+      (args.preferredTime
+        ? undefined
+        : (periodSaid((await this.latestInboundText(context)) ?? "") ??
+          undefined));
+    // A hora tambem vem da mensagem quando o modelo esquece de informar.
+    const preferredTime =
+      args.preferredTime ??
+      (args.period
+        ? undefined
+        : (timeSaid((await this.latestInboundText(context)) ?? "") ??
+          undefined));
+    const wantsSpecific = Boolean(preferredTime || period);
+    const accepted = await this.acceptedDraft(context);
+    if (accepted) return accepted;
+    await this.releaseOwnHold(context);
+    const free = await this.scheduling.getAvailableSlotsForServices(
       serviceResult.serviceIds,
       args.startDate,
       context.businessContext,
       schedulingContext(context),
-      args.days ? { days: args.days } : undefined,
+      args.days || wantsSpecific
+        ? {
+            ...(args.days ? { days: args.days } : {}),
+            ...(wantsSpecific ? { allSlots: true } : {}),
+          }
+        : undefined,
     );
+    const offer = wantsSpecific
+      ? offerForRequest(free, preferredTime, period)
+      : { slots: free, requestedTime: undefined };
+    const slots = offer.slots;
+    const day = await this.requestedDayStatus({
+      startDate: args.startDate,
+      days: args.days,
+      empty: free.length === 0,
+      explainHours:
+        free.length === 0 ||
+        slots.length === 0 ||
+        offer.requestedTime?.available === false,
+      serviceIds: serviceResult.serviceIds,
+      context,
+    });
     await this.rememberAvailabilityLookup(context.conversationId, {
       service: serviceResult.services[0],
       services: serviceResult.services,
       totalDurationMinutes: serviceResult.totalDurationMinutes,
       totalPrice: serviceResult.totalPrice,
       totalPriceType: serviceResult.totalPriceType,
-      slots,
+      slots: [...slots, ...(day.nextSlots ?? [])],
       checkedAt: new Date().toISOString(),
     });
 
     return {
-      services: serviceResult.services,
+      services: serviceResult.services.map((service) => ({
+        ...service,
+        priceText: priceText(service),
+      })),
       totalDurationMinutes: serviceResult.totalDurationMinutes,
       totalPrice: serviceResult.totalPrice,
       totalPriceType: serviceResult.totalPriceType,
-      slots,
+      ...(serviceResult.services.length > 1 &&
+      serviceResult.totalPriceType !== "NONE"
+        ? {
+            totalPriceText: priceText({
+              priceType: serviceResult.totalPriceType,
+              price: serviceResult.totalPrice,
+            }),
+          }
+        : {}),
+      slots: slots.map(withDayLabel),
+      ...(offer.requestedTime ? { requestedTime: offer.requestedTime } : {}),
+      ...(period && slots.length === 0 && free.length > 0
+        ? {
+            otherPeriods: spreadSlotsAcrossDays(free, {
+              maxDays: 1,
+              perDay: OFFER_SLOTS_PER_DAY,
+            }).map(withDayLabel),
+          }
+        : {}),
+      ...day.info,
+      ...(await this.askedForAnotherDay(args.startDate, args.days, context)),
     };
+  }
+
+  /** Aviso, nunca recusa: a consulta pode ser do dia seguinte ao pedido. */
+  private async askedForAnotherDay(
+    startDate: string | undefined,
+    days: number | undefined,
+    context: ToolExecutionContext,
+  ) {
+    if (!startDate || days !== 1) return {};
+    const reply = await this.latestInboundText(context);
+    const dayOfMonth = reply ? dayOfMonthSaid(reply) : null;
+    if (dayOfMonth !== null && dayOfMonth !== Number(startDate.slice(8))) {
+      return {
+        warning: `Voce consultou ${dayLabel(startDate)}, mas a cliente disse dia ${dayOfMonth}. Consulte o dia ${dayOfMonth} antes de responder.`,
+      };
+    }
+    const said = reply ? weekdaySaid(reply) : null;
+    if (said === null || said === weekdayIndexOf(startDate)) return {};
+    const asked = dayLabel(this.nextDateOn(said, context));
+    return {
+      warning: `Voce consultou ${dayLabel(startDate)}, mas a cliente disse ${asked}. Se ainda nao consultou ${asked}, consulte antes de responder.`,
+    };
+  }
+
+  /** Dias e faixas de atendimento em texto, para o prompt. */
+  async describeWeeklyHours(
+    context: Pick<ToolExecutionContext, "tenantId" | "userId" | "requestId">,
+  ): Promise<string> {
+    const hours = await this.scheduling.getWeeklyHours?.({
+      tenantId: context.tenantId,
+      userId: context.userId,
+      requestId: context.requestId,
+    });
+    return hours ? weeklyHoursText(hours) : "";
+  }
+
+  /**
+   * O horario segurado para esta mesma conversa continua livre para ela. Sem
+   * isto, "Posso marcar sabado as 9h?", "9h" virava "as 9h nao tenho", e quem
+   * trocava 11h por 11h30 ouvia que 11h30 nao dava: a reserva da propria
+   * cliente ocupava a vaga (bateria de 2026-12-25). A consulta solta a reserva
+   * e o rascunho fica; a proxima preparacao segura de novo.
+   */
+  private async releaseOwnHold(context: ToolExecutionContext): Promise<void> {
+    const state = await this.getConversationState(context.conversationId);
+    const pending = state.pendingAction;
+    if (
+      (pending?.type !== "schedule" && pending?.type !== "reschedule") ||
+      !pending.holdId
+    ) {
+      return;
+    }
+    await this.releasePendingHolds(context, pending);
+    await this.prisma.conversation.update({
+      where: { id: context.conversationId },
+      data: {
+        state: {
+          ...state,
+          pendingAction: { ...pending, holdId: null, holdExpiresAt: null },
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  /**
+   * Reabrir a agenda solta o horario segurado. Se a cliente acabou de aceitar
+   * o que estava preparado, o caminho e confirmar: no "isso" dela a IA
+   * consultava de novo, preparava de novo e perguntava "posso?" outra vez
+   * (rodada 14 das conversas simuladas, 2026-12-25).
+   */
+  private async acceptedDraft(context: ToolExecutionContext) {
+    const pending = await this.getPendingAction(context.conversationId);
+    if (
+      (pending?.type !== "schedule" && pending?.type !== "reschedule") ||
+      !this.holdIsAlive(pending.holdExpiresAt)
+    ) {
+      return null;
+    }
+    const offer = (await this.slotChoiceInConversation(context))?.offer ?? "";
+    if (
+      !/\b(posso|confirmo|confirma)\b[^.!?]*\?/iu.test(offer) ||
+      !timesIn(offer).has(pending.startTime)
+    ) {
+      return null;
+    }
+    return this.alreadyConfirmed(pending, context);
+  }
+
+  private holdIsAlive(expiresAt: string | null | undefined): boolean {
+    return Boolean(
+      expiresAt && new Date(expiresAt).getTime() > this.now().getTime(),
+    );
+  }
+
+  /**
+   * De madrugada, "amanha" pode ser o dia que esta comecando. O prompt pede
+   * para perguntar antes; aqui a consulta e recusada enquanto a cliente nao
+   * disser o dia (bateria de 2026-12-25: a 1h20 de quarta, "amanha de tarde"
+   * virou quinta sem pergunta).
+   */
+  private async lateNightDayQuestion(context: ToolExecutionContext) {
+    const now = this.now().toISOString();
+    const timeZone = context.businessContext.timezone;
+    if (localHourOf(now, timeZone) >= 5) return null;
+    const reply = foldText((await this.latestInboundText(context)) ?? "");
+    if (!/\bamanha\b/u.test(reply)) return null;
+    if (
+      /\b(hoje|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia \d{1,2}|\d{1,2}\/\d{1,2})\b/u.test(
+        reply,
+      )
+    ) {
+      return null;
+    }
+    const today = localDateOf(now, timeZone);
+    return {
+      ok: false as const,
+      code: "DAY_IS_AMBIGUOUS",
+      error: `Agora e madrugada e a cliente disse amanha sem dizer o dia da semana. Nao ofereca horario ainda. Pergunte so isto, com o servico que ela pediu: Seria pra ${dayLabel(today)} ou pra ${dayLabel(addDays(today, 1))}?`,
+    };
+  }
+
+  /**
+   * Por que o dia pedido nao tem horario: o negocio nao atende (CLOSED) ou
+   * esta cheio (FULL). A IA dizia "segunda esta cheio" num dia em que o
+   * negocio nem abre. Sem horario, ja traz o proximo dia livre.
+   */
+  private async requestedDayStatus(input: {
+    startDate?: string;
+    days?: number;
+    empty: boolean;
+    explainHours: boolean;
+    serviceIds: string[];
+    context: ToolExecutionContext;
+  }): Promise<{
+    info: Record<string, unknown>;
+    nextSlots?: AvailabilityLookup["slots"];
+  }> {
+    const { startDate, context } = input;
+    if (!startDate || !input.explainHours) return { info: {} };
+    const singleDay = (input.days ?? 14) <= 1;
+    // Explicar o motivo e um cuidado a mais: sem conseguir ler a grade, a
+    // consulta segue como antes.
+    let hours: WeeklyHoursRange[] | null = null;
+    try {
+      hours =
+        (await this.scheduling.getWeeklyHours?.(schedulingContext(context))) ??
+        null;
+    } catch {
+      hours = null;
+    }
+    const ranges = hours?.filter(
+      (range) => range.dayOfWeek === weekdayIndexOf(startDate),
+    );
+    const label = dayLabel(startDate);
+    const info: Record<string, unknown> = {};
+    if (ranges && ranges.length > 0) {
+      info.openingHours = `${label}: ${hoursText(ranges)}`;
+    }
+    if (!input.empty || !singleDay) return { info };
+    if (ranges?.length === 0) {
+      info.dayStatus = "CLOSED";
+      info.guidance = `O negocio nao atende em ${label}. Diga que nesse dia nao atende (nunca que esta cheio) e ofereca nextSlots, por exemplo: Segunda a gente não atende, mas na terça (19/01) tenho às 9h ou 10h30.`;
+    } else {
+      info.dayStatus = "FULL";
+      info.guidance = `Nao ha horario livre em ${label}. Diga isso em uma frase e ofereca nextSlots.`;
+    }
+    const upcoming = await this.scheduling.getAvailableSlotsForServices(
+      input.serviceIds,
+      addDays(startDate, 1),
+      context.businessContext,
+      schedulingContext(context),
+      { days: 7 },
+    );
+    const nextSlots = upcoming.filter(
+      (slot) => slot.date === upcoming[0]?.date,
+    );
+    info.nextSlots = nextSlots.map(withDayLabel);
+    return { info, nextSlots };
   }
 
   /**
@@ -1149,7 +1502,7 @@ export class AssistantToolRegistry {
    */
   private async slotChoiceInConversation(
     context: ToolExecutionContext,
-  ): Promise<{ offer: string; reply: string } | null> {
+  ): Promise<{ offer: string; reply: string; asked?: string } | null> {
     // A trava e um cuidado a mais: sem conseguir ler as mensagens, o
     // agendamento segue pelas regras de sempre em vez de falhar.
     try {
@@ -1161,7 +1514,7 @@ export class AssistantToolRegistry {
 
   private async readSlotChoice(
     context: ToolExecutionContext,
-  ): Promise<{ offer: string; reply: string } | null> {
+  ): Promise<{ offer: string; reply: string; asked?: string } | null> {
     if (typeof this.prisma.message?.findFirst !== "function") return null;
     const reply = await this.prisma.message.findFirst({
       where: {
@@ -1181,10 +1534,70 @@ export class AssistantToolRegistry {
         createdAt: { lt: reply.createdAt },
       },
       orderBy: { createdAt: "desc" },
-      select: { body: true },
+      select: { body: true, createdAt: true },
     });
     if (!offer) return null;
-    return { offer: offer.body, reply: reply.body };
+    // A hora dita antes da oferta tambem e escolha: "tem as 9h?", "tenho as
+    // 9h, 12h30 ou 15h30", "sim, marca" (bateria de 2026-12-25).
+    const asked = offer.createdAt
+      ? await this.prisma.message.findFirst({
+          where: {
+            tenantId: context.tenantId,
+            conversationId: context.conversationId,
+            direction: "INBOUND",
+            createdAt: { lt: offer.createdAt },
+          },
+          orderBy: { createdAt: "desc" },
+          select: { body: true },
+        })
+      : null;
+    return {
+      offer: offer.body,
+      reply: (await this.latestInboundText(context)) ?? reply.body,
+      asked: asked?.body,
+    };
+  }
+
+  /**
+   * O que a cliente disse desde a ultima resposta, com todos os baloes, ou
+   * nulo quando nao da para ler.
+   */
+  private async latestInboundText(
+    context: ToolExecutionContext,
+  ): Promise<string | null> {
+    try {
+      if (typeof this.prisma.message?.findMany === "function") {
+        const recent = await this.prisma.message.findMany({
+          where: {
+            tenantId: context.tenantId,
+            conversationId: context.conversationId,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: { body: true, direction: true },
+        });
+        const reply = recent.findIndex((item) => item.direction === "OUTBOUND");
+        const bubbles = reply === -1 ? recent : recent.slice(0, reply);
+        if (bubbles.length > 0) {
+          return bubbles
+            .map((item) => item.body)
+            .reverse()
+            .join("\n");
+        }
+      }
+      const message = await this.prisma.message.findFirst({
+        where: {
+          tenantId: context.tenantId,
+          conversationId: context.conversationId,
+          direction: "INBOUND",
+        },
+        orderBy: { createdAt: "desc" },
+        select: { body: true },
+      });
+      return message?.body ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private async prepareSchedule(
@@ -1193,16 +1606,30 @@ export class AssistantToolRegistry {
       serviceIds?: string[];
       date: string;
       startTime: string;
-      customerName: string;
+      customerName?: string;
       customerId?: string | null;
     },
     context: ToolExecutionContext,
   ) {
+    const request = await this.requestMismatch(
+      args.date,
+      args.startTime,
+      context,
+    );
+    if (request) return request;
     // Trava de codigo, nao so de prompt (validacao de 2026-10-11): com mais de
     // um horario oferecido, "pode ser" nao escolhe nenhum. A IA precisa
     // perguntar qual, em vez de preparar um horario que a cliente nao disse.
     const choice = await this.slotChoiceInConversation(context);
-    if (choice && slotChoiceIsAmbiguous(choice.offer, choice.reply, args.startTime)) {
+    if (
+      choice &&
+      slotChoiceIsAmbiguous(
+        choice.offer,
+        choice.reply,
+        args.startTime,
+        choice.asked,
+      )
+    ) {
       return {
         ok: false as const,
         code: "SLOT_CHOICE_REQUIRED",
@@ -1224,18 +1651,50 @@ export class AssistantToolRegistry {
     const identity = await this.resolveScheduleCustomer(args, context);
     if ("ok" in identity) return identity;
 
+    const otherService = await this.otherServiceAsked(
+      serviceResult.services,
+      context,
+    );
+    if (otherService) return otherService;
+    const unasked = await this.timeNobodySaid(args.startTime, context);
+    if (unasked) return unasked;
+    const change = await this.changeInsteadOfNew(context);
+    if (change) return change;
+
+    // Mesmo horario que ja esta segurado: nada a refazer. O rascunho guarda o
+    // turno em que nasceu, entao o "sim" que veio depois dele continua valendo.
+    const current = await this.getPendingAction(context.conversationId);
+    if (
+      current?.type === "schedule" &&
+      current.date === args.date &&
+      current.startTime === args.startTime &&
+      (current.serviceIds ?? [current.serviceId]).join() ===
+        serviceResult.serviceIds.join() &&
+      (current.customerId ?? null) === (identity.customerId ?? null) &&
+      this.holdIsAlive(current.holdExpiresAt)
+    ) {
+      const confirmed = await this.alreadyConfirmed(current, context);
+      if (confirmed) return confirmed;
+      return {
+        requiresConfirmation: true,
+        alreadyPrepared: true,
+        day: dayLabel(args.date),
+        pendingAction: current,
+        customerIdentity: identity,
+        hold: { id: current.holdId, expiresAt: current.holdExpiresAt },
+      };
+    }
+
     // Propor ja segura o horario (Goal008): entre a proposta e o "pode
     // confirmar" da cliente existe uma conversa inteira, e sem hold esse
     // intervalo e exatamente onde o horario some.
-    const hold = await this.holdProposedSlot(
-      {
-        serviceIds: serviceResult.serviceIds,
-        date: args.date,
-        startTime: args.startTime,
-        customerId: identity.customerId ?? identity.proposedCustomerId,
-      },
-      context,
-    );
+    const proposal = {
+      serviceIds: serviceResult.serviceIds,
+      date: args.date,
+      startTime: args.startTime,
+      customerId: identity.customerId ?? identity.proposedCustomerId,
+    };
+    const hold = await this.holdReplacingOwn(proposal, current, context);
 
     const pending: PendingAction = {
       type: "schedule",
@@ -1251,7 +1710,7 @@ export class AssistantToolRegistry {
       totalDurationMinutes: serviceResult.totalDurationMinutes,
       totalPrice: serviceResult.totalPrice,
       totalPriceType: serviceResult.totalPriceType,
-      customerName: args.customerName,
+      customerName: customerNameFor(args.customerName, context.customerName),
       customerPhone: context.phone,
       customerId: identity.customerId,
       proposedCustomerId: identity.proposedCustomerId,
@@ -1263,10 +1722,378 @@ export class AssistantToolRegistry {
     await this.setPendingAction(context, pending);
     return {
       requiresConfirmation: true,
+      day: dayLabel(args.date),
       pendingAction: pending,
       customerIdentity: identity,
       hold: { id: hold.id, expiresAt: hold.expiresAt },
     };
+  }
+
+  /**
+   * Segura o horario; se quem ocupa a vaga e a propria reserva anterior desta
+   * conversa (trocar 9h por 9h30), ela sai e a nova e tentada uma vez.
+   */
+  private async holdReplacingOwn(
+    proposal: Parameters<AssistantToolRegistry["holdProposedSlot"]>[0],
+    current: PendingAction | null,
+    context: ToolExecutionContext,
+  ): Promise<SchedulingHold> {
+    try {
+      return await this.holdProposedSlot(proposal, context);
+    } catch (error) {
+      if (
+        error instanceof InfrastructureError ||
+        !current ||
+        pendingActionHoldIds(current).length === 0
+      ) {
+        throw error;
+      }
+      await this.releasePendingHolds(context, current);
+      return this.holdProposedSlot(proposal, context);
+    }
+  }
+
+  /**
+   * O modelo preparou de novo o que a cliente acabou de aceitar. Sem esta
+   * recusa ele perguntava "posso?" outra vez, e o horario nao mudava.
+   */
+  private async alreadyConfirmed(
+    current: Extract<PendingAction, { type: "schedule" | "reschedule" }>,
+    context: ToolExecutionContext,
+  ) {
+    if (current.preparedInTurnId === context.turnId) return null;
+    const reply = await this.latestInboundText(context);
+    if (
+      !reply ||
+      !(isClearConfirmation(reply) || saysOnlyTime(reply, current.startTime))
+    ) {
+      return null;
+    }
+    return {
+      ok: false as const,
+      code: "ALREADY_CONFIRMED_BY_CUSTOMER",
+      error:
+        "Isto ja estava preparado e a cliente acabou de aceitar. Nao prepare nem pergunte de novo: chame a mesma tool com action=confirm agora.",
+    };
+  }
+
+  /**
+   * O rascunho gravado nao e o que a cliente aceitou. Na bateria de 2026-12-25
+   * a IA perguntou "posso confirmar pe e mao no sabado as 12h30?" sem preparar;
+   * o "sim" gravou o rascunho antigo, manicure na sexta as 10h.
+   */
+  private async draftMismatch(
+    args: { date?: string; startTime?: string },
+    context: ToolExecutionContext,
+  ) {
+    const pending = await this.getPendingAction(context.conversationId);
+    if (pending?.type !== "schedule" && pending?.type !== "reschedule") {
+      return null;
+    }
+    const choice = await this.slotChoiceInConversation(context);
+    const asked = timesIn(choice?.offer ?? "");
+    // Quem decide e a conversa, nao os argumentos: a IA ofereceu este dia e
+    // esta hora, e a cliente aceitou. O modelo as vezes repete outra data.
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    if (
+      choice &&
+      asked.has(pending.startTime) &&
+      mentionsDate(choice.offer, pending.date, today) &&
+      (saysOnlyTime(choice.reply, pending.startTime) ||
+        (asked.size === 1 && isClearConfirmation(choice.reply)))
+    ) {
+      return null;
+    }
+    // "Às 10h no sábado fica ótimo para pé e mão. Posso confirmar?" com o
+    // rascunho antigo de manicure na sexta, também às 10h: a hora batia e o
+    // agendamento errado foi gravado (rodada 21, 2026-12-25).
+    const otherDay =
+      choice !== null &&
+      namesAnyDay(choice.offer) &&
+      !mentionsDate(choice.offer, pending.date, today);
+    const otherService =
+      choice !== null &&
+      pending.type === "schedule" &&
+      (await this.namesOtherService(choice.offer, pending.services, context));
+    const other =
+      otherDay ||
+      otherService ||
+      (args.date && args.date !== pending.date) ||
+      (args.startTime && args.startTime !== pending.startTime) ||
+      (asked.size > 0 && !asked.has(pending.startTime));
+    if (!other) return null;
+    return {
+      ok: false as const,
+      code: "DRAFT_DOES_NOT_MATCH",
+      error: `O que esta preparado e ${dayLabel(pending.date)} as ${pending.startTime}, e nao foi isso que a cliente aceitou. Nada foi gravado. Chame a mesma tool com action=prepare com o servico, o dia e a hora que ela aceitou, e pergunte uma vez se pode.`,
+    };
+  }
+
+  /** A oferta cita servico do catalogo, e nenhum e o que esta preparado. */
+  private async namesOtherService(
+    offer: string,
+    prepared: ServiceSummary[] | undefined,
+    context: ToolExecutionContext,
+  ): Promise<boolean> {
+    if (!prepared?.length) return false;
+    const names = await this.serviceNames(context).catch(() => []);
+    const text = ` ${foldText(offer).replace(/[^\p{L}\d ]/gu, " ")} `;
+    const cited = names.filter((name) => text.includes(` ${foldText(name)} `));
+    return (
+      cited.length > 0 &&
+      !prepared.some((service) =>
+        cited.some((name) => foldText(name) === foldText(service.name)),
+      )
+    );
+  }
+
+  /** Nomes do catalogo ativo, para conferir o que a IA diz que faz. */
+  async serviceNames(
+    context: Pick<ToolExecutionContext, "tenantId" | "userId" | "requestId">,
+  ): Promise<string[]> {
+    const services = await this.scheduling.listActiveServices({
+      tenantId: context.tenantId,
+      userId: context.userId,
+      requestId: context.requestId,
+    });
+    return services.map((service) => service.name);
+  }
+
+  /** Servico diferente do que a cliente pediu, ver `serviceMismatch`. */
+  private async otherServiceAsked(
+    services: ServiceSummary[],
+    context: ToolExecutionContext,
+  ) {
+    if (typeof this.prisma.message?.findMany !== "function") return null;
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+        direction: "INBOUND",
+      },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { body: true, direction: true },
+    });
+    const catalog = (
+      await this.scheduling.listActiveServices(schedulingContext(context))
+    ).map((service) => service.name);
+    const requested = services.map((service) => service.name);
+    const asked = serviceMismatch(
+      recent
+        .filter((message) => message.direction !== "OUTBOUND")
+        .map((message) => message.body),
+      requested,
+      catalog,
+    );
+    if (!asked) return null;
+    return {
+      ok: false as const,
+      code: "SERVICE_MISMATCH",
+      error: `A cliente pediu ${asked.join(" e ")}, e voce usou ${requested.join(" e ")}. Use o serviceId de ${asked.join(" e ")} (veja list_services) e refaca a consulta. Se ela quer outra combinacao, pergunte antes.`,
+    };
+  }
+
+  /**
+   * O que a cliente acabou de dizer desmente o que a IA vai preparar. Dois
+   * erros da bateria de 2026-12-25: "sesta as 2 da trde" preparado para a
+   * terca, e "pra mim e pra minha filha juntas" virou um horario so.
+   */
+  private async requestMismatch(
+    date: string,
+    startTime: string,
+    context: ToolExecutionContext,
+  ) {
+    const reply = await this.latestInboundText(context);
+    if (!reply) return null;
+    // "me passa para sexta 10h?" virou "posso remarcar para as 9h?" sem
+    // explicacao (rodada 16, 2026-12-25).
+    const asked = timeSaid(reply);
+    if (asked !== null && asked !== startTime) {
+      return {
+        ok: false as const,
+        code: "TIME_MISMATCH",
+        error: `A cliente pediu ${asked}, nao ${startTime}. Consulte get_availability nesse dia com preferredTime ${asked}. Se estiver livre, prepare essa hora; se nao, diga que ${asked} nao tem e ofereca as que voltarem, sem preparar nenhuma.`,
+      };
+    }
+    const said = weekdaySaid(reply);
+    if (said !== null && said !== weekdayIndexOf(date)) {
+      return {
+        ok: false as const,
+        code: "WEEKDAY_MISMATCH",
+        error: `A cliente pediu outro dia: ${date} e ${dayLabel(date)}, e o dia que ela disse e ${dayLabel(this.nextDateOn(said, context))}. Consulte get_availability nessa data e so entao prepare.`,
+      };
+    }
+    const dayOfMonth = dayOfMonthSaid(reply);
+    if (dayOfMonth !== null && dayOfMonth !== Number(date.slice(8))) {
+      return {
+        ok: false as const,
+        code: "DATE_MISMATCH",
+        error: `A cliente disse dia ${dayOfMonth}, e ${date} e ${dayLabel(date)}. Consulte get_availability no dia ${dayOfMonth} (veja o calendario) e so entao prepare.`,
+      };
+    }
+    const unsaidDate = await this.dateNobodySaid(date, reply, context);
+    if (unsaidDate) return unsaidDate;
+    if (mentionsTwoPeople(reply)) {
+      return {
+        ok: false as const,
+        code: "ONE_PERSON_AT_A_TIME",
+        error:
+          "A cliente quer horario para duas pessoas, e a agenda atende uma por vez. Nao prepare ainda. Diga que atende uma de cada vez e ofereca dois horarios seguidos no mesmo dia, um para cada pessoa; quando ela aceitar, prepare e confirme um de cada vez.",
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Hora que ninguem disse: nem a cliente, nem uma oferta anterior. A IA
+   * trocou o servico e o dia e escolheu 9h por conta propria (bateria de
+   * 2026-12-25). Na duvida (qualquer numero ou "o mais cedo"), segue.
+   */
+  private async timeNobodySaid(
+    startTime: string,
+    context: ToolExecutionContext,
+  ) {
+    const reply = foldText((await this.latestInboundText(context)) ?? "");
+    if (
+      !reply ||
+      /\d|cedo|tarde|noite|manha|meio dia|primeir|ultim|qualquer|tanto faz|agora|uma hora|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze/u.test(
+        reply,
+      ) ||
+      typeof this.prisma.message?.findMany !== "function"
+    ) {
+      return null;
+    }
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { body: true },
+    });
+    const hour = Number(startTime.slice(0, 2));
+    const said = recent.some((message) =>
+      [...message.body.matchAll(/(?<![\d/:])(\d{1,2})(?![\d/])/gu)].some(
+        (match) => Number(match[1]) === hour || Number(match[1]) + 12 === hour,
+      ),
+    );
+    if (said) return null;
+    return {
+      ok: false as const,
+      code: "TIME_NOT_CHOSEN",
+      error:
+        "Ninguem disse esta hora: a cliente ainda nao escolheu horario. Consulte get_availability no dia que ela pediu, ofereca ate 3 horarios e espere ela escolher.",
+    };
+  }
+
+  /**
+   * Dia que nao apareceu na conversa. A cliente respondeu "10h" para a sexta e
+   * a IA preparou o sabado (bateria de 2026-12-25).
+   */
+  private async dateNobodySaid(
+    date: string,
+    reply: string,
+    context: ToolExecutionContext,
+  ) {
+    if (typeof this.prisma.message?.findMany !== "function") return null;
+    if (/primeir|qualquer|mais cedo|tanto faz|o quanto antes/u.test(foldText(reply))) {
+      return null;
+    }
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: { body: true },
+    });
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    if (
+      recent.length === 0 ||
+      recent.some((message) =>
+        mentionsDate(
+          `${message.body} ${spelledOut(message.body)}`,
+          date,
+          today,
+        ),
+      )
+    ) {
+      return null;
+    }
+    const pending = await this.getPendingAction(context.conversationId);
+    const open =
+      pending && "date" in pending
+        ? ` O que esta em confirmacao e ${dayLabel(pending.date)} as ${pending.startTime}: se a cliente aceitou, chame action=confirm.`
+        : "";
+    return {
+      ok: false as const,
+      code: "DATE_NOT_SAID",
+      error: `Ninguem falou em ${dayLabel(date)} nesta conversa. Use o dia que a cliente pediu ou aceitou; na duvida, pergunte.${open}`,
+    };
+  }
+
+  /**
+   * "Da pra passar pra sexta?" sobre um horario ja marcado e remarcacao. A IA
+   * criou outro agendamento e deixou os dois na agenda (bateria de
+   * 2026-12-25).
+   */
+  private async changeInsteadOfNew(context: ToolExecutionContext) {
+    if (typeof this.prisma.message?.findMany !== "function") return null;
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { body: true, direction: true },
+    });
+    // Do pedido mais recente para tras, ate a ultima vez que algo foi gravado.
+    let wantsChange = false;
+    for (const message of recent) {
+      if (message.direction === "OUTBOUND") {
+        if (/\b(remarcad|ficou marcad|confirmad|cancelad)/iu.test(message.body)) {
+          break;
+        }
+        continue;
+      }
+      if (asksToReschedule(message.body)) wantsChange = true;
+    }
+    if (!wantsChange) return null;
+    const appointments = await this.scheduling.findFutureAppointmentsForPhone(
+      context.phone,
+      context.businessContext,
+      schedulingContext(context),
+      { includeDependents: true },
+    );
+    if (appointments.length === 0) return null;
+    return {
+      ok: false as const,
+      code: "USE_RESCHEDULE",
+      error:
+        "A cliente quer mudar um agendamento que ja existe, nao marcar outro. Use reschedule_appointment com action=prepare, com o appointmentId de details.appointments, a data e a hora novas.",
+      details: {
+        appointments: appointments.map((item) => this.presentAppointment(item)),
+      },
+    };
+  }
+
+  private nextDateOn(weekday: number, context: ToolExecutionContext): string {
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    const ahead = (weekday - weekdayIndexOf(today) + 7) % 7;
+    return addDays(today, ahead);
   }
 
   /**
@@ -1736,22 +2563,18 @@ export class AssistantToolRegistry {
       schedulingContext(context),
       { includeDependents: true },
     );
-    const appointment = appointments.find(
-      (item) => item.id === args.appointmentId,
+    const appointment = this.appointmentToChange(
+      appointments,
+      args.appointmentId,
     );
-    if (!appointment) {
-      return {
-        ok: false,
-        error: "Agendamento nao encontrado para esse telefone.",
-      };
-    }
+    if (!appointment) return this.appointmentNotFound(appointments);
 
     const policy = await this.assertCustomerChangePolicy(appointment, context);
     if (!policy.ok) return policy;
 
     const pending: PendingAction = {
       type: "cancel",
-      appointmentId: args.appointmentId,
+      appointmentId: appointment.id,
       idempotencyKey: context.idempotencyKey,
       preparedInTurnId: context.turnId,
     };
@@ -1790,6 +2613,43 @@ export class AssistantToolRegistry {
   }
 
   /** Mesma lista do número com dependentes do cancelamento (Goal142). */
+  /**
+   * O atendimento que a cliente quer mudar. Id errado com um agendamento so
+   * nao tem duvida: e dele que ela fala, e a mudanca ainda pede confirmacao
+   * com servico, dia e hora. Na bateria de 2026-12-25 a IA mandou o id do
+   * servico e respondeu "nao encontrei esse agendamento" para quem tinha
+   * acabado de marcar.
+   */
+  private appointmentToChange(
+    appointments: SchedulingAppointment[],
+    appointmentId: string,
+  ): SchedulingAppointment | undefined {
+    return (
+      appointments.find((item) => item.id === appointmentId) ??
+      (appointments.length === 1 ? appointments[0] : undefined)
+    );
+  }
+
+  private appointmentNotFound(appointments: SchedulingAppointment[]) {
+    if (appointments.length === 0) {
+      return {
+        ok: false as const,
+        code: "NO_FUTURE_APPOINTMENT",
+        error:
+          "Agendamento nao encontrado para esse telefone: nao ha horario futuro neste numero. Diga isso e pergunte se ela marcou por outro numero ou em outro nome. Nao pergunte qual agendamento, porque nao ha nenhum.",
+      };
+    }
+    return {
+      ok: false as const,
+      code: "APPOINTMENT_ID_NOT_FOUND",
+      error:
+        "Agendamento nao encontrado para esse telefone com esse appointmentId. Use o id certo da lista em details.appointments e refaca action=prepare agora. Se a cliente nao deixou claro qual e, pergunte citando servico, dia e hora de cada um.",
+      details: {
+        appointments: appointments.map((item) => this.presentAppointment(item)),
+      },
+    };
+  }
+
   private async prepareReschedule(
     args: { appointmentId: string; date: string; startTime: string },
     context: ToolExecutionContext,
@@ -1800,15 +2660,18 @@ export class AssistantToolRegistry {
       schedulingContext(context),
       { includeDependents: true },
     );
-    const appointment = appointments.find(
-      (item) => item.id === args.appointmentId,
+    const appointment = this.appointmentToChange(
+      appointments,
+      args.appointmentId,
     );
-    if (!appointment) {
-      return {
-        ok: false,
-        error: "Agendamento nao encontrado para esse telefone.",
-      };
-    }
+    if (!appointment) return this.appointmentNotFound(appointments);
+
+    const mismatch = await this.requestMismatch(
+      args.date,
+      args.startTime,
+      context,
+    );
+    if (mismatch) return mismatch;
 
     // Antecedencia medida contra o INICIO ATUAL do atendimento, nao o
     // horario novo pretendido (Goal073): o que a politica limita e o quanto
@@ -1819,19 +2682,40 @@ export class AssistantToolRegistry {
     // Hold apenas no horario NOVO. O original continua ocupado pelo proprio
     // atendimento ate a remarcacao commitar: soltar antes deixaria a cliente
     // sem nenhum dos dois se a confirmacao nao viesse.
-    const hold = await this.holdProposedSlot(
+    const current = await this.getPendingAction(context.conversationId);
+    if (
+      current?.type === "reschedule" &&
+      current.appointmentId === appointment.id &&
+      current.date === args.date &&
+      current.startTime === args.startTime &&
+      this.holdIsAlive(current.holdExpiresAt)
+    ) {
+      const confirmed = await this.alreadyConfirmed(current, context);
+      if (confirmed) return confirmed;
+      return {
+        requiresConfirmation: true,
+        alreadyPrepared: true,
+        currentAppointment: this.presentAppointment(appointment),
+        newDate: args.date,
+        newDay: dayLabel(args.date),
+        newStartTime: args.startTime,
+        hold: { id: current.holdId, expiresAt: current.holdExpiresAt },
+      };
+    }
+    const hold = await this.holdReplacingOwn(
       {
         serviceIds: appointment.serviceIds,
         date: args.date,
         startTime: args.startTime,
         customerId: appointment.customerId,
       },
+      current,
       context,
     );
 
     const pending: PendingAction = {
       type: "reschedule",
-      appointmentId: args.appointmentId,
+      appointmentId: appointment.id,
       date: args.date,
       startTime: args.startTime,
       holdId: hold.id,
@@ -1844,6 +2728,7 @@ export class AssistantToolRegistry {
       requiresConfirmation: true,
       currentAppointment: this.presentAppointment(appointment),
       newDate: args.date,
+      newDay: dayLabel(args.date),
       newStartTime: args.startTime,
       hold: { id: hold.id, expiresAt: hold.expiresAt },
     };
@@ -1905,6 +2790,8 @@ export class AssistantToolRegistry {
     args: z.infer<typeof handoffSchema>,
     context: ToolExecutionContext,
   ) {
+    const silenced = await this.silencesCustomer(args.reason, context);
+    if (silenced) return silenced;
     const existing = await this.prisma.handoff.findFirst({
       where: {
         tenantId: context.tenantId,
@@ -1973,6 +2860,88 @@ export class AssistantToolRegistry {
   }
 
   /**
+   * Calar a IA e o erro mais caro: a cliente fica sem resposta. Quando a
+   * mensagem parece de cliente, o primeiro pedido de silencio volta para o
+   * modelo reler; se ele insistir no mesmo turno, vale (2026-12-25: "vcs fazem
+   * corte de cabelo?" foi tratado como fornecedor).
+   */
+  private async silencesCustomer(
+    reason: string,
+    context: ToolExecutionContext,
+  ) {
+    if (/^(complaint_or_sensitive|discount)$/u.test(reason)) return null;
+    const reply = await this.latestInboundText(context);
+    if (!reply) return null;
+    // "Onde fica? tem estacionamento?" foi para a profissional como se a
+    // cliente tivesse pedido uma pessoa.
+    if (reason === "human_requested" && mentionsPerson(reply)) return null;
+    const service = askedService(reply);
+    if (service) {
+      const names = await this.serviceNames(context);
+      if (
+        !isOffered(service, [...names, context.businessContext?.segment ?? ""])
+      ) {
+        return {
+          ok: false as const,
+          code: "SERVICE_NOT_OFFERED",
+          error: `"${service}" nao esta no catalogo, e isso nao e motivo de handoff. Responda que ${service} nao faz aqui e diga em poucas palavras o que faz: ${names.slice(0, 5).join(", ")}.`,
+        };
+      }
+    }
+    // "vcs dão nota fiscal?", "parcela no cartão?" sao perguntas de cliente:
+    // a resposta esta nas informacoes do negocio, ou a IA diz que nao tem.
+    if (
+      isStillDeciding(reply) &&
+      (!/^(personal_contact|supplier_or_partner|spam)$/u.test(reason) ||
+        (await this.getPendingAction(context.conversationId)))
+    ) {
+      return {
+        ok: false as const,
+        code: "CUSTOMER_REQUEST",
+        error:
+          "A cliente ainda esta decidindo, ou desistiu por agora. Isso nao e handoff. Responda curto e gentil, sem insistir, e diga que e so chamar quando quiser.",
+      };
+    }
+    const topic = factTopic(reply);
+    if (!looksLikeCustomerRequest(reply) && !topic) {
+      // "e cílios?" no meio do atendimento tambem e pergunta de cliente.
+      if (reply.length > 40 || !reply.includes("?")) return null;
+      const answered = await this.prisma.message.findFirst({
+        where: {
+          tenantId: context.tenantId,
+          conversationId: context.conversationId,
+          direction: "OUTBOUND",
+        },
+        select: { id: true },
+      });
+      if (!answered) return null;
+    }
+    const asked = await this.prisma.aiToolCall?.findFirst({
+      where: {
+        tenantId: context.tenantId,
+        aiRunId: context.aiRunId,
+        name: "request_human_handoff",
+        status: "FAILED",
+      },
+      select: { id: true },
+    });
+    if (asked) return null;
+    if (topic) {
+      return {
+        ok: false as const,
+        code: "CUSTOMER_REQUEST",
+        error: `A cliente perguntou de ${topic}. Leia as informacoes do negocio que ja estao no seu contexto: se falam disso, responda com elas. Se nao falam, diga que nao tem essa informacao por aqui e que a profissional confirma. Nada disso precisa de handoff.`,
+      };
+    }
+    return {
+      ok: false as const,
+      code: "CUSTOMER_REQUEST",
+      error:
+        "Esta mensagem parece pedido comum de cliente: pergunta de servico, valor ou horario, que voce mesma responde. Servico que o negocio nao faz nao e motivo de handoff: diga que nao faz e conte em poucas palavras o que faz. So repita este pedido se nao for cliente ou se a duvida for de seguranca ou essencial para ela decidir.",
+    };
+  }
+
+  /**
    * Rascunho elegivel para efeito.
    *
    * Confirmacao explicita deixa de ser instrucao de prompt e passa a ser
@@ -1995,6 +2964,16 @@ export class AssistantToolRegistry {
     | { ok: false; code: string; error: string }
   > {
     const pending = await this.getPendingAction(context.conversationId);
+    // "isso" para "posso remarcar?" confirmado pela tool de criar: a IA lia
+    // "nao ha nada pendente" e perguntava de novo (rodada 18, 2026-12-25).
+    const owner = pending ? TOOL_OF_PENDING[pending.type] : undefined;
+    if (pending && pending.type !== type && owner) {
+      return {
+        ok: false,
+        code: CONFIRMATION_OF_ANOTHER_KIND,
+        error: `O que esta preparado e de outra tool. A cliente aceitou: chame ${owner} com action=confirm agora, sem perguntar de novo.`,
+      };
+    }
     if (!pending || pending.type !== type) {
       return {
         ok: false,
@@ -2008,6 +2987,17 @@ export class AssistantToolRegistry {
         code: CONFIRMATION_SAME_TURN,
         error:
           "O rascunho foi preparado nesta mesma mensagem. Enuncie o resumo, peca a confirmacao da cliente e so confirme depois que ela responder.",
+      };
+    }
+    // Trava de codigo, nao so de prompt (bateria de 2026-12-25): "ué, já
+    // marcou ou não?" foi tratado como sim e criou o agendamento.
+    const reply = await this.latestInboundText(context);
+    if (reply && isNotAConfirmation(reply)) {
+      return {
+        ok: false,
+        code: CONFIRMATION_NOT_CLEAR,
+        error:
+          "A cliente nao confirmou: a ultima mensagem dela e pergunta, duvida ou recusa. Nada foi gravado. Se ela perguntou se ja esta marcado, diga que ainda nao e pergunte se pode marcar, com servico, dia e horario. Se ela quer pensar ou ver com alguem, diga que tudo bem e que e so avisar. Se ela recusou, pergunte o que prefere.",
       };
     }
     return { ok: true, pending: pending as Extract<PendingAction, { type: T }> };
@@ -2279,6 +3269,7 @@ export class AssistantToolRegistry {
     return {
       id: appointment.id,
       date: appointment.date,
+      day: dayLabel(appointment.date),
       startTime: appointment.startTime,
       endTime: appointment.endTime,
       serviceName:
@@ -2621,6 +3612,98 @@ function isAvailabilityLookup(value: unknown): value is AvailabilityLookup {
   );
 }
 
+/**
+ * Nome do cadastro novo. O modelo as vezes manda "cliente" ou deixa vazio; o
+ * nome do contato no WhatsApp e melhor que isso.
+ */
+function customerNameFor(
+  given: string | undefined,
+  contactName: string | null | undefined,
+): string {
+  const name = given?.trim() ?? "";
+  if (name && !/^(a |o )?(cliente|customer|nome|desconhecid[oa])$/iu.test(name)) {
+    return name;
+  }
+  return contactName?.trim() || "Cliente";
+}
+
+function foldText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
+
+/** Dia da semana e data prontos para a IA copiar. */
+function withDayLabel<T extends { date: string }>(slot: T): T & { day: string } {
+  return { ...slot, day: dayLabel(slot.date) };
+}
+
+type OfferPeriod = "morning" | "afternoon" | "evening";
+
+function periodOf(startTime: string): OfferPeriod {
+  const minutes = minutesFromTime(startTime);
+  if (minutes < 12 * 60) return "morning";
+  return minutes < 18 * 60 ? "afternoon" : "evening";
+}
+
+/**
+ * Oferta para quem disse a hora ou o turno. Hora livre: so ela, para a IA
+ * preparar e perguntar se pode marcar. Hora ocupada: as 3 mais proximas do
+ * mesmo dia. Turno: so horarios desse turno.
+ */
+export function offerForRequest(
+  free: AvailabilityLookup["slots"],
+  preferredTime?: string,
+  period?: OfferPeriod,
+): {
+  slots: AvailabilityLookup["slots"];
+  requestedTime?: { time: string; available: boolean; guidance: string };
+} {
+  if (preferredTime) {
+    const exact = free.filter((slot) => slot.startTime === preferredTime);
+    if (exact.length > 0) {
+      return {
+        slots: exact.slice(0, OFFER_MAX_DAYS),
+        requestedTime: {
+          time: preferredTime,
+          available: true,
+          guidance:
+            "A hora que a cliente pediu esta livre. Se ela ja disse servico e dia, chame create_appointment com action=prepare para essa hora agora e pergunte se pode marcar; nao ofereca outras horas.",
+        },
+      };
+    }
+    const target = minutesFromTime(preferredTime);
+    const firstDay = free.filter((slot) => slot.date === free[0]?.date);
+    const nearest = [...firstDay]
+      .sort(
+        (a, b) =>
+          Math.abs(minutesFromTime(a.startTime) - target) -
+          Math.abs(minutesFromTime(b.startTime) - target),
+      )
+      .slice(0, OFFER_SLOTS_PER_DAY)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+    return {
+      slots: nearest,
+      requestedTime: {
+        time: preferredTime,
+        available: false,
+        guidance:
+          "A hora que a cliente pediu nao esta livre. Diga isso primeiro (se passar do fim de openingHours, diga ate que horas atende) e ofereca as horas de slots, que sao as mais proximas.",
+      },
+    };
+  }
+  const inPeriod = period
+    ? free.filter((slot) => periodOf(slot.startTime) === period)
+    : free;
+  return {
+    slots: spreadSlotsAcrossDays(inPeriod, {
+      maxDays: OFFER_MAX_DAYS,
+      perDay: OFFER_SLOTS_PER_DAY,
+    }),
+  };
+}
+
 /** "14h", "14h40", "14:40", "9h" → "14:00", "14:40", "14:40", "09:00". */
 function timesIn(text: string): Set<string> {
   const found = new Set<string>();
@@ -2648,9 +3731,13 @@ export function slotChoiceIsAmbiguous(
   offer: string,
   reply: string,
   chosenStartTime: string,
+  asked?: string,
 ): boolean {
   const offered = timesIn(offer);
   if (offered.size < 2) return false;
+  // Ela ja tinha pedido exatamente este horario antes da oferta.
+  const askedTimes = timesIn(asked ?? "");
+  if (askedTimes.size === 1 && askedTimes.has(chosenStartTime)) return false;
   const said = timesIn(reply);
   if (said.size > 0) return false;
   // Sem acento antes de testar: "último" e "ultimo" valem igual.

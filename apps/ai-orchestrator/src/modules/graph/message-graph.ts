@@ -15,6 +15,7 @@ import {
 } from "../../lib/diagnostic-log.js";
 import { toErrorMessage } from "../../lib/errors.js";
 import type { AssistantService } from "../assistant/assistant.service.js";
+import { handoffReasonInTurns } from "../assistant/reply-review.js";
 import {
   type ChannelInboundMessage,
   isGroupJid,
@@ -65,7 +66,7 @@ import {
 export const unsupportedMessageReply =
   "Recebi sua mensagem, mas por enquanto consigo responder melhor por texto. Me envie sua pergunta em texto que continuo por aqui.";
 export const processingErrorReply =
-  "Tive um problema para consultar o sistema agora. Vou chamar a profissional para continuar seu atendimento.";
+  "A profissional vai continuar seu atendimento por aqui, tá?";
 /**
  * Audio que nao virou texto.
  *
@@ -999,9 +1000,12 @@ export class MessageGraphWorkflow {
       return { response: { text: unsupportedReplyFor(state) } };
     }
 
-    const pausedBeforeAgent = await this.dependencies.handoff.isBotPaused(
-      message.customerPhone,
-    );
+    // A pausa criada por este mesmo turno (request_human_handoff) nao encerra
+    // o turno: falta dizer para a cliente que a profissional vai assumir. Ate
+    // 2026-12-25 a profissional era avisada e a cliente ficava sem resposta.
+    const pausedBeforeAgent =
+      handoffReasonInTurns(state.assistantSession?.turns) === null &&
+      (await this.dependencies.handoff.isBotPaused(message.customerPhone));
     if (pausedBeforeAgent) {
       return { result: { ok: true, action: "paused_conversation" } };
     }

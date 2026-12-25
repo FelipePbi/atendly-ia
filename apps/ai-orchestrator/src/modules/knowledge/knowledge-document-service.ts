@@ -87,6 +87,31 @@ export class KnowledgeIndexUnavailableError extends InfrastructureError {
 }
 
 /**
+ * Texto vigente de "Outras informações importantes". O turno da IA lê sempre,
+ * sem busca por semelhança: "aceita pix?" ficava abaixo do corte e a IA dizia
+ * que não tinha a informação que a profissional escreveu (2026-12-25).
+ */
+export async function readOtherInfo(
+  prisma: Pick<PrismaClient, "knowledgeDocument" | "knowledgeChunk">,
+  tenantId: string,
+): Promise<string> {
+  const document = await prisma.knowledgeDocument.findFirst({
+    where: {
+      tenantId,
+      type: "BUSINESS_INFO",
+      source: OTHER_INFO_SOURCE,
+      status: "ACTIVE",
+    },
+  });
+  if (!document) return "";
+  const chunk = await prisma.knowledgeChunk.findFirst({
+    where: { tenantId, documentId: document.id },
+    orderBy: { createdAt: "asc" },
+  });
+  return chunk?.content ?? "";
+}
+
+/**
  * Ciclo de vida do documento de conhecimento: criar, listar, obter, editar e
  * desativar. Cada edição cria uma versão nova e inativa a anterior na mesma
  * transação; nenhuma linha é apagada (retenção é do Goal022). O embedding é
@@ -271,21 +296,7 @@ export class KnowledgeDocumentService {
    * unico chunk, entao o primeiro chunk do documento ja e o texto completo.
    */
   async getOtherInfo(tenantId: string): Promise<string> {
-    const tenant = requireText(tenantId, "tenantId");
-    const document = await this.prisma.knowledgeDocument.findFirst({
-      where: {
-        tenantId: tenant,
-        type: "BUSINESS_INFO",
-        source: OTHER_INFO_SOURCE,
-        status: "ACTIVE",
-      },
-    });
-    if (!document) return "";
-    const chunk = await this.prisma.knowledgeChunk.findFirst({
-      where: { tenantId: tenant, documentId: document.id },
-      orderBy: { createdAt: "asc" },
-    });
-    return chunk?.content ?? "";
+    return readOtherInfo(this.prisma, requireText(tenantId, "tenantId"));
   }
 
   /**

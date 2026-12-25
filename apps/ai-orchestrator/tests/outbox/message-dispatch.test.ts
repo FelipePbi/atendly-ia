@@ -51,6 +51,16 @@ describe("splitAiReplyIntoParts", () => {
     ]);
   });
 
+  // Bateria de 2026-12-25: a cliente recebia um balão só com "😊".
+  it("emoji sozinho não vira balão", () => {
+    expect(
+      splitAiReplyIntoParts("Oii, tudo bem? 😊\n\nPra sexta tenho às 14h."),
+    ).toEqual(["Oii, tudo bem? 😊", "Pra sexta tenho às 14h."]);
+    expect(
+      splitAiReplyIntoParts("Oii, tudo bem?\n\n😊\n\nPra sexta tenho às 14h."),
+    ).toEqual(["Oii, tudo bem? 😊", "Pra sexta tenho às 14h."]);
+  });
+
   it("nao separa primeira frase longa nem frase terminada em ponto", () => {
     const longa =
       "Que bom que voce voltou por aqui! A Aplicação 5D custa R$ 190.";
@@ -358,8 +368,13 @@ describe("eco das partes no canal", () => {
       handoff.isBotOutboundMessage("ai-0b6f6c1e-1111-4222-8333-944455556666"),
     ).resolves.toBe(true);
     await expect(handoff.isBotOutboundMessage("3EB0HUMANO")).resolves.toBe(false);
+    // Linha ja apagada pela limpeza do teste real: o eco continua sendo da
+    // plataforma. Em 25/12/2026 ele virou mensagem da profissional e pausou a IA.
     await expect(
       handoff.isBotOutboundMessage("ai-ffffffff-1111-4222-8333-944455556666-p1"),
+    ).resolves.toBe(true);
+    await expect(
+      handoff.isBotOutboundMessage("ai-escrito-por-alguem"),
     ).resolves.toBe(false);
   });
 });

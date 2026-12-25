@@ -195,6 +195,10 @@ describe("AssistantToolRegistry scheduling service resolution", () => {
     const registry = new AssistantToolRegistry(
       prisma,
       createAgendaMock().agenda,
+      undefined,
+      undefined,
+      // Consulta de dia que ja passou e recusada desde 2026-12-25.
+      () => new Date(`${slot.date}T12:00:00Z`),
     );
 
     const result = await registry.execute(
@@ -226,7 +230,13 @@ describe("AssistantToolRegistry scheduling service resolution", () => {
   it("stores total duration and price for multi-service availability", async () => {
     const { prisma, store } = createPrismaMock({});
     const { agenda, calls } = createAgendaMock();
-    const registry = new AssistantToolRegistry(prisma, agenda);
+    const registry = new AssistantToolRegistry(
+      prisma,
+      agenda,
+      undefined,
+      undefined,
+      () => new Date(`${slot.date}T12:00:00Z`),
+    );
 
     const result = await registry.execute(
       {

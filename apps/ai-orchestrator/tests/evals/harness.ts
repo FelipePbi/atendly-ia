@@ -201,6 +201,9 @@ export function evalDoubleUsage(): Readonly<typeof usage> {
  */
 export function proibirRede(): void {
   beforeAll(() => {
+    // Os evals falam de junho de 2026. O relogio para la: a consulta de um dia
+    // que ja passou e recusada, e o dia da semana depende do ano.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-04T15:00:00Z") });
     vi.stubGlobal("fetch", (input: unknown) => {
       throw new Error(
         `Eval abriu rede (${String(input)}). Evals rodam sem rede, sem chave e sem custo.`,
@@ -208,6 +211,7 @@ export function proibirRede(): void {
     });
   });
   afterAll(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 }

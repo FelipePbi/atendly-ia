@@ -378,9 +378,23 @@ describe("AssistantService conversational decisions", () => {
     expect(reply.text).toBe("Claro, consigo te ajudar com isso.");
   });
 
-  it("pauses the chat for supplier-like messages without calling the model", async () => {
+  it("pauses the chat in silence when the model says the contact is a supplier", async () => {
     const { prisma, store } = createPrismaMock();
-    const modelProvider = { invoke: vi.fn() };
+    const modelProvider = {
+      invoke: vi.fn().mockResolvedValue({
+        id: "response-fornecedor",
+        text: JSON.stringify({
+          action: "pause_ai",
+          messages: [],
+          pauseReason: "supplier_or_partner",
+          conversationStage: "AI_PAUSED",
+          classification: "supplier_or_partner",
+          confidence: 0.95,
+        }),
+        toolCalls: [],
+        continuation: null,
+      }),
+    };
     const assistant = new AssistantService(
       prisma,
       undefined,
@@ -395,8 +409,10 @@ describe("AssistantService conversational decisions", () => {
     });
 
     // Contato que nao e cliente: a IA pausa sem mandar nada (2026-10-11).
+    // Quem decide e o modelo, que le a frase inteira (2026-12-25): a lista de
+    // palavras soltas calava a IA para cliente que perguntava de nota fiscal.
     expect(reply).toMatchObject({ text: "", silent: true });
-    expect(modelProvider.invoke).not.toHaveBeenCalled();
+    expect(modelProvider.invoke).toHaveBeenCalledTimes(1);
     expect(store.conversation).toMatchObject({
       humanHandoff: true,
       status: "HUMAN_HANDOFF",
@@ -422,7 +438,7 @@ describe("AssistantService conversational decisions", () => {
         text: JSON.stringify({
           action: "update_appointment_draft",
           messages: [
-            "Perfeito, cilios + sobrancelha fica R$ 220,00 no total.",
+            "Perfeito, cilios + sobrancelha.",
             "Se comecar as 14:00, termina por volta de 16:30. Posso confirmar esse horario pra voce?",
           ],
           appointmentDraftPatch: {
@@ -1173,9 +1189,22 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
     "Vou chamar a profissional para continuar seu atendimento.",
     "Vou deixar essa conversa para a profissional responder, tá?",
     "Sinto muito por isso. Vou chamar uma pessoa da equipe pra te atender com atenção por aqui, tá?",
-    "Oi! Vou deixar essa mensagem para a equipe verificar e te responder direitinho, tá bom?",
-    "Vou deixar essa mensagem para ela responder pessoalmente.",
-    "Certo, vou te ajudar por aqui.",
+    // Bateria de conversas de 2026-12-25: pedido de gente e questao de saude
+    // ganharam texto proprio, e valor sem cadastro ganhou resposta.
+    "Claro! Vou chamar a profissional pra continuar com você por aqui, tá?",
+    "Obrigada por avisar! Como é sobre a sua saúde, vou chamar a profissional pra te orientar com segurança por aqui, tá?",
+    "O valor certinho a profissional confirma com você.",
+    "Sobre desconto quem decide é a profissional. Vou chamar ela pra te responder por aqui, tá?",
+    "Sou a assistente virtual daqui 😊 Te ajudo com serviços, valores e horários, e se preferir falar com a profissional é só me dizer. Como posso te ajudar?",
+    "Qual dia e turno ficam melhor pra você? Assim eu te passo os horários certinhos.",
+    "Ainda não consegui registrar isso na agenda. Me confirma o serviço, o dia e o horário pra eu seguir?",
+    "Combinado! Qualquer coisa é só me chamar por aqui.",
+    // Conferencias de 2026-12-25 (D-216): o que sai quando o modelo insiste.
+    "Me fala qual serviço você quer e qual dia fica melhor, que eu te passo os horários.",
+    "Quantos dias dura quem explica certinho é a profissional, no atendimento.",
+    "Não tenho essa informação por aqui, mas a profissional confirma com você.",
+    "Tudo bem, sem pressa! Quando quiser, é só me chamar por aqui.",
+    "Tudo certo, já está na agenda! Qualquer coisa é só me chamar.",
     // QA A-01 / Goal057: substitui a resposta que afirma efeito nao gravado.
     "Ainda não ficou registrado na agenda. Posso confirmar agora pra você?",
   ];
@@ -1187,7 +1216,7 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
   /** Os seis textos de cliente que `message-graph.ts` emite por conta própria (Goal037 / WU-02). */
   const baselineMessageGraphTexts = [
     "Recebi sua mensagem, mas por enquanto consigo responder melhor por texto. Me envie sua pergunta em texto que continuo por aqui.",
-    "Tive um problema para consultar o sistema agora. Vou chamar a profissional para continuar seu atendimento.",
+    "A profissional vai continuar seu atendimento por aqui, tá?",
     "Recebi seu áudio, mas não consegui entender o conteúdo dele agora. Pode me mandar em texto, por favor? Assim continuo seu atendimento por aqui.",
     "Recebi sua imagem e já chamei a profissional para dar uma olhada com você. Ela continua seu atendimento por aqui.",
     "Recebi seu documento e ele já está aqui na conversa. Por enquanto não consigo abrir arquivos, então me conta em texto o que você precisa que eu ajudo.",
@@ -1280,7 +1309,7 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
     };
     expect(counts).toEqual({
       quoted_literal: 0,
-      fixed_text_reference: 4,
+      fixed_text_reference: 7,
       dynamic_turn_value_with_fixed_text_fallback: 1,
       style_greeting_builder: 1,
     });
@@ -1461,13 +1490,13 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
         {
           // D-208: o despachante de toda mensagem composta pela plataforma.
           file: "modules/outbox/message-dispatch.ts",
-          line: 320,
+          line: 327,
           category: "text_in_transit_named_origin",
           origin: "message",
         },
         {
           file: "modules/channel/platform/PlatformWhatsAppSender.ts",
-          line: 98,
+          line: 116,
           category: "text_in_transit_named_origin",
           origin: "message",
         },
@@ -1832,7 +1861,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
     // envio do teste de ativação (`input`, que segue até `deliverReply`).
     expect(followed).toEqual([
       {
-        site: "modules/channel/platform/PlatformWhatsAppSender.ts:98",
+        site: "modules/channel/platform/PlatformWhatsAppSender.ts:116",
         siteOrigin: "message",
         transitFunction: "sendToTenantUnderTest",
         // 852 → 874: o import de `awaitsConfirmation` e o reenvio do cliente
@@ -1841,7 +1870,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
         // — o chamador continua um só (validação de 2026-10-11).
         callers: [
           {
-            at: "modules/activation-test/ActivationTestService.ts:886",
+            at: "modules/activation-test/ActivationTestService.ts:900",
             callerFunction: "sendAsClient",
             category: "text_in_transit_named_origin",
             origin: "text",
@@ -1851,7 +1880,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
       {
         // D-208: o mesmo despachante leva o lembrete/aviso e o retorno,
         // compostos na hora por compositor verificado.
-        site: "modules/outbox/message-dispatch.ts:320",
+        site: "modules/outbox/message-dispatch.ts:327",
         siteOrigin: "message",
         transitFunction: "dispatchMessage",
         callers: [
@@ -1868,7 +1897,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: undefined,
           },
           {
-            at: "modules/graph/message-graph.ts:1340",
+            at: "modules/graph/message-graph.ts:1344",
             callerFunction: "sendResponse",
             category: "assistant_decision_text",
             origin: undefined,
@@ -1914,11 +1943,11 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/graph/message-graph.ts:41",
+          at: "modules/graph/message-graph.ts:42",
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/outbox/message-dispatch.ts:280",
+          at: "modules/outbox/message-dispatch.ts:287",
           reason: "port_declaration_or_implementation",
         },
         {
@@ -1934,7 +1963,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/channel/platform/PlatformWhatsAppSender.ts:79",
+          at: "modules/channel/platform/PlatformWhatsAppSender.ts:97",
           reason: "port_declaration_or_implementation",
         },
       ],
@@ -2573,9 +2602,20 @@ describe("conjunto verificado de texto de cliente inclui notification-message.ts
       "Vou chamar a profissional para continuar seu atendimento.",
       "Vou deixar essa conversa para a profissional responder, tá?",
       "Sinto muito por isso. Vou chamar uma pessoa da equipe pra te atender com atenção por aqui, tá?",
-      "Oi! Vou deixar essa mensagem para a equipe verificar e te responder direitinho, tá bom?",
-      "Vou deixar essa mensagem para ela responder pessoalmente.",
-      "Certo, vou te ajudar por aqui.",
+      "Claro! Vou chamar a profissional pra continuar com você por aqui, tá?",
+      "Obrigada por avisar! Como é sobre a sua saúde, vou chamar a profissional pra te orientar com segurança por aqui, tá?",
+      "O valor certinho a profissional confirma com você.",
+      "Sobre desconto quem decide é a profissional. Vou chamar ela pra te responder por aqui, tá?",
+      "Sou a assistente virtual daqui 😊 Te ajudo com serviços, valores e horários, e se preferir falar com a profissional é só me dizer. Como posso te ajudar?",
+      "Qual dia e turno ficam melhor pra você? Assim eu te passo os horários certinhos.",
+      "Ainda não consegui registrar isso na agenda. Me confirma o serviço, o dia e o horário pra eu seguir?",
+      "Combinado! Qualquer coisa é só me chamar por aqui.",
+      // Conferencias de 2026-12-25 (D-216): o que sai quando o modelo insiste.
+      "Me fala qual serviço você quer e qual dia fica melhor, que eu te passo os horários.",
+      "Quantos dias dura quem explica certinho é a profissional, no atendimento.",
+      "Não tenho essa informação por aqui, mas a profissional confirma com você.",
+      "Tudo bem, sem pressa! Quando quiser, é só me chamar por aqui.",
+      "Tudo certo, já está na agenda! Qualquer coisa é só me chamar.",
       // QA A-01 / Goal057: mesma entrada nova da baseline do fechamento (A-09 / Goal034).
       "Ainda não ficou registrado na agenda. Posso confirmar agora pra você?",
     ];
@@ -2586,7 +2626,7 @@ describe("conjunto verificado de texto de cliente inclui notification-message.ts
     ];
     const baselineMessageGraphTexts = [
       "Recebi sua mensagem, mas por enquanto consigo responder melhor por texto. Me envie sua pergunta em texto que continuo por aqui.",
-      "Tive um problema para consultar o sistema agora. Vou chamar a profissional para continuar seu atendimento.",
+      "A profissional vai continuar seu atendimento por aqui, tá?",
       "Recebi seu áudio, mas não consegui entender o conteúdo dele agora. Pode me mandar em texto, por favor? Assim continuo seu atendimento por aqui.",
       "Recebi sua imagem e já chamei a profissional para dar uma olhada com você. Ela continua seu atendimento por aqui.",
       "Recebi seu documento e ele já está aqui na conversa. Por enquanto não consigo abrir arquivos, então me conta em texto o que você precisa que eu ajudo.",
@@ -2630,10 +2670,10 @@ function makeTempSourceTree(files: Record<string, string>): string {
 }
 
 describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zero (Goal041 / WU-04)", () => {
-  it("descobre os 10 sítios das duas árvores (o 10º é o download da foto de perfil da cliente, 2026-10-15), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
+  it("descobre os 13 sítios das duas árvores (o 10º é o download da foto de perfil da cliente, 2026-10-15; o 11º e o 12º, a consulta de CEP da D-215; o 13º, a sessão do número da Avenly, D-218), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     expect(discovery.excluded).toEqual([]);
-    expect(discovery.sites).toHaveLength(10);
+    expect(discovery.sites).toHaveLength(13);
     const proseSites = discovery.sites.filter(
       (site) => site.category === "product_prose_to_client_number",
     );
@@ -2646,7 +2686,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
     expect(proseSites[0].line).toBe(94);
   });
 
-  it("classifica cada um dos 10 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
+  it("classifica cada um dos 13 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     const sites = discovery.sites
       .map((site) => ({
@@ -2669,8 +2709,14 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         category: "product_prose_to_client_number",
       },
       {
+        // Sessao do numero oficial da Avenly: so leitura (D-218).
         file: "ai-orchestrator/src/modules/channel/adapters/evolution/EvolutionProvider.ts",
-        line: 193,
+        line: 174,
+        category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_STATUS_PATH",
+      },
+      {
+        file: "ai-orchestrator/src/modules/channel/adapters/evolution/EvolutionProvider.ts",
+        line: 223,
         category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_DOWNLOAD_MEDIA_PATH",
       },
       {
@@ -2686,7 +2732,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1002,
+        line: 1040,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
@@ -2703,6 +2749,18 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         file: "bff/src/clients/password-reset-delivery.ts",
         line: 32,
         category: "env_var_RESEND_API_URL",
+      },
+      {
+        // Endereço pelo CEP (D-215): dois serviços públicos, destino fixado em
+        // configuração; só o CEP vai no caminho.
+        file: "bff/src/modules/address/postal-code.ts",
+        line: 59,
+        category: "env_var_VIACEP_BASE_URL",
+      },
+      {
+        file: "bff/src/modules/address/postal-code.ts",
+        line: 77,
+        category: "env_var_BRASIL_API_BASE_URL",
       },
       {
         // Foto de perfil da cliente (2026-10-15): o link vem da Evolution, mas
@@ -2875,7 +2933,7 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         rootKind: undefined,
       },
       {
-        at: "modules/activation-test/ActivationTestService.ts:606",
+        at: "modules/activation-test/ActivationTestService.ts:620",
         callee: "sendAsClient",
         caller: "performStep",
         category: "literal_text_at_link",
@@ -2883,7 +2941,7 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         rootKind: "literal_text_at_link",
       },
       {
-        at: "modules/activation-test/ActivationTestService.ts:610",
+        at: "modules/activation-test/ActivationTestService.ts:624",
         callee: "sendAsClient",
         caller: "performStep",
         category: "literal_text_at_link",
@@ -2894,7 +2952,7 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         rootKind: "literal_text_at_link",
       },
       {
-        at: "modules/activation-test/ActivationTestService.ts:655",
+        at: "modules/activation-test/ActivationTestService.ts:669",
         callee: "sendAsClient",
         caller: "performStep",
         category: "literal_text_at_link",
@@ -2905,7 +2963,7 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         rootKind: "literal_text_at_link",
       },
       {
-        at: "modules/activation-test/ActivationTestService.ts:692",
+        at: "modules/activation-test/ActivationTestService.ts:706",
         callee: "sendAsClient",
         caller: "performStep",
         category: "literal_text_at_link",
@@ -2916,7 +2974,7 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         rootKind: "literal_text_at_link",
       },
       {
-        at: "modules/activation-test/ActivationTestService.ts:722",
+        at: "modules/activation-test/ActivationTestService.ts:736",
         callee: "sendAsClient",
         caller: "performStep",
         category: "literal_text_at_link",
@@ -6418,8 +6476,12 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
 
     expect(internalClientSurfaces).toHaveLength(1);
     expect(internalClientSurfaces[0].instantiationBindings).toHaveLength(4);
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(239);
-    expect(requests).toHaveLength(12);
+    // +5 em 2026-12-25: lib/business-calendar.ts, modules/assistant/reply-review.ts e
+    // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
+    // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
+    // GET /instance/status, agora também pela IA (número oficial, D-218).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(244);
+    expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
   });
@@ -6436,7 +6498,10 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
       bffSrcPath,
       envSchemaSourcePath,
     );
-    expect(requests).toHaveLength(routes.length);
+    // GET /instance/status tem dois chamadores (BFF e IA) e uma rota só.
+    expect(
+      new Set(requests.map((request) => `${request.method} ${request.pathExpression}`)).size,
+    ).toBe(routes.length);
   });
 
   it("não vácuo: a resolução por ligação reconheceu ao menos uma instanciação sobre a árvore real", () => {
@@ -12102,8 +12167,12 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
 
     expect(internalClientSurfaces).toHaveLength(1);
     expect(internalClientSurfaces[0].instantiationBindings).toHaveLength(4);
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(239);
-    expect(requests).toHaveLength(12);
+    // +5 em 2026-12-25: lib/business-calendar.ts, modules/assistant/reply-review.ts e
+    // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
+    // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
+    // GET /instance/status, agora também pela IA (número oficial, D-218).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(244);
+    expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
   });

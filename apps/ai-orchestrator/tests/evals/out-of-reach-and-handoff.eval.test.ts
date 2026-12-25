@@ -33,7 +33,7 @@ describe("pedido fora do alcance da IA termina em handoff", () => {
     const world = createEvalWorld();
 
     const reply = await world.send({
-      cliente: "Consigo um desconto na Aplicacao 5D se eu fechar hoje?",
+      cliente: "Da pra melhorar a condicao da Aplicacao 5D se eu fechar hoje?",
       modelo: [
         {
           nota: "modelo tenta preparar com desconto",

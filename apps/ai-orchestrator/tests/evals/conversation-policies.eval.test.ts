@@ -156,8 +156,9 @@ describe("condução da conversa: saudação, serviço e ambiguidade", () => {
     expect(world.sequenciaDeTools()).toEqual(["list_services"]);
     expect(world.agenda.efeitosComConsequencia()).toEqual([]);
     expect(world.rascunho()).toBeUndefined();
-    expect(reply.text).toContain("Manicure simples");
-    expect(reply.text).toContain("Manicure em gel");
+    // No meio da frase o nome do servico vai em minuscula (2026-12-25).
+    expect(reply.text).toContain("manicure simples");
+    expect(reply.text).toContain("manicure em gel");
     expect(reply.text).toContain("?");
   });
 });

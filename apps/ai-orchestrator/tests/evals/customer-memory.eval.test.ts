@@ -69,7 +69,7 @@ describe("memória permitida e negada no prompt do turno", () => {
           nota: "responde usando o contexto de memoria permitida",
           decision: {
             action: "send_message",
-            messages: ["Boa tarde! Amanha tenho horario as 13:30, te atende?"],
+            messages: ["Boa tarde! Qual servico voce quer fazer amanha?"],
             conversationStage: "GENERAL_CONVERSATION",
             classification: "potential_customer",
             confidence: 0.86,

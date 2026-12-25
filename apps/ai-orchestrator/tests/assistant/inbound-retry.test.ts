@@ -118,9 +118,14 @@ describe("conversa resolvida e mensagem nova do cliente", () => {
   // conversa (status CLOSED); a proxima mensagem do cliente reabre a mesma
   // conversa (status ACTIVE), sem criar outra.
   it("a mensagem nova grava na mesma conversa e reabre com status ACTIVE", async () => {
-    const upsert = vi.fn().mockResolvedValue({ id: "conversation-1" });
+    const upsert = vi
+      .fn()
+      .mockResolvedValue({ id: "conversation-1", status: "CLOSED" });
+    const update = vi
+      .fn()
+      .mockResolvedValue({ id: "conversation-1", status: "ACTIVE" });
     const prisma = {
-      conversation: { upsert },
+      conversation: { upsert, update },
       message: { create: vi.fn().mockResolvedValue({ id: "message-1" }) },
     };
     const assistant = new AssistantService(prisma as never);
@@ -140,8 +145,36 @@ describe("conversa resolvida e mensagem nova do cliente", () => {
             externalContactId: channelMessage.customerPhone,
           },
         },
-        update: expect.objectContaining({ status: "ACTIVE" }),
       }),
     );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "conversation-1" },
+      data: expect.objectContaining({ status: "ACTIVE", humanHandoff: false }),
+    });
+  });
+
+  // 2026-12-25: a cliente pedia uma pessoa, escrevia de novo e a gravacao da
+  // mensagem punha a conversa em ACTIVE; na mensagem seguinte a IA voltava a
+  // responder por cima da profissional.
+  it("a mensagem nova nao tira a conversa da profissional", async () => {
+    const upsert = vi
+      .fn()
+      .mockResolvedValue({ id: "conversation-1", status: "HUMAN_HANDOFF" });
+    const update = vi.fn();
+    const assistant = new AssistantService({
+      conversation: { upsert, update },
+      message: { create: vi.fn().mockResolvedValue({ id: "message-1" }) },
+    } as never);
+
+    await assistant.recordInboundText({
+      phone: channelMessage.customerPhone,
+      text: "oi? tem alguém?",
+      channelMessage,
+    });
+
+    const [{ update: changes }] = upsert.mock.calls[0];
+    expect(changes).not.toHaveProperty("humanHandoff");
+    expect(changes).not.toHaveProperty("status");
+    expect(update).not.toHaveBeenCalled();
   });
 });

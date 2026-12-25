@@ -1,0 +1,1068 @@
+import { shortTime } from "../../lib/business-calendar.js";
+import type { ModelTurn } from "../model/model-provider.js";
+
+/**
+ * Conferência do texto da IA antes de sair e leitura do que a cliente quis
+ * dizer, sem chamar o modelo. Cada regra nasceu de um erro visto na bateria
+ * de conversas de 2026-12-25 (qa/CONVERSAS-IA.md).
+ */
+
+/** Abreviação e erro de digitação comuns no WhatsApp, só para conferir. */
+const SLANG: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bsesta\b/gu, "sexta"],
+  [/\b(sabadu|sab)\b/gu, "sabado"],
+  [/\bterssa\b/gu, "terca"],
+  [/\b(pd|podi)\b/gu, "pode"],
+  [/\biso\b/gu, "isso"],
+  [/\bmsm\b/gu, "mesmo"],
+  [/\bqro\b/gu, "quero"],
+  [/\b(trde|tardi)\b/gu, "tarde"],
+  [/\b(amnh|amnha|amanhan)\b/gu, "amanha"],
+  [/\bhj\b/gu, "hoje"],
+  [/\b(jel|geo)\b/gu, "gel"],
+  [/\bfaze\b/gu, "fazer"],
+  [/\b(hrs|hr)\b/gu, "horas"],
+  [/\b(qto|qnto|qnt)\b/gu, "quanto"],
+  [/\bqdo\b/gu, "quando"],
+  [/\b(dps|dpois)\b/gu, "depois"],
+  [/\bdnv\b/gu, "de novo"],
+  [/\bfds\b/gu, "fim de semana"],
+  [/\b(tb|tbm)\b/gu, "tambem"],
+  [/\b(obg|brigada|brigado)\b/gu, "obrigada"],
+  [/\bunhas? d\b/gu, "unha de"],
+  [/\b(vcs|ces|voceis)\b/gu, "voces"],
+  [/\b(vc|ce)\b/gu, "voce"],
+];
+
+function fold(value: string): string {
+  const text = value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  return SLANG.reduce((result, [from, to]) => result.replace(from, to), text);
+}
+
+/**
+ * A mensagem com as abreviações e os erros comuns por extenso, para o prompt.
+ * Vazio quando não muda nada. "qro faze unha d jel sesta as 2 da trde" fazia a
+ * IA responder com a lista de serviços (bateria de 2026-12-25).
+ */
+export function spelledOut(message: string): string {
+  const plain = message
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  const text = fold(message);
+  return text === plain ? "" : text;
+}
+
+const CLEAR_YES =
+  /\b(sim|isso|pode ser|pode (sim|marcar|confirmar|agendar|cancelar|remarcar|mudar|trocar)|confirm(o|a|ado|ar)|marca(r)?|agenda(r)?|fecha(do|r)?|claro|certeza|bora|quero|cancela(r)?|remarca(r)?)\b/u;
+const STATUS_QUESTION =
+  /\b(ja (marcou|agendou|confirmou|cancelou|remarcou|ta|esta|foi|ficou)|marcou (ou|mesmo|ja)|(ta|esta|ficou|foi) (marcad|agendad|confirmad)[oa]\s*(ja|mesmo|ne)?\s*\?)/u;
+const HEDGE =
+  /\b(deixa eu (ver|confirmar|pensar|falar)|vou (ver|pensar|confirmar com|falar com|perguntar)|preciso (ver|confirmar|falar)|depois (eu )?(te |lhe )?(confirmo|aviso|falo|vejo)|(ja|mais tarde|amanha) (eu )?te (aviso|confirmo|falo)|te (aviso|confirmo|falo) (depois|mais tarde|amanha)|talvez|nao sei|nao tenho certeza|to na duvida|estou na duvida)\b/u;
+const PLAIN_NO =
+  /^(nao|n|nn|nops?|negativo|deixa(?! (marcad|confirmad|agendad|assim))|agora nao)\b/u;
+
+/**
+ * A última mensagem da cliente não autoriza gravar: é pergunta ("já marcou ou
+ * não?"), dúvida ("deixa eu ver com meu marido") ou recusa. A IA tratou "ué,
+ * já marcou ou não?" como confirmação e criou o agendamento.
+ */
+export function isNotAConfirmation(reply: string): boolean {
+  const text = fold(reply);
+  if (!text) return false;
+  if (HEDGE.test(text)) return true;
+  if (STATUS_QUESTION.test(text)) {
+    return !/\b(pode (marcar|confirmar|agendar)|(entao )?marca( ai| entao|r)?$)/u.test(
+      text,
+    );
+  }
+  return PLAIN_NO.test(text) && !CLEAR_YES.test(text.replace(PLAIN_NO, ""));
+}
+
+/**
+ * O turno que a cliente pediu. "Boa tarde" é cumprimento, e "2 da tarde" já é
+ * hora. Para "tomorrow afternoon" a IA ofereceu 9h.
+ */
+export function periodSaid(
+  reply: string,
+): "morning" | "afternoon" | "evening" | null {
+  const text = fold(reply)
+    .replace(
+      /\b(bom dia|boa tarde|boa noite|good (morning|afternoon|evening))\b/gu,
+      "",
+    )
+    .replace(/\d{1,2}\s*(h|hs|horas)?\s*(da|de) (manha|tarde|noite)\b/gu, "");
+  const said = [
+    /\b(manha|manhazinha|cedinho|morning)\b/u.test(text) ? "morning" : "",
+    /\b((a|de|da|pela) tarde|tardinha|afternoon)\b/u.test(text)
+      ? "afternoon"
+      : "",
+    /\b((a|de|da|pela) noite|noitinha|evening|night)\b/u.test(text)
+      ? "evening"
+      : "",
+  ].filter(Boolean);
+  return said.length === 1
+    ? (said[0] as "morning" | "afternoon" | "evening")
+    : null;
+}
+
+const SERVICE_STOPWORDS = new Set([
+  "com",
+  "dos",
+  "das",
+  "para",
+  "por",
+  "sem",
+  "uma",
+]);
+
+/** O serviço foi citado na mensagem, inteiro ou por uma palavra dele. */
+function mentionsService(text: string, name: string): boolean {
+  const spoken = ` ${text.replace(/[^\p{L}\d ]/gu, " ")} `;
+  const folded = fold(name);
+  if (spoken.includes(` ${folded} `)) return true;
+  return folded
+    .split(" ")
+    .some(
+      (word) =>
+        word.length >= 3 &&
+        !SERVICE_STOPWORDS.has(word) &&
+        spoken.includes(` ${word} `),
+    );
+}
+
+/**
+ * O que a cliente pediu e o que a IA vai consultar não batem. Dois casos da
+ * bateria de 2026-12-25: "prefiro pé e mão" marcado como manicure, e "pé e
+ * mão" consultado junto com pedicure, com o valor somado. `messages` vem da
+ * mais recente para a mais antiga.
+ */
+export function serviceMismatch(
+  messages: readonly string[],
+  requested: readonly string[],
+  catalog: readonly string[],
+): string[] | null {
+  const spoken = messages.map(fold).filter((text) => !/\bnao\b/u.test(text));
+  const latest = spoken
+    .map((text) => {
+      const plain = ` ${text.replace(/[^\p{L}\d ]/gu, " ")} `;
+      return catalog.filter((name) => plain.includes(` ${fold(name)} `));
+    })
+    .find((names) => names.length > 0);
+  if (!latest) return null;
+  const missing = latest.some((name) => !requested.includes(name));
+  const extra = requested.some(
+    (name) => !spoken.some((text) => mentionsService(text, name)),
+  );
+  return missing || extra ? latest : null;
+}
+
+const NOT_A_SERVICE =
+  /\b(horario|horarios|vaga|vagas|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|manha|tarde|noite|desconto|preco|precos|valor|valores|quanto|endereco|certeza|alguem|pessoa|voce|voces|isso|essa|esse|ai|sim|nao|problema|como|mais|outro|outra|outros|servico|servicos)\b|\d/u;
+
+/**
+ * O serviço por que a cliente pergunta ("vcs fazem corte de cabelo?", "e
+ * cílios?"), ou nulo quando a pergunta é outra. Serve para conferir se ele
+ * existe no catálogo antes de a IA afirmar que faz.
+ */
+export function askedService(reply: string): string | null {
+  const text = fold(reply)
+    .replace(/^(oi+|ola|bom dia|boa tarde|boa noite)[,!. ]+/u, "")
+    .trim();
+  const match =
+    /^(?:e|e o|e a|e os|e as) ([\p{L} ]{3,40}?)\s*(?:voces fazem|faz|fazem|tem)?\?+$/u.exec(
+      text,
+    ) ??
+    /\b(?:voces|voce|ai|aqui|tambem)?\s*(?:fazem|faz|trabalham com|trabalha com) (?:o |a |os |as |algum |alguma )?([\p{L} ]{3,40}?)(?: ai| tambem| por ai)?\s*\?/u.exec(
+      text,
+    );
+  const service = match?.[1]?.trim() ?? "";
+  if (service.length < 3 || NOT_A_SERVICE.test(service)) return null;
+  return factTopic(service) ? null : service;
+}
+
+/** O negócio faz: o serviço, ou uma palavra dele, está no que se sabe. */
+export function isOffered(service: string, facts: readonly string[]): boolean {
+  const known = ` ${facts
+    .map(fold)
+    .join(" ")
+    .replace(/[^\p{L}\d ]/gu, " ")} `;
+  return service
+    .split(" ")
+    .filter((word) => word.length >= 3 && !SERVICE_STOPWORDS.has(word))
+    .some(
+      (word) =>
+        known.includes(` ${word} `) ||
+        known.includes(` ${word}s `) ||
+        (word.endsWith("s") && known.includes(` ${word.slice(0, -1)} `)),
+    );
+}
+
+const FACT_TOPICS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["nota fiscal", /\bnota fiscal|\bnfs?e?\b/u],
+  ["estacionamento", /\bestacion|\bvaga (pra|para|de) carro/u],
+  ["wi-fi", /\bwi ?-?fi\b/u],
+  ["crianças", /\bcrianca|\bfilh[oa]s? pequen/u],
+  ["animais", /\bcachorr|\bpet\b|\bgato\b/u],
+  ["acessibilidade", /\bacessib|\bcadeira de rodas|\bcadeirante|\belevador/u],
+  ["pix", /\bpix\b/u],
+  ["cartão", /\bcartao|\bcredito\b|\bdebito\b/u],
+  ["parcelamento", /\bparcel/u],
+  ["garantia", /\bgarantia/u],
+  ["retoque", /\bretoque/u],
+  ["vale-presente", /\bvale ?-?presente|\bgift ?card/u],
+  ["curso", /\bcurso/u],
+  ["sinal", /\bsinal\b|\badiantad/u],
+];
+
+/** O assunto de política do negócio que a mensagem toca, se algum. */
+export function factTopic(message: string): string | null {
+  const text = fold(message);
+  return FACT_TOPICS.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
+}
+
+/**
+ * A cliente perguntou de um assunto que o negócio não informou, e a resposta
+ * afirma ou nega assim mesmo ("não emitimos nota fiscal por aqui").
+ */
+export function unknownFact(
+  customer: string,
+  reply: string,
+  facts: readonly string[],
+): string | null {
+  const topic = factTopic(customer);
+  if (!topic) return null;
+  const pattern = FACT_TOPICS.find(([name]) => name === topic)?.[1];
+  if (!pattern || facts.some((fact) => pattern.test(fold(fact)))) return null;
+  const text = fold(reply);
+  const honest =
+    /\b(nao tenho|nao encontrei|nao achei|sem) (essa |esta |aqui )*informacao\b|\bnao (sei|tenho|consta)\b[^.!?]*\b(informacao|registrad|por aqui|dizer)\b|\b(profissional|equipe|dona|dono)\b/u;
+  return honest.test(text) ? null : topic;
+}
+
+/**
+ * "parcela no cartão?" respondido só com "Sim 😊", com "em até 3x sem juros"
+ * escrito nas informações do negócio (rodada 18, 2026-12-25).
+ */
+export function answersTooShort(
+  customer: string,
+  reply: string,
+  facts: readonly string[],
+): string | null {
+  const topic = factTopic(customer);
+  const pattern = FACT_TOPICS.find(([name]) => name === topic)?.[1];
+  if (!topic || !pattern) return null;
+  const words = fold(reply)
+    .replace(/[^\p{L}\d ]/gu, " ")
+    .split(" ")
+    .filter(Boolean);
+  if (words.length > 3) return null;
+  return facts.some((fact) => pattern.test(fold(fact))) ? topic : null;
+}
+
+/** Qualidade que ninguém informou: "se você quiser mais durabilidade". */
+export function inventedQuality(
+  reply: string,
+  facts: readonly string[],
+): boolean {
+  const pattern =
+    /\b(durabilidade|duradour[oa]s?|duravel|duraveis|dura mais|mais resistente|mais natural|nao estraga|nao danifica|sem dor|hipoalergenic[oa])\b/u;
+  const text = fold(reply);
+  return (
+    pattern.test(text) &&
+    !/\bprofissional\b/u.test(text) &&
+    !facts.some((fact) => pattern.test(fold(fact)))
+  );
+}
+
+/** O único dia do mês que a cliente escreveu ("dia 22", "22/01"), ou nulo. */
+export function dayOfMonthSaid(reply: string): number | null {
+  const text = fold(reply);
+  if (/\b(nao|menos|exceto|antes d|depois d)/u.test(text)) return null;
+  const days = new Set<number>();
+  for (const match of text.matchAll(
+    /\bdia (\d{1,2})\b|(?<!\d)(\d{1,2})\/\d{1,2}(?!\d)/gu,
+  )) {
+    days.add(Number(match[1] ?? match[2]));
+  }
+  const [day] = days;
+  return days.size === 1 && day >= 1 && day <= 31 ? day : null;
+}
+
+/** Quer repetir o que já fez, sem dizer o serviço. */
+export function asksAgain(reply: string): boolean {
+  return /\b(de novo|novamente|outra vez|repetir|o mesmo|a mesma|como da ultima vez|de sempre)\b/u.test(
+    fold(reply),
+  );
+}
+
+/** Rascunho dito para a cliente: "ainda não, ficou só preparado". */
+export function dropDraftWords(reply: string): string {
+  return reply.replace(
+    /Ainda não(?: está marcado| marquei)?[,.]?\s*(?:mas )?(?:já )?(?:ficou|está|tá|deixei|foi)?\s*(?:só |apenas )?(?:preparad|segurad|separad|reservad)[oa](?: (?:aqui|pra você|para você|por enquanto|ainda))*/giu,
+    "Ainda não está marcado",
+  );
+}
+
+/** Mesma mensagem de novo, palavra por palavra. */
+export function repeatsReply(reply: string, previous: string): boolean {
+  const plain = (value: string) => fold(value).replace(/[^\p{L}\d]/gu, "");
+  return plain(reply).length > 40 && plain(reply) === plain(previous);
+}
+
+/** Sim inequívoco, sem pergunta: já dá para gravar o que foi preparado. */
+export function isClearConfirmation(reply: string): boolean {
+  const text = fold(reply);
+  if (!text || text.includes("?") || isNotAConfirmation(reply)) return false;
+  return (
+    /^(sim|isso|pode|confirm(o|a|ado)|ok|okay|fech(ado|ou)|claro|bora|blz|beleza|perfeito|combinado|por favor|quero|👍)(?=\W|$)/u.test(
+      text,
+    ) ||
+    /\bpode (marcar|confirmar|agendar|cancelar|remarcar|mudar)\b/u.test(text)
+  );
+}
+
+const WEEKDAY_NAMES = [
+  "domingo",
+  "segunda",
+  "terca",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sabado",
+];
+
+/**
+ * O único dia da semana que a cliente pediu (0 domingo a 6 sábado), ou nulo
+ * quando não há, há mais de um, ou a frase recusa ou compara dias.
+ */
+export function weekdaySaid(reply: string): number | null {
+  const text = fold(reply).replace(
+    /\bsegunda (opcao|vez|hora|pessoa|data)\b/gu,
+    "",
+  );
+  if (/\b(nao|menos|exceto|antes d|depois d|dia \d|\d{1,2}\/\d)/u.test(text)) {
+    return null;
+  }
+  const said = WEEKDAY_NAMES.map((name, index) =>
+    new RegExp(`\\b${name}\\b`, "u").test(text) ? index : -1,
+  ).filter((index) => index >= 0);
+  return said.length === 1 ? said[0] : null;
+}
+
+/** Quer atendimento para ela e mais alguém ("eu e minha filha juntas"). */
+export function mentionsTwoPeople(reply: string): boolean {
+  return /\b((pra|para) mim e (pra |para )?(a |o )?(minha|meu|uma|um)|eu e (a |o )?(minha|meu|uma|um)|nos duas|nos dois|as duas juntas|duas pessoas|(minha|meu) \w+ (junto|junta) comigo|junto com (a |o )?(minha|meu))\b/u.test(
+    fold(reply),
+  );
+}
+
+/** Pergunta se fala com máquina. Mensagem que também pede algo é do modelo. */
+export function asksIfBot(reply: string): boolean {
+  const text = fold(reply);
+  if (text.length > 80 || !text.includes("?")) return false;
+  if (
+    /\b(marcar|agendar|horario|quanto|valor|preco|unha|falar com)\b/u.test(text)
+  ) {
+    return false;
+  }
+  return /\b(robo|bot|maquina|inteligencia artificial|ia|resposta automatica|pessoa de verdade|gente de verdade|humano|humana)\b/u.test(
+    text,
+  );
+}
+
+/** Pedido de preço menor. "Mais barato" sozinho é procura por outro serviço. */
+export function asksForDiscount(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\b(desconto|descontinho|descontao|abatimento)\b/u.test(text) ||
+    /\b(faz|fazer|faria|deixa|fecha|consegue)\b[^.!?]{0,60}\bpor (r\$ ?)?\d{2,4}\b(?!\s*(min|h|hora))/u.test(
+      text,
+    ) ||
+    /\b(abaixa|abaixar|baixa|baixar|diminui|diminuir) (um pouco |um pouquinho )?(o |esse |nesse |no )?(valor|preco)\b/u.test(
+      text,
+    ) ||
+    /\bfaz(er)? (um |por )?(preco|valor) (melhor|menor|especial|camarada)\b/u.test(
+      text,
+    )
+  );
+}
+
+/** Quanto tempo o resultado dura, que não é a duração do atendimento. */
+export function asksDurability(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\bdurabilidade\b/u.test(text) ||
+    /\b(quantos dias|quantas semanas|quanto tempo)\b[^?]{0,60}\b(dura|fica|aguenta|segura)\b[^?]{0,60}\b(na unha|nas unhas|no cabelo|na pele|nos cilios|na sobrancelha|sem (soltar|lascar|descolar|sair))\b/u.test(
+      text,
+    ) ||
+    /\b(quantos dias|quantas semanas)\b[^?]{0,40}\b(dura|fica|aguenta|segura)\b/u.test(
+      text,
+    )
+  );
+}
+
+/** Prazo dito em dias ou semanas: "dura cerca de 2 a 3 semanas". */
+export function statesDays(reply: string): boolean {
+  return /\b(\d{1,3}|uma|um|duas|dois|tres|quatro|algumas|alguns)\b(?: (?:a|ate|ou|e) \w+)? (dias|semanas?|mes(es)?)\b/u.test(
+    fold(reply).replace(/[-–]/gu, " a "),
+  );
+}
+
+/**
+ * A mensagem é de cliente: pergunta o que o negócio faz, valor, horário ou
+ * pede para marcar. A IA ficou muda para "vcs fazem corte de cabelo?", como
+ * se fosse fornecedor.
+ */
+export function looksLikeCustomerRequest(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\b(voces?|ai|aqui) (ainda |tambem )?(fazem?|tem|atendem?|abrem?|cobram?|dao|parcelam?|aceitam? (pix|cartao|dinheiro))\b[^?]*\?/u.test(
+      text,
+    ) ||
+    /\b(quanto (custa|fica|sai|e|ta|esta|cobra)|qual (e |o )*(valor|preco))\b/u.test(
+      text,
+    ) ||
+    /\b(quero|queria|gostaria de|preciso|consigo|da pra|posso) (marcar|agendar|remarcar|desmarcar|cancelar|fazer) (a |o |as |um |uma |minha |minhas |meu )?(unhas?|horario|pe|mao|manicure|pedicure|cabelo|sobrancelha|cilios|atendimento|agendamento)\b/u.test(
+      text,
+    ) ||
+    /\btem (algum |um )?(horario|vaga|estacionamento)\b/u.test(text) ||
+    /\bonde (fica|e|voces (ficam|atendem)|voce (fica|atende))\b|\bqual (o |e o )?endereco\b/u.test(
+      text,
+    )
+  );
+}
+
+/** A mensagem cita uma pessoa do negócio, mesmo sem pedir claramente. */
+export function mentionsPerson(reply: string): boolean {
+  return /\b(pessoa|humano|alguem|atendente|dona|dono|profissional|responsavel|gente|falar com|me liga|ligar)\b/u.test(
+    fold(reply),
+  );
+}
+
+/** Pedido explícito de falar com uma pessoa do negócio. */
+export function asksForHuman(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\bfalar com (um |uma |a |o )?(humano|alguem|atendente|pessoa|gente|dona|dono|profissional|responsavel)\b/u.test(
+      text,
+    ) ||
+    /\batendimento humano\b/u.test(text) ||
+    /\bchama (a|o) (profissional|dona|dono|atendente|responsavel)\b/u.test(
+      text,
+    ) ||
+    // "me passa para sexta" é remarcação, não pedido de gente.
+    /\bme (passa|transfere) (para|pra) (um |uma |a |o )?(humano|alguem|atendente|pessoa|dona|dono|profissional)\b/u.test(
+      text,
+    )
+  );
+}
+
+/** Reclamação do serviço feito ou questão de saúde: vai para a profissional. */
+export function complaintKind(reply: string): "complaint" | "health" | null {
+  const text = fold(reply);
+  if (/\bteste (de|para) alergia\b/u.test(text)) return null;
+  if (
+    /\b(alergi(a|ca|co)|irritacao|machucou|inflam(ou|ado|ada))\b/u.test(text)
+  ) {
+    return "health";
+  }
+  if (/\b(ficou falhad[ao]|reclamacao|quero reclamar)\b/u.test(text)) {
+    return "complaint";
+  }
+  // "não gostei desse horário" é preferência de agenda, não reclamação.
+  if (
+    /\bnao gostei\b/u.test(text) &&
+    !/\bnao gostei (muito )?(d(e|o|a|esse|essa|este|esta|esses|essas)s? )?(horario|horarios|dia|dias|data|datas|opcao|opcoes|preco|valor)\b/u.test(
+      text,
+    )
+  ) {
+    return "complaint";
+  }
+  return null;
+}
+
+/**
+ * A resposta diz que uma pessoa vai assumir ("vou chamar a profissional",
+ * "vou verificar com ela")? Sem registro, ninguém é avisado e a cliente fica
+ * esperando: foi o que aconteceu com duas clientes na exploração.
+ */
+export function promisesHuman(reply: string): boolean {
+  const text = fold(reply);
+  const person =
+    "(a |uma |um |o |algum |alguma )?(profissional|equipe|dona|dono|responsavel|pessoa|atendente|alguem)";
+  return (
+    new RegExp(
+      `\\b(vou|ja|irei) (chamar|chamei|avisar|avisei|acionar|acionei|pedir (para|pra)|passar (a conversa |voce |isso )?(para|pra)|passei (para|pra)|encaminhar|encaminhei|deixar)\\b[^.!?\\n]{0,45}\\b${person}\\b`,
+      "u",
+    ).test(text) ||
+    new RegExp(
+      `\\bvou (ver|verificar|confirmar|checar|consultar|perguntar|falar)( isso)? com ${person}\\b`,
+      "u",
+    ).test(text)
+  );
+}
+
+/** O aviso de que uma pessoa assume já está no texto, com outras palavras. */
+export function mentionsHuman(reply: string): boolean {
+  return /\b(profissional|equipe|dona|dono|responsavel|uma pessoa)\b/u.test(
+    fold(reply),
+  );
+}
+
+const FAREWELL =
+  /\s*(?:te vejo|nos vemos|at[eé] (?:a |o )?(?:segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|amanh[aã]|mais tarde|daqui a pouco|logo|l[aá]))\b[^?\n]*?(?=$|\n)/giu;
+
+/** A resposta se despede como quem tem horário marcado. */
+export function saysSeeYou(reply: string): boolean {
+  return /\b(te vejo|nos vemos)\b/u.test(fold(reply));
+}
+
+/**
+ * Dá por feito sem dizer "remarcado": "sua manicure passou para sexta", "então
+ * ficou sexta às 10h", "te vejo sexta" (rodada 19, 2026-12-25).
+ */
+export function impliesSaved(reply: string): boolean {
+  if (reply.includes("?")) return false;
+  return (
+    saysSeeYou(reply) ||
+    /\b(passou|passei|mudou|mudei|troquei|trocou|transferi|ficou|coloquei|deixei)\b[^.!?\n]{0,60}\b(segunda|terca|quarta|quinta|sexta|sabado|domingo|hoje|amanha|as \d{1,2}|\d{1,2}\/\d{1,2})\b/u.test(
+      fold(reply),
+    )
+  );
+}
+
+/**
+ * "Posso marcar quarta às 9h? Te vejo quarta, obrigada" pergunta e se despede
+ * na mesma mensagem, como se já estivesse marcado. Fica só a pergunta.
+ */
+export function dropFarewellAfterQuestion(reply: string): string {
+  if (!reply.includes("?") || !saysSeeYou(reply)) return reply;
+  const kept = reply
+    .replace(FAREWELL, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return kept.includes("?") ? kept : reply;
+}
+
+function amountsIn(text: string): number[] {
+  return [
+    ...text.matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/gu),
+  ].map(
+    (match) =>
+      Number(match[1].replace(/\./g, "")) +
+      (match[2] ? Number(match[2].padEnd(2, "0")) / 100 : 0),
+  );
+}
+
+/**
+ * Valores em reais que a resposta cita e que não estão em nada que a IA leu.
+ * A soma de serviços do catálogo vale. O caso real: "O spa dos pés custa
+ * R$ 45", para um serviço sem preço cadastrado.
+ */
+export function inventedAmounts(
+  reply: string,
+  evidence: readonly string[],
+): number[] {
+  const cited = amountsIn(reply);
+  if (cited.length === 0) return [];
+  const source = evidence.join("\n");
+  const known = new Set<number>(amountsIn(source));
+  const catalog = new Set<number>();
+  for (const match of source.matchAll(
+    /\\?"(?:price|totalPrice|amount)\\?":\s*(\d+(?:\.\d+)?)/gu,
+  )) {
+    catalog.add(Number(match[1]));
+    known.add(Number(match[1]));
+  }
+  for (const match of source.matchAll(/(\d+(?:[.,]\d{1,2})?)\s*reais/giu)) {
+    known.add(Number(match[1].replace(",", ".")));
+  }
+  let sums = new Set<number>([0]);
+  for (const price of [...catalog].slice(0, 14)) {
+    sums = new Set([...sums, ...[...sums].map((sum) => sum + price)]);
+  }
+  return cited.filter(
+    (amount) => amount === 0 || (!known.has(amount) && !sums.has(amount)),
+  );
+}
+
+const SPOKEN_TIME =
+  /(?:(?<![\p{L}\d])(?:às|as|das|até|ate|ou|e|tenho|tem|para|pra|hor[áa]rios?)\s+|[,;:(]\s*)(\d{1,2})(?:h(\d{2})?|:(\d{2}))(?!\d)/giu;
+
+function clock(hours: string, minutes: string | undefined): string {
+  return `${hours.padStart(2, "0")}:${minutes ?? "00"}`;
+}
+
+/**
+ * Horas que a resposta oferece e que não estão em nada que a IA leu: nem na
+ * agenda, nem na faixa de atendimento, nem no que a cliente disse. De
+ * madrugada, com a consulta recusada, a IA ofereceu "14h10, 15h ou 16h10" sem
+ * ter visto a agenda. Horas abaixo de 6 são duração ("leva 1h30").
+ */
+export function inventedTimes(
+  reply: string,
+  evidence: readonly string[],
+): string[] {
+  const source = evidence.join("\n");
+  const known = new Set<string>();
+  for (const match of source.matchAll(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/gu)) {
+    known.add(clock(match[1], match[2]));
+  }
+  for (const match of source.matchAll(
+    /(?<!\d)(\d{1,2})\s?h(\d{2})?(?!\d)/giu,
+  )) {
+    known.add(clock(match[1], match[2]));
+  }
+  // "às 3 da tarde", "as 14": a cliente diz a hora sem "h".
+  for (const match of source.matchAll(
+    /(?<!\p{L})[aà]s (\d{1,2})(?![\d:h/])/giu,
+  )) {
+    const hour = Number(match[1]);
+    known.add(clock(String(hour), undefined));
+    if (hour < 12) known.add(clock(String(hour + 12), undefined));
+  }
+  return [
+    ...new Set(
+      [...reply.matchAll(SPOKEN_TIME)]
+        .filter((match) => Number(match[1]) >= 6 && Number(match[1]) < 24)
+        .filter((match) => !known.has(clock(match[1], match[2] ?? match[3])))
+        .map((match) => `${match[1]}h${match[2] ?? match[3] ?? ""}`),
+    ),
+  ];
+}
+
+/**
+ * A resposta fala de um dia que a mensagem anterior da IA não citava? Os
+ * horários de quarta foram repetidos para quinta sem consultar a agenda
+ * (rodada 17, 2026-12-25).
+ */
+export function namesAnotherDay(reply: string, previous: string): boolean {
+  const known = daysNamed(previous);
+  const dates = [...daysNamed(reply)];
+  // Com data escrita, vale a data: "amanhã, quarta (13/01)" e "quarta (13/01)"
+  // são o mesmo dia.
+  const written = dates.filter((day) => day.includes("/"));
+  return (written.length > 0 ? written : dates).some((day) => !known.has(day));
+}
+
+function daysNamed(text: string): Set<string> {
+  return new Set(
+    [
+      ...fold(text).matchAll(
+        /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado|hoje|amanha)\b|(?<!\d)\d{1,2}\/\d{1,2}(?!\d)/gu,
+      ),
+    ].map((match) => match[0]),
+  );
+}
+
+export function namesAnyDay(text: string): boolean {
+  return daysNamed(text).size > 0;
+}
+
+/** Oferta de horário: pelo menos duas horas para escolher. */
+export function offersTimes(reply: string): boolean {
+  return (
+    new Set([...reply.matchAll(SPOKEN_TIME)].map((match) => match[0])).size >=
+      2 && /\b(tenho|temos|tem|prefere|melhor|disponive)/iu.test(fold(reply))
+  );
+}
+
+/** Ainda não gravado, mas dito como se estivesse: "ficou reservado". */
+export function soundsBooked(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\b(ficou|esta|deixei|foi)( \w+)? (reservad|agendad|marcad|confirmad)[oa]\b/u.test(
+      text,
+    ) && !/\b(ainda )?nao (ficou|esta|foi)\b/u.test(text)
+  );
+}
+
+/** A resposta é só a hora que já estava em confirmação ("10h", "às 10h"). */
+export function saysOnlyTime(reply: string, startTime: string): boolean {
+  const text = fold(reply).replace(/[!.]+$/u, "");
+  const match =
+    /^(?:pode ser |sim |isso )?(?:as )?(\d{1,2})(?:h|:)?(\d{2})?(?: ?h| horas)?(?: mesmo| sim| isso)?$/u.exec(
+      text,
+    );
+  return Boolean(match && clock(match[1], match[2]) === startTime);
+}
+
+/**
+ * A única hora que a cliente pediu, sem condição: "sexta 10h", "às 3 da
+ * tarde". "Depois das 10h", "10h ou 11h" e "não às 10h" não escolhem hora.
+ */
+export function timeSaid(reply: string): string | null {
+  const text = fold(reply);
+  if (
+    /\b(depois|antes|partir|ate|entre|menos|exceto|nao|sem ser|por volta|umas|pelas|ou)\b/u.test(
+      text,
+    )
+  ) {
+    return null;
+  }
+  const later = /\b(da|de|a) (tarde|noite)\b/u.test(text);
+  const found = new Set<string>();
+  for (const match of text.matchAll(
+    /(?<![\d/:,.])(\d{1,2}) ?(?:hs?|horas?|:)(?: ?(\d{2}))?(?![\d/\p{L}])|\bas (\d{1,2})(?![\d/:h])/gu,
+  )) {
+    let hour = Number(match[1] ?? match[3]);
+    if (hour > 23) continue;
+    // Ninguém marca atendimento às 3 da manhã: "às 3" é 15h.
+    if (hour > 0 && (hour < 7 || (later && hour < 12))) hour += 12;
+    found.add(clock(String(hour), match[2]));
+  }
+  return found.size === 1 ? ([...found][0] ?? null) : null;
+}
+
+/** Quer mudar um atendimento que já existe, não marcar outro. */
+export function asksToReschedule(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\b(remarca|remarcar|reagenda|reagendar|adiar|antecipar)\b/u.test(text) ||
+    /\b(passa|passar|muda|mudar|troca|trocar|transferir|jogar)\b[^.!?]{0,40}\b(pra|para|pro|o horario|o dia|de dia|de horario|meu horario)\b/u.test(
+      text,
+    )
+  );
+}
+
+/**
+ * Pedido de rotina, que a IA resolve sozinha: marcar, remarcar, cancelar,
+ * preço, endereço. "desculpa, vou ter que cancelar" foi parar na profissional
+ * (rodada 20, 2026-12-25).
+ */
+export function isRoutineRequest(reply: string): boolean {
+  if (asksForHuman(reply) || complaintKind(reply) || asksForDiscount(reply)) {
+    return false;
+  }
+  return (
+    asksToCancel(reply) ||
+    asksToReschedule(reply) ||
+    asksAgain(reply) ||
+    looksLikeCustomerRequest(reply) ||
+    factTopic(reply) !== null
+  );
+}
+
+/** "Ainda tem sim": afirma vaga sem dizer hora, então precisa de consulta. */
+export function claimsOpening(reply: string): boolean {
+  return /\bainda (tem|tenho|temos|esta livre|da)\b/u.test(fold(reply));
+}
+
+/** Quer cancelar o que já está marcado. */
+export function asksToCancel(reply: string): boolean {
+  const text = fold(reply);
+  return (
+    /\b(cancela|cancelar|desmarca|desmarcar)\b/u.test(text) &&
+    !/\bnao (precisa |quero |vou )?(cancela|desmarca)/u.test(text)
+  );
+}
+
+/** Só agradeceu ou se despediu: não espera nada em troca. */
+export function isThanksOnly(reply: string): boolean {
+  const text = fold(reply)
+    .replace(/[^\p{L} ]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (
+    text.length > 0 &&
+    text.length <= 60 &&
+    /\b(obrigad[oa]|valeu|vlw|brigad[oa]|tchau|ate (mais|logo|la|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)|beijo|bjs?|ok|combinado|perfeito|otimo|show)\b/u.test(
+      text,
+    ) &&
+    !/\b(quero|queria|marcar|horario|quanto|tem|preciso|pode)\b/u.test(text)
+  );
+}
+
+/** Tira as frases que citam os valores inventados; sobra o resto. */
+export function dropSentencesWithAmounts(
+  reply: string,
+  amounts: readonly number[],
+): string {
+  const invented = new Set(amounts);
+  return reply
+    .split(/\n\n/)
+    .map((paragraph) =>
+      paragraph
+        .split(/(?<=[.!?])\s+/)
+        .filter(
+          (sentence) =>
+            !amountsIn(sentence).some((amount) => invented.has(amount)),
+        )
+        .join(" "),
+    )
+    .filter((paragraph) => paragraph.trim().length > 0)
+    .join("\n\n");
+}
+
+/** Motivo do `request_human_handoff` que deu certo neste turno, se houve. */
+export function handoffReasonInTurns(
+  turns: readonly ModelTurn[] | undefined,
+): string | null {
+  for (const turn of turns ?? []) {
+    for (const result of turn.toolResults) {
+      if (result.toolName !== "request_human_handoff") continue;
+      if (!/^\s*\{[\s\S]*"ok":\s*true/u.test(result.content)) continue;
+      const call = turn.response.toolCalls.find(
+        (item) => item.id === result.toolCallId,
+      );
+      const reason = call?.args?.reason;
+      return typeof reason === "string" ? reason : "manual_handoff";
+    }
+  }
+  return null;
+}
+
+export interface PricedItem {
+  name?: string;
+  priceType: "FIXED" | "STARTING_AT" | "ON_REQUEST" | "NOT_INFORMED";
+  price?: number | null;
+}
+
+/** Como o valor deve ser dito. Sem número cadastrado, não existe número. */
+export function priceText(item: PricedItem): string {
+  if (item.priceType === "ON_REQUEST") {
+    return "sob consulta, a profissional informa o valor; nunca cite numero";
+  }
+  if (item.priceType === "NOT_INFORMED" || item.price == null) {
+    const name = item.name ?? "este servico";
+    return `sem numero: nunca cite valor nem R$ 0. Diga assim: O valor de ${name} a profissional confirma com você. Numa lista: ${name}, valor com a profissional`;
+  }
+  const amount = `R$ ${item.price
+    .toFixed(Number.isInteger(item.price) ? 0 : 2)
+    .replace(".", ",")}`;
+  return item.priceType === "STARTING_AT" ? `a partir de ${amount}` : amount;
+}
+
+/**
+ * "Seria pra manicure, certo?" para quem acabou de escrever manicure. A
+ * pergunta só serve quando o serviço foi deduzido.
+ */
+export function dropNeedlessServiceQuestion(
+  reply: string,
+  customer: string,
+): string {
+  const said = fold(customer);
+  const result = reply.replace(
+    /Seria (?:pra|para) (?:o |a |os |as )?([^,?!.\n]+),? certo\?(?:[ \t]*[\p{Extended_Pictographic}\uFE0F]+)*[ \t]*\n*/giu,
+    (match, service: string) => (said.includes(fold(service)) ? "" : match),
+  );
+  return result.trim() ? result : reply;
+}
+
+/**
+ * A cliente ainda não decidiu, ou desistiu: "deixa eu ver com meu marido",
+ * "não, deixa pra lá". Não é pedido de gente nem motivo de pausa: a IA chamava
+ * a profissional para quem só queria pensar (rodada 15, 2026-12-25).
+ */
+export function isStillDeciding(reply: string): boolean {
+  const text = fold(reply);
+  if (asksForHuman(reply) || complaintKind(reply)) return false;
+  return /\b(deixa|deixe|deixar) (eu |me )?(ver|pensar|confirmar|falar|perguntar|olhar)\b|\bvou (ver|pensar|falar|confirmar|perguntar|olhar)\b|\bpreciso (ver|pensar|confirmar)\b|\b(depois|mais tarde|qualquer coisa) (eu )?(te )?(falo|aviso|vejo|chamo|retorno|confirmo)\b|\bte (aviso|falo|chamo|retorno) (depois|mais tarde|assim que)\b|\bdeixa (pra|para) (la|depois|outro dia|outra hora)\b|\bdeixa quieto\b|\b(agora|hoje) nao\b|\bmelhor nao\b|\b(desisti|desisto)\b|\bnao (quero|precisa|vou querer) (mais|nao)\b/u.test(
+    text,
+  );
+}
+
+const ENGLISH_DAYS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bmon(?:day)?\b/giu, "segunda"],
+  [/\btue(?:s(?:day)?)?\b/giu, "terça"],
+  [/\bwed(?:nesday)?\b/giu, "quarta"],
+  [/\bthu(?:r?s?(?:day)?)?\b/giu, "quinta"],
+  [/\bfri(?:day)?\b/giu, "sexta"],
+  [/\bsat(?:urday)?\b/giu, "sábado"],
+  [/\bsunday\b/giu, "domingo"],
+];
+
+/**
+ * Tropeços de escrita que o modelo soltou nas conversas simuladas: "Tues a
+ * sexta", "aos sábado", "Teve um ótimo dia", "sua pé e mão", "Tenho a manhã,
+ * a tarde ou a noite desta semana".
+ */
+export function fixSlips(reply: string): string {
+  let result = reply;
+  for (const [pattern, day] of ENGLISH_DAYS) {
+    result = result.replace(pattern, (match) =>
+      match[0] === match[0]?.toLowerCase()
+        ? day
+        : day.charAt(0).toLocaleUpperCase("pt-BR") + day.slice(1),
+    );
+  }
+  return result
+    .replace(/\baos (s[áa]bado|domingo)(?![\p{L}])/giu, "aos $1s")
+    .replace(/(?<!\p{L})(t)eve (um [óo]timo dia)/giu, "$1enha $2")
+    .replace(/(?<!\p{L})(s)ua (p[ée] e m[ãa]o)/giu, "$1eu $2")
+    .replace(
+      /(^|[.!?\n]\s*)tenho (?:a |de |pela )?manh[ãa],? (?:a |de )?tarde[^.!?\n]*[.!?]?/giu,
+      "$1Tem algum dia ou horário que fica melhor pra você?",
+    );
+}
+
+/**
+ * Nome de serviço no meio da frase vai em minúscula: "Posso marcar Esmaltação
+ * em gel" soa a formulário. No começo da frase, na lista e depois de dois
+ * pontos continua como no catálogo; sigla não muda.
+ */
+export function lowerServiceNames(
+  reply: string,
+  names: readonly string[],
+): string {
+  let result = reply;
+  for (const name of names) {
+    if (!/^\p{Lu}\p{Ll}/u.test(name)) continue;
+    const lower = name.charAt(0).toLocaleLowerCase("pt-BR") + name.slice(1);
+    result = result.replace(
+      new RegExp(`(?<=\\p{Ll} )${escapeRegExp(name)}(?!\\p{L})`, "gu"),
+      lower,
+    );
+  }
+  return result;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+/** Apelido que a cliente não pediu: "De nada, querida", "Amiga, claro!". */
+export function dropPetNames(reply: string): string {
+  return reply
+    .replace(
+      /(^|\n|[.!?]\s+)(minha querida|querida|meu amor|amor|linda|flor|gata|miga|amiga),\s+/giu,
+      "$1",
+    )
+    .replace(
+      /,\s+(minha querida|querida|meu amor|amor|linda|flor|gata|meu bem|miga|amiga)(?=\s*[!.,?]|\s*\p{Extended_Pictographic}|\s*$)/giu,
+      "",
+    );
+}
+
+const CONFIRM_QUESTION =
+  /\bposso (confirmar|marcar|agendar|reservar|fechar)\b[^.!?\n]*\?/giu;
+
+/** "Posso marcar às 17h? O valor é R$ 35. Posso confirmar?" pergunta uma vez. */
+export function dropSecondConfirmation(reply: string): string {
+  return dropWaiting(dropRepeatedQuestion(reply));
+}
+
+/** "Fico no aguardo do seu sim": sobra depois de uma pergunta. */
+function dropWaiting(reply: string): string {
+  if (!reply.includes("?")) return reply;
+  const result = reply.replace(
+    /(?<=^|[.!?\n]\s*)(?:fico|estou|ficarei|estarei) (?:aqui )?(?:no|ao|à|a) (?:seu )?(?:aguardo|espera|aguardando)\b[^.!?\n]*[.!]?/giu,
+    "",
+  );
+  return result.trim() ? result.replace(/\n{3,}/gu, "\n\n").trim() : reply;
+}
+
+function dropRepeatedQuestion(reply: string): string {
+  const questions = [...reply.matchAll(CONFIRM_QUESTION)];
+  if (questions.length < 2) return reply;
+  // Fica a mais completa, que diz o serviço, o dia e a hora.
+  const kept = questions.reduce((best, item) =>
+    item[0].length > best[0].length ? item : best,
+  );
+  let result = reply;
+  for (const question of [...questions].reverse()) {
+    if (question === kept) continue;
+    const start = question.index;
+    result =
+      result.slice(0, start).trimEnd() +
+      result.slice(start + question[0].length);
+  }
+  return result.trim();
+}
+
+/** Serviço do catálogo que a cliente já disse pelo nome. */
+export function namedService(
+  reply: string,
+  names: readonly string[],
+): string | null {
+  const text = ` ${fold(reply).replace(/[^\p{L}\d ]/gu, " ")} `;
+  return (
+    [...names]
+      .sort((a, b) => b.length - a.length)
+      .find((name) => text.includes(` ${fold(name)} `)) ?? null
+  );
+}
+
+/** A IA lista o catálogo e pergunta qual serviço a cliente quer. */
+export function asksWhichService(
+  reply: string,
+  names: readonly string[],
+): boolean {
+  const text = fold(reply);
+  if (!/\bqua(l|is)\b[^.!?]*\?|\b(qual|que) servico\b/u.test(text))
+    return false;
+  if (/\d{1,2}h/u.test(text)) return false;
+  return names.filter((name) => text.includes(fold(name))).length >= 3;
+}
+
+/** Letra maiúscula depois de ponto: "é só me chamar. tenha um ótimo dia". */
+export function capitalizeSentences(reply: string): string {
+  return reply.replace(
+    /(^|\n|(?:^|[^.])[.!?]\s+)(\p{Ll})/gu,
+    (_match, before: string, letter: string) =>
+      before + letter.toLocaleUpperCase("pt-BR"),
+  );
+}
+
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const WEEK_LABELS = [
+  "domingo",
+  "segunda",
+  "terça",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sábado",
+];
+
+/** "terça a sexta das 9h às 18h; sábado das 9h às 14h; não atende segunda...". */
+export function weeklyHoursText(
+  ranges: ReadonlyArray<{
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+  }>,
+): string {
+  const groups: Array<{ days: number[]; hours: string }> = [];
+  for (const day of WEEK_ORDER) {
+    const hours = hoursText(ranges.filter((range) => range.dayOfWeek === day));
+    const last = groups.at(-1);
+    if (last && last.hours === hours) last.days.push(day);
+    else groups.push({ days: [day], hours });
+  }
+  const names = (days: number[]) =>
+    days.length > 2
+      ? `${WEEK_LABELS[days[0]]} a ${WEEK_LABELS[days.at(-1)!]}`
+      : days.map((day) => WEEK_LABELS[day]).join(" e ");
+  const open = groups
+    .filter((group) => group.hours)
+    .map((group) => `${names(group.days)} ${group.hours}`);
+  const closed = groups
+    .filter((group) => !group.hours)
+    .flatMap((group) => group.days);
+  if (open.length === 0) return "";
+  return [
+    ...open,
+    ...(closed.length > 0 ? [`nao atende ${names(closed)}`] : []),
+  ].join("; ");
+}
+
+/** "das 9h às 12h e das 13h às 18h". */
+export function hoursText(
+  ranges: ReadonlyArray<{ startTime: string; endTime: string }>,
+): string {
+  return ranges
+    .map(
+      (range) =>
+        `das ${shortTime(range.startTime)} às ${shortTime(range.endTime)}`,
+    )
+    .join(" e ");
+}

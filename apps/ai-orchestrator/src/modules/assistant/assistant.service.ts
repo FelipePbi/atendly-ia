@@ -3,6 +3,16 @@ import { randomUUID } from "node:crypto";
 import { env } from "../../config/env.js";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
 import {
+  addMissingDates,
+  alignRelativeDays,
+  alignWeekdaysToDates,
+  dayLabel,
+  localDateOf,
+  outdatedDays,
+  shortTime,
+  weekdayMismatches,
+} from "../../lib/business-calendar.js";
+import {
   channelMessageLogContext,
   type DiagnosticLogger,
   noopDiagnosticLogger,
@@ -24,6 +34,7 @@ import {
   unsupportedMessageReply,
   videoReceivedReply,
 } from "../graph/message-graph.js";
+import { readOtherInfo } from "../knowledge/knowledge-document-service.js";
 import type {
   KnowledgeSearchResult,
   KnowledgeVectorStore,
@@ -75,6 +86,53 @@ import {
   normalizeBusinessContext,
 } from "../tenant-config/business-context.js";
 import { AssistantToolRegistry } from "../tools/assistant-tools.js";
+import {
+  answersTooShort,
+  askedService,
+  asksAgain,
+  asksDurability,
+  asksForDiscount,
+  asksForHuman,
+  asksIfBot,
+  asksToCancel,
+  asksToReschedule,
+  asksWhichService,
+  capitalizeSentences,
+  claimsOpening,
+  complaintKind,
+  dropDraftWords,
+  dropFarewellAfterQuestion,
+  dropNeedlessServiceQuestion,
+  dropPetNames,
+  dropSecondConfirmation,
+  dropSentencesWithAmounts,
+  fixSlips,
+  handoffReasonInTurns,
+  impliesSaved,
+  inventedAmounts,
+  inventedQuality,
+  inventedTimes,
+  isClearConfirmation,
+  isNotAConfirmation,
+  isOffered,
+  isRoutineRequest,
+  isStillDeciding,
+  isThanksOnly,
+  looksLikeCustomerRequest,
+  lowerServiceNames,
+  mentionsHuman,
+  namedService,
+  namesAnotherDay,
+  offersTimes,
+  promisesHuman,
+  repeatsReply,
+  saysOnlyTime,
+  saysSeeYou,
+  soundsBooked,
+  spelledOut,
+  statesDays,
+  unknownFact,
+} from "./reply-review.js";
 
 export interface IncomingAssistantMessage {
   phone: string;
@@ -170,6 +228,14 @@ export interface AssistantGraphSession {
   turnId: string;
   phone: string;
   customerName?: string | null;
+  /** Ultimo agendamento deste contato pela IA, ver `loadLastBooking`. */
+  lastBooking?: string;
+  /** A ultima resposta da IA e antiga: o que ela ofereceu ja nao vale. */
+  lastReplyIsOld?: boolean;
+  /** O que o negocio informou: texto livre, trechos recuperados, endereco. */
+  businessFacts?: string[];
+  /** Estilo configurado, para os textos que o runtime monta. */
+  tone?: AiTenantSettings["tone"];
   businessContext: BusinessContext;
   /**
    * Como a resposta sai (D-208). Ausente na sessao anterior a esta opcao:
@@ -191,6 +257,8 @@ export interface AssistantGraphSession {
   toolCallNudged?: boolean;
   /** Ver `claimWithoutEffectNudge`: no maximo um aviso por turno. */
   claimNudged?: boolean;
+  /** Ver `reviewReply`: cada conferencia avisa o modelo no maximo uma vez. */
+  reviewNudges?: string[];
 }
 
 export interface AssistantGraphAgentStep {
@@ -330,19 +398,44 @@ const PRODUCT_OWN_FIXED_TEXTS = {
     "Vou chamar a profissional para continuar seu atendimento.",
   incompleteBusinessContextHandoff:
     "Vou deixar essa conversa para a profissional responder, tá?",
-  humanRequestedOrSensitiveComplaint:
+  humanRequested:
+    "Claro! Vou chamar a profissional pra continuar com você por aqui, tá?",
+  sensitiveComplaint:
     "Sinto muito por isso. Vou chamar uma pessoa da equipe pra te atender com atenção por aqui, tá?",
-  supplierOrPartner:
-    "Oi! Vou deixar essa mensagem para a equipe verificar e te responder direitinho, tá bom?",
-  personalContact:
-    "Vou deixar essa mensagem para ela responder pessoalmente.",
-  genericReplyFallback: "Certo, vou te ajudar por aqui.",
+  discountRequested:
+    "Sobre desconto quem decide é a profissional. Vou chamar ela pra te responder por aqui, tá?",
+  virtualAssistant:
+    "Sou a assistente virtual daqui 😊 Te ajudo com serviços, valores e horários, e se preferir falar com a profissional é só me dizer. Como posso te ajudar?",
+  healthConcern:
+    "Obrigada por avisar! Como é sobre a sua saúde, vou chamar a profissional pra te orientar com segurança por aqui, tá?",
+  /** Substitui a frase com valor que nao veio do catalogo nem do negocio. */
+  priceToBeConfirmed: "O valor certinho a profissional confirma com você.",
+  genericReplyFallback: "Combinado! Qualquer coisa é só me chamar por aqui.",
+  /** A cliente confirma de novo o que ja foi gravado. */
+  alreadyBooked: "Tudo certo, já está na agenda! Qualquer coisa é só me chamar.",
+  /** A cliente pediu tempo para pensar, ou desistiu. */
+  stillDeciding: "Tudo bem, sem pressa! Quando quiser, é só me chamar por aqui.",
   /**
    * Substitui a resposta do modelo que afirma um efeito que o turno nao
    * gravou (QA A-01 / Goal057): ver `guardCommitmentClaim`.
    */
   commitmentNotRecorded:
     "Ainda não ficou registrado na agenda. Posso confirmar agora pra você?",
+  /** Resposta vazia do modelo para quem pediu alguma coisa. */
+  askServiceAndDay:
+    "Me fala qual serviço você quer e qual dia fica melhor, que eu te passo os horários.",
+  /** Substitui duracao do atendimento dita como durabilidade. */
+  durabilityUnknown:
+    "Quantos dias dura quem explica certinho é a profissional, no atendimento.",
+  /** Substitui regra do negocio que ninguem informou. */
+  factUnknown:
+    "Não tenho essa informação por aqui, mas a profissional confirma com você.",
+  /** Substitui oferta de horario que nao veio da agenda. */
+  askDayAndPeriod:
+    "Qual dia e turno ficam melhor pra você? Assim eu te passo os horários certinhos.",
+  /** Mesma mentira, sem nada preparado para confirmar. */
+  changeNotRecorded:
+    "Ainda não consegui registrar isso na agenda. Me confirma o serviço, o dia e o horário pra eu seguir?",
 } as const;
 
 /**
@@ -528,6 +621,13 @@ export const PRODUCT_OWN_TEXTS: readonly string[] = [
 ];
 
 const defaultHandoffMessage = PRODUCT_OWN_FIXED_TEXTS.handoffToTeam;
+
+/**
+ * Idas a ferramentas por turno. Com 5, um pedido simples que tropecava em uma
+ * recusa ("customerName is required") acabava em "vou chamar a profissional"
+ * no meio do agendamento (bateria de 2026-12-25).
+ */
+const MAX_TOOL_ITERATIONS = 8;
 
 export class AssistantService {
   constructor(
@@ -795,12 +895,25 @@ export class AssistantService {
       0,
       chronologicalMessages.length - input.messageRecordIds.length,
     );
+    const [returnInvitation, otherInfo, businessHours, lastBooking] =
+      await Promise.all([
+      this.loadReturnInvitation(conversation.tenantId, conversation.id),
+      this.loadOtherInfo(conversation.tenantId),
+      this.loadBusinessHours(channelMessage),
+      this.loadLastBooking(conversation.tenantId, conversation.id),
+    ]);
     const immediateDecision = !businessContextConfigured(businessContext)
       ? incompleteBusinessContextDecision()
-      : buildImmediateDecision(input.text, previousMessageCount, aiSettings);
+      : buildImmediateDecision(input.text, previousMessageCount, aiSettings, {
+          // Desconto escrito pela profissional, ou prometido no convite de
+          // retorno, a IA responde; sem isso, a decisao e dela.
+          discountIsKnown:
+            Boolean(returnInvitation) ||
+            /descont|promo|cortesia|brinde|\d\s?%/iu.test(otherInfo),
+        });
     const prompt = buildSystemPrompt({
       state,
-      groupedMessages: input.text,
+      groupedMessages: withSpelledOut(input.text),
       currentDateTime: new Date().toISOString(),
       businessContext,
       aiSettings,
@@ -808,10 +921,10 @@ export class AssistantService {
       retrievedKnowledge: input.retrievedKnowledge,
       customerMemory: input.customerMemory,
       serviceInstructions: input.serviceInstructions,
-      returnInvitation: await this.loadReturnInvitation(
-        conversation.tenantId,
-        conversation.id,
-      ),
+      returnInvitation,
+      otherInfo,
+      businessHours,
+      lastBooking,
     });
 
     return {
@@ -826,6 +939,15 @@ export class AssistantService {
       turnId: input.turnId ?? deriveTurnId(channelMessage),
       phone,
       customerName,
+      lastBooking,
+      lastReplyIsOld: isOldReply(recentMessages, new Date()),
+      businessFacts: [
+        otherInfo,
+        businessContext.segment ?? "",
+        businessContext.address ?? "",
+        ...(input.retrievedKnowledge ?? []).map((item) => item.content),
+      ].filter(Boolean),
+      tone: aiSettings.tone,
       businessContext,
       messageDelivery: aiSettings.messageDelivery,
       instructions: prompt.text,
@@ -841,7 +963,7 @@ export class AssistantService {
     session: AssistantGraphSession,
   ): Promise<AssistantGraphAgentStep> {
     if (session.immediateDecision) return { session };
-    if (session.iteration >= 5) {
+    if (session.iteration >= MAX_TOOL_ITERATIONS) {
       return {
         session,
         response: {
@@ -927,6 +1049,53 @@ export class AssistantService {
         input: [...session.input, confirmationWithoutDraftNudge()],
       });
     }
+    const forced =
+      response.toolCalls.length === 0
+        ? await this.confirmationOwed(session)
+        : null;
+    if (forced) {
+      this.logger.warn(
+        {
+          requestId: session.requestId,
+          tenantId: session.tenantId,
+          conversationId: session.conversationId,
+          aiRunId,
+          toolName: forced.name,
+        },
+        "Assistant did not confirm what the customer accepted; confirming the prepared draft",
+      );
+      return {
+        session: { ...session, aiRunId },
+        response: {
+          id: `runtime-confirm:${aiRunId}`,
+          text: "",
+          toolCalls: [forced],
+          continuation: null,
+        },
+      };
+    }
+    const review =
+      response.toolCalls.length === 0
+        ? await this.reviewReply(session, aiRunId, response.text)
+        : null;
+    if (review) {
+      this.logger.warn(
+        {
+          requestId: session.requestId,
+          tenantId: session.tenantId,
+          conversationId: session.conversationId,
+          aiRunId,
+          review: review.key,
+        },
+        "Assistant reply failed a deterministic check; asking the model to rewrite it",
+      );
+      return this.invokeGraphAgent({
+        ...session,
+        aiRunId,
+        reviewNudges: [...(session.reviewNudges ?? []), review.key],
+        input: [...session.input, reviewNudge(review.instruction)],
+      });
+    }
     return {
       session: {
         ...session,
@@ -957,8 +1126,10 @@ export class AssistantService {
     responseText: string,
   ): Promise<boolean> {
     const decision = parseAiDecision(responseText);
-    const claims = findCommitmentClaims((decision.messages ?? []).join(" "));
-    if (claims.length === 0) return false;
+    const text = (decision.messages ?? []).join(" ");
+    const claims = findCommitmentClaims(text);
+    const implied = impliesSaved(text);
+    if (claims.length === 0 && !implied) return false;
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
@@ -968,12 +1139,512 @@ export class AssistantService {
       return false;
     }
     const claimType = commitmentKindOfPendingAction(pendingAction.type);
-    if (!claimType || !claims.includes(claimType)) return false;
+    if (
+      !claimType ||
+      (!claims.includes(claimType) &&
+        !(implied && draftIsHeld(pendingAction, new Date())))
+    ) {
+      return false;
+    }
     const confirmed = await this.loadTurnConfirmedEffects(
       session.tenantId,
       aiRunId,
     );
     return !confirmed.has(claimType);
+  }
+
+  /**
+   * Conferencias do texto pronto que o prompt sozinho nao segurou na bateria
+   * de 2026-12-25: dia da semana trocado, valor que nao existe e despedida de
+   * quem ainda nao marcou. Cada uma devolve a resposta ao modelo uma vez; o
+   * que ele insistir em repetir e corrigido em `completeGraphTurn`.
+   */
+  private async reviewReply(
+    session: AssistantGraphSession,
+    aiRunId: string,
+    responseText: string,
+  ): Promise<{ key: string; instruction: string } | null> {
+    const done = new Set(session.reviewNudges ?? []);
+    const decision = parseAiDecision(responseText);
+    const customer = latestCustomerText(session);
+    if (
+      !done.has("deciding") &&
+      (decision.action === "pause_ai" || decision.action === "handoff_human") &&
+      // "não, deixa pra lá" depois de "posso marcar?" nao e conversa pessoal.
+      (!isSilentPause(decision) || askedForConfirmation(session)) &&
+      isStillDeciding(customer)
+    ) {
+      return {
+        key: "deciding",
+        instruction:
+          "A cliente ainda esta decidindo, ou desistiu por agora. Isso nao e handoff nem pausa. Responda com action send_message, curto e gentil, sem insistir, e diga que e so chamar quando quiser.",
+      };
+    }
+    if (isSilentPause(decision)) {
+      // Pergunta curta no meio de um atendimento ("e cílios?") tambem e de
+      // cliente, mesmo sem palavra de servico.
+      const followUp =
+        customer.length <= 40 &&
+        customer.includes("?") &&
+        session.input.some((message) => message.role === "assistant");
+      if (
+        done.has("silence") ||
+        (!followUp && !looksLikeCustomerRequest(customer))
+      ) {
+        return null;
+      }
+      return {
+        key: "silence",
+        instruction:
+          "Voce decidiu nao responder, mas a mensagem parece de cliente: pergunta de servico, valor ou horario. Se ela pede um servico que o negocio nao faz, responda que nao faz e conte em poucas palavras o que faz. So fique em silencio se tiver certeza de que nao e cliente.",
+      };
+    }
+    const text = (decision.messages ?? [])
+      .map((message) => message.trim())
+      .filter(Boolean)
+      .join("\n\n");
+    const facts = businessFacts(session);
+    const missing = done.has("not-offered")
+      ? null
+      : await this.serviceNotOffered(session, customer, text);
+    if (missing) {
+      return {
+        key: "not-offered",
+        instruction: `"${missing.service}" nao esta no catalogo, e isso nao e motivo de handoff nem de silencio. Comece dizendo que ${missing.service} nao faz aqui e conte em poucas palavras o que faz: ${missing.names.slice(0, 5).join(", ")}.`,
+      };
+    }
+    if (
+      !done.has("routine") &&
+      !done.has("not-offered") &&
+      (decision.action === "pause_ai" || decision.action === "handoff_human") &&
+      !isSilentPause(decision) &&
+      !handoffReasonInTurns(session.turns) &&
+      isRoutineRequest(customer)
+    ) {
+      return {
+        key: "routine",
+        instruction:
+          "Voce passou para a profissional um pedido que voce mesma resolve. Cancelar: list_customer_appointments e cancel_appointment com action=prepare. Mudar: reschedule_appointment com action=prepare. Se nao houver agendamento neste numero, diga isso e pergunte se ela marcou por outro numero ou em outro nome. Responda com action send_message.",
+      };
+    }
+    if (!text) {
+      if (
+        done.has("empty") ||
+        session.toolCallNudged ||
+        decision.action === "pause_ai" ||
+        decision.action === "handoff_human"
+      ) {
+        return null;
+      }
+      return {
+        key: "empty",
+        instruction:
+          "Sua resposta veio sem nenhuma mensagem para a cliente. Escreva a mensagem em messages. Se ela so agradeceu ou se despediu, responda curto e gentil, sem oferecer nada.",
+      };
+    }
+    if (
+      !done.has("confirmed") &&
+      !session.claimNudged &&
+      askedForConfirmation(session) &&
+      (await this.waitsForConfirmation(session, customer))
+    ) {
+      return {
+        key: "confirmed",
+        instruction:
+          "A cliente ja confirmou o que estava preparado. Nao pergunte de novo: chame agora a tool do rascunho pendente com action=confirm e responda com o resultado.",
+      };
+    }
+    if (!done.has("unknown-fact")) {
+      const topic = unknownFact(customer, text, facts);
+      if (topic) {
+        return {
+          key: "unknown-fact",
+          instruction: `As informacoes do negocio nao dizem nada sobre ${topic}. Nao afirme nem negue: diga que nao tem essa informacao por aqui e que a profissional confirma.`,
+        };
+      }
+    }
+    const thin = done.has("thin") ? null : answersTooShort(customer, text, facts);
+    if (thin) {
+      return {
+        key: "thin",
+        instruction: `Sua resposta ficou curta demais. As informacoes do negocio falam de ${thin}: responda em uma frase com o que esta escrito la.`,
+      };
+    }
+    if (!done.has("quality") && inventedQuality(text, facts)) {
+      return {
+        key: "quality",
+        instruction:
+          "Sua resposta atribui uma qualidade ao servico (dura mais, mais resistente, mais natural) que ninguem informou. Reescreva sem isso.",
+      };
+    }
+    if (
+      !done.has("reschedule") &&
+      (session.turns ?? []).length === 0 &&
+      decision.action !== "handoff_human" &&
+      asksToReschedule(customer) &&
+      (await this.hasBookingEvidence(session, aiRunId))
+    ) {
+      return {
+        key: "reschedule",
+        instruction:
+          "A cliente quer mudar um agendamento que ja existe. Chame list_customer_appointments, consulte o novo dia com get_availability e chame reschedule_appointment com action=prepare; se houver um agendamento so, e dele que ela fala. So pergunte o que a mensagem dela realmente nao disser.",
+      };
+    }
+    if (
+      !done.has("cancel") &&
+      (session.turns ?? []).length === 0 &&
+      decision.action !== "handoff_human" &&
+      asksToCancel(customer) &&
+      !isClearConfirmation(customer) &&
+      (await this.hasBookingEvidence(session, aiRunId))
+    ) {
+      return {
+        key: "cancel",
+        instruction:
+          "A cliente quer cancelar. Chame list_customer_appointments e cancel_appointment com action=prepare agora, e pergunte uma vez, com servico, dia e hora, se pode cancelar. Nao ofereca cancelar em vez de preparar.",
+      };
+    }
+    if (
+      !done.has("durability") &&
+      asksDurability(customer) &&
+      (!mentionsHuman(text) || statesDays(text)) &&
+      !facts.some((fact) => /\b(dias|semanas|durabilidade)\b/iu.test(fact))
+    ) {
+      return {
+        key: "durability",
+        instruction:
+          "A cliente perguntou quantos dias o resultado dura, nao quanto tempo leva o atendimento. Se as informacoes do negocio nao dizem, responda que isso a profissional explica certinho no atendimento, sem citar a duracao do atendimento como resposta.",
+      };
+    }
+
+    // Com rascunho pendente, quem trata e `claimsEffectWithoutConfirming`.
+    if (
+      !done.has("claim") &&
+      !session.claimNudged &&
+      (await this.claimsWithoutEvidence(session, aiRunId, text))
+    ) {
+      return {
+        key: "claim",
+        instruction:
+          "Sua resposta diz que algo foi marcado, remarcado ou cancelado, mas nada disso aconteceu na agenda. Chame list_customer_appointments e depois a tool certa com action=prepare, e pergunte uma vez se pode fazer. So diga que esta feito depois que action=confirm retornar sucesso.",
+      };
+    }
+    if (
+      !done.has("time") &&
+      session.lastReplyIsOld &&
+      (session.turns ?? []).length === 0 &&
+      claimsOpening(text)
+    ) {
+      return {
+        key: "time",
+        instruction:
+          "Voce disse que ainda tem horario sem consultar a agenda, e a sua oferta era de outro dia. Chame get_availability a partir de hoje, no dia mais proximo do que ela tinha pedido, e responda com dia, data e os horarios que voltarem.",
+      };
+    }
+    if (!done.has("time")) {
+      const invented = inventedTimes(text, turnEvidence(session));
+      const stale =
+        invented.length === 0 && offersTimes(text)
+          ? inventedTimes(text, freshTimeEvidence(session, text))
+          : [];
+      if (stale.length > 0) {
+        return {
+          key: "time",
+          instruction: `Voce ofereceu horarios sem consultar a agenda neste turno (${stale.join(", ")} veio de uma consulta antiga). Chame get_availability agora para o dia, a hora ou o turno que a cliente pediu e responda com o que voltar.`,
+        };
+      }
+      if (invented.length > 0) {
+        return {
+          key: "time",
+          instruction: `Sua resposta oferece ${invented.join(", ")}, que nao veio da agenda. Chame get_availability com o serviceId real (de list_services) e o dia que a cliente pediu, e use so os horarios devolvidos. Se a tool pedir para perguntar algo antes, pergunte.`,
+        };
+      }
+    }
+    // Oferta de um dia que a mensagem anterior nao citava, sem consulta: "pé e
+    // mão no sábado, tenho às 9h ou às 10h" saiu da faixa de atendimento e do
+    // rascunho de outro dia (rodada 21, 2026-12-25).
+    if (
+      !done.has("time") &&
+      offersTimes(text) &&
+      /\b(tenho|temos)\b/iu.test(text) &&
+      !consultedAvailability(session) &&
+      namesAnotherDay(text, lastAssistantText(session))
+    ) {
+      return {
+        key: "time",
+        instruction:
+          "Voce ofereceu horarios de um dia que nao consultou nesta mensagem. Chame get_availability agora com o servico e o dia que a cliente pediu e responda so com os horarios que voltarem.",
+      };
+    }
+    if (!done.has("service")) {
+      const names = catalogNames(session);
+      const named = namedService(customer, names);
+      const last = (session.lastBooking ?? "").split(",")[0] ?? "";
+      if (
+        !named &&
+        last &&
+        asksAgain(customer) &&
+        offersTimes(text) &&
+        !namedService(text, [...names, ...last.split(" + ")])
+      ) {
+        return {
+          key: "service",
+          instruction: `Voce ofereceu horarios sem dizer de qual servico. Ela ja e cliente; ultimo agendamento: ${session.lastBooking}. Comece com Seria pra <esse servico>, certo? e depois os horarios.`,
+        };
+      }
+      if (
+        !named &&
+        Boolean(session.lastBooking) &&
+        asksAgain(customer) &&
+        (asksWhichService(text, names) ||
+          /\bqual (servi[cç]o|atendimento)\b/iu.test(text))
+      ) {
+        return {
+          key: "service",
+          instruction: `Ela ja e cliente e quer repetir. Ultimo agendamento: ${session.lastBooking}. Pergunte com Seria pra <esse servico>, certo? e siga para o dia, sem listar o catalogo.`,
+        };
+      }
+      if (named && asksWhichService(text, names)) {
+        return {
+          key: "service",
+          instruction: `A cliente ja disse o servico: ${named}. Nao liste o catalogo nem pergunte qual servico; siga para o proximo passo com ${named}.`,
+        };
+      }
+    }
+    if (!done.has("outdated")) {
+      const outdated = outdatedDays(text, this.localToday(session));
+      if (outdated.length > 0 && !/\bj[áa] passou\b/iu.test(text)) {
+        return {
+          key: "outdated",
+          instruction: `Sua resposta usa um dia errado para hoje: ${outdated.join("; ")}. Voce copiou uma mensagem antiga. Chame get_availability a partir de hoje e responda com o que voltar; se o dia que ela queria ja passou, diga isso e ofereca o proximo.`,
+        };
+      }
+    }
+    if (!done.has("repeat")) {
+      const [previous] = await this.recentAssistantTexts(session.conversationId);
+      if (previous && repeatsReply(text, previous)) {
+        return {
+          key: "repeat",
+          instruction:
+            "Voce repetiu a sua mensagem anterior palavra por palavra. Leia o que a cliente disse agora, reconheca isso em poucas palavras e responda de outro jeito.",
+        };
+      }
+    }
+    if (!done.has("weekday")) {
+      const wrong = weekdayMismatches(
+        text,
+        this.localToday(session),
+        turnEvidence(session),
+      );
+      if (wrong.length > 0) {
+        const facts = wrong
+          .map((item) => `${item.date} e ${item.actual}, nao ${item.said}`)
+          .join("; ");
+        return {
+          key: "weekday",
+          instruction: `O dia da semana nao bate com a data: ${facts}. Veja o calendario do prompt. Se a cliente pediu o dia da semana, consulte get_availability na data certa desse dia (e refaca action=prepare se ja tinha preparado) antes de responder de novo.`,
+        };
+      }
+    }
+    if (!done.has("amount")) {
+      const invented = inventedAmounts(text, turnEvidence(session));
+      if (invented.length > 0) {
+        return {
+          key: "amount",
+          instruction: `Sua resposta cita R$ ${invented.join(", R$ ")}, que nao esta no catalogo nem nas informacoes do negocio. Chame list_services com includePrices true e siga o priceText. Servico sem valor cadastrado: diga que a profissional confirma o valor, sem numero.`,
+        };
+      }
+    }
+    if (
+      !done.has("see-you") &&
+      saysSeeYou(text) &&
+      !text.includes("?") &&
+      !(await this.hasBookingEvidence(session, aiRunId))
+    ) {
+      return {
+        key: "see-you",
+        instruction:
+          "Voce se despediu como se houvesse horario marcado, mas nada foi marcado nesta conversa. Chame list_customer_appointments; se nao houver agendamento, diga com gentileza que ainda nao ficou marcado e pergunte qual horario ela prefere.",
+      };
+    }
+    return null;
+  }
+
+  /**
+   * "Cancelado com sucesso" sem cancelamento. O guard antigo so olhava
+   * rascunho pendente; na bateria de 2026-12-25 a IA pulou o prepare, ouviu
+   * "sim, cancela" e disse que cancelou, com o horario ainda na agenda.
+   */
+  private async claimsWithoutEvidence(
+    session: AssistantGraphSession,
+    aiRunId: string,
+    text: string,
+  ): Promise<boolean> {
+    // "Spa dos pés, valor confirmado com a profissional" nao fala de agenda.
+    const claims = findCommitmentClaims(
+      text
+        .split(/(?<=[.!?])\s+|\n/)
+        .filter((sentence) => !/\b(valor|pre[cç]o|profissional)\b/iu.test(sentence))
+        .join("\n"),
+    );
+    if (claims.length === 0) return false;
+    // So "cancelado" aponta para um tipo. "Confirmado" vale para qualquer
+    // efeito, e ai basta haver algum agendamento que o sustente.
+    if (claims.length === 1 && claims[0] === "cancel") {
+      return (
+        (await this.confirmedInConversation(session, [
+          "cancel_appointment",
+        ])) === false
+      );
+    }
+    return !(await this.hasBookingEvidence(session, aiRunId));
+  }
+
+  /** Alguma dessas tools gravou nesta conversa? Nulo: nao deu para conferir. */
+  private async confirmedInConversation(
+    session: AssistantGraphSession,
+    names: string[],
+  ): Promise<boolean | null> {
+    try {
+      const confirmed = await this.prisma.aiToolCall.findFirst({
+        where: {
+          tenantId: session.tenantId,
+          status: "SUCCEEDED",
+          name: { in: names },
+          aiRun: { conversationId: session.conversationId },
+          OR: [
+            { name: "confirm_recurring_appointments" },
+            { arguments: { path: ["action"], equals: "confirm" } },
+          ],
+        },
+        select: { id: true },
+      });
+      return Boolean(confirmed);
+    } catch (error) {
+      this.logger.warn(
+        { conversationId: session.conversationId, err: toErrorMessage(error) },
+        "Could not check booking evidence for the reply",
+      );
+      return null;
+    }
+  }
+
+  /**
+   * A cliente disse sim ao que a IA perguntou, o rascunho esta pronto, e o
+   * modelo, mesmo avisado, nao gravou. O runtime chama a confirmacao: as
+   * travas da tool (turno, reserva, duvida) valem do mesmo jeito.
+   */
+  private async confirmationOwed(
+    session: AssistantGraphSession,
+  ): Promise<ModelToolCall | null> {
+    if (!(session.reviewNudges ?? []).includes("confirmed")) return null;
+    if (!(await this.waitsForConfirmation(session, latestCustomerText(session)))) {
+      return null;
+    }
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: session.conversationId },
+    });
+    const pending = normalizeStoredState(conversation?.state).pendingAction;
+    const name = isRecord(pending)
+      ? {
+          cancel: "cancel_appointment",
+          reschedule: "reschedule_appointment",
+          schedule: "create_appointment",
+        }[String(pending.type)]
+      : undefined;
+    return name
+      ? { id: `runtime-confirm-${randomUUID()}`, name, args: { action: "confirm" } }
+      : null;
+  }
+
+  /** Ha rascunho de um turno anterior, e nenhuma tentativa de gravar agora. */
+  private async waitsForConfirmation(
+    session: AssistantGraphSession,
+    customer: string,
+  ): Promise<boolean> {
+    const attempted = (session.turns ?? []).some((turn) =>
+      turn.response.toolCalls.some((call) => call.args?.action === "confirm"),
+    );
+    if (attempted) return false;
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: session.conversationId },
+    });
+    const pending = normalizeStoredState(conversation?.state).pendingAction;
+    if (!isRecord(pending) || typeof pending.type !== "string") return false;
+    if (pending.preparedInTurnId === session.turnId) return false;
+    if (
+      typeof pending.startTime === "string" &&
+      saysOnlyTime(customer, pending.startTime)
+    ) {
+      return true;
+    }
+    // "pode marcar as 15h" sobre um rascunho das 14h e escolha nova.
+    return isClearConfirmation(customer) && !/\d/u.test(customer);
+  }
+
+  /**
+   * A cliente perguntou por um servico que nao existe no catalogo e a resposta
+   * nao diz que nao faz ("Fazemos cílios sim", "Vou chamar a profissional").
+   */
+  private async serviceNotOffered(
+    session: AssistantGraphSession,
+    customer: string,
+    text: string,
+  ): Promise<{ names: string[]; service: string } | null> {
+    const service = askedService(customer);
+    if (!service || /\bn[ãa]o\b/iu.test(text)) return null;
+    const names = await this.catalog(session);
+    if (
+      names.length === 0 ||
+      isOffered(service, [...names, ...businessFacts(session)])
+    ) {
+      return null;
+    }
+    return { names, service };
+  }
+
+  /** Catalogo ativo; sem conseguir ler, a conferencia nao acusa nada. */
+  private async catalog(session: AssistantGraphSession): Promise<string[]> {
+    const seen = catalogNames(session);
+    if (seen.length > 0) return seen;
+    try {
+      return (await this.tools.serviceNames?.(session)) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  private localToday(session: AssistantGraphSession): string {
+    return localDateOf(
+      new Date().toISOString(),
+      session.businessContext.timezone,
+    );
+  }
+
+  /** Alguma tool ja confirmou ou mostrou agendamento nesta conversa? */
+  private async hasBookingEvidence(
+    session: AssistantGraphSession,
+    aiRunId: string,
+  ): Promise<boolean> {
+    const shown = session.turns.some((turn) =>
+      turn.toolResults.some(
+        (result) =>
+          result.toolName === "list_customer_appointments" &&
+          /"startTime"/u.test(result.content),
+      ),
+    );
+    if (shown) return true;
+    const effects = await this.loadTurnConfirmedEffects(session.tenantId, aiRunId);
+    if (effects.size > 0) return true;
+    // Sem conseguir conferir, a resposta sai como o modelo escreveu.
+    return (
+      (await this.confirmedInConversation(session, [
+        "create_appointment",
+        "reschedule_appointment",
+        "cancel_appointment",
+        "confirm_recurring_appointments",
+      ])) ?? true
+    );
   }
 
   private async recentAssistantTexts(conversationId: string): Promise<string[]> {
@@ -997,13 +1668,29 @@ export class AssistantService {
   ): Promise<boolean> {
     const decision = parseAiDecision(responseText);
     const text = normalizeText((decision.messages ?? []).join(" "));
-    if (!asksBookingConfirmation(text)) return false;
+    if (!asksBookingConfirmation(text) && !asksChangeConfirmation(text)) {
+      return false;
+    }
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
     const pendingAction = normalizeStoredState(conversation?.state)
       .pendingAction;
-    return !(isRecord(pendingAction) && typeof pendingAction.type === "string");
+    if (!isRecord(pendingAction) || typeof pendingAction.type !== "string") {
+      return true;
+    }
+    // Rascunho de outro horario nao serve: a pergunta e sobre 12h30 e o que
+    // esta preparado e 10h (ver `draftMismatch` nas tools).
+    return (
+      typeof pendingAction.startTime === "string" &&
+      inventedTimes((decision.messages ?? []).join(" "), [
+        pendingAction.startTime,
+        ...(typeof pendingAction.endTime === "string"
+          ? [pendingAction.endTime]
+          : []),
+      ]).length > 0 &&
+      !decisionMentionsTime(decision, pendingAction.startTime)
+    );
   }
 
   async executeGraphTools(
@@ -1162,12 +1849,33 @@ export class AssistantService {
     session: AssistantGraphSession,
     response?: ModelResponse,
   ): Promise<AssistantReply> {
-    const decision =
-      session.immediateDecision ??
-      parseAiDecision(
-        response?.text ||
-          session.lastResponseText ||
-          PRODUCT_OWN_FIXED_TEXTS.iterationLimitFallback,
+    const refused =
+      !session.immediateDecision &&
+      (session.reviewNudges ?? []).includes("not-offered")
+        ? await this.serviceNotOffered(
+            session,
+            latestCustomerText(session),
+            (parseAiDecision(response?.text ?? "").messages ?? []).join(" "),
+          )
+        : null;
+    // Avisado, o modelo ainda quer pausar quem so pediu tempo para pensar.
+    const stillDeciding =
+      !session.immediateDecision &&
+      (session.reviewNudges ?? []).includes("deciding") &&
+      parseAiDecision(response?.text ?? "").action !== "send_message";
+    // Avisado, o modelo ainda nao disse que nao faz: a frase sai daqui.
+    const decision = refused
+      ? notOfferedDecision(refused)
+      : stillDeciding
+        ? stillDecidingDecision()
+      : session.immediateDecision ??
+      alignDecisionToHandoff(
+        parseAiDecision(
+          response?.text ||
+            session.lastResponseText ||
+            PRODUCT_OWN_FIXED_TEXTS.iterationLimitFallback,
+        ),
+        handoffReasonInTurns(session.turns),
       );
     await this.applyDecision({
       conversationId: session.conversationId,
@@ -1209,12 +1917,19 @@ export class AssistantService {
         silent: true,
       };
     }
-    const text = dropRepeatedPriceAndDuration(
+    const reviewed = dropRepeatedPriceAndDuration(
       alignFarewellToNow(
         await this.guardCommitmentClaim(
           session,
-          restorePortugueseAccents(
-            normalizeModelDashes(composeReplyText(decision)),
+          this.finishReplyText(
+            session,
+            restorePortugueseAccents(
+              normalizeModelDashes(
+                hasReplyText(decision)
+                  ? composeReplyText(decision)
+                  : fallbackReply(session, decision),
+              ),
+            ),
           ),
         ),
         new Date().toISOString(),
@@ -1223,6 +1938,7 @@ export class AssistantService {
       await this.recentAssistantTexts(session.conversationId),
       latestCustomerText(session),
     );
+    const text = await this.resumePendingQuestion(session, decision, reviewed);
     // A saida existe antes de qualquer chamada ao transporte, com
     // `correlationId` estavel: e ele que viaja como id da mensagem no envio e
     // que o recibo do Go reconcilia depois. As partes (D-208) ficam gravadas
@@ -1263,6 +1979,152 @@ export class AssistantService {
   }
 
   /**
+   * A cliente perguntou outra coisa no meio da confirmacao ("aceita pix?") e a
+   * resposta nao retomou: a pergunta que estava aberta volta no fim, para o
+   * agendamento nao se perder.
+   */
+  private async resumePendingQuestion(
+    session: AssistantGraphSession,
+    decision: AiDecision,
+    text: string,
+  ): Promise<string> {
+    if (
+      session.immediateDecision ||
+      decision.action === "handoff_human" ||
+      decision.action === "pause_ai"
+    ) {
+      return text;
+    }
+    const customer = latestCustomerText(session);
+    // "Ficou reservado por enquanto. Posso confirmar?": nada esta reservado
+    // ainda, entao sai so a pergunta completa.
+    const premature =
+      asksBookingConfirmation(normalizeText(text)) && soundsBooked(text);
+    if (
+      !premature &&
+      (text.includes("?") ||
+        !customer.includes("?") ||
+        isNotAConfirmation(customer))
+    ) {
+      return text;
+    }
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: session.conversationId },
+    });
+    const pending = normalizeStoredState(conversation?.state).pendingAction;
+    if (
+      !isRecord(pending) ||
+      pending.type !== "schedule" ||
+      (!premature && pending.preparedInTurnId === session.turnId) ||
+      typeof pending.date !== "string" ||
+      typeof pending.startTime !== "string" ||
+      !Array.isArray(pending.services) ||
+      (typeof pending.holdExpiresAt === "string" &&
+        new Date(pending.holdExpiresAt).getTime() <= Date.now())
+    ) {
+      return text;
+    }
+    const names = pending.services
+      .map((service: unknown) =>
+        isRecord(service) && typeof service.name === "string"
+          ? service.name.toLocaleLowerCase("pt-BR")
+          : "",
+      )
+      .filter(Boolean)
+      .join(" e ");
+    if (!names) return text;
+    const weekend = /^(sábado|domingo)/u.test(dayLabel(pending.date));
+    const question = `Posso marcar ${names} ${weekend ? "no" : "na"} ${dayLabel(pending.date)} às ${shortTime(pending.startTime)}?`;
+    return premature ? question : `${text}\n\n${question}`;
+  }
+
+  /**
+   * Ultima barreira das conferencias de `reviewReply`: aqui o texto e
+   * corrigido, sem nova chamada ao modelo.
+   */
+  private finishReplyText(session: AssistantGraphSession, text: string): string {
+    let result = alignWeekdaysToDates(
+      text,
+      this.localToday(session),
+      turnEvidence(session),
+    );
+    result = alignRelativeDays(result, this.localToday(session));
+    result = addMissingDates(result, consultedDates(session));
+    result = dropFarewellAfterQuestion(result);
+    // Na mesma conversa o servico ja dito vale: "oi quero marcar manicure",
+    // "quinta de manha", "Seria pra manicure, certo?".
+    result = dropNeedlessServiceQuestion(
+      result,
+      session.lastReplyIsOld
+        ? latestCustomerText(session)
+        : customerTexts(session).join(" | "),
+    );
+    result = dropSecondConfirmation(result);
+    result = dropDraftWords(result);
+    result = lowerServiceNames(fixSlips(result), catalogNames(session));
+    result = capitalizeSentences(dropPetNames(result));
+    result = farewellAfterCancel(result, session);
+    result = withBookingStatement(result, session);
+    // Ja gravado, e a cliente mandou mais um "sim": a mesma confirmacao pela
+    // segunda vez parece robo.
+    if (
+      (session.reviewNudges ?? []).includes("repeat") &&
+      impliesSaved(result) &&
+      session.lastBooking
+    ) {
+      return PRODUCT_OWN_FIXED_TEXTS.alreadyBooked;
+    }
+    // Decisao imediata nao cita valor e nao tem catalogo para comparar.
+    if (session.immediateDecision) return result;
+    if (
+      (session.reviewNudges ?? []).includes("durability") &&
+      (!mentionsHuman(result) || statesDays(result))
+    ) {
+      return PRODUCT_OWN_FIXED_TEXTS.durabilityUnknown;
+    }
+    const topic = unknownFact(
+      latestCustomerText(session),
+      result,
+      businessFacts(session),
+    );
+    if (topic && (session.reviewNudges ?? []).includes("unknown-fact")) {
+      return PRODUCT_OWN_FIXED_TEXTS.factUnknown;
+    }
+    if (
+      (session.reviewNudges ?? []).includes("time") &&
+      inventedTimes(result, turnEvidence(session)).length > 0
+    ) {
+      this.logger.warn(
+        {
+          requestId: session.requestId,
+          tenantId: session.tenantId,
+          conversationId: session.conversationId,
+          aiRunId: session.aiRunId,
+        },
+        "Assistant insisted on times that did not come from the agenda; asking for the day instead",
+      );
+      return PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod;
+    }
+    const invented = inventedAmounts(result, turnEvidence(session));
+    if (invented.length > 0) {
+      this.logger.warn(
+        {
+          requestId: session.requestId,
+          tenantId: session.tenantId,
+          conversationId: session.conversationId,
+          aiRunId: session.aiRunId,
+        },
+        "Assistant insisted on an amount that is not in the catalog; dropping it",
+      );
+      const kept = dropSentencesWithAmounts(result, invented);
+      result = [kept, PRODUCT_OWN_FIXED_TEXTS.priceToBeConfirmed]
+        .filter(Boolean)
+        .join("\n\n");
+    }
+    return result;
+  }
+
+  /**
    * A resposta nao afirma efeito que o turno nao gravou (QA A-01 / Goal057).
    *
    * Violacao e a conjuncao: o texto afirma um efeito K; ha rascunho
@@ -1279,17 +2141,32 @@ export class AssistantService {
     text: string,
   ): Promise<string> {
     const claims = findCommitmentClaims(text);
-    if (claims.length === 0) return text;
+    const implied = impliesSaved(text);
+    if (claims.length === 0 && !implied) return text;
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
     const pendingAction = normalizeStoredState(conversation?.state)
       .pendingAction;
     if (!isRecord(pendingAction) || typeof pendingAction.type !== "string") {
-      return text;
+      if (claims.length === 0) return text;
+      // Sem rascunho, a afirmacao so passa se houver algo gravado que a
+      // sustente (ver `claimsWithoutEvidence`); o modelo ja foi avisado.
+      const unfounded =
+        !session.immediateDecision &&
+        Boolean(session.aiRunId) &&
+        (session.reviewNudges ?? []).includes("claim") &&
+        (await this.claimsWithoutEvidence(session, session.aiRunId ?? "", text));
+      return unfounded ? PRODUCT_OWN_FIXED_TEXTS.changeNotRecorded : text;
     }
     const claimType = commitmentKindOfPendingAction(pendingAction.type);
-    if (!claimType || !claims.includes(claimType)) return text;
+    if (
+      !claimType ||
+      (!claims.includes(claimType) &&
+        !(implied && draftIsHeld(pendingAction, new Date())))
+    ) {
+      return text;
+    }
     const confirmed = await this.loadTurnConfirmedEffects(
       session.tenantId,
       session.aiRunId,
@@ -1525,6 +2402,7 @@ export class AssistantService {
         input.tenantId,
         input.conversationId,
       ),
+      otherInfo: await this.loadOtherInfo(input.tenantId),
       mode: "suggestion",
     });
 
@@ -1651,6 +2529,77 @@ export class AssistantService {
    * nos ultimos 21 dias e ainda sem recusa nem pedido para parar. Falha da
    * leitura nao derruba o turno: o prompt segue sem a secao.
    */
+  /**
+   * O ultimo agendamento que a IA gravou para este contato. "Quero marcar de
+   * novo" chegava sem nenhum registro do que ela tinha feito, e a IA
+   * perguntava o servico a uma cliente antiga (bateria de 2026-12-25).
+   */
+  private async loadLastBooking(
+    tenantId: string,
+    conversationId: string,
+  ): Promise<string> {
+    if (!(this.prisma as Partial<PrismaClient>).aiToolCall?.findFirst) return "";
+    try {
+      const call = await this.prisma.aiToolCall.findFirst({
+        where: {
+          tenantId,
+          status: "SUCCEEDED",
+          name: "create_appointment",
+          arguments: { path: ["action"], equals: "confirm" },
+          aiRun: { conversationId },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { result: true },
+      });
+      const data = isRecord(call?.result) ? call.result.data : null;
+      const appointment = isRecord(data) ? data.appointment : null;
+      if (
+        !isRecord(appointment) ||
+        typeof appointment.serviceName !== "string" ||
+        typeof appointment.date !== "string"
+      ) {
+        return "";
+      }
+      return `${appointment.serviceName}, ${dayLabel(appointment.date)}`;
+    } catch (error) {
+      this.logger.warn(
+        { tenantId, conversationId, err: toErrorMessage(error) },
+        "Last booking load failed",
+      );
+      return "";
+    }
+  }
+
+  /** Dias e faixas de atendimento; sem a agenda, o turno segue sem eles. */
+  private async loadBusinessHours(
+    message: ChannelInboundMessage,
+  ): Promise<string> {
+    try {
+      return (await this.tools.describeWeeklyHours?.(message)) ?? "";
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: message.tenantId, err: toErrorMessage(error) },
+        "Business hours load failed",
+      );
+      return "";
+    }
+  }
+
+  /** Texto livre da profissional; sem conseguir ler, o turno segue sem ele. */
+  private async loadOtherInfo(tenantId: string): Promise<string> {
+    const prisma = this.prisma as Partial<PrismaClient>;
+    if (!prisma.knowledgeDocument || !prisma.knowledgeChunk) return "";
+    try {
+      return await readOtherInfo(this.prisma, tenantId);
+    } catch (error) {
+      this.logger.warn(
+        { tenantId, err: toErrorMessage(error) },
+        "Other business info load failed",
+      );
+      return "";
+    }
+  }
+
   private async loadReturnInvitation(
     tenantId: string,
     conversationId: string,
@@ -1828,7 +2777,12 @@ export class AssistantService {
     channelMessage: ChannelInboundMessage,
     customerName?: string | null,
   ) {
-    return this.prisma.conversation.upsert({
+    // Mensagem nova nao tira a conversa da profissional. Ate 2026-12-25 cada
+    // mensagem recebida gravava `humanHandoff: false`: a cliente pedia uma
+    // pessoa, escrevia "oi? tem alguem?" e a IA voltava a responder na
+    // mensagem seguinte. Quem devolve para a IA e `Retomar IA`, a sessao nova
+    // ou o fim do prazo da pausa.
+    const conversation = await this.prisma.conversation.upsert({
       where: {
         tenantId_channelId_externalContactId: {
           tenantId: channelMessage.tenantId,
@@ -1836,12 +2790,7 @@ export class AssistantService {
           externalContactId: channelMessage.customerPhone,
         },
       },
-      update: {
-        customerName: customerName ?? undefined,
-        status: "ACTIVE",
-        humanHandoff: false,
-        handoffPausedUntil: null,
-      },
+      update: { customerName: customerName ?? undefined },
       create: {
         tenantId: channelMessage.tenantId,
         channelId: channelMessage.channelId,
@@ -1849,6 +2798,12 @@ export class AssistantService {
         customerName: customerName ?? null,
         state: {},
       },
+    });
+    if (conversation?.status !== "CLOSED") return conversation;
+    // Conversa encerrada volta a valer quando o contato escreve de novo.
+    return this.prisma.conversation.update({
+      where: { id: conversation.id },
+      data: { status: "ACTIVE", humanHandoff: false, handoffPausedUntil: null },
     });
   }
 
@@ -2229,45 +3184,73 @@ function buildImmediateDecision(
   text: string,
   previousMessageCount: number,
   aiSettings: AiTenantSettings,
+  options: { discountIsKnown: boolean },
 ): AiDecision | null {
   const normalized = normalizeText(text);
 
-  if (isHumanRequested(normalized) || isSensitiveComplaint(normalized)) {
+  if (asksIfBot(text)) {
+    return {
+      action: "send_message",
+      messages: [PRODUCT_OWN_FIXED_TEXTS.virtualAssistant],
+      conversationStage: "QUALIFYING_CONTACT",
+      classification: "unknown",
+      confidence: 0.96,
+      internalNotes: "Perguntou se fala com maquina; resposta transparente.",
+    };
+  }
+
+  if (asksForHuman(text)) {
     return {
       action: "handoff_human",
-      messages: [PRODUCT_OWN_FIXED_TEXTS.humanRequestedOrSensitiveComplaint],
+      messages: [PRODUCT_OWN_FIXED_TEXTS.humanRequested],
+      pauseReason: "human_requested",
+      conversationStage: "HUMAN_HANDOFF",
+      classification: "potential_customer",
+      confidence: 0.96,
+      internalNotes: "Pedido de humano detectado antes de chamar o modelo.",
+    };
+  }
+
+  if (asksForDiscount(text) && !options.discountIsKnown) {
+    return {
+      action: "handoff_human",
+      messages: [PRODUCT_OWN_FIXED_TEXTS.discountRequested],
+      pauseReason: "discount",
+      conversationStage: "HUMAN_HANDOFF",
+      classification: "potential_customer",
+      confidence: 0.96,
+      internalNotes: "Pedido de desconto detectado antes de chamar o modelo.",
+    };
+  }
+
+  const complaint = complaintKind(text);
+  if (complaint === "health") {
+    return {
+      action: "handoff_human",
+      messages: [PRODUCT_OWN_FIXED_TEXTS.healthConcern],
       pauseReason: "complaint_or_sensitive",
       conversationStage: "HUMAN_HANDOFF",
       classification: "potential_customer",
       confidence: 0.96,
-      internalNotes:
-        "Pedido de humano ou reclamacao sensivel detectado antes de chamar o modelo.",
+      internalNotes: "Questao de saude detectada antes de chamar o modelo.",
+    };
+  }
+  if (complaint === "complaint") {
+    return {
+      action: "handoff_human",
+      messages: [PRODUCT_OWN_FIXED_TEXTS.sensitiveComplaint],
+      pauseReason: "complaint_or_sensitive",
+      conversationStage: "HUMAN_HANDOFF",
+      classification: "potential_customer",
+      confidence: 0.96,
+      internalNotes: "Reclamacao sensivel detectada antes de chamar o modelo.",
     };
   }
 
-  if (isSupplierOrPartner(normalized)) {
-    return {
-      action: "pause_ai",
-      messages: [PRODUCT_OWN_FIXED_TEXTS.supplierOrPartner],
-      pauseReason: "supplier_or_partner",
-      conversationStage: "AI_PAUSED",
-      classification: "supplier_or_partner",
-      confidence: 0.93,
-      internalNotes: "Contato aparenta ser fornecedor ou parceiro.",
-    };
-  }
-
-  if (isPersonalContact(normalized)) {
-    return {
-      action: "pause_ai",
-      messages: [PRODUCT_OWN_FIXED_TEXTS.personalContact],
-      pauseReason: "personal_contact",
-      conversationStage: "AI_PAUSED",
-      classification: "personal_contact",
-      confidence: 0.9,
-      internalNotes: "Contato aparenta ser pessoal e fora do escopo comercial.",
-    };
-  }
+  // Assunto pessoal e fornecedor ficam com o modelo, que le a frase inteira.
+  // As listas de palavras soltas calavam a IA para clientes: "amiga, quero
+  // fazer a unha sexta", "oi pessoal", "voces dao nota fiscal?" (bateria de
+  // 2026-12-25).
 
   if (previousMessageCount === 0 && isOnlyGenericGreeting(normalized)) {
     return {
@@ -2284,11 +3267,28 @@ function buildImmediateDecision(
   return null;
 }
 
+/**
+ * A acao da decisao, tolerante ao nome. Em 2026-12-25 o modelo escreveu
+ * "hand_off_human", o texto deixou de ser reconhecido como decisao e o JSON
+ * inteiro foi enviado para a cliente.
+ */
+function decisionActionOf(
+  parsed: Record<string, unknown>,
+): AiDecisionAction | null {
+  if (isAiDecisionAction(parsed.action)) return parsed.action;
+  if (!Array.isArray(parsed.messages)) return null;
+  const name = typeof parsed.action === "string" ? parsed.action : "";
+  if (/hand[_-]?off|human/iu.test(name)) return "handoff_human";
+  if (/pause|silen/iu.test(name)) return "pause_ai";
+  return "send_message";
+}
+
 function parseAiDecision(raw: string): AiDecision {
   const parsed = parseJsonLike(extractJsonCandidate(raw));
-  if (isRecord(parsed) && isAiDecisionAction(parsed.action)) {
+  const action = isRecord(parsed) ? decisionActionOf(parsed) : null;
+  if (isRecord(parsed) && action) {
     return {
-      action: parsed.action,
+      action,
       messages: parseStringArray(parsed.messages).slice(0, 3),
       toolName:
         typeof parsed.toolName === "string" ? parsed.toolName : undefined,
@@ -2315,9 +3315,11 @@ function parseAiDecision(raw: string): AiDecision {
     };
   }
 
+  // JSON quebrado nunca vai para a cliente.
+  const plain = /^\s*(```|\{|\[)/u.test(raw) ? "" : raw.trim();
   return {
     action: "send_message",
-    messages: [raw.trim() || PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback],
+    messages: [plain || PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback],
     conversationStage: "GENERAL_CONVERSATION",
     classification: "potential_customer",
     confidence: 0.6,
@@ -2344,6 +3346,31 @@ export function isSilentPause(decision: AiDecision): boolean {
     SILENT_PAUSE_REASONS.has(decision.pauseReason ?? "") ||
     SILENT_PAUSE_REASONS.has(decision.classification ?? "")
   );
+}
+
+function hasReplyText(decision: AiDecision): boolean {
+  return (decision.messages ?? []).some((message) => message.trim());
+}
+
+/**
+ * O modelo, mesmo avisado, nao escreveu nada. "Combinado! Qualquer coisa e so
+ * me chamar" so serve para quem agradeceu: "quero marcar de novo" recebia essa
+ * frase e a conversa morria.
+ */
+function fallbackReply(
+  session: AssistantGraphSession,
+  decision: AiDecision,
+): string {
+  if (decision.action === "pause_ai" || decision.action === "handoff_human") {
+    return composeReplyText(decision);
+  }
+  const customer = latestCustomerText(session);
+  if (isThanksOnly(customer)) return PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback;
+  if (session.lastBooking && asksAgain(customer)) {
+    const [service] = session.lastBooking.split(",");
+    return `Seria pra ${service.toLocaleLowerCase("pt-BR")}, certo? Tem algum dia ou horário que fica melhor pra você?`;
+  }
+  return PRODUCT_OWN_FIXED_TEXTS.askServiceAndDay;
 }
 
 function composeReplyText(decision: AiDecision): string {
@@ -2621,49 +3648,6 @@ function isOnlyGenericGreeting(normalized: string): boolean {
   ].includes(compact);
 }
 
-function isSupplierOrPartner(normalized: string): boolean {
-  return (
-    normalized.includes("distribuidora") ||
-    normalized.includes("fornecedor") ||
-    normalized.includes("parceiro") ||
-    normalized.includes("pedido dos produtos") ||
-    normalized.includes("tabela nova") ||
-    normalized.includes("nota fiscal")
-  );
-}
-
-function isPersonalContact(normalized: string): boolean {
-  return (
-    normalized.includes("amiga") ||
-    normalized.includes("festa hoje") ||
-    normalized.includes("voce vai") ||
-    normalized.includes("familia") ||
-    normalized.includes("pessoal")
-  );
-}
-
-function isHumanRequested(normalized: string): boolean {
-  return (
-    normalized.includes("falar com humano") ||
-    normalized.includes("falar com alguem") ||
-    normalized.includes("quero atendimento humano") ||
-    normalized.includes("chama a profissional") ||
-    normalized.includes("me passa para")
-  );
-}
-
-function isSensitiveComplaint(normalized: string): boolean {
-  return (
-    normalized.includes("nao gostei") ||
-    normalized.includes("ficou falhada") ||
-    normalized.includes("reclamacao") ||
-    normalized.includes("quero reclamar") ||
-    normalized.includes("alergia") ||
-    normalized.includes("machucou") ||
-    normalized.includes("irritacao")
-  );
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -2691,8 +3675,20 @@ function confirmationWithoutDraftNudge(): ModelInputMessage {
   return {
     role: "user",
     content:
-      "[Aviso interno, nao e mensagem da cliente] Sua resposta pede confirmacao de agendamento, mas nenhum horario foi preparado. Chame create_appointment com action=prepare agora, com o servico, a data e o horario combinados, e so depois pergunte se pode marcar. Nao mencione este aviso.",
+      "[Aviso interno, nao e mensagem da cliente] Sua resposta pede confirmacao de agendamento, mas nenhum horario foi preparado. Chame create_appointment com action=prepare agora, com o servico, a data e o horario combinados, e so depois pergunte se pode marcar. Se a cliente quer cancelar ou mudar, chame list_customer_appointments e depois cancel_appointment ou reschedule_appointment com action=prepare. Nao mencione este aviso.",
   };
+}
+
+function decisionMentionsTime(decision: AiDecision, startTime: string): boolean {
+  const text = (decision.messages ?? []).join(" ");
+  return text.includes(shortTime(startTime)) || text.includes(startTime);
+}
+
+/** "Posso cancelar...?", "Posso remarcar...?", com o texto ja normalizado. */
+function asksChangeConfirmation(normalized: string): boolean {
+  return /\bposso (cancelar|desmarcar|remarcar|reagendar|mudar|trocar|passar)\b[^.!?]*\?/u.test(
+    normalized,
+  );
 }
 
 /**
@@ -2715,6 +3711,392 @@ function describedToolCallNudge(): ModelInputMessage {
     role: "user",
     content:
       "[Aviso interno, nao e mensagem da cliente] Voce descreveu uma acao no JSON em vez de chamar a tool. Chame a tool agora de verdade (por exemplo create_appointment com action=confirm) e so depois responda a cliente com o resultado. Nao mencione este aviso.",
+  };
+}
+
+const INTERNAL_NOTICE_PREFIX = "[Aviso interno, nao e mensagem da cliente]";
+
+function reviewNudge(instruction: string): ModelInputMessage {
+  return {
+    role: "user",
+    content: `${INTERNAL_NOTICE_PREFIX} ${instruction} Nao mencione este aviso.`,
+  };
+}
+
+/**
+ * Tudo que a IA leu neste turno: e de onde saem valor e data verdadeiros. As
+ * respostas das tools vem primeiro, porque sao as mais recentes. O que a
+ * propria IA escreveu, e o aviso interno que repete o valor errado, nao provam
+ * nada.
+ */
+function turnEvidence(session: AssistantGraphSession): string[] {
+  return [
+    ...(session.turns ?? []).flatMap((turn) =>
+      turn.toolResults.map((result) => result.content),
+    ),
+    session.instructions ?? "",
+    ...(session.input ?? [])
+      .filter(
+        (message) =>
+          message.role === "user" &&
+          !message.content.startsWith(INTERNAL_NOTICE_PREFIX),
+      )
+      .map((message) => message.content),
+  ];
+}
+
+/**
+ * Horas que valem para oferecer agora: o que as tools devolveram neste turno,
+ * a ultima resposta da IA (repetir a oferta), o que a cliente disse, a faixa
+ * de atendimento e o rascunho aberto. Consulta de turno anterior nao entra: a
+ * IA ofereceu "quinta de manha as 9h, 13h ou 17h" com dados de outro dia.
+ */
+function freshTimeEvidence(
+  session: AssistantGraphSession,
+  text: string,
+): string[] {
+  const instructions = session.instructions ?? "";
+  const pendingAt = instructions.indexOf('"pendingAction": {');
+  const hours = /Dias e horarios de atendimento: [^\n]*/u.exec(instructions);
+  const lastReply = [...(session.input ?? [])]
+    .reverse()
+    .find((message) => message.role === "assistant");
+  return [
+    ...(session.turns ?? []).flatMap((turn) =>
+      turn.toolResults.map((result) => result.content),
+    ),
+    hours?.[0] ?? "",
+    pendingAt >= 0 ? instructions.slice(pendingAt, pendingAt + 1_600) : "",
+    // Repetir a oferta vale para o mesmo dia; outro dia e outra consulta.
+    session.lastReplyIsOld || namesAnotherDay(text, lastReply?.content ?? "")
+      ? ""
+      : (lastReply?.content ?? ""),
+    latestCustomerText(session),
+  ];
+}
+
+/** Depois de uma hora, os horarios que a IA ofereceu precisam ser relidos. */
+const OFFER_IS_OLD_AFTER_MS = 60 * 60 * 1000;
+
+function isOldReply(
+  messages: ReadonlyArray<{ createdAt?: Date; role: string }>,
+  now: Date,
+): boolean {
+  const newest = messages
+    .filter((message) => message.role === "assistant" && message.createdAt)
+    .map((message) => message.createdAt?.getTime() ?? 0)
+    .sort((a, b) => b - a)[0];
+  return newest !== undefined && now.getTime() - newest > OFFER_IS_OLD_AFTER_MS;
+}
+
+/** Alguma tool de agenda respondeu neste turno. */
+function consultedAvailability(session: AssistantGraphSession): boolean {
+  return (session.turns ?? []).some((turn) =>
+    turn.toolResults.some((result) =>
+      /^(get_availability|create_appointment|reschedule_appointment|create_recurring)/u.test(
+        result.toolName,
+      ),
+    ),
+  );
+}
+
+function lastAssistantText(session: AssistantGraphSession): string {
+  return (
+    [...(session.input ?? [])]
+      .reverse()
+      .find((message) => message.role === "assistant")?.content ?? ""
+  );
+}
+
+/** O que a cliente escreveu no contexto deste turno, sem avisos internos. */
+function customerTexts(session: AssistantGraphSession): string[] {
+  return (session.input ?? [])
+    .filter(
+      (message) =>
+        message.role === "user" &&
+        !message.content.startsWith(INTERNAL_NOTICE_PREFIX),
+    )
+    .map((message) => message.content);
+}
+
+/** Nomes do catalogo que `list_services` devolveu neste turno. */
+function catalogNames(session: AssistantGraphSession): string[] {
+  return (session.turns ?? []).flatMap((turn) =>
+    turn.toolResults
+      .filter((result) => result.toolName === "list_services")
+      .flatMap((result) => {
+        const parsed = parseJsonLike(result.content);
+        const data = isRecord(parsed) ? parsed.data : null;
+        const services = isRecord(data) ? data.services : null;
+        if (!Array.isArray(services)) return [];
+        return services
+          .map((service: unknown) =>
+            isRecord(service) && typeof service.name === "string"
+              ? service.name
+              : "",
+          )
+          .filter(Boolean);
+      }),
+  );
+}
+
+/** O que o negocio informou, com o que a busca trouxe neste turno. */
+function businessFacts(session: AssistantGraphSession): string[] {
+  return [
+    ...(session.businessFacts ?? []),
+    ...(session.turns ?? []).flatMap((turn) =>
+      turn.toolResults
+        .filter((result) => result.toolName === "search_business_knowledge")
+        .map((result) => result.content),
+    ),
+  ];
+}
+
+/** Datas dos horarios que a agenda devolveu neste turno. */
+function consultedDates(session: AssistantGraphSession): string[] {
+  return (session.turns ?? []).flatMap((turn) =>
+    turn.toolResults
+      .filter((result) => result.toolName === "get_availability")
+      .flatMap((result) =>
+        [...result.content.matchAll(/"date":\s*"(\d{4}-\d{2}-\d{2})"/gu)].map(
+          (match) => match[1],
+        ),
+      ),
+  );
+}
+
+/**
+ * Agendamento gravado neste turno aparece na resposta com servico, dia e hora.
+ * Na bateria de 2026-12-25 a resposta ao "sim, marca" foi so "Te vejo quinta,
+ * obrigada", sem dizer que marcou nem o que.
+ */
+function withBookingStatement(
+  text: string,
+  session: AssistantGraphSession,
+): string {
+  for (const turn of session.turns ?? []) {
+    for (const result of turn.toolResults) {
+      if (
+        result.toolName !== "create_appointment" &&
+        result.toolName !== "reschedule_appointment"
+      ) {
+        continue;
+      }
+      const parsed = parseJsonLike(result.content);
+      const data = isRecord(parsed) && parsed.ok === true ? parsed.data : null;
+      const appointment = isRecord(data) ? data.appointment : null;
+      if (
+        !isRecord(appointment) ||
+        typeof appointment.startTime !== "string" ||
+        typeof appointment.day !== "string" ||
+        typeof appointment.serviceName !== "string"
+      ) {
+        continue;
+      }
+      const time = shortTime(appointment.startTime);
+      if (text.includes(time) || text.includes(appointment.startTime)) {
+        return text;
+      }
+      const moved = result.toolName === "reschedule_appointment";
+      const what = `${appointment.serviceName}, ${appointment.day}, às ${time}`;
+      const statement =
+        session.tone === "PROFESSIONAL"
+          ? `Agendamento ${moved ? "remarcado" : "confirmado"}: ${what}.`
+          : session.tone === "CASUAL"
+            ? `Prontinho, tá ${moved ? "remarcado" : "marcado"}: ${what} 😊`
+            : `Prontinho, ficou ${moved ? "remarcado" : "marcado"}: ${what}.`;
+      // "Pronto, ficou confirmado." sai: a frase com os dados diz o mesmo.
+      const rest = text
+        .split(/\n\n/)
+        .map((paragraph) =>
+          paragraph
+            .split(/(?<=[.!?])\s+/)
+            .filter((sentence) => findCommitmentClaims(sentence).length === 0)
+            .join(" "),
+        )
+        .filter((paragraph) => /[\p{L}]/u.test(paragraph))
+        .join("\n\n");
+      return rest && rest !== PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback
+        ? `${statement}\n\n${rest}`
+        : statement;
+    }
+  }
+  return text;
+}
+
+/** "Te vejo depois" para quem acabou de cancelar. */
+function farewellAfterCancel(
+  text: string,
+  session: AssistantGraphSession,
+): string {
+  const cancelled = (session.turns ?? []).some((turn) =>
+    turn.toolResults.some(
+      (result) =>
+        result.toolName === "cancel_appointment" &&
+        /"ok":\s*true[\s\S]*"cancelled"/u.test(result.content),
+    ),
+  );
+  if (!cancelled) return text;
+  // "Se quiser, é só me chamar para remarcar. Te vejo sexta": sai a segunda.
+  if (/\bremarcar\b/iu.test(text)) {
+    return text
+      .replace(/\b(te vejo|nos vemos)\b[^,.!\n]*,?\s*/giu, "")
+      .trim();
+  }
+  return text.replace(
+    /\b(te vejo|nos vemos)\b[^,.!\n]*/giu,
+    (match) =>
+      `${match[0] === match[0].toUpperCase() ? "S" : "s"}e quiser remarcar é só me chamar`,
+  );
+}
+
+function withSpelledOut(text: string): string {
+  const spelled = spelledOut(text);
+  return spelled
+    ? `${text}\n(leitura provavel, sem abreviacao: ${spelled})`
+    : text;
+}
+
+/**
+ * O horario preparado ainda esta segurado. Rascunho vencido nao conta: a
+ * cliente pode estar se despedindo de um agendamento que existe de verdade.
+ */
+function draftIsHeld(pending: Record<string, unknown>, now: Date): boolean {
+  if (pending.type === "cancel") return false;
+  return (
+    typeof pending.holdExpiresAt === "string" &&
+    new Date(pending.holdExpiresAt).getTime() > now.getTime()
+  );
+}
+
+function stillDecidingDecision(): AiDecision {
+  return {
+    action: "send_message",
+    messages: [PRODUCT_OWN_FIXED_TEXTS.stillDeciding],
+    classification: "potential_customer",
+    confidence: 0.9,
+  };
+}
+
+function notOfferedDecision(input: {
+  names: string[];
+  service: string;
+}): AiDecision {
+  const does = input.names
+    .slice(0, 4)
+    .map((name) => name.toLocaleLowerCase("pt-BR"));
+  const list =
+    does.length > 1
+      ? `${does.slice(0, -1).join(", ")} e ${does[does.length - 1]}`
+      : (does[0] ?? "");
+  const text = [
+    "Esse serviço a gente não faz por aqui.",
+    list ? `Fazemos ${list}.` : "",
+    "Se algum te interessar, é só me falar.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    action: "send_message",
+    messages: Array.of(text),
+    classification: "potential_customer",
+    confidence: 0.9,
+    internalNotes: `Servico fora do catalogo: ${input.service}.`,
+  };
+}
+
+const OWED_NOTICE_REASONS: ReadonlySet<string> = new Set([
+  "human_requested",
+  "complaint_or_sensitive",
+  "discount",
+]);
+
+/** A ultima mensagem da IA pediu um sim para gravar, mudar ou cancelar. */
+function askedForConfirmation(session: AssistantGraphSession): boolean {
+  const last = [...(session.input ?? [])]
+    .reverse()
+    .find((message) => message.role === "assistant");
+  const text = normalizeText(last?.content ?? "");
+  return (
+    asksBookingConfirmation(text) ||
+    asksChangeConfirmation(text) ||
+    /\b(eu )?confirmo\b[^.!?]*\?/u.test(text)
+  );
+}
+
+function handoffNotice(reason: string): string[] {
+  switch (reason) {
+    case "human_requested":
+      return [PRODUCT_OWN_FIXED_TEXTS.humanRequested];
+    case "discount":
+      return [PRODUCT_OWN_FIXED_TEXTS.discountRequested];
+    case "complaint_or_sensitive":
+      return [PRODUCT_OWN_FIXED_TEXTS.sensitiveComplaint];
+    default:
+      return [defaultHandoffMessage];
+  }
+}
+
+/**
+ * O que a cliente le bate com o que foi registrado.
+ *
+ * - Chamou a profissional: a cliente recebe o aviso, e a IA nao segue
+ *   oferecendo nada. Contato pessoal, fornecedor e spam continuam em silencio.
+ * - Escreveu "vou chamar a profissional" sem registrar: vira atendimento
+ *   humano de verdade. Na exploracao de 2026-12-25 duas clientes ficaram
+ *   esperando uma profissional que ninguem avisou.
+ */
+export function alignDecisionToHandoff(
+  decision: AiDecision,
+  reason: string | null,
+): AiDecision {
+  // Quem reclamou, pediu gente ou desconto recebe o aviso mesmo que o modelo
+  // tenha decidido se calar.
+  if (isSilentPause(decision) && !OWED_NOTICE_REASONS.has(reason ?? "")) {
+    return decision;
+  }
+  const text = (decision.messages ?? []).join(" ");
+  if (reason) {
+    if (SILENT_PAUSE_REASONS.has(reason)) {
+      return {
+        ...decision,
+        action: "pause_ai",
+        pauseReason: reason,
+        messages: undefined,
+      };
+    }
+    // Quem reclama precisa ouvir que sentimos muito, antes de tudo.
+    const cold =
+      reason === "complaint_or_sensitive" &&
+      !/\b(sinto|lament|desculp|obrigada por avisar)/iu.test(text);
+    return {
+      ...decision,
+      action: "handoff_human",
+      // Classificada como pessoal, a sessao bloqueia o envio e o aviso nao sai.
+      classification: SILENT_PAUSE_REASONS.has(decision.classification ?? "")
+        ? "potential_customer"
+        : decision.classification,
+      pauseReason: OWED_NOTICE_REASONS.has(reason)
+        ? reason
+        : (decision.pauseReason ?? reason),
+      conversationStage: "HUMAN_HANDOFF",
+      messages: mentionsHuman(text) && !cold
+        ? decision.messages
+        : handoffNotice(reason),
+    };
+  }
+  if (
+    decision.action === "pause_ai" ||
+    decision.action === "handoff_human" ||
+    !promisesHuman(text)
+  ) {
+    return decision;
+  }
+  return {
+    ...decision,
+    action: "handoff_human",
+    pauseReason: decision.pauseReason ?? "manual_handoff",
+    conversationStage: "HUMAN_HANDOFF",
   };
 }
 
@@ -2789,11 +4171,19 @@ export function restorePortugueseAccents(text: string): string {
   return result;
 }
 
+/**
+ * O que a cliente disse desde a ultima resposta, com todos os baloes ("sim",
+ * "pode marcar", "obrigada!!"). Aviso interno nao e fala dela.
+ */
 function latestCustomerText(session: AssistantGraphSession): string {
-  const last = [...(session.input ?? [])]
-    .reverse()
-    .find((message) => message.role === "user");
-  return last?.content ?? "";
+  const bubbles: string[] = [];
+  for (const message of [...(session.input ?? [])].reverse()) {
+    if (message.role !== "user") break;
+    if (!message.content.startsWith(INTERNAL_NOTICE_PREFIX)) {
+      bubbles.unshift(message.content);
+    }
+  }
+  return bubbles.join("\n");
 }
 
 /**

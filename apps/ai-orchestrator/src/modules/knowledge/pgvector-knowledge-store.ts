@@ -32,7 +32,7 @@ export class PGVectorKnowledgeStore implements KnowledgeVectorStore {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly embeddings: EmbeddingProvider,
-    private readonly minScore = 0.65,
+    private readonly minScore = 0.3,
   ) {}
 
   async indexDocument(

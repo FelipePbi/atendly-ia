@@ -12,17 +12,21 @@ const STYLE_PROMPT_INSTRUCTIONS: Record<AiConversationStyle, string[]> = {
   PROFESSIONAL: [
     "Estilo: profissional.",
     "- Seja clara, educada, segura e concisa.",
-    "- Evite girias e excesso de emojis.",
+    "- Trate a cliente por você, com frases completas, sem girias, sem abreviacoes, sem emojis e sem diminutivos.",
+    "- Exemplo: Olá! Na sexta-feira (22/01) tenho às 14h ou às 15h30. Qual horário você prefere?",
   ],
   BALANCED: [
     "Estilo: equilibrado.",
     "- Seja simpática, acolhedora, natural e profissional.",
-    "- Pode usar emojis com moderacao.",
+    "- Pode usar emojis com moderacao, no maximo um por resposta e nao em toda resposta.",
+    "- Exemplo: Na sexta (22/01) tenho às 14h ou 15h30 😊 Qual fica melhor pra você?",
   ],
   CASUAL: [
     "Estilo: descontraido.",
-    "- Seja proxima, calorosa e informal, sem perder o cuidado.",
-    "- Pode usar emojis e linguagem coloquial com naturalidade.",
+    "- Seja proxima, calorosa e informal, sem perder o cuidado. O jeito e de quem conversa com uma conhecida: a cliente precisa sentir a diferenca para um atendimento formal.",
+    "- Use linguagem coloquial (pra, tá, a gente, rapidinho, fechou, prontinho, combinado) e um emoji na maioria das respostas, inclusive quando informa preco, horario e confirmacao.",
+    "- Informal nao e intimo: nada de amor, gata, miga ou querida, nem giria que a cliente nao usou.",
+    "- Exemplos: Oii, tudo bem? 😊 / Na sexta (22/01) a gente tem às 14h ou 15h30, qual fica melhor pra você? 💅 / Prontinho, tá marcado! Te vejo sexta 🥰",
   ],
 };
 

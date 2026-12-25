@@ -178,6 +178,23 @@ Regras de condução (U-06), por acréscimo às regras de estilo já vigentes:
 2. A IA nunca usa travessão nas respostas.
 3. Ao concluir um agendamento, remarcação ou cancelamento, a IA encerra com uma mensagem curta de despedida, no estilo "Te vejo quarta-feira, obrigada, tenha um ótimo dia".
 
+### O que o servidor confere antes de a resposta sair
+
+**Decisão de 2026-12-25 ([[../../migration/DECISIONS#D-216|D-216]]), depois de 59 conversas simuladas em três estilos.** Regra escrita no prompt não basta: o modelo às vezes a ignora. Antes de enviar, o servidor compara a resposta com a agenda, o catálogo e as informações do negócio. O que não bate volta para a IA corrigir uma vez; se ela insistir, sai um texto seguro ou a pergunta que falta.
+
+- **Horário** só é oferecido se veio de uma consulta à agenda feita agora. Oferta feita há mais de uma hora é consultada de novo antes de ser repetida.
+- **Dia** vai com dia da semana e data que combinam. "Amanhã" de madrugada é perguntado ("quarta ou quinta?"). Dia que já passou é dito como passado, nunca como cheio.
+- **Valor** e **duração** são os do catálogo.
+- **"Marcado", "remarcado" e "cancelado"** só saem com o efeito gravado. O "sim" da cliente vale para o que a IA perguntou por último; se o rascunho é outro, nada é gravado e a IA pergunta de novo.
+- **Trocar de dia ou hora** é remarcar o que existe, nunca criar um segundo agendamento.
+- **Serviço que o negócio não faz:** a IA diz que não faz e conta o que faz. Não chama a profissional por isso.
+- **Assunto que o cadastro não responde** (nota fiscal, estacionamento, garantia, quantos dias dura): a IA diz que não tem a informação e que a profissional confirma. Não afirma nem nega.
+- **Duas pessoas:** uma de cada vez, com a segunda logo depois.
+
+Pedido de humano, desconto, reclamação e assunto de saúde (alergia, irritação, machucado) vão direto para a profissional, com um aviso curto à cliente, sem passar pelo modelo. Desconto que a profissional escreveu nas informações do negócio a IA responde sozinha.
+
+As informações que a profissional escreve em texto livre vão inteiras para a IA em toda conversa; antes só entravam quando a busca as considerava parecidas com a pergunta, e a IA dizia não saber o que estava cadastrado.
+
 ## Exceções
 
 A IA nunca cria encaixe ou negocia preço por iniciativa própria.

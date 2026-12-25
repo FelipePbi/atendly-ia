@@ -131,6 +131,7 @@ dele. `SERVICE_FQDN_*` e `SERVICE_URL_*` são geradas pelo próprio Coolify.
 | Documentos legais | `AVENLY_*` (razão social, CNPJ, endereço, e-mails, encarregado, fornecedores, retenção, foro) | preenchidas; Termos e Privacidade sem marcadores e indexáveis (`AVENLY_LEGAL_REVIEW_APPROVED` e `AVENLY_LEGAL_INDEXABLE` em `true`) |
 | Número oficial | `PLATFORM_WHATSAPP_INSTANCE_ID`, `PLATFORM_WHATSAPP_CREDENTIAL`, `PLATFORM_WHATSAPP_NUMBER` | **vazias**: falta conectar o chip da Avenly (seção "Número oficial da plataforma") |
 | Filtro da IA | `AI_REPLY_ONLY_PHONES` | só o número do dono, para testar o fluxo em produção sem a IA responder clientes; esvaziar para liberar a IA a todos |
+| Ajustes com padrão no código | `KNOWLEDGE_SEARCH_MIN_SCORE` (0,3), `CALENDAR_WRITE_MAX_ATTEMPTS` (8), `PLATFORM_WHATSAPP_CHECK_*`, `POSTAL_CODE_LOOKUP_ENABLED` | não precisam ser preenchidas; se `KNOWLEDGE_SEARCH_MIN_SCORE=0.65` estiver no ambiente, apague |
 | Minha Agenda | `MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL` | **vazia**: a importação da Minha Agenda fica indisponível |
 
 ## Cuidados
@@ -184,6 +185,20 @@ Para ligar: criar a instância no painel da Evolution Go (seção "Acesso
 operacional"), conectar o chip dedicado pelo QR code e preencher as três
 variáveis com o ID da instância, o token dela e o número só com dígitos. A
 instância só envia, então não precisa de webhook.
+
+O serviço de IA confere essa sessão a cada 5 minutos
+(`PLATFORM_WHATSAPP_CHECK_ENABLED`, `PLATFORM_WHATSAPP_CHECK_INTERVAL_MS`).
+Se ela cair, o log ganha `"alert":"PLATFORM_WHATSAPP_OFFLINE"`, e o teste real
+passa a recusar o início dizendo que o problema é da Avenly. Para reconectar
+sem abrir o painel, com o túnel da Evolution Go aberto na porta 8085 e as três
+variáveis de produção num arquivo local fora do Git:
+
+```bash
+cd apps/ai-orchestrator
+EVOLUTION_BASE_URL=http://localhost:8085 node --env-file=<arquivo> scripts/platform-whatsapp-qr.mjs
+```
+
+A página abre em `http://localhost:3199` e só este computador a alcança.
 
 ## E-mail
 

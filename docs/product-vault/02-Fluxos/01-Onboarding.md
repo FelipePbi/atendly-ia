@@ -97,6 +97,8 @@ Seleção múltipla:
 
 Se local próprio, pedir endereço em campos separados: CEP, rua, número, complemento (opcional), bairro, cidade e estado. O número é obrigatório, salvo quando a pessoa marca "Sem número". Configurações › Negócio usa o mesmo formulário.
 
+O CEP preenche rua, bairro, cidade e estado; a pessoa completa o número e pode corrigir tudo. CEP não encontrado ou serviço fora do ar não travam: os campos continuam livres ([[../../migration/DECISIONS#D-215|D-215]]).
+
 Área de atendimento a domicílio pode ser configurada depois.
 
 ## 4. Sistema atual
@@ -107,7 +109,7 @@ Pergunta:
 
 Ações:
 
-- `Sim, quero importar`
+- `Sim, importar do Minha Agenda` (é a única origem; dizer o nome aqui evita que quem usa outro sistema só descubra duas telas depois)
 - `Não, começar do zero`
 
 Se sim:
@@ -130,9 +132,13 @@ Depois:
 - `Adicionar outro serviço`
 - `Continuar`
 
+Um serviço adicional aberto nunca se perde: com ele preenchido, o botão vira `Salvar serviço e continuar`. Cada serviço já salvo pode ser editado ou removido na mesma tela.
+
 Recorrência, descrição avançada e regras internas ficam para a tela de Serviços depois.
 
 ## 5B. Importação
+
+Antes de a importação começar, a tela tem `Voltar` e a saída `Uso outro sistema, começar do zero`.
 
 Se importação trouxer serviços e horários válidos, não pedir recadastro.
 
@@ -145,6 +151,8 @@ Se nenhum serviço importado estiver operacional, corrigir pelo menos um antes d
 - selecionar dias de atendimento;
 - definir horário-base;
 - permitir personalizar por dia.
+
+Os dias escolhidos ficam gravados ao continuar, antes dos horários: recarregar a página não volta para segunda a sexta. A tela avisa que pausas e folgas se configuram depois e que feriado conta como dia normal.
 
 Não configurar nesse momento:
 
@@ -168,7 +176,7 @@ Mostrar conversa e eventos discretos como:
 
 No mobile esses eventos entram no próprio fluxo da demonstração.
 
-Abertura: o título aparece sozinho no centro e some, a descrição aparece no centro e some, e os dois ficam fixos no topo; só então a conversa começa, com "digitando…" antes de cada mensagem. "Continuar" só aparece depois da última mensagem. A sequência roda também com movimento reduzido.
+Abertura: o título aparece sozinho no centro e some, a descrição aparece no centro e some, e os dois ficam fixos no topo; só então a conversa começa, com "digitando…" antes de cada mensagem. "Continuar" só aparece depois da última mensagem; até lá há `Pular demonstração`, e quem já viu não espera de novo. A sequência roda também com movimento reduzido.
 
 Toda conversa de exemplo (boas-vindas, demonstração, estilos da IA, prévia do teste real) usa o serviço real do negócio quando ele existe e fala do jeito do segmento escolhido (ex.: Barbearia "Fala! Quanto tá…", Unhas com 💅). Sem serviço, usa um serviço típico do segmento; sem segmento, o exemplo genérico.
 

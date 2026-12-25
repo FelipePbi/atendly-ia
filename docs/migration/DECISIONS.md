@@ -8434,3 +8434,86 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Consequências:** Configurações › WhatsApp ganha as correções 1 a 3 e o erro do número em vermelho, e mantém o desenho. A guarda `transportguard` fixa a linha de um campo em `whatsmeow.go` e foi atualizada. A imagem do serviço de WhatsApp precisa ser refeita para a correção 1 valer. Prova: `start_client_test.go`, `goal071-whatsapp-consent-qr.integration.test.ts`, `goal071-whatsapp-connection-panel.test.tsx`, `goal071-onboarding-whatsapp.test.tsx` e `goal099-onboarding-ia-whatsapp.test.tsx`; e o serviço real, com um cliente iniciado e um duplicado recusado por conexão.
 
 **Revisar se:** uma decisão jurídica exigir aceite novo a cada código gerado.
+
+## D-215 — O CEP preenche o endereço
+
+**Status:** ACCEPTED em 2026-12-25, a pedido do usuário ("corrija aqueles 37 itens" da revisão da criação de conta, item 11). Fora do IA Loop.
+
+**Contexto:** a tela pedia CEP, rua, número, bairro, cidade e estado, tudo digitado, inclusive no celular.
+
+**Decisão:**
+
+1. `GET /v1/address/postal-code/:postalCode` devolve rua, bairro, cidade e estado. O BFF consulta o ViaCEP e, se ele falhar, a BrasilAPI. Só o CEP sai na consulta; nada do negócio ou da pessoa.
+2. A busca começa quando o oitavo dígito entra e preenche rua, bairro, cidade e estado; o foco vai para o número. Abrir com um endereço já gravado não busca nada, e a pessoa pode corrigir o que veio.
+3. CEP inexistente ou serviço fora do ar não bloqueiam: os campos continuam editáveis.
+4. `POSTAL_CODE_LOOKUP_ENABLED=false` desliga. Os destinos são fixos em `VIACEP_BASE_URL` e `BRASIL_API_BASE_URL`.
+
+**Alternativas:** chamar o ViaCEP direto do navegador (rejeitado: expõe o IP de quem cadastra a um terceiro e não dá para trocar o serviço sem publicar o app).
+
+**Prova:** `apps/bff/tests/postal-code-lookup.test.ts` e `goal090-onboarding-steps.test.tsx`.
+
+**Revisar se:** as duas fontes ficarem lentas ou limitarem consultas.
+
+## D-216 — O servidor confere a resposta da IA antes de enviar
+
+**Status:** ACCEPTED em 2026-12-25, a pedido do usuário: "simulando um cliente [...] vai adaptando a IA do avenly para melhor responder e lidar com cada um dos cenarios [...] repete novamente o processo até ela passar". Fora do IA Loop. Complementa [[#D-208|D-208]] e a regra de confirmação do Goal057.
+
+**Contexto:** 59 conversas simuladas, nos três estilos, com relógio controlado e agenda isolada. Na primeira rodada 27 de 46 passaram. Erros que o prompt sozinho não segurou: dia da semana trocado, data vencida oferecida de novo, "cancelado com sucesso" sem cancelar, o "sim" gravando um rascunho antigo, remarcação criando um segundo agendamento, preço e durabilidade inventados, silêncio para quem perguntava de um serviço que o negócio não faz e chamada à profissional sem motivo.
+
+**Decisão:**
+
+1. **Conferência depois do modelo** (`reply-review.ts`, `business-calendar.ts`). Horário, dia, valor, efeito, serviço e assunto da resposta são comparados com o que as ferramentas devolveram no turno. O que não bate volta ao modelo com uma instrução, uma vez por tipo de erro; se ele insistir, sai um texto fixo do produto.
+2. **As ferramentas recusam o que a conversa não sustenta:** dia que a cliente não disse, hora que ela não escolheu, dia da semana que não combina com a data, confirmação ambígua, serviço diferente do pedido, agendamento novo no lugar de remarcação.
+3. **O "sim" já dado é cumprido.** Se a cliente aceitou o que estava preparado e o modelo pergunta de novo, o servidor confirma por ela.
+4. **Antes do modelo:** pedido de humano, desconto, reclamação, saúde e "é robô?" têm resposta direta.
+5. **O texto livre do negócio vai inteiro no prompt.** O corte de semelhança da busca caiu de 0,65 para 0,3 (`KNOWLEDGE_SEARCH_MIN_SCORE`).
+6. **Conversa pausada continua pausada:** mensagem nova da cliente não devolve a conversa à IA. O aviso de que a profissional vai responder sai sempre.
+7. **Caractere nulo na resposta do modelo é corrigido** antes de gravar. Ele fazia a mensagem da cliente ser descartada sem resposta.
+8. **Agenda com vários pedidos ao mesmo tempo** repete a gravação até 8 vezes (`CALENDAR_WRITE_MAX_ATTEMPTS`), com espera crescente; antes o conflito virava erro.
+
+**Alternativas:** só aumentar o prompt (rejeitado: a mesma regra escrita falhou em rodadas seguidas); um segundo modelo como revisor (rejeitado: dobra custo e espera, e erra do mesmo jeito); trocar de modelo (não avaliado aqui).
+
+**Consequências:** uma resposta corrigida leva uma chamada a mais ao modelo. O laboratório das conversas fica em `qa/simulador-ia`, fora do Git, como o resto de `qa/`.
+
+**Prova:** `reply-review.test.ts`, `business-calendar.test.ts`, `availability-request.test.ts`, `handoff-notice.test.ts`, `null-characters.test.ts`, `reply-review.eval.test.ts` e `agenda-write-policy.test.ts`.
+
+**Revisar se:** uma conferência começar a recusar resposta certa em conversa real, ou se o modelo trocar.
+
+## D-217 — O cadastro não perde o que a pessoa já fez
+
+**Status:** ACCEPTED em 2026-12-25, a pedido do usuário, com a revisão da criação de conta em celular, tablet e desktop. Fora do IA Loop.
+
+**Decisão:**
+
+1. **Nada digitado some:** dias escolhidos são gravados ao continuar; serviço adicional aberto fica no rascunho e é salvo por `Salvar serviço e continuar`; ajustes por dia sobrevivem ao "Voltar"; Termos e Privacidade abrem sem apagar o cadastro; recarregar no endereço mantém a escolha anterior.
+2. **Toda etapa tem saída:** a importação ganha `Voltar` e `Uso outro sistema, começar do zero`; a demonstração ganha `Pular demonstração`; "Sair" pergunta antes e diz que o progresso fica salvo.
+3. **O erro aparece no campo que o causou**, também em toque, e some quando a pessoa corrige. E-mail já cadastrado oferece "Entrar com ele".
+4. **Preço vazio é "não informado"**, nunca um bloqueio. A demonstração diz o que a IA diz de verdade: "O valor a profissional confirma com você".
+5. **Tablet em pé:** as ações ficam logo abaixo do conteúdo, em vez de no rodapé. É uma diferença consciente do quadro do protótipo.
+6. **Um nome por estado:** "IA desligada" na Home, no menu e na conclusão, no lugar de "IA inativa" dos quadros H4 e 4.10.
+7. **Quem nunca entrou neste navegador vê o login e o cadastro na primeira pintura.** O splash que cobre a verificação da sessão continua para quem já entrou.
+
+**Alternativas:** gravar cada tecla no servidor (rejeitado: rascunho local basta); mostrar o login sempre na hora (rejeitado: volta o formulário piscando para quem já está logado, corrigido em 2026-10-21).
+
+**Prova:** `goal065`, `goal072`, `goal081`, `goal090`, `goal130` e `login-sem-piscar-logado.test.tsx`.
+
+## D-218 — O teste real diz quando o problema é da Avenly, e o resultado aparece sozinho
+
+**Status:** ACCEPTED em 2026-12-25, a pedido do usuário. Fora do IA Loop.
+
+**Contexto:** o número oficial da Avenly tinha caído. O teste falhava no primeiro envio e a tela mandava a pessoa tentar de novo. Quando passava, a tela seguia em "IA desligada" até um clique, e o eco das últimas mensagens chegava depois da limpeza e pausava a IA como se a profissional tivesse escrito.
+
+**Decisão:**
+
+1. **O início confere o número da Avenly.** Sem sessão no WhatsApp, recusa com `ACTIVATION_TEST_PLATFORM_OFFLINE` antes de criar a execução. "Não deu para saber" não recusa.
+2. **O servidor vigia o número** a cada 5 minutos (`PLATFORM_WHATSAPP_CHECK_*`) e registra `alert=PLATFORM_WHATSAPP_OFFLINE` no log, repetido a cada hora enquanto durar.
+3. **Reconectar é um comando:** `scripts/platform-whatsapp-qr.mjs` mostra o QR numa página local, sem o painel do serviço de WhatsApp.
+4. **Id de mensagem da IA é sempre da IA**, mesmo com a linha já apagada pela limpeza do teste.
+5. **A tela acompanha até o fim** e relê as configurações quando o teste passa.
+6. **Conectar ou reconectar o WhatsApp leva à IA o contexto inteiro do negócio**, não só nome e fuso.
+
+**Alternativas:** avisar por e-mail quando o número cair (adiado: o alerta no log já permite ligar qualquer canal no Coolify).
+
+**Prova:** `activation-test-service.test.ts`, `platform-connection-watch.test.ts`, `message-dispatch.test.ts`, `goal063-ai-settings.test.tsx`, `goal128-teste-falhou.test.tsx` e `goal071-whatsapp-consent-qr.integration.test.ts`.
+
+**Revisar se:** o número oficial cair com frequência.

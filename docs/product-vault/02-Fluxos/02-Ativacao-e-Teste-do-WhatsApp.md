@@ -91,7 +91,7 @@ Mostrar progresso em tempo real:
 
 No mobile, pode haver ação `Abrir WhatsApp` quando apropriado.
 
-O teste continua mesmo se usuário trocar de aplicativo.
+O teste continua mesmo se usuário trocar de aplicativo. O resultado aparece sozinho, no onboarding e em Configurações › IA.
 
 ## Usuário interfere no teste
 
@@ -108,8 +108,11 @@ Uma falha transitória pode gerar uma nova tentativa automática.
 Se continuar falhando:
 
 - não ativar IA;
-- indicar etapa que falhou de forma amigável;
+- indicar etapa que falhou de forma amigável, com nome de etapa ("Envio da mensagem"), nunca com o nome do que deu certo ("Mensagem enviada");
+- dizer que os dados de teste foram removidos só quando algum foi criado;
 - oferecer tentar novamente.
+
+Se o número da Avenly estiver sem sessão no WhatsApp, o teste não começa: a tela diz que o problema é da Avenly, não do negócio ([[../../migration/DECISIONS#D-218|D-218]]).
 
 ## Sucesso
 

@@ -89,7 +89,7 @@ export interface ActivationTestServiceDeps {
     | "findFutureAppointmentsForPhone"
     | "findCustomerCandidatesByPhone"
   >;
-  sender: Pick<PlatformWhatsAppSender, "sendToTenantUnderTest">;
+  sender: Pick<PlatformWhatsAppSender, "sendToTenantUnderTest" | "isConnected">;
   /**
    * A IA que o teste exercita.
    *
@@ -330,6 +330,20 @@ export class ActivationTestService {
       throw activationTestRefusal(
         ACTIVATION_TEST_REFUSALS.NO_ELIGIBLE_SERVICE,
         "The activation test requires at least one service open to scheduling.",
+      );
+    }
+
+    // Numero da Avenly sem sessao: ate 2026-12-25 o teste comecava, falhava no
+    // primeiro envio e culpava o negocio. So recusa com resposta certa; "nao
+    // deu para saber" segue e o proprio envio decide.
+    if ((await this.sender.isConnected()) === false) {
+      this.logger.error(
+        { tenantId: input.tenantId },
+        "Platform WhatsApp number is logged out; activation test refused",
+      );
+      throw activationTestRefusal(
+        ACTIVATION_TEST_REFUSALS.PLATFORM_OFFLINE,
+        "The Avenly WhatsApp number is offline.",
       );
     }
 

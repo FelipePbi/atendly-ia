@@ -16,7 +16,6 @@ import {
   activationTestPanelFor,
   activationTestStartAction,
   isValidActivationProof,
-  readFinishedActivationTest,
   startActivationTest,
 } from "@/features/activation-test/ActivationTestPanels";
 import { composeReturnParts } from "@/features/customer-return/returnMessage";
@@ -271,17 +270,20 @@ export function AiSettings({
     }
   }
 
-  async function seeResult() {
-    setBusy(true);
+  /**
+   * O teste acabou: a tela vai sozinha para o resultado. Se terminou bem, o
+   * servidor já ligou a IA, então as configurações são relidas agora.
+   */
+  async function testSettled(run: ActivationTestRun) {
     setActivationMessage(null);
+    setTestPanel(activationTestPanelFor(run));
+    if (run.state !== "SUCCEEDED") return;
     try {
-      const outcome = await readFinishedActivationTest();
-      if ("error" in outcome) setActivationMessage(outcome.error);
-      else setTestPanel(outcome.panel);
+      onSaved(await getProductServices().settings.get());
     } catch {
-      setActivationMessage("Não foi possível ler o andamento do teste.");
-    } finally {
-      setBusy(false);
+      setActivationMessage(
+        "O teste deu certo, mas não conseguimos ler o estado da IA agora.",
+      );
     }
   }
 
@@ -302,11 +304,12 @@ export function AiSettings({
   // Teste que acabou de terminar bem continua na tela de sucesso até a
   // pessoa seguir: é ela que relê o estado da IA.
   const showTest =
-    !enabled &&
-    !pausedByWhatsapp &&
-    loaded !== null &&
-    loaded.whatsappConnected &&
-    (!hasProof || testPanel === "succeeded");
+    testPanel === "succeeded" ||
+    (!enabled &&
+      !pausedByWhatsapp &&
+      loaded !== null &&
+      loaded.whatsappConnected &&
+      !hasProof);
   const panel: ActivationTestPanel =
     testPanel ??
     (loaded?.run && loaded.run.state !== "SUCCEEDED"
@@ -407,18 +410,12 @@ export function AiSettings({
                 <h2 id="teste-real-heading">Teste real</h2>
               </div>
             </div>
-            <ActivationTestPanelBody panel={panel} />
+            <ActivationTestPanelBody
+              panel={panel}
+              onSettled={(run) => void testSettled(run)}
+            />
             <div className="settings-form-actions">
-              {panel === "progress" ? (
-                <button
-                  className="btn btn-primary"
-                  disabled={busy}
-                  type="button"
-                  onClick={() => void seeResult()}
-                >
-                  {busy ? "Lendo..." : "Ver resultado"}
-                </button>
-              ) : panel === "succeeded" ? (
+              {panel === "progress" ? null : panel === "succeeded" ? (
                 <button
                   className="btn btn-primary"
                   disabled={busy}

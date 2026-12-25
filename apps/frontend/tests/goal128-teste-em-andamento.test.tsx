@@ -423,7 +423,7 @@ describe("Configurações › IA continua como era", () => {
     expect(await screen.findByText("Mensagem enviada")).toBeVisible();
     expect(screen.getByText("Preço informado (aguardando)")).toBeVisible();
     expect(
-      screen.getByText(/O teste continua no servidor: você pode fechar esta tela/),
+      screen.getByText(/O resultado aparece aqui sozinho\. Você pode fechar esta tela/),
     ).toBeVisible();
     expect(container.querySelector(".activation-timeline")).toBeNull();
     expect(screen.queryByText("Limpando dados de teste")).not.toBeInTheDocument();

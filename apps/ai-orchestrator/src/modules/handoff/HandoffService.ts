@@ -114,6 +114,9 @@ export interface HandoffSessionReader {
   }): Promise<boolean>;
 }
 
+const PLATFORM_MESSAGE_ID =
+  /^ai-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+
 export class HandoffService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -211,7 +214,12 @@ export class HandoffService {
         },
       },
     });
-    return sent?.direction === "OUTBOUND";
+    if (sent) return sent.direction === "OUTBOUND";
+    // A linha ja nao existe: a limpeza do teste real apaga a conversa antes de
+    // o eco do WhatsApp chegar. O id e o que a plataforma gerou, e celular
+    // nenhum gera nesse formato. Sem isto, a resposta da propria IA voltava
+    // como mensagem da profissional e pausava a IA (revisao de 2026-12-25).
+    return PLATFORM_MESSAGE_ID.test(messageCorrelationIdOf(messageId));
   }
 
   async pauseForHuman(input: HandoffPauseInput): Promise<void> {

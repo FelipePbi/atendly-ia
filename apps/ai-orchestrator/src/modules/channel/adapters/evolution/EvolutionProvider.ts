@@ -159,6 +159,36 @@ export class EvolutionProvider implements WhatsAppProvider {
   }
 
   /**
+   * O número desta credencial está com sessão no WhatsApp? `null` quando não
+   * deu para saber. Só leitura: não conecta, não pede QR e não envia.
+   */
+  async isLoggedIn(): Promise<boolean | null> {
+    const instanceId = this.instanceIdOverride;
+    const apiKey =
+      typeof this.instanceToken === "function"
+        ? this.instanceToken()
+        : this.instanceToken;
+    if (!env.EVOLUTION_BASE_URL || !instanceId || !apiKey) return null;
+    const url = joinUrl(env.EVOLUTION_BASE_URL, env.EVOLUTION_STATUS_PATH);
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: buildHeaders(apiKey, instanceId),
+        signal: AbortSignal.timeout(5_000),
+      });
+      const body: unknown = await response.json().catch(() => null);
+      const data =
+        body && typeof body === "object" && "data" in body ? body.data : null;
+      if (!response.ok || !data || typeof data !== "object") return null;
+      const status = data as Record<string, unknown>;
+      const loggedIn = status.loggedIn ?? status.LoggedIn;
+      return typeof loggedIn === "boolean" ? loggedIn : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Download sob demanda da mídia, a partir do proto guardado no evento.
    *
    * Mesma credencial de instância do envio, pela mesma razão: a rota do Go

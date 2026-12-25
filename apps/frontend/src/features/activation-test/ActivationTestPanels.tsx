@@ -72,6 +72,20 @@ export const MILESTONE_LABELS: Record<ActivationTestMilestoneName, string> = {
 };
 
 /**
+ * O nome da etapa quando ela falhou. O marco é o nome do que deu certo: em
+ * vermelho, "Mensagem enviada" dizia o contrário do que aconteceu (revisão de
+ * 2026-12-25).
+ */
+const FAILED_MILESTONE_LABELS: Record<ActivationTestMilestoneName, string> = {
+  MESSAGE_SENT: "Envio da mensagem",
+  SERVICE_IDENTIFIED: "Identificação do serviço",
+  PRICE_INFORMED: "Informação do preço",
+  AVAILABILITY_CHECKED: "Consulta à agenda",
+  SLOT_SELECTED: "Escolha do horário",
+  APPOINTMENT_CONFIRMED: "Confirmação do agendamento",
+};
+
+/**
  * O que falhou, em uma frase, para cada `failureCode` (`PUBLIC_API_V1.md`,
  * "Códigos de falha da execução"). Conjunto fechado: código desconhecido ou
  * `null` cai em `FAILURE_STEP_FALLBACK`. Nenhuma frase culpa a pessoa.
@@ -232,6 +246,9 @@ export function useActivationTestRun(poll: boolean) {
       } catch {
         if (!active) return;
         setError("Não foi possível ler o andamento do teste.");
+        // Uma leitura que falhou não encerra o acompanhamento: o teste segue
+        // no servidor, e a tela volta sozinha quando a próxima der certo.
+        if (poll) timer.current = setTimeout(() => void read(), PROGRESS_POLL_MS);
       }
     }
 
@@ -358,6 +375,10 @@ export function ActivationTestMilestoneList({
  * ficou, item a item, com a explicação que veio pronta do servidor;
  * `PENDING` é "ainda não limpou", e nele a tela não afirma nada.
  */
+function testLeftNothingBehind(run: ActivationTestRun): boolean {
+  return run.state === "FAILED" && run.appointmentId === null;
+}
+
 export function ActivationTestCleanupNote({
   run,
 }: {
@@ -369,7 +390,9 @@ export function ActivationTestCleanupNote({
       <div className="onboarding-note">
         <Icon name="check" />
         <span>
-          O agendamento e o cliente de teste foram removidos do seu negócio.
+          {testLeftNothingBehind(run)
+            ? "O teste parou antes de marcar qualquer horário. Nada ficou na sua agenda."
+            : "O agendamento e o cliente de teste foram removidos do seu negócio."}
         </span>
       </div>
     );
@@ -445,6 +468,8 @@ const ACTIVATION_TEST_REFUSALS: Record<string, string> = {
     "O teste precisa de ao menos um serviço ativo que aceite agendamento. Cadastre ou ative um serviço antes de testar.",
   ACTIVATION_TEST_NO_AVAILABILITY:
     "Sua agenda não tem nenhum horário livre para o serviço do teste. Ajuste seus dias e horários de atendimento antes de testar.",
+  ACTIVATION_TEST_PLATFORM_OFFLINE:
+    "O número da Avenly que faz o teste está fora do ar. O problema é nosso: seu WhatsApp e sua agenda estão certos. Tente de novo mais tarde.",
   ACTIVATION_TEST_ALREADY_RUNNING:
     "Já existe um teste em andamento para o seu negócio. Aguarde o fim dele ou, se estiver pausado, reinicie o teste.",
 };
@@ -467,7 +492,7 @@ function activationTestRefusal(error: unknown): string | null {
  * Inicia o teste (`start`) ou recomeça depois de interferência humana
  * (`restart`). Devolve a recusa, ou `null` quando o servidor aceitou a
  * execução — que segue sozinha a partir daí. A recusa vem dita antes de
- * qualquer chamada (WhatsApp desconectado) ou traduzida de uma das sete
+ * qualquer chamada (WhatsApp desconectado) ou traduzida de uma das oito
  * recusas nomeadas do contrato. Qualquer outro erro sobe para quem chamou.
  */
 export async function startActivationTest(
@@ -660,7 +685,9 @@ export function ActivationTestTimeline({
     state: ActivationTestTimelineState;
   }> = run.milestones.map((milestone, index) => ({
     key: milestone.milestone,
-    label: MILESTONE_LABELS[milestone.milestone],
+    label: (states[index] === "failed"
+      ? FAILED_MILESTONE_LABELS
+      : MILESTONE_LABELS)[milestone.milestone],
     state: states[index],
   }));
   if (cleanup) {
@@ -742,10 +769,26 @@ export function ActivationTestTimeline({
 }
 
 /**
- * Progresso: os seis marcos, um a um, lidos do servidor.
+ * Progresso: os seis marcos, um a um, lidos do servidor. `onSettled` avisa
+ * quando a execução deixou de estar em andamento; até 2026-12-25 a tela só
+ * mudava com um clique em "Ver resultado", e dizia "IA desligada" com a IA já
+ * ligada.
  */
-export function ActivationTestProgress() {
+export function ActivationTestProgress({
+  onSettled,
+}: {
+  onSettled?: (run: ActivationTestRun) => void;
+}) {
   const { error, run } = useActivationTestRun(true);
+  const settled = useRef(onSettled);
+  useEffect(() => {
+    settled.current = onSettled;
+  });
+  useEffect(() => {
+    if (run && activationTestPanelFor(run) !== "progress") {
+      settled.current?.(run);
+    }
+  }, [run]);
 
   if (error) return <ErrorNote message={error} />;
   if (run === undefined) return <LoadingNote />;
@@ -759,8 +802,8 @@ export function ActivationTestProgress() {
     <div className="onboarding-form">
       <ActivationTestMilestoneList run={run} />
       <p className="field-help">
-        O teste continua no servidor: você pode fechar esta tela ou trocar de
-        aplicativo sem interromper nada.
+        O resultado aparece aqui sozinho. Você pode fechar esta tela ou trocar
+        de aplicativo sem interromper nada.
       </p>
     </div>
   );
@@ -864,8 +907,7 @@ export function ActivationTestFailed() {
       </p>
       {run && run.attempts > 1 && (
         <p className="field-help">
-          A Avenly tentou {run.attempts} de {run.maxAttempts} vezes antes de
-          parar.
+          Tentamos {run.attempts} vezes antes de parar.
         </p>
       )}
       <ActivationTestCleanupNote run={run} />
@@ -916,7 +958,7 @@ export function ActivationTestOnboardingFailed() {
           {lead && `${lead} `}
           {advice}
           {run && run.attempts > 1
-            ? ` A Avenly tentou ${run.attempts} de ${run.maxAttempts} vezes antes de parar.`
+            ? ` Tentamos ${run.attempts} vezes antes de parar.`
             : null}
         </p>
       </div>
@@ -1052,7 +1094,7 @@ export function ActivationTestPanelBody({
   example?: { businessCategory?: string | null; serviceName?: string | null };
   panel: ActivationTestPanel;
   onboarding?: boolean;
-  /** Só o progresso do onboarding a usa: a execução já não está em andamento. */
+  /** Só o progresso a usa: a execução já não está em andamento. */
   onSettled?: (run: ActivationTestRun) => void;
   title?: string;
 }) {
@@ -1060,7 +1102,7 @@ export function ActivationTestPanelBody({
     return onboarding ? (
       <ActivationTestOnboardingProgress onSettled={onSettled} />
     ) : (
-      <ActivationTestProgress />
+      <ActivationTestProgress onSettled={onSettled} />
     );
   }
   if (panel === "paused") return <ActivationTestPaused />;

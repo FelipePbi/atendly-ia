@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { ACTIVATION_TEST_RESIDUE_REASON_LABELS } from "../../src/modules/activation-test/activation-test-cleanup.js";
 import type { PlatformWhatsAppConfig } from "../../src/config/platform-whatsapp.js";
 import { AppError, InfrastructureError } from "../../src/lib/errors.js";
 import {
+  ACTIVATION_TEST_STEP_LABELS,
   ACTIVATION_TEST_MAX_ATTEMPTS,
   ACTIVATION_TEST_MILESTONES,
   ACTIVATION_TEST_REFUSALS,
@@ -121,6 +123,11 @@ class SenderDouble {
   sends: { phone: string; text: string; runId: string }[] = [];
   failures = 0;
   failWith: Error = new InfrastructureError("transport unavailable");
+  connected: boolean | null = true;
+
+  async isConnected() {
+    return this.connected;
+  }
 
   async sendToTenantUnderTest(
     recipient: { tenantId: string; runId: string; phone: string },
@@ -559,6 +566,35 @@ describe("recusas de inicio", () => {
     expect(runs.runs).toHaveLength(0);
   });
 
+  // Revisao de 2026-12-25: com o numero da Avenly deslogado, o teste comecava,
+  // falhava no primeiro envio e a tela mandava a pessoa tentar de novo.
+  it("numero da plataforma sem sessao recusa antes de criar execucao", async () => {
+    const { runs, sender, service } = build();
+    sender.connected = false;
+    await expect(service.start(startInput)).rejects.toMatchObject({
+      code: ACTIVATION_TEST_REFUSALS.PLATFORM_OFFLINE,
+      statusCode: 409,
+    });
+    expect(runs.runs).toHaveLength(0);
+
+    // "Nao deu para saber" nao e "caiu": o teste segue.
+    sender.connected = null;
+    await expect(service.start(startInput)).resolves.toMatchObject({
+      state: "RUNNING",
+    });
+  });
+
+  // Mesma revisao: textos sem acento e tecnicos chegavam a tela.
+  it("o que a tela le vem com acento e sem termo tecnico", () => {
+    const shown = [
+      ...Object.values(ACTIVATION_TEST_STEP_LABELS),
+      ...Object.values(ACTIVATION_TEST_RESIDUE_REASON_LABELS),
+    ].join(" | ");
+    expect(shown).not.toMatch(
+      /\b(nao|servico|preco|horario|proximo|disponivel|operacao|remocao|linha)\b/u,
+    );
+  });
+
   it("numero do negocio ausente ou igual ao da plataforma recusa com codigo proprio", async () => {
     const { service } = build();
     await expect(
@@ -638,7 +674,7 @@ describe("retentativa limitada", () => {
     expect(failed?.state).toBe("FAILED");
     expect(failed?.failedStep).toBe("TEST_NOTICE");
     expect(failed?.failureReason).toBe(
-      "avisar que esta e uma conversa de teste",
+      "avisar que esta é uma conversa de teste",
     );
     expect(failed?.attempts).toBe(ACTIVATION_TEST_MAX_ATTEMPTS);
     expect(failed?.maxAttempts).toBe(ACTIVATION_TEST_MAX_ATTEMPTS);

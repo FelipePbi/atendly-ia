@@ -4,10 +4,13 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 
 import { env, requireEnv } from "./config/env.js";
+import { isPlatformWhatsAppConfigured } from "./config/platform-whatsapp.js";
 import { prisma } from "./db/prisma.js";
 import { AppError, toErrorMessage } from "./lib/errors.js";
 import { redactSensitive } from "./lib/redact.js";
 import { ChannelConnectionService } from "./modules/channel/ChannelConnectionService.js";
+import { PlatformConnectionWatch } from "./modules/channel/platform/PlatformConnectionWatch.js";
+import { PlatformWhatsAppSender } from "./modules/channel/platform/PlatformWhatsAppSender.js";
 import { registerEvolutionWebhookRoutes } from "./modules/channel/routes/evolutionWebhook.routes.js";
 import { ReturnDeliveryService } from "./modules/customer-return/ReturnDeliveryService.js";
 import { ReturnDeliveryWorker } from "./modules/customer-return/ReturnDeliveryWorker.js";
@@ -135,6 +138,13 @@ export async function buildApp() {
     app.log,
   );
 
+  // Numero oficial da Avenly: sem sessao, nenhuma conta nova faz o teste real.
+  const platformWatch = new PlatformConnectionWatch(
+    new PlatformWhatsAppSender(app.log),
+    app.log,
+    { intervalMs: env.PLATFORM_WHATSAPP_CHECK_INTERVAL_MS },
+  );
+
   await registerEvolutionWebhookRoutes(app, prisma, {
     inbox,
     onEventStored: () => worker.nudge(),
@@ -144,6 +154,9 @@ export async function buildApp() {
   if (env.INBOX_WORKER_ENABLED) worker.start();
   if (env.NOTIFICATION_DELIVERY_ENABLED) notifications.start();
   if (env.RETURN_DELIVERY_ENABLED) customerReturn.start();
+  if (env.PLATFORM_WHATSAPP_CHECK_ENABLED && isPlatformWhatsAppConfigured()) {
+    platformWatch.start();
+  }
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
@@ -168,6 +181,7 @@ export async function buildApp() {
     await worker.stop();
     await notifications.stop();
     await customerReturn.stop();
+    platformWatch.stop();
     await graphCheckpointer.end();
     await prisma.$disconnect();
   });

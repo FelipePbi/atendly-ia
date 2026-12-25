@@ -185,7 +185,10 @@ describe("4.8: a linha do tempo até onde deu certo", () => {
     const rows = timelineRows(container);
 
     expect(rows.map((row) => row.label)).toEqual(
-      MILESTONES.map((milestone) => MILESTONE_LABELS[milestone]),
+      // A linha que falhou tem nome de etapa: "Consulta à agenda".
+      MILESTONES.map((milestone, index) =>
+        index === 3 ? "Consulta à agenda" : MILESTONE_LABELS[milestone],
+      ),
     );
     expect(rows.map((row) => row.failed)).toEqual([
       false,
@@ -202,7 +205,7 @@ describe("4.8: a linha do tempo até onde deu certo", () => {
     );
     expect(
       container.querySelector(".activation-timeline-row.is-failed"),
-    ).toHaveTextContent("Agenda consultada: não concluído");
+    ).toHaveTextContent("Consulta à agenda: não concluído");
   });
 
   test("só a linha que falhou tem segunda linha", async () => {
@@ -212,7 +215,7 @@ describe("4.8: a linha do tempo até onde deu certo", () => {
       timelineRows(container)
         .filter((row) => row.secondLine !== null)
         .map((row) => row.label),
-    ).toEqual(["Agenda consultada"]);
+    ).toEqual(["Consulta à agenda"]);
   });
 
   test("a linha que falhou acompanha os marcos: sem nenhum alcançado, é a primeira", async () => {
@@ -329,12 +332,12 @@ describe("4.8: o que falhou e o que fazer, pelo failureCode", () => {
 
   test("a frase de tentativas só aparece com attempts > 1, no fim do cartão", async () => {
     const one = await renderFailed(failedFixture(3, { attempts: 1 }));
-    expect(card(one.container)).not.toContain("A Avenly tentou");
+    expect(card(one.container)).not.toContain("Tentamos");
     one.unmount();
 
     const two = await renderFailed(failedFixture(3, { attempts: 2 }));
     expect(card(two.container)).toBe(
-      `${GENERIC_ADVICE} A Avenly tentou 2 de 2 vezes antes de parar.`,
+      `${GENERIC_ADVICE} Tentamos 2 vezes antes de parar.`,
     );
   });
 
@@ -344,7 +347,7 @@ describe("4.8: o que falhou e o que fazer, pelo failureCode", () => {
     );
 
     expect(card(container)).toBe(
-      `O teste parou em: A IA consultar a agenda. ${GENERIC_ADVICE} A Avenly tentou 2 de 2 vezes antes de parar.`,
+      `O teste parou em: A IA consultar a agenda. ${GENERIC_ADVICE} Tentamos 2 vezes antes de parar.`,
     );
   });
 
@@ -394,7 +397,7 @@ describe("4.8: cabeçalho, nota de limpeza e rodapé", () => {
 
   test("a nota de limpeza CLEAN fica abaixo do cartão", async () => {
     const { container } = await renderFailed(
-      failedFixture(3, { cleanupState: "CLEAN" }),
+      failedFixture(3, { appointmentId: "appt-1", cleanupState: "CLEAN" }),
     );
     const note = screen.getByText(
       "O agendamento e o cliente de teste foram removidos do seu negócio.",
@@ -406,6 +409,30 @@ describe("4.8: cabeçalho, nota de limpeza e rodapé", () => {
     expect(
       (cardElement as HTMLElement).compareDocumentPosition(note),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  // Revisão de 2026-12-25: o teste parou no primeiro envio e a tela dizia
+  // "O agendamento e o cliente de teste foram removidos", sem ter criado nada.
+  test("sem agendamento criado, a nota não diz que ele foi removido", async () => {
+    await renderFailed(
+      failedFixture(0, { appointmentId: null, cleanupState: "CLEAN" }),
+    );
+
+    expect(
+      screen.getByText(
+        "O teste parou antes de marcar qualquer horário. Nada ficou na sua agenda.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/foram removidos do seu negócio/)).toBeNull();
+  });
+
+  // Mesma revisão: "Mensagem enviada" em vermelho dizia o contrário do que
+  // tinha acontecido.
+  test("a etapa que falhou tem nome de etapa, não de resultado", async () => {
+    const { container } = await renderFailed(failedFixture(0));
+
+    expect(container.textContent).toContain("Envio da mensagem");
+    expect(container.textContent).not.toContain("Mensagem enviada");
   });
 
   test("a nota de limpeza RESIDUAL lista o que ficou", async () => {
@@ -491,7 +518,9 @@ describe("4.8: cabeçalho, nota de limpeza e rodapé", () => {
 
 describe("Configurações › IA continua como era", () => {
   test("a falha é a de antes: nota, frase de IA desligada, tentativas e limpeza", async () => {
-    getActivationTest.mockResolvedValue(failedFixture(3, { attempts: 2 }));
+    getActivationTest.mockResolvedValue(
+      failedFixture(3, { appointmentId: "appt-1", attempts: 2 }),
+    );
     const { container } = render(<ActivationTestPanelBody panel="failed" />);
 
     expect(
@@ -501,7 +530,7 @@ describe("Configurações › IA continua como era", () => {
       screen.getByText(/Sua IA continua desligada\. Nenhum teste que não termina/),
     ).toBeVisible();
     expect(
-      screen.getByText("A Avenly tentou 2 de 2 vezes antes de parar."),
+      screen.getByText("Tentamos 2 vezes antes de parar."),
     ).toBeVisible();
     expect(
       screen.getByText(

@@ -326,7 +326,7 @@ describe("o resíduo da limpeza chega ao consumidor", () => {
         reason: "OPERATION_UNAVAILABLE",
         label: "pessoa de teste",
         explanation:
-          "nao existe operacao de remocao para este dado; ele precisa ser removido a mao",
+          "não saiu sozinho. Se quiser, remova à mão",
       },
     ]);
   });

@@ -172,6 +172,11 @@ export const ACTIVATION_TEST_REFUSALS = {
   NO_AVAILABILITY: "ACTIVATION_TEST_NO_AVAILABILITY",
   /** Ja existe execucao viva (em andamento ou pausada) para o tenant. */
   ALREADY_RUNNING: "ACTIVATION_TEST_ALREADY_RUNNING",
+  /**
+   * O numero oficial da Avenly esta sem sessao no WhatsApp. Nada que o negocio
+   * faca resolve: quem reconecta e a operacao da Avenly.
+   */
+  PLATFORM_OFFLINE: "ACTIVATION_TEST_PLATFORM_OFFLINE",
 
   /*
    * Codigos do que a **IA** deixou de fazer durante a execucao (Goal019,
@@ -263,13 +268,13 @@ export const ACTIVATION_TEST_STEP_FAILED = "ACTIVATION_TEST_STEP_FAILED";
  * enum por conta propria.
  */
 export const ACTIVATION_TEST_STEP_LABELS: Record<ActivationTestStep, string> = {
-  TEST_NOTICE: "avisar que esta e uma conversa de teste",
+  TEST_NOTICE: "avisar que esta é uma conversa de teste",
   CLIENT_ASKS_PRICE: "enviar a primeira mensagem do cliente de teste",
-  AI_IDENTIFIES_SERVICE: "identificar o servico perguntado",
-  AI_ANSWERS_PRICE: "informar o preco do servico",
-  CLIENT_ASKS_SLOT: "pedir o proximo horario disponivel",
+  AI_IDENTIFIES_SERVICE: "identificar o serviço perguntado",
+  AI_ANSWERS_PRICE: "informar o preço do serviço",
+  CLIENT_ASKS_SLOT: "pedir o próximo horário disponível",
   AI_CHECKS_AVAILABILITY: "consultar a agenda",
-  CLIENT_ACCEPTS_SLOT: "aceitar o horario oferecido",
+  CLIENT_ACCEPTS_SLOT: "aceitar o horário oferecido",
   AI_CONFIRMS_APPOINTMENT: "confirmar o agendamento",
 };
 

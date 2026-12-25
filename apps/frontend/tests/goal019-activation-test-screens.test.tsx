@@ -410,7 +410,7 @@ describe("falha", () => {
 
     // A linha que falhou é o primeiro marco sem fato (quadro 4.8), e o texto
     // vem do código de falha, não do rótulo do servidor.
-    const failedRow = (await screen.findByText("Agenda consultada")).closest(
+    const failedRow = (await screen.findByText("Consulta à agenda")).closest(
       "li",
     );
     expect(failedRow).toHaveTextContent("não concluído");

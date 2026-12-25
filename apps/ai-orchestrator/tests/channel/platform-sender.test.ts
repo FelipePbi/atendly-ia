@@ -172,7 +172,8 @@ describe("PlatformWhatsAppSender", () => {
       PlatformWhatsAppSender.prototype,
     ).filter((name) => name !== "constructor");
 
-    expect(methods).toEqual(["sendToTenantUnderTest"]);
+    // `isConnected` so le o estado da sessao; nao recebe destino nem envia.
+    expect(methods).toEqual(["isConnected", "sendToTenantUnderTest"]);
   });
 
   it("refuses a destination that is not bound to a tenant under test", async () => {

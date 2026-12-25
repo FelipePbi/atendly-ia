@@ -68,11 +68,11 @@ export const ACTIVATION_TEST_RESIDUE_REASON_LABELS: Record<
   string
 > = {
   OPERATION_UNAVAILABLE:
-    "nao existe operacao de remocao para este dado; ele precisa ser removido a mao",
+    "não saiu sozinho. Se quiser, remova à mão",
   WOULD_TOUCH_OTHER_ROWS:
-    "apagar este dado levaria junto linha que o teste nao criou, entao ele foi mantido",
-  REMOVAL_FAILED: "a remocao foi tentada e nao foi concluida",
-  STILL_VISIBLE: "a remocao foi aceita mas o dado continua visivel",
+    "ficou, porque há mensagens que não são do teste. Você pode ignorar",
+  REMOVAL_FAILED: "não conseguimos remover agora. Se quiser, remova à mão",
+  STILL_VISIBLE: "pedimos a remoção, mas ainda aparece para você",
 };
 
 /**
@@ -143,8 +143,8 @@ export function activationTestResidueReport(
     id: item.id,
     reason: item.reason,
     label: ACTIVATION_TEST_CLEANUP_TARGET_LABELS[item.target],
-    explanation:
-      item.detail ?? ACTIVATION_TEST_RESIDUE_REASON_LABELS[item.reason],
+    // O `detail` e tecnico (erro, constraint): fica gravado para diagnostico.
+    explanation: ACTIVATION_TEST_RESIDUE_REASON_LABELS[item.reason],
   }));
 }
 

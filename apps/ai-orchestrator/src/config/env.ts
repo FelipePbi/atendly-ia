@@ -69,7 +69,10 @@ const envSchema = z.object({
   AUDIO_TRANSCRIPTION_MAX_BYTES: intEnv(25 * 1024 * 1024),
   AUDIO_TRANSCRIPTION_MAX_SECONDS: intEnv(600),
   KNOWLEDGE_SEARCH_LIMIT: intEnv(4),
-  KNOWLEDGE_SEARCH_MIN_SCORE: numberEnv(0.65),
+  // text-embedding-3-small: pergunta curta com resposta no texto fica entre
+  // 0,31 e 0,69; assunto alheio, abaixo de 0,27 (medido em 2026-12-25). Com
+  // 0,65 quase nada escrito pela profissional chegava a IA.
+  KNOWLEDGE_SEARCH_MIN_SCORE: numberEnv(0.3),
   // Memoria do cliente: idade a partir da qual um item entra no prompt
   // **marcado como antigo**, de menor peso. Nao apaga e nao filtra — preferencia
   // inferida nao e verdade eterna, mas continua sendo material da conversa.
@@ -84,6 +87,8 @@ const envSchema = z.object({
   // Download sob demanda da midia (Goal013): mesma credencial de instancia do
   // envio, nunca a chave global.
   EVOLUTION_DOWNLOAD_MEDIA_PATH: stringEnv("/message/downloadmedia"),
+  // Sessao do numero desta credencial (vigia do numero oficial da Avenly).
+  EVOLUTION_STATUS_PATH: stringEnv("/instance/status"),
   // Baixar do WhatsApp demora mais que responder um envio de texto, entao o
   // teto e proprio em vez de reaproveitar EVOLUTION_SEND_TIMEOUT_MS.
   EVOLUTION_DOWNLOAD_MEDIA_TIMEOUT_MS: intEnv(60_000),
@@ -181,6 +186,10 @@ const envSchema = z.object({
   PLATFORM_WHATSAPP_INSTANCE_ID: stringEnv(),
   PLATFORM_WHATSAPP_CREDENTIAL: stringEnv(),
   PLATFORM_WHATSAPP_NUMBER: stringEnv(),
+  // Vigia da sessao desse numero: caiu, o log ganha
+  // `alert=PLATFORM_WHATSAPP_OFFLINE`. So le o estado; nao envia nada.
+  PLATFORM_WHATSAPP_CHECK_ENABLED: boolEnv(true),
+  PLATFORM_WHATSAPP_CHECK_INTERVAL_MS: intEnv(300_000),
 });
 
 export const env = envSchema.parse(process.env);

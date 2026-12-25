@@ -296,8 +296,29 @@ describe("Configurações › IA: sem interruptor, estado lido e a ação dele",
     // Progresso compartilhado: os marcos lidos do servidor.
     expect(await within(section).findByText(/Mensagem enviada/)).toBeVisible();
     expect(
-      within(section).getByRole("button", { name: "Ver resultado" }),
+      within(section).getByText(/O resultado aparece aqui sozinho/),
     ).toBeVisible();
+  });
+
+  // Revisão de 2026-12-25: com o teste concluído e a IA já ligada no servidor,
+  // a tela seguia em "IA desligada" até clicarem em "Ver resultado".
+  test("o fim do teste aparece sozinho e relê as configurações", async () => {
+    const user = userEvent.setup();
+    getActivationTest.mockResolvedValue(null);
+    startActivationTest.mockResolvedValue(runFixture({ state: "RUNNING" }));
+    const { onSaved } = renderAi(settingsFixture());
+    const section = await screen.findByRole("region", { name: "Teste real" });
+
+    getActivationTest.mockResolvedValue(runFixture());
+    await user.click(
+      within(section).getByRole("button", { name: "Iniciar teste" }),
+    );
+
+    expect(
+      await within(section).findByRole("button", { name: "Continuar" }),
+    ).toBeVisible();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Ver resultado" })).toBeNull();
   });
 
   test("teste que terminou bem mas foi superado por troca de canal conta como sem teste", async () => {

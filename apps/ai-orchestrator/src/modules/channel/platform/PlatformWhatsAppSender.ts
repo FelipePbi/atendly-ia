@@ -1,5 +1,6 @@
 import {
   type PlatformWhatsAppConfig,
+  readPlatformWhatsAppConfig,
   requirePlatformWhatsAppConfig,
 } from "../../../config/platform-whatsapp.js";
 import {
@@ -69,6 +70,23 @@ export class PlatformWhatsAppSender {
     private readonly logger: DiagnosticLogger = noopDiagnosticLogger,
     private readonly providerFactory: PlatformProviderFactory = defaultProviderFactory,
   ) {}
+
+  /**
+   * O numero da plataforma esta com sessao no WhatsApp?
+   *
+   * `false` so quando o transporte respondeu que nao ha sessao; `null` quando
+   * nao deu para saber (sem configuracao, transporte fora do ar). Quem chama
+   * nao pode tratar "nao sei" como "caiu".
+   */
+  async isConnected(): Promise<boolean | null> {
+    const config = readPlatformWhatsAppConfig();
+    if (!config) return null;
+    return new EvolutionProvider(
+      this.logger,
+      config.credential,
+      config.instanceId,
+    ).isLoggedIn();
+  }
 
   /**
    * Envia pelo numero da plataforma para o tenant sob teste.

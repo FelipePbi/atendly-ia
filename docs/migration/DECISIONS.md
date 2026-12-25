@@ -8410,3 +8410,27 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Alternativas:** cumprimento com o nome do negócio ("Oi, Adri! Aqui é a Bela, do Studio Bela") (recusado: quem recebe já é cliente e conhece o número; soaria artificial); contar o motivo e só oferecer horários depois de um sim (recusado: uma volta a mais); lembrete horas depois ou em 3 dias (recusado: o motivo sai 15 minutos depois do oi e, sem resposta, não se insiste mais); separar "respondeu o oi" de "conversou sobre horário" (recusado: responder em qualquer ponto já é seguir a conversa); manter o texto-base como guia do motivo (recusado: sai de vez).
 
 **Revisar se:** houver aviso ou bloqueio do WhatsApp depois das primeiras aprovações, ou se muitas clientes ficarem bloqueadas como sem resposta só porque não viram a mensagem no dia.
+
+## D-214 — Conectar o WhatsApp é uma tela só: o código vence, falha e se renova no lugar, sem voltar ao consentimento
+
+**Status:** ACCEPTED em 2026-12-25, a pedido do usuário, durante o teste da criação de conta: "eu scaneio ele porem o sistema volta para antes de conectar dizendo que o qrcode expirou, essa parte precisa ser melhorada na ui". Fora do IA Loop. Substitui, em [[#D-106|D-106]] (d), só a volta ao consentimento quando a vinculação expira ou falha; a fase de consentimento, o checkbox desmarcado na entrada e o envio de `consentAccepted: true` a cada `connect`/`reconnect` continuam.
+
+**Contexto:** o celular pareava e a tela dizia "expirou". Três defeitos somados:
+
+- o serviço de WhatsApp ligava dois clientes para a mesma instância: `POST /instance/connect` começava um, e o `GET /instance/qr` logo depois, sem ver o primeiro pronto, começava outro. O celular pareava com um e o status vinha do outro;
+- o fork responde `400` enquanto troca de sessão, e o BFF repassava o erro no lugar do `200` com `qrcode: null` que o contrato dele promete;
+- a tela lia "sem QR" como "expirou" e devolvia a pessoa a "Antes de conectar", com o aceite desmarcado.
+
+**Decisão:**
+
+1. **Um cliente por instância.** `StartClient` reserva a partida (`claimStart`) até o cliente conectar; uma segunda partida da mesma instância nesse intervalo é ignorada.
+2. **`GET /v1/whatsapp/qr` cumpre o contrato:** `400` do fork em `/instance/status` ou `/instance/qr` vira `qrcode: null`, e a vinculação em curso é mantida. Falha de verdade (5xx, rede) continua erro.
+3. **A tela relê a cada 3 s** (era 15 s), o mesmo ritmo do modo código. QR que some é "Verificando a conexão", por até 1 minuto; só depois disso é "O QR Code expirou".
+4. **No onboarding, a conexão segue o quadro 4.3:** título "Conecte pelo seu celular", QR e passos no mesmo cartão, "Conectar com código, sem câmera" embaixo. Dado o consentimento, o QR é gerado sozinho. Expirado e falha aparecem na moldura do QR, com o botão que gera outro. O "Continuar" que só mostrava um erro sai: quem avança é a conexão.
+5. **O consentimento volta só quando o número é desconectado.** O código que vence continua valendo para o aceite dado instantes antes, na mesma tela.
+
+**Alternativas:** só aumentar o prazo na tela (rejeitado: o status continuaria vindo do cliente errado); a tela esperar antes de pedir o QR (rejeitado: esconde a corrida em vez de fechá-la, e qualquer outra leitura a reabre); manter a volta ao consentimento com um aviso melhor (rejeitado: refaz um aceite que não mudou).
+
+**Consequências:** Configurações › WhatsApp ganha as correções 1 a 3 e o erro do número em vermelho, e mantém o desenho. A guarda `transportguard` fixa a linha de um campo em `whatsmeow.go` e foi atualizada. A imagem do serviço de WhatsApp precisa ser refeita para a correção 1 valer. Prova: `start_client_test.go`, `goal071-whatsapp-consent-qr.integration.test.ts`, `goal071-whatsapp-connection-panel.test.tsx`, `goal071-onboarding-whatsapp.test.tsx` e `goal099-onboarding-ia-whatsapp.test.tsx`; e o serviço real, com um cliente iniciado e um duplicado recusado por conexão.
+
+**Revisar se:** uma decisão jurídica exigir aceite novo a cada código gerado.

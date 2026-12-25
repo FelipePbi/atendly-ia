@@ -19,6 +19,8 @@ Código de vinculação copiável + passo a passo visual para abrir o WhatsApp e
 
 A tela detecta automaticamente a conexão e mostra confirmação do número conectado.
 
+Tudo acontece na mesma tela: o QR Code é gerado assim que o consentimento é dado, e um código que vence ou falha é trocado ali, com um botão, sem voltar etapa nem repetir o consentimento. Depois de o celular ler o código, a tela diz que está verificando a conexão.
+
 Antes de continuar, usuário pode trocar/desconectar caso tenha conectado o número errado.
 
 ## Orientação sobre número pessoal

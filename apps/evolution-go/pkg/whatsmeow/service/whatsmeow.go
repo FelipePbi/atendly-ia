@@ -80,15 +80,17 @@ type whatsmeowService struct {
 	userInfoCache      *cache.Cache
 	clientPointer      map[string]*whatsmeow.Client
 	myClientPointer    map[string]*MyClient
-	rabbitmqProducer   producer_interfaces.Producer
-	webhookProducer    producer_interfaces.Producer
-	websocketProducer  producer_interfaces.Producer
-	sqliteDB           *sql.DB
-	exPath             string
-	mediaStorage       storage_interfaces.MediaStorage
-	processedMessages  *cache.Cache
-	natsProducer       producer_interfaces.Producer
-	loggerWrapper      *logger_wrapper.LoggerManager
+	// Instances whose client is starting right now. See claimStart.
+	startingClients   *sync.Map
+	rabbitmqProducer  producer_interfaces.Producer
+	webhookProducer   producer_interfaces.Producer
+	websocketProducer producer_interfaces.Producer
+	sqliteDB          *sql.DB
+	exPath            string
+	mediaStorage      storage_interfaces.MediaStorage
+	processedMessages *cache.Cache
+	natsProducer      producer_interfaces.Producer
+	loggerWrapper     *logger_wrapper.LoggerManager
 }
 
 type MyClient struct {
@@ -279,7 +281,28 @@ func (w whatsmeowService) ForceUpdateJid(instanceId string, number string) error
 	return nil
 }
 
+// claimStart reserves the start of an instance's client and reports whether the
+// caller won it. The claim lasts until the client is connected, because only
+// then does clientPointer tell the next caller that a client already exists.
+//
+// Without it, POST /instance/connect and the GET /instance/qr right after it
+// each started a client for the same instance. Both produced QR codes, the
+// phone paired with one and the status was read from the other, so a successful
+// scan was reported as an expired QR code (observed on 2026-12-25).
+func (w whatsmeowService) claimStart(instanceId string) (release func(), claimed bool) {
+	if _, starting := w.startingClients.LoadOrStore(instanceId, struct{}{}); starting {
+		return func() {}, false
+	}
+	return sync.OnceFunc(func() { w.startingClients.Delete(instanceId) }), true
+}
+
 func (w whatsmeowService) StartClient(cd *ClientData) {
+	releaseStart, claimed := w.claimStart(cd.Instance.Id)
+	if !claimed {
+		w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Client is already starting, ignoring duplicate start", cd.Instance.Id)
+		return
+	}
+	defer releaseStart()
 
 	w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("Starting websocket connection to Whatsapp for user '%s'", cd.Instance.Id)
 
@@ -547,6 +570,10 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 				}
 			}
 
+			// Connected: from here on clientPointer answers for this instance, and
+			// this goroutine stays in the QR loop for as long as it takes.
+			releaseStart()
+
 			for evt := range qrChan {
 				w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Received QR code event %s", cd.Instance.Id, evt.Event)
 				if evt.Event == "code" {
@@ -727,6 +754,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			}
 		}
 	}
+
+	// The kill signal below restarts the client from inside this goroutine.
+	releaseStart()
 
 	// Removed auto-reconnect logic to prevent infinite loops
 
@@ -2740,6 +2770,7 @@ func NewWhatsmeowService(
 		userInfoCache:      cache.New(5*time.Minute, 10*time.Minute),
 		clientPointer:      clientPointer,
 		myClientPointer:    make(map[string]*MyClient),
+		startingClients:    &sync.Map{},
 		rabbitmqProducer:   rabbitmqProducer,
 		webhookProducer:    webhookProducer,
 		websocketProducer:  websocketProducer,

@@ -39,6 +39,11 @@ const serviceTokenEnv = () =>
   );
 
 const envSchema = z.object({
+  // Busca de endereco pelo CEP em servico publico (D-215). Desligada, a tela
+  // segue com o endereco digitado.
+  POSTAL_CODE_LOOKUP_ENABLED: boolEnv(true),
+  VIACEP_BASE_URL: stringEnv("https://viacep.com.br"),
+  BRASIL_API_BASE_URL: stringEnv("https://brasilapi.com.br"),
   NODE_ENV: stringEnv("development"),
   PORT: intEnv(3002),
   DATABASE_URL: stringEnv(),

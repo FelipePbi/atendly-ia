@@ -45,6 +45,7 @@ import {
   deletedSchema,
   ignoredContactListSchema,
   ignoredContactSchema,
+  postalCodeLookupSchema,
   whatsappContactListSchema,
   importCategorySelectionResultSchema,
   importCompletionSchema,
@@ -306,6 +307,9 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
 
   // status
   { method: "GET", pathPattern: "/v1/status", schema: systemStatusSchema },
+
+  // address
+  { method: "GET", pathPattern: "/v1/address/postal-code/:postalCode", schema: postalCodeLookupSchema },
 
   // whatsapp
   { method: "GET", pathPattern: "/v1/whatsapp", schema: whatsappConnectionSchema.nullable() },

@@ -1,9 +1,10 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { BusinessAddressParts } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
+import { getProductServices } from "@/shared/runtime/ProductRuntime";
 
 /**
  * Endereço do local próprio em campos separados (onboarding e Configurações ›
@@ -102,6 +103,64 @@ export function addressPartsFromDraft(
 // `required` sozinho não barra um valor só de espaços.
 const NOT_BLANK = ".*\\S.*";
 
+/**
+ * Preenche rua, bairro, cidade e estado pelo CEP (D-215). Só quando a pessoa
+ * digita um CEP completo, nunca ao abrir com um endereço gravado; o que ela já
+ * escreveu à mão só é trocado se o CEP mudar. Sem resposta, digita-se como
+ * sempre.
+ */
+function usePostalCodeFill(
+  value: AddressDraft,
+  onChange: (updater: (current: AddressDraft) => AddressDraft) => void,
+  onFilled: () => void,
+) {
+  const [status, setStatus] = useState<"idle" | "loading" | "missing">("idle");
+  const digits = value.postalCode.replace(/\D/g, "");
+  const handled = useRef(digits);
+  const callbacks = useRef({ onChange, onFilled });
+  useEffect(() => {
+    callbacks.current = { onChange, onFilled };
+  });
+
+  useEffect(() => {
+    if (digits === handled.current) return;
+    handled.current = digits;
+    const controller = new AbortController();
+    // Dentro da promessa para o estado não mudar durante o próprio efeito.
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
+      if (digits.length !== 8) {
+        setStatus("idle");
+        return;
+      }
+      setStatus("loading");
+      try {
+        const { address, status: result } =
+          await getProductServices().onboarding.addressByPostalCode(
+            digits,
+            controller.signal,
+          );
+        if (controller.signal.aborted) return;
+        setStatus(result === "NOT_FOUND" ? "missing" : "idle");
+        if (!address) return;
+        callbacks.current.onChange((current) => ({
+          ...current,
+          city: address.city || current.city,
+          district: address.district || current.district,
+          state: address.state || current.state,
+          street: address.street || current.street,
+        }));
+        callbacks.current.onFilled();
+      } catch {
+        if (!controller.signal.aborted) setStatus("idle");
+      }
+    });
+    return () => controller.abort();
+  }, [digits]);
+
+  return status;
+}
+
 export function AddressFields({
   value,
   onChange,
@@ -110,6 +169,14 @@ export function AddressFields({
   onChange: (updater: (current: AddressDraft) => AddressDraft) => void;
 }) {
   const id = useId();
+  const postalCodeRef = useRef<HTMLInputElement>(null);
+  const numberRef = useRef<HTMLInputElement>(null);
+  const lookup = usePostalCodeFill(value, onChange, () => {
+    // Vai para o número só se a pessoa ainda está no CEP.
+    if (document.activeElement === postalCodeRef.current) {
+      numberRef.current?.focus();
+    }
+  });
   const set =
     <K extends keyof AddressDraft>(key: K) =>
     (next: AddressDraft[K]) =>
@@ -132,12 +199,20 @@ export function AddressFields({
           maxLength={9}
           pattern="\d{5}-?\d{3}"
           placeholder="00000-000"
+          ref={postalCodeRef}
           required
           value={value.postalCode}
           onChange={(event) =>
             set("postalCode")(formatPostalCode(event.target.value))
           }
         />
+        <span aria-live="polite" className="field-help address-lookup">
+          {lookup === "loading"
+            ? "Buscando o endereço..."
+            : lookup === "missing"
+              ? "Não achamos este CEP. Preencha o endereço abaixo."
+              : "Com o CEP, preenchemos o resto para você."}
+        </span>
       </div>
       <div className="field address-street">
         <label className="label" htmlFor={`${id}-street`}>
@@ -169,6 +244,7 @@ export function AddressFields({
             id={`${id}-number`}
             inputMode="numeric"
             maxLength={20}
+            ref={numberRef}
             pattern={value.noNumber ? undefined : NOT_BLANK}
             placeholder={value.noNumber ? "S/N" : undefined}
             required={!value.noNumber}

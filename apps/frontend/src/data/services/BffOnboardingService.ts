@@ -5,6 +5,7 @@ import type {
   BusinessModality,
   CalendarSource,
   OnboardingState,
+  PostalCodeLookup,
 } from "../mappers/publicApiSchemas";
 
 export interface OnboardingPatch {
@@ -50,6 +51,18 @@ export class BffOnboardingService {
     return this.http.request({
       path: "/v1/onboarding",
       schema: routeSchema<OnboardingState>("GET", "/v1/onboarding"),
+      signal,
+    });
+  }
+
+  /** Endereço de um CEP (D-215); `address` nulo quando não achou. */
+  addressByPostalCode(postalCode: string, signal?: AbortSignal) {
+    return this.http.request({
+      path: `/v1/address/postal-code/${encodeURIComponent(postalCode)}`,
+      schema: routeSchema<PostalCodeLookup>(
+        "GET",
+        "/v1/address/postal-code/:postalCode",
+      ),
       signal,
     });
   }

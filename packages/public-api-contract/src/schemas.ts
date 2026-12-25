@@ -1621,6 +1621,20 @@ export type AiTone = z.infer<typeof aiToneSchema>;
 export type AiMessageDelivery = z.infer<typeof aiMessageDeliverySchema>;
 export type BusinessModality = z.infer<typeof businessModalitySchema>;
 export type BusinessAddressParts = z.infer<typeof businessAddressPartsSchema>;
+/** Endereço de um CEP (D-215): `address` nulo quando não achou ou não deu. */
+export const postalCodeLookupSchema = z.object({
+  address: z
+    .object({
+      city: z.string(),
+      district: z.string(),
+      state: z.string(),
+      street: z.string(),
+    })
+    .nullable(),
+  status: z.enum(["FOUND", "NOT_FOUND", "UNAVAILABLE"]),
+});
+export type PostalCodeLookup = z.infer<typeof postalCodeLookupSchema>;
+
 export type WhatsappContact = z.infer<typeof whatsappContactSchema>;
 export type WhatsappContactList = z.infer<typeof whatsappContactListSchema>;
 export type BusinessContextProjectionStatus = z.infer<

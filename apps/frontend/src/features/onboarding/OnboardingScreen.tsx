@@ -57,11 +57,11 @@ export function OnboardingScreen({
   } = useOnboardingRuntime();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Só lido em whatsapp-conectar: enquanto falso, "Continuar" não compete com
-  // o CTA primário do próprio painel de conexão (Goal071/WU-03).
+  // Só lido em whatsapp-conectar: enquanto falso, a etapa não tem rodapé. Quem
+  // avança é a conexão, e as ações são as do painel (D-214).
   const [whatsappConnected, setWhatsappConnected] = useState(false);
   // Só lido em whatsapp-conectar: o consentimento vem numa fase própria antes
-  // da conexão e volta a cada vinculação expirada, falha ou desfeita.
+  // da conexão e volta quando o número é desconectado.
   const [whatsappPhase, setWhatsappPhase] = useState<"connect" | "consent">(
     "consent",
   );
@@ -237,6 +237,8 @@ export function OnboardingScreen({
       if (consentReady) setWhatsappPhase("connect");
       return;
     }
+    // Ainda sem número: não há o que enviar, a etapa espera a conexão.
+    if (scenario === "whatsapp-conectar" && !whatsappConnected) return;
     const form = event.currentTarget;
     if (!applyInlineValidation(form)) return;
     setBusy(true);
@@ -506,26 +508,7 @@ export function OnboardingScreen({
         Conectei o número errado
       </button>
     </>
-  ) : isWhatsappConnect ? (
-    <>
-      <button
-        className={`btn ${whatsappConnected ? "btn-primary" : "btn-secondary"}`}
-        disabled={busy}
-        type="submit"
-      >
-        {busy ? "Salvando..." : "Continuar"}
-      </button>
-      {/* O aviso fica ao lado do "Continuar", no rodapé, e não no fim do
-          conteúdo: no celular a etapa cabe sem rolagem (validação de
-          2026-10-11). */}
-      {error && (
-        <div className="onboarding-actions-alert" role="alert">
-          <Icon name="alert" />
-          <span>{error}</span>
-        </div>
-      )}
-    </>
-  ) : isWhatsappIntro ? (
+  ) : isWhatsappConnect ? null : isWhatsappIntro ? (
     // Principal primeiro, como no protótipo (tela 4.1), no DOM e na tela: no
     // celular os botões ficam empilhados em largura total nesta ordem (QA O-41).
     <>
@@ -636,7 +619,7 @@ export function OnboardingScreen({
       completion={isActivationTestSucceeded || isWhatsappConclusion}
       connected={inConnectedPhase}
       description={description}
-      error={isWhatsappConnect && !inConnectedPhase ? null : error}
+      error={error}
       eyebrow={eyebrow}
       onExit={() => void logout()}
       onSubmit={(event) => void submit(event)}

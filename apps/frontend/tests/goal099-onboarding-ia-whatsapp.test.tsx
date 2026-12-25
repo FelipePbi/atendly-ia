@@ -344,18 +344,24 @@ describe("3. whatsapp-conectar (4.2): fase de consentimento", () => {
 
     await user.click(checkbox);
     expect(continuar).toBeEnabled();
-    await user.click(continuar);
     expect(connectWhatsapp).not.toHaveBeenCalled();
-
-    const connect = await screen.findByRole("button", {
-      name: "Conectar WhatsApp",
-    });
-    expect(screen.getByText("Como prefere conectar?")).toBeVisible();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Continuar" })).toHaveLength(1);
-
     connectWhatsapp.mockResolvedValue(WAITING_QR);
-    await user.click(connect);
+    await user.click(continuar);
+
+    // A fase seguinte é a do quadro 4.3, e o QR vem sem outro clique (D-214).
+    expect(
+      await screen.findByAltText("QR Code para vincular o WhatsApp"),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Escaneie com o WhatsApp do negócio"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Conectar com código, sem câmera" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continuar" }),
+    ).not.toBeInTheDocument();
     expect(connectWhatsapp).toHaveBeenCalledWith({
       consentAccepted: true,
       mode: "QR",
@@ -371,26 +377,22 @@ describe("3. whatsapp-conectar (4.2): fase de consentimento", () => {
   });
 });
 
-describe("4. vinculação falha: volta ao consentimento", () => {
-  test("depois do erro, a fase de consentimento volta com o checkbox desmarcado", async () => {
+describe("4. vinculação falha: a tela fica no lugar", () => {
+  test("depois do erro, a conexão continua na tela com 'Tentar novamente', sem voltar ao consentimento", async () => {
     const user = userEvent.setup();
     await renderScreen("whatsapp-conectar");
     await user.click(await screen.findByRole("checkbox", { name: CONSENT_TEXT }));
     await user.click(screen.getByRole("radio", { name: "Não, só trabalho" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     connectWhatsapp.mockRejectedValue(new Error("falhou"));
-    await user.click(
-      await screen.findByRole("button", { name: "Conectar WhatsApp" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Antes de conectar" }),
+      await screen.findByRole("button", { name: "Tentar novamente" }),
     ).toBeVisible();
-    expect(screen.getByRole("checkbox", { name: CONSENT_TEXT })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
     expect(
-      screen.queryByRole("button", { name: "Conectar WhatsApp" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { level: 1, name: "Conecte pelo seu celular" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });
 

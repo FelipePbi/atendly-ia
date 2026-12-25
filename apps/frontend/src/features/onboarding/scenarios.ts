@@ -94,8 +94,8 @@ export const onboardingScenarios = {
   ],
   "whatsapp-conectar": [
     "WhatsApp",
-    "Ative o atendimento no seu número",
-    "No celular, use o código de vinculação. No computador, escaneie o QR Code.",
+    "Conecte pelo seu celular",
+    "",
     "whatsapp-connect",
   ],
   "contatos-ignorados": [

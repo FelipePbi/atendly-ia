@@ -588,7 +588,8 @@ p {
 .field-error .input {
   border-color: var(--danger);
 }
-.field-error .field-help {
+.field-error .field-help,
+.field-help.is-error {
   color: var(--danger);
 }
 .field-success .input {
@@ -4738,26 +4739,6 @@ button.hours-day-row:focus-visible {
   background: var(--surface-secondary);
   font-size: 14px;
 }
-/* Aviso no rodapé, ao lado do botão (whatsapp-conectar). */
-.onboarding-actions-alert {
-  min-width: 0;
-  flex: 1;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in oklch, var(--warning), var(--at-mix-light) 62%);
-  border-radius: var(--r-input);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--fg-soft);
-  background: var(--warning-soft);
-  font-size: 13px;
-  line-height: 1.35;
-}
-.onboarding-actions-alert .icon {
-  width: 18px;
-  height: 18px;
-  flex: none;
-}
 .onboarding-note.is-important {
   border-color: color-mix(in oklch, var(--warning), var(--at-mix-light) 62%);
   background: var(--warning-soft);
@@ -4894,6 +4875,142 @@ button.hours-day-row:focus-visible {
   flex: none;
   margin-top: 1px;
   color: var(--accent);
+}
+/* Conexão do onboarding (quadro 4.3): o QR e os passos no mesmo cartão, lado a
+   lado quando cabem. A moldura do QR tem tamanho fixo e troca só o conteúdo —
+   gerando, QR, expirado, falha —, para a tela não pular (D-214). */
+.whatsapp-link {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.whatsapp-link-lead {
+  margin: -6px 0 0;
+  color: var(--fg-soft);
+  font-size: 15px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.whatsapp-link-card {
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.whatsapp-link-qr {
+  width: 242px;
+  min-height: 242px;
+  flex: none;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.whatsapp-link-qr img {
+  display: block;
+  width: 220px;
+  height: 220px;
+}
+.whatsapp-link-pending,
+.whatsapp-link-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--fg-soft);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+}
+.whatsapp-link-notice p {
+  margin: 0;
+  font-weight: 600;
+}
+.whatsapp-link-notice .icon {
+  width: 28px;
+  height: 28px;
+}
+.whatsapp-link-guide {
+  min-width: 0;
+  flex: 1;
+}
+.whatsapp-link-eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.whatsapp-link-steps {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+.whatsapp-link-steps li {
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.whatsapp-link-step-number {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--at-color-primary-tint-strong);
+  color: var(--at-color-primary-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.whatsapp-link-code {
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.whatsapp-link-code strong {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+.whatsapp-link-switch {
+  width: 100%;
+}
+.whatsapp-link .onboarding-link-action {
+  min-height: 44px;
+}
+.whatsapp-link .settings-waiting-row {
+  font-size: 14px;
+}
+@media (max-width: 599px) {
+  .whatsapp-link-card {
+    padding: 18px 16px;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .whatsapp-link-guide {
+    width: 100%;
+  }
 }
 /* Número conectado do onboarding (quadro 4.4): o espaço do chevron vazio, o
    disco com o selo ✓, o telefone, a pílula e, abaixo, o cabeçalho, tudo

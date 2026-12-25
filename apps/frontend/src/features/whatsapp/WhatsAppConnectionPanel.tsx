@@ -22,9 +22,18 @@ import { formatBrazilianPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Skeleton } from "@/shared/ui/States";
 
-// Intervalo de releitura do QR (Goal071/WU-02): menor que o giro observado da
-// Evolution (~20s), para nunca mostrar um QR já trocado do lado dela.
-const QR_POLL_INTERVAL_MS = 15_000;
+import {
+  type LinkingState,
+  type LinkMode,
+  normalizeQrCode,
+  PairingPhoneField,
+  WhatsAppLinkView,
+} from "./WhatsAppLinkView";
+
+// Intervalo de releitura do QR (Goal071/WU-02), o mesmo do modo código: a mesma
+// leitura traz o QR corrente e diz se o número conectou, e quem acabou de
+// escanear está olhando para a tela à espera dessa resposta (D-214).
+const QR_POLL_INTERVAL_MS = 3_000;
 // Um giro do QR no fork (a cada 20s depois do primeiro): nenhum QR fica na
 // tela com mais idade que isso, e `qrcode: null` ou falha de leitura que
 // persistem além de um giro levam ao estado expirado (Goal071 §4).
@@ -32,18 +41,12 @@ const QR_ROTATION_MS = 20_000;
 // Janela declarada de renovação: depois dela a tela para de reler e pede um
 // QR novo, mesmo que a Evolution ainda aceitasse o antigo.
 const QR_WINDOW_MS = 5 * 60 * 1000;
+// Depois de o celular ler o QR, ele some e a sessão leva alguns segundos para
+// abrir. Sem QR e sem conexão por mais que isto, o código é dado por vencido.
+const QR_FINISHING_MS = 60_000;
 const PAIRING_CODE_POLL_INTERVAL_MS = 3_000;
 const PHONE_FORMAT_ERROR =
   "Digite o número com DDD, só com números. Exemplo: 11999990000.";
-
-type Mode = "PAIRING_CODE" | "QR";
-
-type LinkingState = {
-  expiresAt: string | null;
-  mode: Mode;
-  pairingCode: string | null;
-  qrcode: string | null;
-};
 
 /** Fase do onboarding: o consentimento vem numa tela própria, antes da
  * conexão. Ausente (Configurações), o painel mostra tudo numa tela só. */
@@ -51,7 +54,8 @@ export type WhatsAppConsentPhase = {
   phase: "connect" | "consent";
   // Checkbox marcado e pergunta sobre número pessoal respondida.
   onConsentReadyChange: (ready: boolean) => void;
-  // Vinculação expirada, falha ou desfeita: o consentimento vale de novo.
+  // Número desconectado: a próxima vinculação pede consentimento de novo. O
+  // código que vence ou falha não passa por aqui (D-214).
   onConsentRequired: () => void;
   // O número conectado do onboarding tem o link "Conectei o número errado" no
   // rodapé da etapa, fora do painel: quem desenha o estado conectado registra
@@ -93,7 +97,7 @@ export function WhatsAppConnectionPanel({
   const [personalAnswer, setPersonalAnswer] = useState<"NO" | "YES" | null>(
     null,
   );
-  const [mode, setMode] = useState<Mode>(() =>
+  const [mode, setMode] = useState<LinkMode>(() =>
     typeof window !== "undefined" &&
     window.matchMedia("(max-width: 760px)").matches
       ? "PAIRING_CODE"
@@ -133,14 +137,6 @@ export function WhatsAppConnectionPanel({
     consentPhaseRef.current?.onConsentReadyChange(consentReady);
   }, [consentReady]);
 
-  // Em fase, a vinculação que expira volta ao consentimento, desmarcado.
-  useEffect(() => {
-    if (!expired || !consentPhaseRef.current) return;
-    setConsentChecked(false);
-    setPersonalAnswer(null);
-    consentPhaseRef.current.onConsentRequired();
-  }, [expired]);
-
   const refresh = useCallback(async () => {
     const next = await getProductServices().whatsapp.get();
     setConnection(next);
@@ -172,6 +168,8 @@ export function WhatsAppConnectionPanel({
     // Momento em que o QR na tela foi lido. Sem QR novo por mais de um giro
     // (`qrcode: null` ou falha persistentes), a tela nunca segura o antigo.
     let freshAt = startedAt;
+    // Quando o QR sumiu sem o número aparecer conectado: a sessão está abrindo.
+    let finishingSince: number | undefined;
     let staleTimer: number | undefined;
     // Uma leitura em voo sobrevive ao cleanup deste efeito: descartado, o
     // resultado dela nunca toca a vinculação seguinte (nem expira, nem rearma
@@ -184,10 +182,12 @@ export function WhatsAppConnectionPanel({
     }
 
     function stale() {
-      return Date.now() - freshAt >= QR_ROTATION_MS;
+      return finishingSince === undefined
+        ? Date.now() - freshAt >= QR_ROTATION_MS
+        : Date.now() - finishingSince >= QR_FINISHING_MS;
     }
 
-    function armStaleTimer() {
+    function armStaleTimer(delayMs = QR_ROTATION_MS) {
       if (staleTimer !== undefined) window.clearTimeout(staleTimer);
       staleTimer = window.setTimeout(() => {
         staleTimer = undefined;
@@ -203,7 +203,7 @@ export function WhatsAppConnectionPanel({
         }
         poller.cancel();
         expire();
-      }, QR_ROTATION_MS);
+      }, delayMs);
     }
 
     const poller = schedulePoll(async () => {
@@ -224,16 +224,27 @@ export function WhatsAppConnectionPanel({
         }
         if (result.qrcode) {
           freshAt = Date.now();
+          finishingSince = undefined;
           armStaleTimer();
           setLinking((current) =>
             current && current.mode === "QR"
-              ? { ...current, qrcode: result.qrcode }
+              ? { ...current, finishing: false, qrcode: result.qrcode }
               : current,
           );
           return true;
         }
-        // Sem QR agora: o último lido continua valendo só até completar um
-        // giro de idade.
+        // Sem QR agora: o que estava na tela já não vale, em geral porque o
+        // celular acabou de lê-lo. Anunciar "expirou" aqui mandava recomeçar
+        // quem tinha feito tudo certo.
+        if (finishingSince === undefined) {
+          finishingSince = Date.now();
+          armStaleTimer(QR_FINISHING_MS);
+          setLinking((current) =>
+            current && current.mode === "QR"
+              ? { ...current, finishing: true, qrcode: null }
+              : current,
+          );
+        }
         if (stale()) {
           expire();
           return false;
@@ -293,6 +304,34 @@ export function WhatsAppConnectionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linking?.mode, linking?.expiresAt, refresh]);
 
+  // No onboarding o consentimento já foi dado na tela anterior: o QR começa a
+  // ser gerado sozinho, sem mais um clique.
+  const autoStartQr =
+    consentPhase?.phase === "connect" &&
+    statusRead === "loaded" &&
+    connection?.status !== "CONNECTED" &&
+    consentReady &&
+    mode === "QR" &&
+    !linking &&
+    !expired &&
+    !error &&
+    !busy;
+  useEffect(() => {
+    if (!autoStartQr) return undefined;
+    const timer = window.setTimeout(() => void startLink(), 0);
+    return () => window.clearTimeout(timer);
+    // Só a passagem para "pode começar" dispara; `startLink` muda a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStartQr]);
+
+  function changeMode(next: LinkMode) {
+    setMode(next);
+    setLinking(null);
+    setExpired(false);
+    setError(null);
+    setPhoneError(null);
+  }
+
   async function startLink() {
     if (!consentChecked || !personalAnswer) return;
     if (mode === "PAIRING_CODE" && phone.replace(/\D/g, "").length < 10) {
@@ -329,11 +368,6 @@ export function WhatsAppConnectionPanel({
         setPhoneError(PHONE_FORMAT_ERROR);
       } else {
         setError("Não foi possível iniciar a conexão. Tente novamente.");
-        if (consentPhaseRef.current) {
-          setConsentChecked(false);
-          setPersonalAnswer(null);
-          consentPhaseRef.current.onConsentRequired();
-        }
       }
     } finally {
       setBusy(false);
@@ -423,11 +457,6 @@ export function WhatsAppConnectionPanel({
   if (consentPhase?.phase === "consent" && !connected) {
     return (
       <div className="whatsapp-consent-phase">
-        {expired && (
-          <p className="field-help" role="alert">
-            {mode === "QR" ? "O QR Code expirou." : "O código expirou."}
-          </p>
-        )}
         <label className="check whatsapp-consent-card">
           <input
             aria-labelledby="whatsapp-consent-text"
@@ -550,9 +579,31 @@ export function WhatsAppConnectionPanel({
     );
   }
 
+  if (phased && !connected) {
+    return (
+      <WhatsAppLinkView
+        busy={busy}
+        copyStatus={copyStatus}
+        error={error}
+        expired={expired}
+        linking={linking}
+        mode={mode}
+        phone={phone}
+        phoneError={phoneError}
+        onCopy={() => void copyCode()}
+        onModeChange={changeMode}
+        onPhoneChange={(value) => {
+          setPhone(value);
+          setPhoneError(null);
+        }}
+        onStart={() => void startLink()}
+      />
+    );
+  }
+
   const badge = connected
     ? "Conectado"
-    : expired && !phased
+    : expired
       ? mode === "QR"
         ? "QR Code expirado"
         : "Código expirado"
@@ -595,7 +646,7 @@ export function WhatsAppConnectionPanel({
         </button>
       )}
 
-      {!connected && !phased && expired && (
+      {!connected && expired && (
         <section className="settings-panel settings-connect-panel">
           <p className="field-help" role="alert">
             {mode === "QR" ? "O QR Code expirou." : "O código expirou."}
@@ -629,7 +680,11 @@ export function WhatsAppConnectionPanel({
                 width={220}
               />
             ) : (
-              <p className="field-help">Gerando o QR Code...</p>
+              <p className="field-help">
+                {linking.finishing
+                  ? "Verificando a conexão. Mantenha o WhatsApp aberto no celular."
+                  : "Gerando o QR Code..."}
+              </p>
             )}
             <ol className="settings-steps">
               <li>Abra o WhatsApp no seu celular.</li>
@@ -719,93 +774,89 @@ export function WhatsAppConnectionPanel({
         </section>
       )}
 
-      {!connected && (phased || !expired) && !linking && (
+      {!connected && !expired && !linking && (
         <section className="settings-panel settings-connect-panel">
-          {!phased && (
-            <>
-              <div className="settings-consent-note">
-                <label className="check">
-                  <input
-                    checked={consentChecked}
-                    required
-                    type="checkbox"
-                    onChange={(event) =>
-                      setConsentChecked(event.target.checked)
-                    }
-                  />
-                  <span aria-hidden="true" className="check-box" />
-                  <span>
-                    Entendo que as conversas deste número poderão ser
-                    processadas e armazenadas para oferecer os recursos da
-                    Avenly.
-                  </span>
-                </label>
-                <Link
-                  className="settings-consent-link"
-                  href="/politica-de-privacidade"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  Saiba mais
-                </Link>
-              </div>
+          <div className="settings-consent-note">
+            <label className="check">
+              <input
+                checked={consentChecked}
+                required
+                type="checkbox"
+                onChange={(event) =>
+                  setConsentChecked(event.target.checked)
+                }
+              />
+              <span aria-hidden="true" className="check-box" />
+              <span>
+                Entendo que as conversas deste número poderão ser
+                processadas e armazenadas para oferecer os recursos da
+                Avenly.
+              </span>
+            </label>
+            <Link
+              className="settings-consent-link"
+              href="/politica-de-privacidade"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Saiba mais
+            </Link>
+          </div>
 
-              <div className="field">
-                <span className="label">
-                  Você usa esse número também para conversas pessoais?
+          <div className="field">
+            <span className="label">
+              Você usa esse número também para conversas pessoais?
+            </span>
+            <div className="settings-segmented">
+              <label>
+                <input
+                  checked={personalAnswer === "YES"}
+                  name="whatsapp-personal-number"
+                  type="radio"
+                  onChange={() => setPersonalAnswer("YES")}
+                />
+                <span>Sim, também</span>
+              </label>
+              <label>
+                <input
+                  checked={personalAnswer === "NO"}
+                  name="whatsapp-personal-number"
+                  type="radio"
+                  onChange={() => setPersonalAnswer("NO")}
+                />
+                <span>Não, só trabalho</span>
+              </label>
+            </div>
+          </div>
+
+          {personalAnswer === "YES" && (
+            <div className="settings-control-block">
+              <strong>Tudo bem, você continua no controle:</strong>
+              <div className="settings-control-item">
+                <Icon name="inbox" />
+                <span>
+                  Suas conversas ficam separadas em{" "}
+                  <strong>Comercial</strong>,{" "}
+                  <strong>Não classificadas</strong> e{" "}
+                  <strong>Pessoal</strong>.
                 </span>
-                <div className="settings-segmented">
-                  <label>
-                    <input
-                      checked={personalAnswer === "YES"}
-                      name="whatsapp-personal-number"
-                      type="radio"
-                      onChange={() => setPersonalAnswer("YES")}
-                    />
-                    <span>Sim, também</span>
-                  </label>
-                  <label>
-                    <input
-                      checked={personalAnswer === "NO"}
-                      name="whatsapp-personal-number"
-                      type="radio"
-                      onChange={() => setPersonalAnswer("NO")}
-                    />
-                    <span>Não, só trabalho</span>
-                  </label>
-                </div>
               </div>
-
-              {personalAnswer === "YES" && (
-                <div className="settings-control-block">
-                  <strong>Tudo bem, você continua no controle:</strong>
-                  <div className="settings-control-item">
-                    <Icon name="inbox" />
-                    <span>
-                      Suas conversas ficam separadas em{" "}
-                      <strong>Comercial</strong>,{" "}
-                      <strong>Não classificadas</strong> e{" "}
-                      <strong>Pessoal</strong>.
-                    </span>
-                  </div>
-                  <div className="settings-control-item">
-                    <Icon name="x" />
-                    <span>
-                      Você marca contatos que a IA <strong>nunca</strong> deve
-                      responder.
-                    </span>
-                  </div>
-                  <div className="settings-control-item">
-                    <Icon name="info" />
-                    <span>
-                      Em conversas pessoais a IA fica{" "}
-                      <strong>desativada</strong>. Quando você responde, ela sai
-                      de cena.
-                    </span>
-                  </div>
-                </div>
-              )}
-            </>
+              <div className="settings-control-item">
+                <Icon name="x" />
+                <span>
+                  Você marca contatos que a IA <strong>nunca</strong> deve
+                  responder.
+                </span>
+              </div>
+              <div className="settings-control-item">
+                <Icon name="info" />
+                <span>
+                  Em conversas pessoais a IA fica{" "}
+                  <strong>desativada</strong>. Quando você responde, ela sai
+                  de cena.
+                </span>
+              </div>
+            </div>
           )}
 
           <div className="field">
@@ -833,28 +884,15 @@ export function WhatsAppConnectionPanel({
           </div>
 
           {mode === "PAIRING_CODE" && (
-            <label className="field">
-              <span className="label">Seu número de WhatsApp com DDD</span>
-              <input
-                aria-describedby={
-                  phoneError ? "whatsapp-phone-error" : undefined
-                }
-                aria-invalid={phoneError ? true : undefined}
-                className="input"
-                inputMode="tel"
-                placeholder="11999990000"
-                value={phone}
-                onChange={(event) => {
-                  setPhone(event.target.value);
-                  setPhoneError(null);
-                }}
-              />
-            </label>
-          )}
-          {mode === "PAIRING_CODE" && phoneError && (
-            <p className="field-help" id="whatsapp-phone-error" role="alert">
-              {phoneError}
-            </p>
+            <PairingPhoneField
+              error={phoneError}
+              value={phone}
+              onChange={(value) => {
+                setPhone(value);
+                setPhoneError(null);
+              }}
+              onSubmit={() => void startLink()}
+            />
           )}
 
           {error && (
@@ -1009,10 +1047,6 @@ function ControlIcon({ children }: { children: ReactNode }) {
       {children}
     </svg>
   );
-}
-
-function normalizeQrCode(value: string): string {
-  return value.startsWith("data:") ? value : `data:image/png;base64,${value}`;
 }
 
 /**

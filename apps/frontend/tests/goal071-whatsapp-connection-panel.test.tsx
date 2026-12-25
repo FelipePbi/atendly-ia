@@ -50,6 +50,9 @@ function connectionFixture(
   };
 }
 
+// Intervalo de releitura do painel (D-214).
+const QR_POLL_MS = 3_000;
+
 const PHONE_FORMAT_ERROR =
   "Digite o número com DDD, só com números. Exemplo: 11999990000.";
 
@@ -323,7 +326,7 @@ describe("renovação do QR", () => {
       connection: connectionFixture({ status: "WAITING_QR" }),
       qrcode: "qr-2",
     });
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(whatsappQr).toHaveBeenCalledTimes(1);
     expect(
@@ -384,7 +387,7 @@ describe("renovação do QR", () => {
         status: 409,
       }),
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
 
     expect(screen.getByText("O QR Code expirou.")).toBeVisible();
@@ -415,7 +418,7 @@ describe("renovação do QR", () => {
       }),
       qrcode: null,
     });
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
 
     expect(screen.getByText("WhatsApp conectado")).toBeVisible();
@@ -459,7 +462,7 @@ describe("renovação do QR", () => {
     whatsappQr.mockImplementationOnce(
       () => new Promise((resolve) => (resolveFirst = resolve)),
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(whatsappQr).toHaveBeenCalledTimes(1);
 
@@ -481,15 +484,17 @@ describe("renovação do QR", () => {
     expect(whatsappQr).toHaveBeenCalledTimes(1);
 
     // Uma cadeia só: um intervalo, uma leitura.
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(whatsappQr).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(whatsappQr).toHaveBeenCalledTimes(3);
   });
 
-  test("qrcode: null persistente além de um giro leva a 'O QR Code expirou'", async () => {
+  // 2026-12-25: o QR some quando o celular o lê, e a tela dizia "expirou" a
+  // quem tinha acabado de escanear.
+  test("QR que some é conexão sendo verificada, não 'expirou'; o número conectado encerra a espera", async () => {
     vi.useFakeTimers();
     await startQrLinking();
 
@@ -497,14 +502,74 @@ describe("renovação do QR", () => {
       connection: connectionFixture({ status: "WAITING_QR" }),
       qrcode: null,
     });
-    // Aos 15 s o QR lido no início ainda tem menos de um giro de idade.
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await flushMicrotasks();
+    expect(
+      screen.getByText(
+        "Verificando a conexão. Mantenha o WhatsApp aberto no celular.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByAltText("QR Code para vincular o WhatsApp"),
+    ).not.toBeInTheDocument();
+
+    // Mais que um giro inteiro depois, continua verificando.
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flushMicrotasks();
+    expect(screen.queryByText("O QR Code expirou.")).not.toBeInTheDocument();
+
+    whatsappQr.mockResolvedValue({
+      connection: connectionFixture({
+        phoneNumber: "5511987654321",
+        status: "CONNECTED",
+      }),
+      qrcode: null,
+    });
+    await vi.advanceTimersByTimeAsync(3_000);
+    await flushMicrotasks();
+    expect(screen.getByText("WhatsApp conectado")).toBeVisible();
+    expect(screen.queryByText("O QR Code expirou.")).not.toBeInTheDocument();
+  });
+
+  test("falha de rede durante a verificação não encerra a espera, e um QR novo volta para a tela", async () => {
+    vi.useFakeTimers();
+    await startQrLinking();
+
+    whatsappQr.mockResolvedValue({
+      connection: connectionFixture({ status: "WAITING_QR" }),
+      qrcode: null,
+    });
+    await vi.advanceTimersByTimeAsync(3_000);
+    whatsappQr.mockRejectedValue(new Error("rede instável"));
+    await vi.advanceTimersByTimeAsync(27_000);
+    await flushMicrotasks();
+    expect(screen.queryByText("O QR Code expirou.")).not.toBeInTheDocument();
+
+    whatsappQr.mockResolvedValue({
+      connection: connectionFixture({ status: "WAITING_QR" }),
+      qrcode: "qr-9",
+    });
+    await vi.advanceTimersByTimeAsync(3_000);
+    await flushMicrotasks();
+    expect(
+      screen.getByAltText("QR Code para vincular o WhatsApp").getAttribute("src"),
+    ).toContain("qr-9");
+  });
+
+  test("sem QR e sem conexão por um minuto, aí sim 'O QR Code expirou'", async () => {
+    vi.useFakeTimers();
+    await startQrLinking();
+
+    whatsappQr.mockResolvedValue({
+      connection: connectionFixture({ status: "WAITING_QR" }),
+      qrcode: null,
+    });
+    await vi.advanceTimersByTimeAsync(3_000);
     await flushMicrotasks();
     expect(whatsappQr).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Aguardando conexão")).toBeVisible();
 
-    // Aos 20 s completa um giro sem QR novo: expira.
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     await flushMicrotasks();
     expect(screen.getByText("O QR Code expirou.")).toBeVisible();
     expect(
@@ -645,7 +710,7 @@ describe("renovação do QR", () => {
         status: 409,
       }),
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(screen.getByText("O QR Code expirou.")).toBeVisible();
 
@@ -671,7 +736,7 @@ describe("renovação do QR", () => {
       qrcode: "qr-renewed-2",
     });
     const callsBefore = whatsappQr.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(whatsappQr.mock.calls.length).toBe(callsBefore + 1);
   });
@@ -954,7 +1019,7 @@ describe("um CTA primário por estado e nenhum termo técnico", () => {
         status: 409,
       }),
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(QR_POLL_MS);
     await flushMicrotasks();
     expect(screen.getByText("O QR Code expirou.")).toBeVisible();
     expect(primaryButtons()).toHaveLength(1);

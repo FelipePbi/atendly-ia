@@ -228,18 +228,63 @@ describe("o mesmo consentimento nos dois caminhos do painel", () => {
     expect(screen.getAllByRole("button", { name: "Continuar" })).toHaveLength(1);
     expect(continuar).toBeDisabled();
 
+    connectWhatsapp.mockResolvedValue({
+      connection: {
+        connectedAt: null,
+        id: "wa-1",
+        phoneNumber: null,
+        status: "WAITING_QR",
+        updatedAt: "2026-09-27T12:00:00.000Z",
+      },
+      expiresAt: null,
+      pairingCode: null,
+      qrcode: "qr-1",
+    });
     await user.click(checkbox);
     expect(continuar).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "Sim, também" }));
     expect(screen.getByText(/você continua no controle/i)).toBeVisible();
     expect(continuar).toBeEnabled();
+    expect(getWhatsapp).toHaveBeenCalled();
+    expect(connectWhatsapp).not.toHaveBeenCalled();
     await user.click(continuar);
 
-    expect(connectWhatsapp).not.toHaveBeenCalled();
-    expect(getWhatsapp).toHaveBeenCalled();
-    const cta = await screen.findByRole("button", { name: "Conectar WhatsApp" });
+    // Consentimento dado: o QR vem sozinho, sem outro clique (D-214).
+    expect(
+      await screen.findByAltText("QR Code para vincular o WhatsApp"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Conecte pelo seu celular" }),
+    ).toBeVisible();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Continuar" })).toHaveLength(1);
+    expect(connectWhatsapp).toHaveBeenCalledTimes(1);
+    expect(connectWhatsapp).toHaveBeenCalledWith({
+      consentAccepted: true,
+      mode: "QR",
+    });
+  });
+
+  // 2026-12-25: quem escaneava era devolvido a "Antes de conectar", com o
+  // aceite desmarcado, e tinha de refazer tudo.
+  test("quando gerar o QR falha, a tela fica no lugar e 'Tentar novamente' não pede o consentimento de novo", async () => {
+    const user = userEvent.setup();
+    renderScreen("whatsapp-conectar", emptyState());
+    await user.click(
+      await screen.findByRole("checkbox", { name: CONSENT_TEXT }),
+    );
+    await user.click(screen.getByRole("radio", { name: "Não, só trabalho" }));
+    connectWhatsapp.mockRejectedValueOnce(new Error("falhou"));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Não foi possível iniciar a conexão.",
+    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Conecte pelo seu celular" }),
+    ).toBeVisible();
+    // A falha não vira laço: só a pessoa tenta de novo.
+    expect(connectWhatsapp).toHaveBeenCalledTimes(1);
 
     connectWhatsapp.mockResolvedValue({
       connection: {
@@ -253,31 +298,14 @@ describe("o mesmo consentimento nos dois caminhos do painel", () => {
       pairingCode: null,
       qrcode: "qr-1",
     });
-    await user.click(cta);
-    expect(connectWhatsapp).toHaveBeenCalledWith({
+    await user.click(retry);
+    expect(
+      await screen.findByAltText("QR Code para vincular o WhatsApp"),
+    ).toBeVisible();
+    expect(connectWhatsapp).toHaveBeenLastCalledWith({
       consentAccepted: true,
       mode: "QR",
     });
-  });
-
-  test("onboarding volta à fase de consentimento quando a conexão falha", async () => {
-    const user = userEvent.setup();
-    renderScreen("whatsapp-conectar", emptyState());
-    await user.click(
-      await screen.findByRole("checkbox", { name: CONSENT_TEXT }),
-    );
-    await user.click(screen.getByRole("radio", { name: "Não, só trabalho" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    connectWhatsapp.mockRejectedValue(new Error("falhou"));
-    await user.click(
-      await screen.findByRole("button", { name: "Conectar WhatsApp" }),
-    );
-
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Antes de conectar" }),
-    ).toBeVisible();
-    expect(screen.getByRole("checkbox", { name: CONSENT_TEXT })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
   });
 
   test("Configurações › WhatsApp abre no mesmo consentimento, com o painel real", async () => {
@@ -293,22 +321,34 @@ describe("o mesmo consentimento nos dois caminhos do painel", () => {
   });
 });
 
-describe("whatsapp-conectar: 'Continuar' não compete com o CTA do painel", () => {
-  test("desconectado, na fase de conexão, 'Continuar' é a ação secundária e o único CTA primário é o do painel", async () => {
+describe("whatsapp-conectar: sem número, a etapa não oferece 'Continuar'", () => {
+  test("no modo código, o único CTA primário é 'Gerar código', e Enter no número gera em vez de enviar a etapa", async () => {
     const user = userEvent.setup();
     renderScreen("whatsapp-conectar", emptyState());
     await user.click(
       await screen.findByRole("checkbox", { name: CONSENT_TEXT }),
     );
     await user.click(screen.getByRole("radio", { name: "Não, só trabalho" }));
+    connectWhatsapp.mockRejectedValueOnce(new Error("falhou"));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await screen.findByRole("button", { name: "Conectar WhatsApp" });
-    const continuar = screen.getByRole("button", { name: "Continuar" });
-    expect(continuar.className).toContain("btn-secondary");
-    expect(continuar.className).not.toContain("btn-primary");
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    await user.click(
+      screen.getByRole("button", { name: "Conectar com código, sem câmera" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Continuar" }),
+    ).not.toBeInTheDocument();
     const primaries = document.body.querySelectorAll(".btn-primary");
     expect(primaries).toHaveLength(1);
-    expect(primaries[0]).toHaveTextContent("Conectar WhatsApp");
+    expect(primaries[0]).toHaveTextContent("Gerar código");
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Seu número de WhatsApp com DDD" }),
+      "119{Enter}",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite o número com DDD");
+    expect(connectWhatsapp).toHaveBeenCalledTimes(1);
   });
 
   test("o painel lê o número conectado e 'Sim, continuar' vira a ação principal", async () => {
@@ -360,8 +400,9 @@ describe("whatsapp-conectar: 'Continuar' não compete com o CTA do painel", () =
       await screen.findByRole("checkbox", { name: CONSENT_TEXT }),
     );
     await user.click(screen.getByRole("radio", { name: "Não, só trabalho" }));
+    connectWhatsapp.mockRejectedValueOnce(new Error("falhou"));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await screen.findByRole("button", { name: "Conectar WhatsApp" });
+    await screen.findByRole("button", { name: "Tentar novamente" });
     expect(
       screen.queryByRole("button", { name: /já conectei/i }),
     ).not.toBeInTheDocument();

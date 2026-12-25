@@ -88,11 +88,13 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 vi.mock("@/features/whatsapp/WhatsAppConnectionPanel", () => ({
   WhatsAppConnectionPanel: ({
     consentPhase,
+    onStatusChange,
   }: {
     consentPhase?: {
       phase: "connect" | "consent";
       onConsentReadyChange: (ready: boolean) => void;
     };
+    onStatusChange?: (connected: boolean) => void;
   }) => (
     <div>
       Painel de conexão do WhatsApp
@@ -102,6 +104,11 @@ vi.mock("@/features/whatsapp/WhatsAppConnectionPanel", () => ({
           onClick={() => consentPhase.onConsentReadyChange(true)}
         >
           Aceitar consentimento
+        </button>
+      )}
+      {consentPhase?.phase === "connect" && (
+        <button type="button" onClick={() => onStatusChange?.(true)}>
+          Número conectou
         </button>
       )}
     </div>
@@ -659,12 +666,10 @@ describe("o encadeamento real de boas-vindas a endereco até validação", () =>
       await screen.findByRole("button", { name: "Aceitar consentimento" }),
     );
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "Aceitar consentimento" }),
-      ).not.toBeInTheDocument(),
+    await user.click(
+      await screen.findByRole("button", { name: "Número conectou" }),
     );
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("button", { name: "Sim, continuar" }));
 
     expect(push).toHaveBeenCalledWith("/onboarding/contatos-ignorados");
     expect(completeOnboarding).not.toHaveBeenCalled();
@@ -683,18 +688,24 @@ describe("o encadeamento real de boas-vindas a endereco até validação", () =>
       }),
     );
     // Fase de consentimento (Goal099/WU-02): aceite e resposta liberam o
-    // "Continuar", que só abre a fase de conexão. O avanço continua exigindo
-    // CONNECTED; a fase de conexão traz o "Continuar" que valida.
+    // "Continuar", que só abre a fase de conexão. Sem número, essa fase não tem
+    // como avançar (D-214).
     await user.click(
       await screen.findByRole("button", { name: "Aceitar consentimento" }),
     );
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "Aceitar consentimento" }),
-      ).not.toBeInTheDocument(),
-    );
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    const connected = await screen.findByRole("button", {
+      name: "Número conectou",
+    });
+    expect(
+      screen.queryByRole("button", { name: /continuar/i }),
+    ).not.toBeInTheDocument();
+
+    // O número caiu entre a tela mostrá-lo e a pessoa confirmar: o avanço
+    // relê o estado e continua exigindo CONNECTED.
+    await user.click(connected);
+    await user.click(screen.getByRole("button", { name: "Sim, continuar" }));
+    expect(push).not.toHaveBeenCalled();
     expect(
       await screen.findByText(
         "Conclua a vinculação no WhatsApp antes de continuar.",

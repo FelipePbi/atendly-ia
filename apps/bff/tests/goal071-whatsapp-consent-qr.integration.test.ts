@@ -480,6 +480,79 @@ describe.skipIf(!RUN_INTEGRATION)(
       expect(response.json().data.qrcode).toBeNull();
     });
 
+    // 2026-12-25: o fork real responde 400, e não 200 vazio, enquanto troca de
+    // sessão depois de o celular ler o QR. O 400 chegava à tela, que anunciava
+    // "QR expirado" com o pareamento já feito.
+    it.each([
+      [
+        "o QR já foi consumido",
+        {
+          evolutionStatus: evolutionStatus(true, false),
+          evolutionQr: () =>
+            jsonResponse(
+              { error: "no QR code available. Please wait a moment and try again" },
+              400,
+            ),
+        },
+        1,
+      ],
+      [
+        "o cliente está reconectando",
+        {
+          evolutionStatus: () =>
+            jsonResponse({ error: "client disconnected" }, 400),
+          evolutionQr: evolutionQrOnce("qr-must-not-be-read-071"),
+        },
+        0,
+      ],
+    ])(
+      "logo depois da leitura (%s), responde 200 com qrcode: null e mantém a vinculação em curso",
+      async (_case, upstream, expectedQrCalls) => {
+        const owner = await business(`qr071-pairing-gap-${expectedQrCalls}`);
+        await linkInstance(
+          owner,
+          `wa_qr071_pairing_gap_${expectedQrCalls}`,
+          `qr071_pairing_gap_${expectedQrCalls}`,
+          { qrcode: "qr-initial-071-gap" },
+        );
+        stubUpstream(upstream);
+
+        const response = await app.inject({
+          method: "GET",
+          url: "/v1/whatsapp/qr",
+          headers: browserRead(owner),
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json().data.qrcode).toBeNull();
+        expect(qrCalls()).toHaveLength(expectedQrCalls);
+        // O marcador fica: a próxima leitura ainda pode encontrar o número
+        // conectado em vez de receber 409.
+        const row = await getPrisma().whatsAppInstance.findUnique({
+          where: { userId: owner.userId },
+        });
+        expect(row?.qrcode).toBe("qr-initial-071-gap");
+      },
+    );
+
+    it("falha de verdade da Evolution continua erro, não vira qrcode: null", async () => {
+      const owner = await business("qr071-upstream-down");
+      await linkInstance(owner, "wa_qr071_down", "qr071_down", {
+        qrcode: "qr-initial-071-down",
+      });
+      stubUpstream({
+        evolutionStatus: () => jsonResponse({ error: "boom" }, 500),
+      });
+
+      const response = await app.inject({
+        method: "GET",
+        url: "/v1/whatsapp/qr",
+        headers: browserRead(owner),
+      });
+
+      expect(response.statusCode).toBe(502);
+    });
+
     it("a resposta nunca traz credencial, JID ou nome de instância", async () => {
       const owner = await business("qr071-no-leak");
       const credential = "wa_qr071_no_leak_super_secret";

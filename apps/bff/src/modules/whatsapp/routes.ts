@@ -143,8 +143,10 @@ export async function registerV1WhatsAppRoutes(
       // StartInstance, que pode derrubar a sessão boa — por isso o status
       // vem antes de `getQr`, e conectado ou logado pulam `/instance/qr` por
       // completo.
-      const status = await evolution.getStatus(credential, request.id);
-      if (status.connected || status.loggedIn) {
+      const status = await nullWhileNotReady(
+        evolution.getStatus(credential, request.id),
+      );
+      if (status && (status.connected || status.loggedIn)) {
         const rawPhone = status.phoneNumber ?? instance.phoneNumber;
         const phoneNumber = rawPhone
           ? phoneFromWhatsappJid(rawPhone) || null
@@ -164,10 +166,12 @@ export async function registerV1WhatsAppRoutes(
         });
       }
 
-      const qr = await evolution.getQr(credential, request.id);
+      const qr = status
+        ? await nullWhileNotReady(evolution.getQr(credential, request.id))
+        : null;
       return dataResponse(request, {
         connection: whatsappDto(instance),
-        qrcode: qr.qrcode || null,
+        qrcode: qr?.qrcode || null,
       });
     },
   );
@@ -237,6 +241,29 @@ export async function registerV1WhatsAppRoutes(
       return dataResponse(request, { disconnected: true });
     },
   );
+}
+
+/**
+ * Logo depois de o celular ler o QR, a instância troca de sessão por alguns
+ * segundos: não tem mais QR e ainda não está logada. Nesse intervalo o fork
+ * responde `400` a `/instance/status` ("client disconnected") e a
+ * `/instance/qr` ("no QR code available"). É o contrato de `qrcode: null`, não
+ * uma falha: repassar o `400` fazia a tela anunciar "QR expirado" no meio de
+ * uma leitura que tinha dado certo (2026-12-25).
+ */
+async function nullWhileNotReady<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      error.code === "UPSTREAM_ERROR" &&
+      error.statusCode === 400
+    ) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 async function ensureInstance(

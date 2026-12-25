@@ -86,12 +86,12 @@ describe("prompt montado: sem persona, identidade transparente e versao por esti
     // `npx vitest run tests/prompts/system.test.ts` apos a mudanca, nao
     // calculados a mao.
     expect(derivePromptVersion("PROFESSIONAL")).toBe(
-      "prompt-v13-professional-8ed116b892",
+      "prompt-v14-professional-a90c4ce582",
     );
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v13-balanced-45dd30633f",
+      "prompt-v14-balanced-4af2796fab",
     );
-    expect(derivePromptVersion("CASUAL")).toBe("prompt-v13-casual-0a978e72a6");
+    expect(derivePromptVersion("CASUAL")).toBe("prompt-v14-casual-12fc2a26b1");
   });
 
   it("o prompt montado embute exatamente a versao retornada para o estilo usado", () => {
@@ -149,7 +149,7 @@ describe("prompt montado: modo sugestao (Goal012/WU-04)", () => {
 
   it("a secao do modo sugestao entra no hash estavel: mudar o template de sugestao muda a versao do prompt normal tambem", () => {
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v13-balanced-45dd30633f",
+      "prompt-v14-balanced-4af2796fab",
     );
   });
 
@@ -205,7 +205,7 @@ describe("prompt montado: audio transcrito (Goal013/WU-03)", () => {
     // poder chegar como voz virada em texto; o hash abaixo muda sozinho se
     // alguem mexer na secao sem decidir isso de novo.
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v13-balanced-45dd30633f",
+      "prompt-v14-balanced-4af2796fab",
     );
   });
 });
@@ -381,7 +381,7 @@ describe("prompt montado: resposta ao lembrete (Goal021/WU-008)", () => {
 
   it("a secao de resposta ao lembrete entra no hash estavel: o bump para v5 e a versao conscientemente atualizada por causa dela", () => {
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v13-balanced-45dd30633f",
+      "prompt-v14-balanced-4af2796fab",
     );
   });
 });
@@ -456,12 +456,12 @@ describe("prompt montado: instrucoes privadas por servico (Goal078)", () => {
 
   it("a versao sobe para v9 e o hash cobre o texto estatico da secao (regressao: mudar a secao sem bump consciente sinaliza aqui)", () => {
     expect(derivePromptVersion("PROFESSIONAL")).toBe(
-      "prompt-v13-professional-8ed116b892",
+      "prompt-v14-professional-a90c4ce582",
     );
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v13-balanced-45dd30633f",
+      "prompt-v14-balanced-4af2796fab",
     );
-    expect(derivePromptVersion("CASUAL")).toBe("prompt-v13-casual-0a978e72a6");
+    expect(derivePromptVersion("CASUAL")).toBe("prompt-v14-casual-12fc2a26b1");
   });
 });
 

@@ -4,6 +4,8 @@ import {
   type ChangeEvent,
   type FocusEvent,
   type InputHTMLAttributes,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -105,8 +107,19 @@ export function CurrencyInput({
     formattedCurrency(cents, hideSymbol),
   );
 
+  // Entrar no campo seleciona o valor, e digitar o substitui. Trocar
+  // "R$ 130,00" por "130" no foco desfazia a seleção do navegador: Tab e 200
+  // gravavam R$ 130.200 (revisão de 2026-12-25). Já no campo, um toque põe o
+  // cursor onde a pessoa quer.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [focusCount, setFocusCount] = useState(0);
+  useLayoutEffect(() => {
+    if (focusCount > 0) inputRef.current?.select();
+  }, [focusCount]);
+
   function handleFocus(event: FocusEvent<HTMLInputElement>) {
     setText(editableText(cents));
+    setFocusCount((count) => count + 1);
     onFocus?.(event);
   }
 
@@ -136,6 +149,7 @@ export function CurrencyInput({
       onBlur={handleBlur}
       onChange={handleChange}
       onFocus={handleFocus}
+      ref={inputRef}
     />
   );
 }

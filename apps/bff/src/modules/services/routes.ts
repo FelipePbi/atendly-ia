@@ -29,7 +29,9 @@ const serviceFieldsSchema = z.object({
   // Ausente vira pendencia de revisao (Goal007); nunca zero/duracao inventada.
   durationMinutes: z.number().int().positive().max(1_440).nullable().optional(),
   priceType: z.enum(["FIXED", "STARTING_AT", "ON_REQUEST", "NOT_INFORMED"]),
-  price: z.number().nonnegative().nullable().optional(),
+  // Teto da tela (`serviceLimits.ts`): sem ele, um valor maior que a coluna do
+  // banco virava erro interno (revisao de 2026-12-25).
+  price: z.number().nonnegative().max(999_999.99).nullable().optional(),
   active: z.boolean().default(true),
   description: z.string().trim().max(1_000).nullable().optional(),
   // Decisão de 2026-10-12: a criação manual exige escolher a cor, e na edição
@@ -48,7 +50,11 @@ export const serviceSchema = serviceFieldsSchema.refine(
   (value) => (value.colorToken === undefined) !== (value.colorHex === undefined),
   { message: ONE_COLOR, path: ["colorToken"] },
 );
+// `active` sem o `default(true)` da criacao: no `partial()` o zod aplica o
+// padrao ao campo ausente, e mudar so o preco reativava um servico desativado
+// (revisao de 2026-12-25).
 export const patchSchema = serviceFieldsSchema
+  .extend({ active: z.boolean() })
   .partial()
   .refine(
     (value) => Object.keys(value).length > 0,
@@ -65,6 +71,11 @@ export const patchSchema = serviceFieldsSchema
 const aiInstructionSchema = z
   .object({ content: z.string().trim().max(2_000) })
   .strict();
+
+/** Nome para comparar: "Manicure", "manicure" e " Manicure  " sao o mesmo. */
+function nameKey(name: string): string {
+  return name.trim().replace(/\s+/gu, " ").toLocaleLowerCase("pt-BR");
+}
 
 export async function registerV1ServiceRoutes(
   app: FastifyInstance,
@@ -90,6 +101,40 @@ export async function registerV1ServiceRoutes(
     return service;
   }
 
+  /**
+   * Dois servicos ativos com o mesmo nome confundem a escolha no novo
+   * agendamento e a IA, e a tela ja tinha a frase para um codigo que ninguem
+   * emitia (revisao de 2026-12-25). Vale para o cadastro manual, nesta rota: a
+   * importacao pode manter dois de mesmo nome por escolha da profissional
+   * (vault, R13-original-371), e eles continuam editaveis. So criar, renomear
+   * ou reativar e conferido.
+   */
+  async function requireFreeName(
+    context: InternalRequestContext,
+    input: { name?: string; active?: boolean },
+    serviceId?: string,
+  ): Promise<void> {
+    if (input.name === undefined && input.active !== true) return;
+    const services = await scheduling.listServices(context);
+    const current = services.find((item) => item.id === serviceId);
+    const name = input.name ?? current?.name;
+    if (name === undefined || !(input.active ?? current?.active ?? true)) return;
+    if (current?.active && nameKey(current.name) === nameKey(name)) return;
+    const taken = services.some(
+      (item) =>
+        item.id !== serviceId &&
+        item.active &&
+        nameKey(item.name) === nameKey(name),
+    );
+    if (taken) {
+      throw new AppError(
+        "SERVICE_NAME_ALREADY_EXISTS",
+        "Já existe um serviço com este nome.",
+        409,
+      );
+    }
+  }
+
   app.get(
     "/v1/services",
     { preHandler: requireTenantContext },
@@ -111,10 +156,10 @@ export async function registerV1ServiceRoutes(
     "/v1/services",
     { preHandler: requireTenantContext },
     async (request, reply) => {
-      const service = await scheduling.createService(
-        internalContext(request),
-        parseBody(serviceSchema, request.body),
-      );
+      const context = internalContext(request);
+      const body = parseBody(serviceSchema, request.body);
+      await requireFreeName(context, body);
+      const service = await scheduling.createService(context, body);
       return reply.code(201).send(dataResponse(request, service));
     },
   );
@@ -124,13 +169,12 @@ export async function registerV1ServiceRoutes(
     { preHandler: requireTenantContext },
     async (request) => {
       const { id } = parseParams(idSchema, request.params);
+      const context = internalContext(request);
+      const body = parseBody(patchSchema, request.body);
+      await requireFreeName(context, body, id);
       return dataResponse(
         request,
-        await scheduling.updateService(
-          internalContext(request),
-          id,
-          parseBody(patchSchema, request.body),
-        ),
+        await scheduling.updateService(context, id, body),
       );
     },
   );

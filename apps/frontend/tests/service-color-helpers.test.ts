@@ -11,6 +11,7 @@ import {
   hexToRgb,
   hsvToRgb,
   legibleSwatch,
+  legibleSwatchOnDark,
   rgbToHex,
   rgbToHsv,
   savedServiceColors,
@@ -43,6 +44,26 @@ describe("serviceColor", () => {
     expect(contrastRatio(pale, "#f7f4ef")).toBeLessThan(2.6);
   });
 
+  // Revisão de 2026-12-25: no tema escuro, um serviço azul-marinho ficava com
+  // 1,1:1 contra o fundo e a barra dele sumia da Agenda e da lista.
+  test.each(["#0b0b1a", "#1f3a5f", "#000000", "#0000ff"])(
+    "cor escura %s clareia no tema escuro, com o nome branco ainda legível",
+    (hex) => {
+      const onDark = legibleSwatchOnDark(hex);
+      expect(contrastRatio(onDark, "#1e1b18")).toBeGreaterThanOrEqual(2.2);
+      expect(contrastRatio(onDark, "#1e1b18")).toBeLessThan(2.8);
+      expect(weekBarLabelInk([hex as `#${string}`], false, "dark")).toBe(
+        LIGHT_INK,
+      );
+      expect(contrastRatio(onDark, LIGHT_INK)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  test("tom médio e cor clara ficam como escolhidos no tema escuro", () => {
+    expect(legibleSwatchOnDark("#7a9e7e")).toBe("#7a9e7e");
+    expect(legibleSwatchOnDark("#fff59d")).toBe("#fff59d");
+  });
+
   test("cor própria no cartão pintado da Semana: a cor escolhida, nome legível por cima", () => {
     // Rosa vivo não vira roxo (2026-10-18): o fundo é a cor, o nome é que muda.
     expect(weekBarLabelBackgrounds(["#ff5ad8"], false)).toEqual(["#ff5ad8"]);
@@ -73,6 +94,7 @@ describe("serviceColor", () => {
     expect(custom.style).toMatchObject({
       flexGrow: 2,
       "--swatch-custom": "#7a9e7e",
+      "--swatch-custom-dark": "#7a9e7e",
     });
     expect(custom.style).not.toHaveProperty("--swatch-custom-card");
   });

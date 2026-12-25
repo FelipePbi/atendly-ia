@@ -1,3 +1,4 @@
+import { reais } from "../assistant/reply-review.js";
 import type { NotificationFacts } from "../scheduling-service/types.js";
 import type {
   AiConversationStyle,
@@ -173,7 +174,7 @@ function whenOf(date: string, time: string): string {
  * tem preco fixo — "a partir de" e "sob consulta" nunca chegam aqui.
  */
 function amountOf(price: number): string {
-  return `R$ ${price.toFixed(2).replace(".", ",")}`;
+  return reais(price);
 }
 
 /**

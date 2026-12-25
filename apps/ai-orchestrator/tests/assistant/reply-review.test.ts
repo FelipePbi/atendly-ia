@@ -372,6 +372,23 @@ describe("o que a IA escreveu", () => {
     ).toBe("Leva 45 minutos.");
   });
 
+  // Revisão de 2026-12-25: a IA recebia "R$ 1234,56". O ponto do milhar não
+  // pode tirar o valor das provas de preço.
+  it("valor de mil ou mais sai com ponto e continua valendo como prova", () => {
+    const said = priceText({ priceType: "FIXED", price: 1234.56 });
+    expect(said).toBe("R$ 1.234,56");
+    expect(priceText({ priceType: "STARTING_AT", price: 1200 })).toBe(
+      "a partir de R$ 1.200",
+    );
+    expect(inventedAmounts(`Fica ${said}`, ['{"price":1234.56}'])).toEqual([]);
+    expect(inventedAmounts(`Fica ${said}`, [`"priceText":"${said}"`])).toEqual(
+      [],
+    );
+    expect(inventedAmounts("Fica R$ 1.300", [`"priceText":"${said}"`])).toEqual(
+      [1300],
+    );
+  });
+
   it("diz como falar do valor, inclusive quando não há valor", () => {
     expect(priceText({ priceType: "FIXED", price: 35 })).toBe("R$ 35");
     expect(priceText({ priceType: "FIXED", price: 35.5 })).toBe("R$ 35,50");

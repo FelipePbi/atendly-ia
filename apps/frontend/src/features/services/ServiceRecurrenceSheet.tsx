@@ -76,9 +76,14 @@ export function ServiceRecurrenceSheet({
 }) {
   const start = splitDays(initialDays);
   const [enabled, setEnabled] = useState(initialDays !== null);
-  const [count, setCount] = useState(start.count);
+  // O texto do campo, não o número: apagar o 3 para digitar 5 devolvia o 3 e
+  // gravava 35 semanas (revisão de 2026-12-25).
+  const [countText, setCountText] = useState(String(start.count));
+  const [error, setError] = useState(false);
   const [unit, setUnit] = useState<RecurrenceUnit>(start.unit);
   const max = UNIT_MAX[unit];
+  const valid = /^\d+$/.test(countText) && Number(countText) >= 1;
+  const count = valid ? Number(countText) : 1;
   const days = count * UNIT_DAYS[unit];
   const today = new Date();
   const dates = [1, 2, 3].map((step) => {
@@ -87,9 +92,14 @@ export function ServiceRecurrenceSheet({
     return shortDate.format(date);
   });
 
+  function setCount(next: number) {
+    setCountText(String(next));
+    setError(false);
+  }
+
   function changeUnit(next: RecurrenceUnit) {
     setUnit(next);
-    setCount((current) => Math.min(current, UNIT_MAX[next]));
+    if (valid) setCount(Math.min(count, UNIT_MAX[next]));
   }
 
   return (
@@ -133,7 +143,7 @@ export function ServiceRecurrenceSheet({
                   aria-label="Diminuir intervalo da recorrência"
                   disabled={count <= 1}
                   type="button"
-                  onClick={() => setCount((value) => Math.max(1, value - 1))}
+                  onClick={() => setCount(Math.max(1, count - 1))}
                 >
                   −
                 </button>
@@ -143,11 +153,18 @@ export function ServiceRecurrenceSheet({
                   max={max}
                   min={1}
                   type="number"
-                  value={count}
+                  value={countText}
+                  aria-describedby={
+                    error ? "service-recurrence-error" : undefined
+                  }
+                  aria-invalid={error || undefined}
                   onChange={(event) => {
-                    const next = Math.round(Number(event.target.value));
-                    if (Number.isFinite(next) && next >= 1)
-                      setCount(Math.min(next, max));
+                    const { value } = event.target;
+                    if (Number(value) > max) setCount(max);
+                    else {
+                      setCountText(value);
+                      setError(false);
+                    }
                   }}
                 />
                 <button
@@ -155,7 +172,7 @@ export function ServiceRecurrenceSheet({
                   className="is-increase"
                   disabled={count >= max}
                   type="button"
-                  onClick={() => setCount((value) => Math.min(max, value + 1))}
+                  onClick={() => setCount(Math.min(max, count + 1))}
                 >
                   +
                 </button>
@@ -179,6 +196,15 @@ export function ServiceRecurrenceSheet({
                 ))}
               </div>
             </div>
+            {error && (
+              <span
+                className="service-sheet-error"
+                id="service-recurrence-error"
+                role="alert"
+              >
+                Informe um número de 1 a {max}.
+              </span>
+            )}
             <div className="service-recurrence-example">
               <span className="service-recurrence-example-title">
                 Se a cliente pedir “as próximas 3”
@@ -201,7 +227,10 @@ export function ServiceRecurrenceSheet({
         <button
           className="btn btn-primary service-sheet-cta"
           type="button"
-          onClick={() => onSave(enabled ? days : null)}
+          onClick={() => {
+            if (enabled && !valid) setError(true);
+            else onSave(enabled ? days : null);
+          }}
         >
           Salvar
         </button>

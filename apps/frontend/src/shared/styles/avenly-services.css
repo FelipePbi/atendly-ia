@@ -22,6 +22,12 @@
 [data-color="CUSTOM"] {
   --swatch: var(--swatch-custom);
 }
+/* No escuro o traço tem a própria versão, clareada se a cor sumir no fundo.
+   Mesma especificidade da regra do cartão da Semana no celular
+   (avenly-agenda.css), que vem antes: vale também lá. */
+html[data-theme="dark"] [data-color="CUSTOM"] {
+  --swatch: var(--swatch-custom-dark);
+}
 
 .service-duration-control {
   display: flex;
@@ -548,6 +554,9 @@
   font-size: 13px;
   line-height: 1.4;
 }
+.service-form-body .field-help.is-error {
+  color: var(--danger);
+}
 .service-form-body > .directory-form-card {
   gap: 14px;
 }
@@ -662,19 +671,22 @@
   color: var(--accent);
 }
 
-/* Editar (Agenda:S1): Duração e Preço lado a lado, sem atalhos. */
+/* Editar (Agenda:S1): Duração e Preço lado a lado, sem atalhos. As larguras
+   mínimas guardam lugar para uma duração de quatro dígitos: 105 min aparecia
+   como "10" (revisão de 2026-12-25). Em 360 px os dois campos empilham. */
 .service-form-edit .service-duration-price {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .service-form-body .service-form-edit .service-duration-field {
   flex: 1.1;
-  min-width: 0;
+  min-width: 160px;
   gap: 6px;
 }
 .service-form-body .service-form-edit .service-price-field {
   flex: 1.3;
-  min-width: 0;
+  min-width: 170px;
   gap: 6px;
 }
 /* A legenda do fieldset não é item flex: o `gap` de 6 px do rótulo da duração
@@ -694,6 +706,7 @@
 .service-form-body .service-form-edit .service-duration-value {
   flex: 1;
   min-width: 0;
+  padding: 0;
 }
 .service-form-body .service-price-compact {
   height: 52px;
@@ -709,7 +722,9 @@
   outline: var(--at-focus-ring-width) solid var(--at-focus-ring-color);
   outline-offset: 2px;
 }
-.service-form-body .service-price-compact.field-error {
+.service-form-body .service-price-compact.field-error,
+.service-form-body .field-error .service-duration-control,
+.service-buffer.field-error {
   border-color: var(--danger);
 }
 .service-form-body .service-price-compact .input {
@@ -1317,10 +1332,12 @@
 
 .service-buffers {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
+/* Antes e Depois lado a lado só onde cabem os três alvos de 44 px. */
 .service-buffer {
-  flex: 1;
+  flex: 1 1 210px;
   min-width: 0;
   height: 52px;
   padding: 0 6px 0 14px;
@@ -1338,17 +1355,19 @@
 .service-buffer-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* 32 px à vista, 44 px para tocar. */
 .service-buffer-step {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  padding: 6px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 15px;
   background: var(--at-color-surface-active);
+  background-clip: content-box;
   color: var(--fg-soft);
   font: inherit;
   display: inline-flex;
@@ -1360,9 +1379,8 @@
   color: var(--accent);
 }
 .service-buffer-input {
-  field-sizing: content;
-  min-width: 1ch;
-  max-width: 4ch;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1423,6 +1441,9 @@
   display: block;
   z-index: 2;
 }
+.service-form-body .service-form-cta .directory-inline-error {
+  margin: 0 0 10px;
+}
 .service-form-body .service-form-cta .btn {
   width: 100%;
   height: 52px;
@@ -1471,10 +1492,6 @@
   .service-form-split > .service-options {
     grid-column: 2;
     grid-row: 2;
-  }
-  .service-form-split > .directory-inline-error {
-    grid-column: 1 / -1;
-    grid-row: 4;
   }
   .service-form-split > .service-form-cta {
     grid-column: 1 / -1;

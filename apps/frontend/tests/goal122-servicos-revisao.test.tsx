@@ -40,7 +40,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 
 function reviewService(overrides: Partial<Service> = {}): Service {
   return {
-    active: false,
+    active: true,
     bufferAfterMinutes: 10,
     bufferBeforeMinutes: 5,
     colorToken: "ROSE",
@@ -225,7 +225,7 @@ describe("S7 — salvar", () => {
 
     await waitFor(() => expect(serviceCatalogUpdate).toHaveBeenCalledTimes(1));
     expect(serviceCatalogUpdate).toHaveBeenCalledWith("s7", {
-      active: false,
+      active: true,
       bufferAfterMinutes: 10,
       bufferBeforeMinutes: 5,
       colorToken: "ROSE",
@@ -238,6 +238,35 @@ describe("S7 — salvar", () => {
     });
     expect(serviceCatalogUpdateAiInstruction).not.toHaveBeenCalled();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/servicos"));
+  });
+});
+
+describe("S7 — serviço desativado", () => {
+  // Revisão de 2026-12-25: o botão dizia "Salvar e liberar para a IA", o aviso
+  // dizia "Serviço salvo." e o serviço seguia desativado, sem a tela contar.
+  test("o botão só promete liberar quando o serviço fica ativo", async () => {
+    const user = userEvent.setup();
+    renderEdit(reviewService({ active: false }));
+
+    await screen.findByText("Falta a duração");
+    await user.click(screen.getByRole("button", { name: "30" }));
+    expect(
+      screen.queryByRole("button", { name: "Salvar e liberar para a IA" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Salvar alterações" }),
+    ).toBeEnabled();
+
+    await user.click(screen.getByRole("checkbox", { name: /Serviço ativo/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Salvar e liberar para a IA" }),
+    );
+    await waitFor(() =>
+      expect(serviceCatalogUpdate).toHaveBeenCalledWith(
+        "s7",
+        expect.objectContaining({ active: true, durationMinutes: 30 }),
+      ),
+    );
   });
 });
 

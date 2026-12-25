@@ -7,6 +7,7 @@ import { CurrencyInput } from "@/shared/ui/CurrencyInput";
 import { Dialog } from "@/shared/ui/Dialog";
 
 import { formatServicePreview } from "./serviceFormatting";
+import { PRICE_REQUIRED_MESSAGE, priceProblem } from "./serviceLimits";
 
 const options: Array<{ label: string; value: Service["priceType"] }> = [
   { label: "Preço fixo", value: "FIXED" },
@@ -40,7 +41,7 @@ export function ServicePriceSheet({
 }) {
   const [priceType, setPriceType] = useState(initialType);
   const [cents, setCents] = useState(initialCents);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const serviceName = name.trim();
 
   function phrase(type: Service["priceType"]): string | null {
@@ -57,11 +58,18 @@ export function ServicePriceSheet({
   }
 
   function apply() {
-    if (needsValue(priceType) && cents === null) {
-      setError(true);
+    const problem = !needsValue(priceType)
+      ? null
+      : cents === null
+        ? PRICE_REQUIRED_MESSAGE
+        : priceProblem(cents);
+    if (problem) {
+      setError(problem);
       return;
     }
-    onApply(priceType, needsValue(priceType) ? cents : null);
+    // O valor volta junto também em "Sob consulta" e "Sem preço": trocar o
+    // tipo por engano não o apaga. O envio não o manda nesses tipos.
+    onApply(priceType, cents);
   }
 
   return (
@@ -97,7 +105,7 @@ export function ServicePriceSheet({
                     value={option.value}
                     onChange={() => {
                       setPriceType(option.value);
-                      setError(false);
+                      setError(null);
                     }}
                   />
                   <span aria-hidden="true" className="service-price-radio" />
@@ -123,7 +131,7 @@ export function ServicePriceSheet({
                       aria-describedby={
                         error ? "service-price-sheet-error" : undefined
                       }
-                      aria-invalid={error || undefined}
+                      aria-invalid={error ? true : undefined}
                       aria-label={
                         option.value === "STARTING_AT"
                           ? "Valor inicial"
@@ -134,7 +142,7 @@ export function ServicePriceSheet({
                       placeholder="0,00"
                       onValueChange={(value) => {
                         setCents(value);
-                        setError(false);
+                        setError(priceProblem(value));
                       }}
                     />
                   </span>
@@ -149,7 +157,7 @@ export function ServicePriceSheet({
             id="service-price-sheet-error"
             role="alert"
           >
-            Informe o valor ou escolha sob consulta / sem preço.
+            {error}
           </span>
         )}
         <button

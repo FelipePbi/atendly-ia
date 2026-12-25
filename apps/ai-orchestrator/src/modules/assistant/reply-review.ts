@@ -861,6 +861,18 @@ export interface PricedItem {
   price?: number | null;
 }
 
+/**
+ * Valor como se escreve no Brasil: "R$ 1.234,56". A IA repetia "R$ 1234,56"
+ * para a cliente (revisão de 2026-12-25). `inventedAmounts` lê este formato,
+ * então o valor continua valendo como prova de preço.
+ */
+export function reais(amount: number, decimals = 2): string {
+  return `R$ ${amount.toLocaleString("pt-BR", {
+    maximumFractionDigits: decimals,
+    minimumFractionDigits: decimals,
+  })}`;
+}
+
 /** Como o valor deve ser dito. Sem número cadastrado, não existe número. */
 export function priceText(item: PricedItem): string {
   if (item.priceType === "ON_REQUEST") {
@@ -870,9 +882,7 @@ export function priceText(item: PricedItem): string {
     const name = item.name ?? "este servico";
     return `sem numero: nunca cite valor nem R$ 0. Diga assim: O valor de ${name} a profissional confirma com você. Numa lista: ${name}, valor com a profissional`;
   }
-  const amount = `R$ ${item.price
-    .toFixed(Number.isInteger(item.price) ? 0 : 2)
-    .replace(".", ",")}`;
+  const amount = reais(item.price, Number.isInteger(item.price) ? 0 : 2);
   return item.priceType === "STARTING_AT" ? `a partir de ${amount}` : amount;
 }
 

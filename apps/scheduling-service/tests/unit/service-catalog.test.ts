@@ -192,6 +192,20 @@ describe("service catalog: operational predicate", () => {
     expect(listed.map((item) => item.id)).not.toContain(inactive.id);
   });
 
+  // Revisao de 2026-12-25: a descricao ficava so no formulario de Servicos.
+  it("hands the description to whoever offers the service", async () => {
+    const { services } = service();
+    await services.create({
+      name: "Drenagem",
+      durationMinutes: 60,
+      priceType: "ON_REQUEST",
+      description: "Com óleo morno.",
+    });
+    expect(await services.listForScheduling()).toMatchObject([
+      { name: "Drenagem", description: "Com óleo morno." },
+    ]);
+  });
+
   it("computes the same predicate used by the scheduling list", () => {
     expect(
       isOperationalService({

@@ -302,3 +302,33 @@ describe("§4.7 (lista) sem copy técnica", () => {
     ).toBeNull();
   });
 });
+
+describe("busca e pendência (revisão de 2026-12-25)", () => {
+  // "cilios" dizia "Nenhum serviço corresponde à busca." com dez "Cílios" na
+  // lista, enquanto o novo agendamento achava.
+  test.each(["cilios", "CÍLIOS", " fio a "])("busca %j sem acento", async (query) => {
+    const user = userEvent.setup();
+    await renderList([
+      serviceFixture({ id: "s1", name: "Cílios fio a fio" }),
+      serviceFixture({ id: "s2", name: "Pé e mão" }),
+    ]);
+    await user.type(screen.getByPlaceholderText("Buscar serviço"), query);
+
+    expect(screen.getByText("Cílios fio a fio")).toBeVisible();
+    expect(screen.queryByText("Pé e mão")).toBeNull();
+  });
+
+  test("pendente e desativado: a linha diz as duas coisas", async () => {
+    await renderList([
+      serviceFixture({
+        active: false,
+        durationMinutes: null,
+        needsReview: true,
+        reviewOrigin: "MANUAL",
+      }),
+    ]);
+    expect(
+      screen.getByText("Precisa de revisão · sem duração · desativado"),
+    ).toBeVisible();
+  });
+});

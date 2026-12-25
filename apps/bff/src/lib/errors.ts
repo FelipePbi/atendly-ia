@@ -38,6 +38,10 @@ export type ErrorCode =
   // coluna qrcode, usada como marcador, está vazia. Reler o QR nunca abre uma
   // vinculação que um connect com consentimento não abriu.
   | "WHATSAPP_QR_NOT_IN_PROGRESS"
+  // POST /v1/conversations/:id/messages com o WhatsApp do negocio fora do ar
+  // (revisao de 2026-12-25): nada saiu nem foi gravado. Codigo proprio para a
+  // tela oferecer "Reconectar WhatsApp" em vez de um conflito generico.
+  | "WHATSAPP_DISCONNECTED"
   // POST /v1/auth/reset-password com token ausente do banco, já usado ou
   // vencido (Goal064/WU-01). Código próprio, distinto de VALIDATION_ERROR,
   // para o frontend distinguir "link morto" (navega para /link-expirado) de
@@ -48,6 +52,9 @@ export type ErrorCode =
   // antes de chamar a IA: nenhuma chamada acontece quando o serviço não é
   // do negócio.
   | "SERVICE_NOT_FOUND"
+  // POST/PATCH /v1/services que deixaria dois serviços ativos com o mesmo nome
+  // (revisão de 2026-12-25). Nada é gravado.
+  | "SERVICE_NAME_ALREADY_EXISTS"
   | "INTERNAL_ERROR";
 
 export class AppError extends Error {

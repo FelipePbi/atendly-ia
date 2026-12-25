@@ -598,6 +598,25 @@ describe("AssistantToolRegistry customer identity", () => {
 });
 
 describe("AssistantToolRegistry price semantics", () => {
+  // Revisao de 2026-12-25: a cliente perguntou "como e feita?" e a IA nao tinha
+  // o texto que a profissional escreveu no cadastro do servico.
+  it("carries the service description only when the professional wrote one", async () => {
+    const { prisma } = createPrismaMock({});
+    const { agenda } = createAgendaMock(
+      [],
+      [{ ...service, description: "Com óleo morno." }, startingAtService],
+    );
+    const result = await new AssistantToolRegistry(prisma, agenda).execute(
+      { id: "call-description", name: "list_services", args: {} },
+      context(),
+    );
+    const listed = (
+      result as unknown as { data: { services: Array<Record<string, unknown>> } }
+    ).data.services;
+    expect(listed[0]).toHaveProperty("description", "Com óleo morno.");
+    expect(listed[1]).not.toHaveProperty("description");
+  });
+
   it("lists the four price types and only carries a price when one exists", async () => {
     const { prisma } = createPrismaMock({});
     const { agenda } = createAgendaMock(
@@ -637,12 +656,13 @@ describe("AssistantToolRegistry price semantics", () => {
     {
       label: "fixed total",
       services: [service, browService],
-      expected: `Total: R$ ${((service.price ?? 0) + (browService.price ?? 0)).toFixed(2)}.`,
+      // Com virgula: o comentario aparece para a profissional (2026-12-25).
+      expected: `Total: R$ ${((service.price ?? 0) + (browService.price ?? 0)).toFixed(2).replace(".", ",")}.`,
     },
     {
       label: "starting-at total",
       services: [service, startingAtService],
-      expected: `A partir de R$ ${((service.price ?? 0) + (startingAtService.price ?? 0)).toFixed(2)}.`,
+      expected: `A partir de R$ ${((service.price ?? 0) + (startingAtService.price ?? 0)).toFixed(2).replace(".", ",")}.`,
     },
     {
       label: "on-request total",

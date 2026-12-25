@@ -10,6 +10,10 @@ import {
 export type { ServiceColorToken } from "./service-color.js";
 
 type DatabaseClient = PrismaClient | Prisma.TransactionClient;
+/** O servico que a IA le: o da agenda e o texto que o explica. */
+type OfferedService = CalendarServiceDefinition & {
+  description: string | null;
+};
 export type PriceType = "FIXED" | "STARTING_AT" | "ON_REQUEST" | "NOT_INFORMED";
 export type ServiceReviewOrigin = "IMPORT" | "MANUAL";
 
@@ -151,7 +155,7 @@ export class AvenlyServiceService {
     });
   }
 
-  async listForScheduling(): Promise<CalendarServiceDefinition[]> {
+  async listForScheduling(): Promise<OfferedService[]> {
     return (await this.listOperational()).map(toCalendarService);
   }
 
@@ -477,9 +481,10 @@ export function toCalendarService(service: {
   priceType: PriceType;
   price: Prisma.Decimal | null;
   active: boolean;
+  description?: string | null;
   colorToken?: ServiceColorToken | null;
   recurrenceIntervalDays?: number | null;
-}): CalendarServiceDefinition {
+}): OfferedService {
   return {
     id: service.id,
     name: service.name,
@@ -487,6 +492,9 @@ export function toCalendarService(service: {
     priceType: service.priceType,
     price: service.price === null ? null : Number(service.price),
     active: service.active,
+    // A IA explica o servico com o texto da profissional (vault,
+    // 03-IA-e-Conversas): sem isto ele so existia no formulario.
+    description: service.description ?? null,
     colorId: null,
     colorToken: service.colorToken ?? null,
     recurrenceIntervalDays: service.recurrenceIntervalDays ?? null,

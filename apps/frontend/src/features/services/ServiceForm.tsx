@@ -40,13 +40,25 @@ import {
   formatServiceRecurrence,
 } from "./serviceFormatting";
 import {
+  BUFFER_MESSAGE,
+  bufferProblem,
+  DESCRIPTION_MAX_LENGTH,
+  DURATION_MESSAGE,
+  durationProblem,
+  PRICE_REQUIRED_MESSAGE,
+  priceProblem,
+} from "./serviceLimits";
+import {
   DirectoryState,
+  isServiceNameTaken,
   requestError,
+  SERVICE_NAME_TAKEN_MESSAGE,
   ServiceListPanel,
   useServiceListData,
 } from "./ServiceList";
 import { ServicePriceSheet } from "./ServicePriceSheet";
 import { ServiceRecurrenceSheet } from "./ServiceRecurrenceSheet";
+import { useLeaveGuard } from "./useLeaveGuard";
 
 const priceTypeOptions: Array<{
   value: Service["priceType"];
@@ -58,7 +70,18 @@ const priceTypeOptions: Array<{
   { value: "NOT_INFORMED", label: "Sem preço" },
 ];
 
+const NAME_REQUIRED_MESSAGE = "Informe o nome do serviço.";
 const COLOR_REQUIRED_MESSAGE = "Escolha uma cor para o serviço.";
+
+type FieldErrors = Partial<
+  Record<"buffers" | "color" | "duration" | "name" | "price", string | null>
+>;
+
+/** Texto que o navegador não lê como número ("-", "1e") chega como vazio. */
+function hasUnreadableNumber(form: HTMLFormElement, name: string): boolean {
+  const field = form.elements.namedItem(name);
+  return field instanceof HTMLInputElement && field.validity.badInput;
+}
 
 const colorTokenOptions = SERVICE_COLOR_OPTIONS;
 
@@ -201,13 +224,27 @@ export function ServiceForm({
   const [durationValue, setDurationValue] = useState("");
   const [priceType, setPriceType] = useState<Service["priceType"]>("FIXED");
   const [priceCents, setPriceCents] = useState<number | null>(null);
-  const [priceError, setPriceError] = useState<string | null>(null);
+  const [active, setActive] = useState(true);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const priceError = errors.price ?? null;
+  const colorError = errors.color ?? null;
+  const setFieldError = (key: keyof FieldErrors, problem: string | null) =>
+    setErrors((current) =>
+      (current[key] ?? null) === problem
+        ? current
+        : { ...current, [key]: problem },
+    );
+  const setPriceError = (problem: string | null) =>
+    setFieldError("price", problem);
+  const setColorError = (problem: string | null) =>
+    setFieldError("color", problem);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
   const [color, setColor] = useState<ServiceColor | "">("");
   const [pickerOpen, setPickerOpen] = useState(false);
   // Estável: o Dialog refaz o foco quando `onClose` muda, e uma função nova a
   // cada render tirava o foco do campo do código da cor a cada tecla.
   const closePicker = useCallback(() => setPickerOpen(false), []);
-  const [colorError, setColorError] = useState<string | null>(null);
   const [essentialsOpen, setEssentialsOpen] = useState(ESSENTIALS_OPEN_ON_EDIT);
   const [recurrenceValue, setRecurrenceValue] = useState("");
   const [recurrenceSheetOpen, setRecurrenceSheetOpen] = useState(false);
@@ -245,6 +282,31 @@ export function ServiceForm({
     edit &&
     service !== null &&
     (service.needsReview || service.durationMinutes === null);
+  const guard = useLeaveGuard(dirty, "/servicos");
+
+  // O erro aparece onde a pessoa está olhando: com os blocos já abertos, o
+  // primeiro campo com problema recebe o foco e vem para a tela.
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    const invalid = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    const target = invalid?.querySelector<HTMLElement>("input") ?? invalid;
+    target?.focus({ preventScroll: true });
+    invalid?.scrollIntoView?.({ block: "center" });
+  }, [focusRequest]);
+
+  function showErrors(next: FieldErrors) {
+    setErrors(next);
+    if (next.name || next.duration || next.price) setEssentialsOpen(true);
+    setOpenOptions((current) => {
+      const open = new Set(current);
+      if (next.buffers) open.add("buffers");
+      if (next.color) open.add("color");
+      return open;
+    });
+    setFocusRequest((value) => value + 1);
+  }
 
   useEffect(() => {
     if (!edit || !catalog) return;
@@ -269,8 +331,8 @@ export function ServiceForm({
           setService(found);
           setDirty(false);
           setMessage(null);
-          setPriceError(null);
-          setColorError(null);
+          setErrors({});
+          setActive(found.active);
           setCreatedServiceId(null);
           setEssentialsOpen(ESSENTIALS_OPEN_ON_EDIT);
           setOpenOptions(new Set());
@@ -311,40 +373,50 @@ export function ServiceForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setPriceError(null);
-    setColorError(null);
-    const missingPrice = priceRequiresValue(priceType) && priceCents === null;
-    if (missingPrice) {
-      setPriceError("Informe o valor ou escolha sob consulta / sem preço.");
+    // A validação é daqui, não a do navegador (`noValidate`): com o campo
+    // errado num bloco fechado, o navegador barrava o envio sem mostrar nada
+    // (revisão de 2026-12-25).
+    const form = event.currentTarget;
+    const found: FieldErrors = {
+      buffers:
+        hasUnreadableNumber(form, "bufferBefore") ||
+        hasUnreadableNumber(form, "bufferAfter")
+          ? BUFFER_MESSAGE
+          : (bufferProblem(buffers.bufferBefore) ??
+            bufferProblem(buffers.bufferAfter)),
+      // Decisão de 2026-10-12: a cor é obrigatória na criação manual e não
+      // pode ser removida na edição. Sem pré-seleção: a pessoa escolhe.
+      color: color === "" ? COLOR_REQUIRED_MESSAGE : null,
+      duration: hasUnreadableNumber(form, "duration")
+        ? DURATION_MESSAGE
+        : durationProblem(durationValue),
+      name: name.trim() === "" ? NAME_REQUIRED_MESSAGE : null,
+      price: !priceRequiresValue(priceType)
+        ? null
+        : priceCents === null
+          ? PRICE_REQUIRED_MESSAGE
+          : priceProblem(priceCents),
+    };
+    if (color === "" || Object.values(found).some(Boolean)) {
+      showErrors(found);
+      return;
     }
-    // Decisão de 2026-10-12: a cor é obrigatória na criação manual e não
-    // pode ser removida na edição. Sem pré-seleção: a pessoa escolhe.
-    if (color === "") {
-      setColorError(COLOR_REQUIRED_MESSAGE);
-      setOpenOptions((current) => new Set(current).add("color"));
-    }
-    if (missingPrice || color === "") return;
+    setErrors({});
     setBusy(true);
     setMessage(null);
     try {
-      const duration = formText(data, "duration");
       const buffersBefore = buffers.bufferBefore.trim();
       const buffersAfter = buffers.bufferAfter.trim();
       const recurrence = recurrenceValue.trim();
       const trimmedDescription = description.trim();
       const input = {
-        active: reviewMode
-          ? (service?.active ?? true)
-          : edit
-            ? data.get("active") === "on"
-            : true,
+        active: edit ? active : true,
         bufferAfterMinutes: buffersAfter === "" ? 0 : Number(buffersAfter),
         bufferBeforeMinutes: buffersBefore === "" ? 0 : Number(buffersBefore),
         ...(isHexColor(color) ? { colorHex: color } : { colorToken: color }),
         description: trimmedDescription === "" ? null : trimmedDescription,
-        durationMinutes: duration === "" ? null : Number(duration),
-        name: formText(data, "name"),
+        durationMinutes: durationValue === "" ? null : Number(durationValue),
+        name: name.trim(),
         price: priceRequiresValue(priceType) ? (priceCents ?? 0) / 100 : null,
         priceType,
         recurrenceIntervalDays: recurrence === "" ? null : Number(recurrence),
@@ -373,27 +445,39 @@ export function ServiceForm({
           return;
         }
       }
-      showToast(existingId ? "Serviço salvo." : "Serviço criado.");
-      router.replace("/servicos");
+      showToast(
+        savedService.needsReview
+          ? "Serviço salvo. Falta a duração para a IA oferecer."
+          : existingId
+            ? "Serviço salvo."
+            : "Serviço criado.",
+      );
+      guard.leave(() => router.replace("/servicos"));
     } catch (caught: unknown) {
-      setMessage(requestError(caught, "Não foi possível salvar o serviço."));
+      if (isServiceNameTaken(caught))
+        showErrors({ name: SERVICE_NAME_TAKEN_MESSAGE });
+      else
+        setMessage(requestError(caught, "Não foi possível salvar o serviço."));
     } finally {
       setBusy(false);
     }
   }
 
-  function incrementDuration() {
+  function changeDuration(value: string) {
     setDirty(true);
-    setDurationValue((current) =>
-      current === "" ? "5" : String(Number(current) + 5),
+    setDurationValue(value);
+    setFieldError("duration", durationProblem(value));
+  }
+
+  function incrementDuration() {
+    changeDuration(
+      durationValue === "" ? "5" : String(Number(durationValue) + 5),
     );
   }
 
   function decrementDuration() {
-    setDirty(true);
-    setDurationValue((current) =>
-      current === "" ? current : String(Math.max(5, Number(current) - 5)),
-    );
+    if (durationValue === "") return;
+    changeDuration(String(Math.max(5, Number(durationValue) - 5)));
   }
 
   const preview = formatServicePreview({
@@ -405,7 +489,7 @@ export function ServiceForm({
 
   const durationMinutes = durationValue === "" ? null : Number(durationValue);
   const durationReady =
-    /^\d+$/.test(durationValue) && Number(durationValue) > 0;
+    durationValue !== "" && durationProblem(durationValue) === null;
   const showImportPriceNote =
     service?.reviewOrigin === "IMPORT" && service.price !== null;
   const summary = [
@@ -448,12 +532,19 @@ export function ServiceForm({
     });
   }
 
-  function stepBuffer(field: BufferField, delta: number) {
+  function changeBuffer(field: BufferField, value: string) {
+    const next = { ...buffers, [field]: value };
     setDirty(true);
-    setBuffers((current) => {
-      const value = current[field] === "" ? 0 : Number(current[field]);
-      return { ...current, [field]: String(Math.max(0, value + delta)) };
-    });
+    setBuffers(next);
+    setFieldError(
+      "buffers",
+      bufferProblem(next.bufferBefore) ?? bufferProblem(next.bufferAfter),
+    );
+  }
+
+  function stepBuffer(field: BufferField, delta: number) {
+    const value = Number(buffers[field] || "0");
+    changeBuffer(field, String(Math.max(0, value + delta)));
   }
 
   // Sem o catálogo não há o que editar: a falha da lista é a falha da tela.
@@ -506,6 +597,7 @@ export function ServiceForm({
           ? "service-price-help service-price-import-note"
           : "service-price-help"
       }
+      aria-invalid={priceError ? true : undefined}
       aria-label={priceType === "STARTING_AT" ? "Valor inicial" : "Preço"}
       className="input"
       defaultValueCents={priceCents}
@@ -514,14 +606,14 @@ export function ServiceForm({
       onValueChange={(value) => {
         setDirty(true);
         setPriceCents(value);
-        setPriceError(null);
+        setPriceError(priceProblem(value));
       }}
       placeholder={reviewMode ? "0,00" : "R$ 0,00"}
     />
   );
   const priceHelp = (
     <span
-      className={priceError ? "field-help" : "sr-only"}
+      className={priceError ? "field-help is-error" : "sr-only"}
       id="service-price-help"
       role={priceError ? "alert" : undefined}
     >
@@ -662,6 +754,7 @@ export function ServiceForm({
           summary={summary}
           onClose={closePicker}
           onPick={(picked: HexColor) => {
+            setDirty(true);
             setColor(picked);
             setColorError(null);
             setPickerOpen(false);
@@ -669,6 +762,48 @@ export function ServiceForm({
         />
       )}
     </OptionRow>
+  );
+
+  const nameError = errors.name ? (
+    <span className="field-help is-error" id="service-name-error" role="alert">
+      {errors.name}
+    </span>
+  ) : null;
+  const nameErrorProps = errors.name
+    ? { "aria-describedby": "service-name-error", "aria-invalid": true }
+    : {};
+  const durationError = errors.duration ? (
+    <span
+      className="field-help is-error"
+      id="service-duration-error"
+      role="alert"
+    >
+      {errors.duration}
+    </span>
+  ) : null;
+  const saveError = message ? (
+    // Junto do botão, na faixa que fica à vista: no fim do conteúdo, a
+    // mensagem ficava abaixo da tela do celular (revisão de 2026-12-25).
+    <div className="directory-inline-error" role="alert">
+      {message}
+    </div>
+  ) : null;
+  const activeOption = (
+    <label className="check service-active-option">
+      <input
+        checked={active}
+        name="active"
+        type="checkbox"
+        onChange={(event) => setActive(event.target.checked)}
+      />
+      <span className="check-box" />
+      <span className="service-active-copy">
+        <span className="service-option-title">Serviço ativo</span>
+        <span className="service-option-note">
+          A IA oferece e você vê nas opções de agendamento
+        </span>
+      </span>
+    </label>
   );
 
   const barTitle = edit ? (service?.name ?? "Editar serviço") : "Novo serviço";
@@ -690,6 +825,8 @@ export function ServiceForm({
         backLabel="Voltar para serviços"
         hideBackWide={reviewMode}
         subtitle={edit && dirty ? "alterações não salvas" : undefined}
+        // Arrastar da borda não passa pela confirmação de saída.
+        swipeBack={reviewMode && !dirty}
         title={barTitle}
       />
       <div className="service-form-body">
@@ -728,6 +865,8 @@ export function ServiceForm({
           <form
             className="directory-form-card service-form-review"
             key={service?.id ?? "new"}
+            noValidate
+            ref={formRef}
             onChange={() => setDirty(true)}
             onSubmit={(event) => void submit(event)}
           >
@@ -758,7 +897,7 @@ export function ServiceForm({
                   </span>
                 </div>
               </div>
-              <label className="field">
+              <label className={clsx("field", errors.name && "field-error")}>
                 <span className="service-field-label">Nome</span>
                 <input
                   className="input"
@@ -766,10 +905,20 @@ export function ServiceForm({
                   name="name"
                   required
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    setFieldError("name", null);
+                  }}
+                  {...nameErrorProps}
                 />
+                {nameError}
               </label>
-              <div className="field service-duration-field">
+              <div
+                className={clsx(
+                  "field service-duration-field",
+                  errors.duration && "field-error",
+                )}
+              >
                 <label
                   className="service-field-label service-review-duration-label"
                   htmlFor="service-duration"
@@ -788,6 +937,10 @@ export function ServiceForm({
                     </button>
                     <span className="service-duration-value">
                       <input
+                        aria-describedby={
+                          errors.duration ? "service-duration-error" : undefined
+                        }
+                        aria-invalid={errors.duration ? true : undefined}
                         aria-label="Duração (minutos)"
                         autoFocus
                         className="service-duration-input"
@@ -798,9 +951,7 @@ export function ServiceForm({
                         step={1}
                         type="number"
                         value={durationValue}
-                        onChange={(event) =>
-                          setDurationValue(event.target.value)
-                        }
+                        onChange={(event) => changeDuration(event.target.value)}
                       />
                       <span
                         aria-hidden="true"
@@ -829,16 +980,14 @@ export function ServiceForm({
                         className="btn btn-tertiary service-duration-shortcut"
                         key={minutes}
                         type="button"
-                        onClick={() => {
-                          setDirty(true);
-                          setDurationValue(String(minutes));
-                        }}
+                        onClick={() => changeDuration(String(minutes))}
                       >
                         {minutes}
                       </button>
                     ))}
                   </span>
                 </div>
+                {durationError}
               </div>
               <fieldset className="directory-fieldset service-price-field">
                 <legend>Preço</legend>
@@ -878,14 +1027,11 @@ export function ServiceForm({
               <h2 className="sr-only">Mais opções</h2>
               <div className="service-options service-review-options">
                 {colorOption}
+                {service && !service.active && activeOption}
               </div>
             </div>
-            {message && (
-              <div className="directory-inline-error" role="alert">
-                {message}
-              </div>
-            )}
             <div className="directory-form-footer service-form-cta is-review">
+              {saveError}
               <button
                 aria-describedby={
                   durationReady ? undefined : "service-review-cta-help"
@@ -894,7 +1040,11 @@ export function ServiceForm({
                 disabled={busy || !durationReady}
                 type="submit"
               >
-                {busy ? "Salvando..." : "Salvar e liberar para a IA"}
+                {busy
+                  ? "Salvando..."
+                  : active
+                    ? "Salvar e liberar para a IA"
+                    : "Salvar alterações"}
               </button>
               {!durationReady && (
                 <span
@@ -914,6 +1064,8 @@ export function ServiceForm({
                 : "directory-form-card service-form-split"
             }
             key={service?.id ?? "new"}
+            noValidate
+            ref={formRef}
             onChange={() => setDirty(true)}
             onSubmit={(event) => void submit(event)}
           >
@@ -936,7 +1088,9 @@ export function ServiceForm({
               hidden={edit && !essentialsOpen}
               id="service-essentials"
             >
-              <label className="field is-wide">
+              <label
+                className={clsx("field is-wide", errors.name && "field-error")}
+              >
                 <span className="service-field-label">Nome</span>
                 <input
                   className="input"
@@ -944,11 +1098,21 @@ export function ServiceForm({
                   name="name"
                   required
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    setFieldError("name", null);
+                  }}
+                  {...nameErrorProps}
                 />
+                {nameError}
               </label>
               <div className="service-duration-price">
-                <div className="field service-duration-field">
+                <div
+                  className={clsx(
+                    "field service-duration-field",
+                    errors.duration && "field-error",
+                  )}
+                >
                   <label
                     className="service-field-label"
                     htmlFor="service-duration"
@@ -967,7 +1131,12 @@ export function ServiceForm({
                       </button>
                       <span className="service-duration-value">
                         <input
-                          aria-describedby="service-duration-help"
+                          aria-describedby={
+                            errors.duration
+                              ? "service-duration-error"
+                              : "service-duration-help"
+                          }
+                          aria-invalid={errors.duration ? true : undefined}
                           aria-label="Duração (minutos)"
                           className="service-duration-input"
                           id="service-duration"
@@ -978,7 +1147,7 @@ export function ServiceForm({
                           type="number"
                           value={durationValue}
                           onChange={(event) =>
-                            setDurationValue(event.target.value)
+                            changeDuration(event.target.value)
                           }
                         />
                         <span
@@ -1009,10 +1178,7 @@ export function ServiceForm({
                             className="btn btn-tertiary service-duration-shortcut"
                             key={minutes}
                             type="button"
-                            onClick={() => {
-                              setDirty(true);
-                              setDurationValue(String(minutes));
-                            }}
+                            onClick={() => changeDuration(String(minutes))}
                           >
                             {minutes}
                           </button>
@@ -1020,6 +1186,12 @@ export function ServiceForm({
                       </span>
                     )}
                   </div>
+                  {durationError}
+                  {dirty && !errors.duration && durationValue === "" && (
+                    <span aria-hidden="true" className="field-help">
+                      Sem duração, a IA não oferece este serviço.
+                    </span>
+                  )}
                   <span className="sr-only" id="service-duration-help">
                     Deixe em branco quando ainda não for possível informar a
                     duração. Isso mantém o serviço pendente de revisão, em vez
@@ -1090,14 +1262,22 @@ export function ServiceForm({
                 onToggle={() => toggleOption("description")}
               >
                 <textarea
+                  aria-describedby="service-description-limit"
                   aria-label="Descrição (opcional)"
                   className="input"
-                  maxLength={2000}
+                  maxLength={DESCRIPTION_MAX_LENGTH}
                   name="description"
                   placeholder="Detalhes que ajudam a explicar o serviço."
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                 />
+                <span
+                  className="service-option-help"
+                  id="service-description-limit"
+                >
+                  A IA usa para explicar o serviço. Até{" "}
+                  {DESCRIPTION_MAX_LENGTH.toLocaleString("pt-BR")} letras.
+                </span>
               </OptionRow>
 
               <OptionRow
@@ -1131,6 +1311,7 @@ export function ServiceForm({
               </OptionRow>
 
               <OptionRow
+                error={Boolean(errors.buffers)}
                 id="buffers"
                 open={openOptions.has("buffers")}
                 title="Intervalo antes e depois"
@@ -1139,7 +1320,13 @@ export function ServiceForm({
               >
                 <div className="service-buffers">
                   {bufferFields.map((field) => (
-                    <div className="service-buffer" key={field.name}>
+                    <div
+                      className={clsx(
+                        "service-buffer",
+                        bufferProblem(buffers[field.name]) && "field-error",
+                      )}
+                      key={field.name}
+                    >
                       <span aria-hidden="true" className="service-buffer-label">
                         {field.short}
                       </span>
@@ -1153,6 +1340,14 @@ export function ServiceForm({
                           −
                         </button>
                         <input
+                          aria-describedby={
+                            errors.buffers ? "service-buffers-error" : undefined
+                          }
+                          aria-invalid={
+                            errors.buffers && bufferProblem(buffers[field.name])
+                              ? true
+                              : undefined
+                          }
                           aria-label={`${field.label} (minutos)`}
                           className="service-buffer-input"
                           min={0}
@@ -1161,10 +1356,7 @@ export function ServiceForm({
                           type="number"
                           value={buffers[field.name]}
                           onChange={(event) =>
-                            setBuffers((current) => ({
-                              ...current,
-                              [field.name]: event.target.value,
-                            }))
+                            changeBuffer(field.name, event.target.value)
                           }
                         />
                         <button
@@ -1179,6 +1371,15 @@ export function ServiceForm({
                     </div>
                   ))}
                 </div>
+                {errors.buffers && (
+                  <span
+                    className="field-help is-error"
+                    id="service-buffers-error"
+                    role="alert"
+                  >
+                    {errors.buffers}
+                  </span>
+                )}
                 <span className="service-option-note">
                   Minutos que ficam ocupados na agenda para preparar ou limpar.
                   Entre serviços do mesmo atendimento, não se somam.
@@ -1215,30 +1416,11 @@ export function ServiceForm({
                 </span>
               </OptionRow>
 
-              {edit && (
-                <label className="check service-active-option">
-                  <input
-                    defaultChecked={service?.active ?? true}
-                    name="active"
-                    type="checkbox"
-                  />
-                  <span className="check-box" />
-                  <span className="service-active-copy">
-                    <span className="service-option-title">Serviço ativo</span>
-                    <span className="service-option-note">
-                      A IA oferece e você vê nas opções de agendamento
-                    </span>
-                  </span>
-                </label>
-              )}
+              {edit && activeOption}
             </div>
 
-            {message && (
-              <div className="directory-inline-error" role="alert">
-                {message}
-              </div>
-            )}
             <div className="directory-form-footer service-form-cta">
+              {saveError}
               <button className="btn btn-primary" disabled={busy} type="submit">
                 {busy
                   ? "Salvando..."
@@ -1250,6 +1432,7 @@ export function ServiceForm({
           </form>
         )}
       </div>
+      {guard.dialog}
     </section>
   );
 
@@ -1261,9 +1444,4 @@ export function ServiceForm({
       split={wide}
     />
   );
-}
-
-function formText(data: FormData, name: string): string {
-  const value = data.get(name);
-  return typeof value === "string" ? value.trim() : "";
 }

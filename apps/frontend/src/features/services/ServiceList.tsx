@@ -22,6 +22,7 @@ import { ListDetailEmpty, ListDetailLayout } from "@/shared/layout/ListDetail";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { searchText } from "@/shared/searchText";
 import { serviceColorOf, swatchProps } from "@/shared/serviceColor";
 
 import { ServiceEmptyState } from "./ServiceEmptyState";
@@ -94,9 +95,9 @@ export function useServiceListState(enabled = true): ServiceListState {
   }, [enabled, reload]);
 
   const filtered = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("pt-BR");
+    const wanted = searchText(query);
     return (result?.items ?? []).filter((service) =>
-      service.name.toLocaleLowerCase("pt-BR").includes(normalized),
+      searchText(service.name).includes(wanted),
     );
   }, [query, result]);
 
@@ -385,10 +386,19 @@ function canAdd(state: ServiceListState): boolean {
   return state.result ? state.result.editable : true;
 }
 
+export const SERVICE_NAME_TAKEN_MESSAGE =
+  "Já existe um serviço com este nome. Use outro nome.";
+
+export function isServiceNameTaken(error: unknown): boolean {
+  return (
+    error instanceof BffHttpError &&
+    error.code === "SERVICE_NAME_ALREADY_EXISTS"
+  );
+}
+
 export function requestError(error: unknown, fallback: string): string {
   if (!(error instanceof BffHttpError)) return fallback;
   const messages: Record<string, string> = {
-    SERVICE_NAME_ALREADY_EXISTS: "Já existe um serviço com este nome.",
     NETWORK_ERROR: "Não foi possível acessar a Avenly. Confira sua conexão.",
   };
   const message = messages[error.code] ?? fallback;
@@ -481,7 +491,9 @@ function ServiceGroup({
                 {service.needsReview ? (
                   <span className="service-row-meta is-review">
                     <Icon name="alert" />
-                    {`Precisa de revisão · ${reviewReason(service)}`}
+                    {`Precisa de revisão · ${reviewReason(service)}${
+                      service.active ? "" : " · desativado"
+                    }`}
                   </span>
                 ) : (
                   <span className="service-row-meta">

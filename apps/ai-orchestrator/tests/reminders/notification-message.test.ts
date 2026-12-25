@@ -238,6 +238,18 @@ describe("notification message templates", () => {
       parts: string[];
     }> = [
       {
+        // Mil ou mais sai com o ponto: saia "R$ 1200,00" (2026-12-25).
+        style: "BALANCED",
+        overrides: { price: 1200, confirmationRequested: true },
+        parts: [
+          "Oi, Ana!",
+          "Tudo bem?",
+          "Passando para lembrar do seu atendimento de Corte na quarta-feira, 16/09, às 15h30.",
+          "Valor: R$ 1.200,00.",
+          "Você confirma sua presença? É só responder sim ou não.",
+        ],
+      },
+      {
         style: "BALANCED",
         overrides: { price: 120, confirmationRequested: true },
         parts: [

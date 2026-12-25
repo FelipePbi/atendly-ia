@@ -141,7 +141,12 @@ export function ServiceColorPicker({
       open={open}
       title={`Outra cor para ${serviceName || "o serviço"}`}
     >
-      <div className="service-picker">
+      <div
+        className="service-picker"
+        // Como nas outras folhas: o rascunho da cor só conta como alteração do
+        // formulário quando volta por "Usar esta cor".
+        onChange={(event) => event.stopPropagation()}
+      >
         <div
           aria-label="Tom da cor"
           aria-valuemax={100}
@@ -295,8 +300,8 @@ export function ServiceColorPicker({
           </span>
         </div>
         <p className="service-picker-note">
-          Tons médios ficam mais legíveis sobre o papel. Se a cor for clara
-          demais, escurecemos um pouco o traço para manter o contraste.
+          Tons médios ficam mais legíveis. Se a cor for clara ou escura demais,
+          ajustamos um pouco o traço para manter o contraste.
         </p>
         <button
           className="btn btn-primary service-picker-use"

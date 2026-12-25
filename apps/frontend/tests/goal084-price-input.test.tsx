@@ -7,7 +7,7 @@
  * em reais que já gravavam.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -322,5 +322,39 @@ describe("4. onboarding, etapa do preço do primeiro serviço", () => {
         },
       }),
     );
+  });
+});
+
+describe("5. chegar ao campo pelo teclado", () => {
+  // Revisão de 2026-12-25: a troca de "R$ 130,00" por "130" no foco desfazia a
+  // seleção do Tab, e digitar 200 gravava R$ 130.200.
+  test("digitar substitui o valor que estava no campo", async () => {
+    const onValueChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <CurrencyInput
+        aria-label="Preço"
+        defaultValueCents={13000}
+        onValueChange={onValueChange}
+      />,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>("Preço");
+    act(() => input.focus());
+
+    expect(input).toHaveValue("130");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3]);
+    await user.keyboard("200");
+    expect(input).toHaveValue("200");
+    expect(onValueChange).toHaveBeenLastCalledWith(20000);
+  });
+
+  test("depois da primeira tecla o cursor não volta a selecionar tudo", async () => {
+    const user = userEvent.setup();
+    render(<CurrencyInput aria-label="Preço" />);
+    const input = screen.getByLabelText<HTMLInputElement>("Preço");
+    act(() => input.focus());
+
+    await user.keyboard("1.200,5");
+    expect(input).toHaveValue("1.200,5");
   });
 });

@@ -57,6 +57,7 @@ const serviceSchema = z.object({
   priceType: priceTypeSchema,
   price: z.number().nullable(),
   active: z.boolean(),
+  description: z.string().nullable().optional(),
   colorId: z.number().nullable().optional(),
   // Obrigatorio e nulavel (Goal012, residuo do review011): o Scheduling
   // sempre declara o campo, nulo quando o servico nao tem intervalo de
@@ -1177,6 +1178,7 @@ function toService(
     duration: service.durationMinutes,
     priceType: service.priceType,
     price: service.price,
+    ...(service.description ? { description: service.description } : {}),
     colorId: service.colorId ?? null,
     recurrenceIntervalDays: service.recurrenceIntervalDays ?? null,
   };

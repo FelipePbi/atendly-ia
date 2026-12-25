@@ -42,6 +42,7 @@ import {
   namesAnyDay,
   periodSaid,
   priceText,
+  reais,
   saysOnlyTime,
   serviceMismatch,
   spelledOut,
@@ -595,7 +596,7 @@ export class AssistantToolRegistry {
         {
           name: "list_services",
           description:
-            "Lista servicos reais da fonte oficial do tenant via Scheduling Service. Use includePrices true sempre que a cliente perguntar valor ou preco; sem isso o resultado nao traz preco.",
+            "Lista servicos reais da fonte oficial do tenant via Scheduling Service. Use includePrices true sempre que a cliente perguntar valor ou preco; sem isso o resultado nao traz preco. description, quando presente, e o que a profissional escreveu sobre o servico: use para explicar o que e e como e feito.",
           schema: listServicesSchema,
         },
       ),
@@ -647,7 +648,7 @@ export class AssistantToolRegistry {
         {
           name: "list_services",
           description:
-            "Lista servicos reais da fonte oficial do tenant via Scheduling Service. Use includePrices true sempre que a cliente perguntar valor ou preco; sem isso o resultado nao traz preco. recurrenceIntervalDays, quando presente, e o intervalo em dias que permite OFERECER recorrencia para esse servico; oferecer nunca cria a serie sozinho, que continua exigindo prepare_recurring_appointments e confirm_recurring_appointments. Quando recurrenceIntervalDays for nulo, o servico nao tem cadencia cadastrada e nenhum intervalo deve ser inventado.",
+            "Lista servicos reais da fonte oficial do tenant via Scheduling Service. Use includePrices true sempre que a cliente perguntar valor ou preco; sem isso o resultado nao traz preco. description, quando presente, e o que a profissional escreveu sobre o servico: use para explicar o que e e como e feito. recurrenceIntervalDays, quando presente, e o intervalo em dias que permite OFERECER recorrencia para esse servico; oferecer nunca cria a serie sozinho, que continua exigindo prepare_recurring_appointments e confirm_recurring_appointments. Quando recurrenceIntervalDays for nulo, o servico nao tem cadencia cadastrada e nenhum intervalo deve ser inventado.",
           schema: listServicesSchema,
         },
       ),
@@ -960,6 +961,10 @@ export class AssistantToolRegistry {
         service.priceType === "NOT_INFORMED"
           ? { priceText: priceText(service) }
           : {}),
+        // O que a profissional escreveu para explicar o servico. Ate a revisao
+        // de 2026-12-25 o texto ficava so no formulario, e a IA dizia nao
+        // saber como o servico e feito.
+        ...(service.description ? { description: service.description } : {}),
         colorId: service.colorId,
         // Sempre presente, como `priceType`: nulo e informacao (nao ha
         // cadencia cadastrada), nao ausencia de dado. A IA so pode oferecer
@@ -3535,9 +3540,9 @@ function priceCommentText(
   services: ServiceSummary[],
   total: AgreementTotal,
 ): string {
-  if (total.type === "FIXED") return `Total: R$ ${(total.amount ?? 0).toFixed(2)}.`;
+  if (total.type === "FIXED") return `Total: ${reais(total.amount ?? 0)}.`;
   if (total.type === "STARTING_AT") {
-    return `A partir de R$ ${(total.amount ?? 0).toFixed(2)}.`;
+    return `A partir de ${reais(total.amount ?? 0)}.`;
   }
   const hasOnRequest = services.some(
     (service) => service.priceType === "ON_REQUEST",

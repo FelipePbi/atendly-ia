@@ -12,6 +12,8 @@ export interface SchedulingServiceDefinition {
   duration: number;
   priceType: SchedulingPriceType;
   price: number | null;
+  /** O que a profissional escreveu para explicar o servico; ausente sem texto. */
+  description?: string;
   colorId: number | null;
   /**
    * Intervalo de referencia para recorrencia (Goal007), em dias. Nulo quando

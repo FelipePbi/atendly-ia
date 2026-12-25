@@ -167,6 +167,33 @@ export function legibleSwatch(hex: string): HexColor {
   return darkenUntil(hex, PAPER, 2.2);
 }
 
+/** Clareia mantendo o tom: primeiro o brilho, depois a saturação. */
+function lightenUntil(hex: string, against: string, ratio: number): HexColor {
+  const hsv = rgbToHsv(hexToRgb(hex));
+  let current = hex.toLowerCase() as HexColor;
+  while (
+    contrastRatio(current, against) < ratio &&
+    (hsv.v < 1 || hsv.s > 0)
+  ) {
+    if (hsv.v < 1) hsv.v = Math.min(1, hsv.v + 0.04);
+    else hsv.s = Math.max(0, hsv.s - 0.04);
+    current = rgbToHex(hsvToRgb(hsv));
+  }
+  return current;
+}
+
+/** Cartão do tema escuro (`--at-color-surface` de themes.css). */
+const DARK_SURFACE = "#1e1b18";
+
+/**
+ * O mesmo traço no tema escuro: ali quem some é a cor escura. Um azul-marinho
+ * ficava com 1,1:1 contra o fundo, e a barra do serviço desaparecia da Agenda
+ * (revisão de 2026-12-25).
+ */
+export function legibleSwatchOnDark(hex: string): HexColor {
+  return lightenUntil(hex, DARK_SURFACE, 2.2);
+}
+
 // --- pintura ----------------------------------------------------------------
 
 type SwatchProps = {
@@ -177,7 +204,8 @@ type SwatchProps = {
 /**
  * Atributos que pintam a cor de um serviço. Token vira `data-color` (as
  * regras de `avenly-services.css` dão o `--swatch`); hex vira
- * `data-color="CUSTOM"` com o traço legível em `--swatch-custom`. O cartão
+ * `data-color="CUSTOM"` com o traço legível em `--swatch-custom` e o do tema
+ * escuro em `--swatch-custom-dark`. O cartão
  * pintado da Semana usa a mesma cor (2026-10-18: escurecer para o nome branco
  * transformava um rosa vivo em roxo); quem muda é a cor do nome.
  */
@@ -193,6 +221,7 @@ export function swatchProps(
     style: {
       ...style,
       ["--swatch-custom" as string]: legibleSwatch(color),
+      ["--swatch-custom-dark" as string]: legibleSwatchOnDark(color),
     },
   };
 }

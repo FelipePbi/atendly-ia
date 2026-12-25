@@ -273,7 +273,9 @@ describe("§4.6 a frase 'A IA responde' por tipo de preço", () => {
       screen.getByText("A IA responde: “Manicure custa a partir de R$ 55 e leva 40 min.”"),
     ).toBeVisible();
 
-    await typePrice(user, "0");
+    // Entrar de novo no campo seleciona o valor (revisão de 2026-12-25): o que
+    // se digita substitui os 55, não entra depois deles.
+    await typePrice(user, "550");
     expect(
       screen.getByText(
         "A IA responde: “Manicure custa a partir de R$ 550 e leva 40 min.”",

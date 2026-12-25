@@ -875,7 +875,8 @@ const ENGLISH_DAYS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\btue(?:s(?:day)?)?\b/giu, "terça"],
   [/\bwed(?:nesday)?\b/giu, "quarta"],
   [/\bthu(?:r?s?(?:day)?)?\b/giu, "quinta"],
-  [/\bfri(?:day)?\b/giu, "sexta"],
+  // "Black Friday" é nome de promoção, não tropeço.
+  [/(?<!\bblack )\bfri(?:day)?\b/giu, "sexta"],
   [/\bsat(?:urday)?\b/giu, "sábado"],
   [/\bsunday\b/giu, "domingo"],
 ];

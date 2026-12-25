@@ -557,6 +557,9 @@ describe("o que a IA escreveu", () => {
     expect(fixSlips("Tues a sexta, das 9h às 18h")).toBe(
       "Terça a sexta, das 9h às 18h",
     );
+    expect(fixSlips("A promoção de Black Friday vai até sexta.")).toBe(
+      "A promoção de Black Friday vai até sexta.",
+    );
     expect(fixSlips("aos sábado das 9h às 14h")).toBe(
       "aos sábados das 9h às 14h",
     );

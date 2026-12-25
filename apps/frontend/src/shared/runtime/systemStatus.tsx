@@ -93,7 +93,7 @@ export function aiCardView(ai: StatusView, whatsapp: StatusView): AiCardView {
       return {
         action: null,
         support: null,
-        title: "IA não confirmado",
+        title: "IA não confirmada",
         tone: "neutral",
       };
     case "active":
@@ -140,6 +140,13 @@ export function accountDeletionDaysRemaining(
 }
 
 const REVALIDATE_MS = 45_000;
+/**
+ * Quantas leituras seguidas precisam falhar para a tela dizer que não sabe.
+ * Com uma só — o celular voltando sem rede —, o Início afirmava "IA
+ * indisponível" e pedia para conectar um WhatsApp conectado (revisão de
+ * 2026-12-25). Até lá vale a última resposta do servidor.
+ */
+const FAILURES_TO_DOUBT = 3;
 
 export type UseSystemStatusResult = {
   accountDeletion: SystemStatus["accountDeletion"] | null;
@@ -173,6 +180,7 @@ function useSystemStatusPolling(): UseSystemStatusResult {
 
   useEffect(() => {
     let cancelled = false;
+    let failures = 0;
     const controller = new AbortController();
 
     function load() {
@@ -182,12 +190,18 @@ function useSystemStatusPolling(): UseSystemStatusResult {
         .get(controller.signal)
         .then((result) => {
           if (cancelled) return;
+          failures = 0;
           setData(result);
           setPhase("loaded");
         })
         .catch(() => {
           if (cancelled || controller.signal.aborted) return;
-          setPhase("error");
+          failures += 1;
+          setPhase((current) =>
+            current === "loaded" && failures < FAILURES_TO_DOUBT
+              ? current
+              : "error",
+          );
         });
 
       services.notifications

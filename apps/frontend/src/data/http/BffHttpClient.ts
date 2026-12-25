@@ -1,6 +1,8 @@
 import { findPublicApiRoute } from "@avenly-ia/public-api-contract";
 import { z } from "zod";
 
+import { shownMessage } from "./shownMessage";
+
 const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.string().min(1),
@@ -341,7 +343,10 @@ export class BffHttpClient {
         throw new BffHttpError({
           code: parsedError.data.error.code,
           details: parsedError.data.error.details,
-          message: parsedError.data.error.message,
+          message: shownMessage(
+            response.status,
+            parsedError.data.error.message,
+          ),
           requestId: parsedError.data.requestId,
           status: response.status,
         });
@@ -350,7 +355,7 @@ export class BffHttpClient {
       throw new BffHttpError({
         code: "HTTP_ERROR",
         details: payload,
-        message: response.statusText || "A requisição falhou.",
+        message: shownMessage(response.status, response.statusText),
         requestId: responseRequestId,
         status: response.status,
       });
@@ -437,7 +442,10 @@ export class BffHttpClient {
         throw new BffHttpError({
           code: parsedError.data.error.code,
           details: parsedError.data.error.details,
-          message: parsedError.data.error.message,
+          message: shownMessage(
+            response.status,
+            parsedError.data.error.message,
+          ),
           requestId: parsedError.data.requestId,
           status: response.status,
         });
@@ -446,7 +454,7 @@ export class BffHttpClient {
       throw new BffHttpError({
         code: "HTTP_ERROR",
         details: payload,
-        message: response.statusText || "A requisição falhou.",
+        message: shownMessage(response.status, response.statusText),
         requestId: responseRequestId,
         status: response.status,
       });

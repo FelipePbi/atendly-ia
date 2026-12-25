@@ -167,7 +167,7 @@ const AI_COPY: Record<StatusView, string> = {
   loading: "Verificando IA",
   off: "IA desligada",
   pending: "IA em ativação",
-  unknown: "IA não confirmado",
+  unknown: "IA não confirmada",
 };
 const AI_TONE: Record<StatusView, string> = {
   active: "active",

@@ -100,6 +100,7 @@ const conversationSchema = z.object({
   status: z.enum(["ACTIVE", "HUMAN_HANDOFF", "CLOSED"]),
   humanHandoff: z.boolean(),
   handoffReason: z.string().nullable(),
+  handoffAt: z.string().nullable().optional(),
   lastMessage: messageSchema.nullable(),
   unreadCount: z.number().int().nonnegative(),
   updatedAt: z.string(),

@@ -1694,20 +1694,25 @@ export async function registerInternalRoutes(
     const startOfDay = startOfTodayInTimeZone(timezone);
     const startOfWeek = startOfWeekInTimeZone(timezone);
     const [
-      attention,
-      attentionCount,
+      waiting,
       confirmedAppointmentCallsThisWeek,
       aiRuns,
       takeoversThisWeek,
     ] = await Promise.all([
+      // So quem ainda espera: a conversa que a profissional assumiu tem a
+      // sessao em atendimento humano. Antes entravam todas, as 5 mais recentes
+      // tomavam o lugar de quem esperava, e o aviso sumia do Inicio
+      // (revisao de 2026-12-25).
       prisma.conversation.findMany({
-        where: { tenantId, status: "HUMAN_HANDOFF", humanHandoff: true },
+        where: {
+          tenantId,
+          status: "HUMAN_HANDOFF",
+          humanHandoff: true,
+          sessions: { some: { endedAt: null, humanHandling: false } },
+          handoffs: { none: { status: "OPEN", reason: "OWNER_TAKEOVER" } },
+          NOT: { contact: { is: { ignored: true } } },
+        },
         include: conversationInclude,
-        orderBy: { updatedAt: "desc" },
-        take: 5,
-      }),
-      prisma.conversation.count({
-        where: { tenantId, status: "HUMAN_HANDOFF", humanHandoff: true },
       }),
       // Uma so consulta desde o inicio da semana; hoje e um subconjunto dela,
       // filtrado em memoria (nunca uma segunda ida ao banco so para o dia).
@@ -1743,6 +1748,12 @@ export async function registerInternalRoutes(
         select: { conversationId: true },
       }),
     ]);
+    // Quem espera ha mais tempo primeiro.
+    const waitingSince = (conversation: (typeof waiting)[number]): number =>
+      (conversation.handoffs[0]?.createdAt ?? conversation.updatedAt).getTime();
+    const attention = [...waiting]
+      .sort((a, b) => waitingSince(a) - waitingSince(b))
+      .slice(0, 5);
     // Dead-letter visivel como atencao. Nao existe endpoint de reenvio em
     // massa: retomar um evento parado e decisao explicita, evento a evento.
     const inboxDeadLetters = await inbox.countDeadLetters(tenantId);
@@ -1754,7 +1765,7 @@ export async function registerInternalRoutes(
       );
     return internalData(request, {
       conversationsNeedingAttention: attention.map(conversationDto),
-      conversationsNeedingAttentionCount: attentionCount,
+      conversationsNeedingAttentionCount: waiting.length,
       inboxDeadLetters,
       aiAppointmentsToday: countConfirmedAppointments(
         confirmedAppointmentCallsToday,
@@ -2093,7 +2104,7 @@ interface ConversationDtoInput {
   humanHandoff: boolean;
   updatedAt: Date;
   contentExpiredThrough?: Date | null;
-  handoffs: Array<{ reason: string }>;
+  handoffs: Array<{ reason: string; createdAt?: Date }>;
   messages: Array<{
     id: string;
     direction: "INBOUND" | "OUTBOUND";
@@ -2145,6 +2156,7 @@ function conversationDto(
     status: conversation.status,
     humanHandoff: conversation.humanHandoff,
     handoffReason: conversation.handoffs[0]?.reason ?? null,
+    handoffAt: conversation.handoffs[0]?.createdAt?.toISOString() ?? null,
     lastMessage: conversation.messages[0]
       ? messageDto(conversation.messages[0])
       : null,

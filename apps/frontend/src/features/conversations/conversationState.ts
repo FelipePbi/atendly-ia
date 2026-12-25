@@ -156,6 +156,40 @@ export function needsAttention(state: ConversationState): boolean {
 }
 
 /**
+ * Os motivos que a IA pode gravar (`apps/ai-orchestrator/src/modules/prompts/
+ * handoff.ts`), ditos como continuação do nome da pessoa: "Daniela pediu para
+ * falar com você". Sem isto a tela mostrava "human_requested" (revisão de
+ * 2026-12-25).
+ */
+const REASON_LABELS: Record<string, string> = {
+  complaint_or_sensitive: "trouxe uma reclamação ou assunto delicado",
+  discount: "pediu desconto ou condição especial",
+  human_requested: "pediu para falar com você",
+  low_confidence: "precisa de uma resposta sua",
+  manual_handoff: "precisa de uma resposta sua",
+  personal_contact: "parece ser contato pessoal",
+  spam: "parece ser spam",
+  supplier_or_partner: "parece ser fornecedor ou parceiro",
+};
+
+/**
+ * O motivo curto: a frase do código conhecido ou o texto que a IA escreveu.
+ * Código que a tela não conhece não aparece.
+ */
+export function handoffReasonLabel(reason: string | null): string | null {
+  const value = reason?.trim();
+  if (!value) return null;
+  const label = REASON_LABELS[value.toLocaleLowerCase("pt-BR")];
+  if (label) return label;
+  return /^[a-z0-9]+(_[a-z0-9]+)+$/iu.test(value) ? null : value;
+}
+
+/** Desde quando a pessoa espera: a hora em que a conversa foi passada. */
+export function waitingSince(conversation: Conversation): string {
+  return conversation.handoffAt ?? conversation.updatedAt;
+}
+
+/**
  * O motivo do handoff em português. O pipeline grava marcadores internos
  * (`OWNER_TAKEOVER`, `erro: …`); a tela diz por que a conversa caiu no colo da
  * profissional sem devolver jargão para ela.
@@ -174,7 +208,10 @@ export function handoffReasonCopy(reason: string | null): string | null {
   if (isInstabilityReason(value)) {
     return "A IA não conseguiu concluir a resposta e chamou você.";
   }
-  return `A IA passou a conversa para você: ${value}`;
+  const label = handoffReasonLabel(value);
+  return label
+    ? `A IA passou a conversa para você: ${label}`
+    : "A IA passou a conversa para você.";
 }
 
 /**

@@ -1,7 +1,7 @@
 import { BffHttpError, type Conversation } from "@/data";
 import { extractPhoneDigits, formatBrazilianPhone } from "@/shared/phone";
 
-import { handoffReasonCopy } from "./conversationState";
+import { handoffReasonCopy, handoffReasonLabel } from "./conversationState";
 
 /** Nome da pessoa quando o contato já tem um; telefone formatado quando não. */
 export function conversationLabel(conversation: Conversation): string {
@@ -126,7 +126,7 @@ export function waitingReasonLabel(reason: string | null): string | null {
   if (normalized.includes("suportada")) {
     return "enviou algo que a IA não trata";
   }
-  return value;
+  return handoffReasonLabel(value);
 }
 
 /**

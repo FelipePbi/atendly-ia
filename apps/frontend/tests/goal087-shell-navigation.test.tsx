@@ -258,7 +258,7 @@ describe("Goal087 prova 2: o cartão da IA", () => {
   test.each<[AiState, string]>([
     ["OFF", "IA desligada"],
     ["PENDING", "IA em ativação"],
-    ["UNKNOWN", "IA não confirmado"],
+    ["UNKNOWN", "IA não confirmada"],
   ])("com a IA em %s, mostra %s e nenhum Pausar", async (state, copy) => {
     statusGet.mockResolvedValue(statusFixture(state));
     const { container } = renderShell();

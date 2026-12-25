@@ -7368,6 +7368,11 @@ main#main-content:focus-visible {
   flex-direction: column;
   gap: 8px;
 }
+.pendency-more {
+  margin-top: 4px;
+  padding: 10px 0;
+  display: inline-block;
+}
 .pendency-row {
   padding: 14px 16px;
   border-radius: 14px;

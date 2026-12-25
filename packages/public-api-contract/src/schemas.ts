@@ -838,6 +838,9 @@ export const conversationSchema = z.object({
   status: z.enum(["ACTIVE", "HUMAN_HANDOFF", "CLOSED"]),
   humanHandoff: z.boolean(),
   handoffReason: z.string().nullable(),
+  // Quando a conversa foi passada para a profissional: a espera conta daqui, e
+  // não da última mensagem. Opcional: resposta anterior continua válida.
+  handoffAt: isoDateTimeSchema.nullable().optional(),
   lastMessage: messageSchema.nullable(),
   unreadCount: z.number().int().nonnegative(),
   updatedAt: isoDateTimeSchema,

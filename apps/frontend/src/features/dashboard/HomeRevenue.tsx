@@ -225,6 +225,7 @@ function Fact({
 
 function dayCount(report: RevenueReport): string {
   const total = report.billed.count + report.expected.count;
+  if (total === 0) return "nenhum atendimento";
   return `${report.billed.count} de ${total} ${total === 1 ? "atendimento" : "atendimentos"}`;
 }
 
@@ -244,10 +245,13 @@ function DayFacts({
 }) {
   const ai = aiDayFact(report);
   const confirmed = `${report.expected.count} ${report.expected.count === 1 ? "confirmado" : "confirmados"}`;
+  // Dia só com serviço sem preço fixo: a IA marcou, mas não há valor a somar.
   const aiCaption =
-    ai.share === null
+    ai.count === 0
       ? "nenhum atendimento"
-      : `${ai.share}% do dia${layout === "tablet" ? "" : ` · ${ai.count} ${ai.count === 1 ? "atendimento" : "atendimentos"}`}`;
+      : ai.share === null
+        ? `${ai.count} ${ai.count === 1 ? "atendimento" : "atendimentos"} sem preço`
+        : `${ai.share}% do dia${layout === "tablet" ? "" : ` · ${ai.count} ${ai.count === 1 ? "atendimento" : "atendimentos"}`}`;
   return (
     <dl
       className={clsx("hm-facts", layout !== "phone" && "is-wide", "hm-reveal")}
@@ -338,12 +342,16 @@ export function WeekColumns({
   );
 }
 
-/** "R$ 5.470 · +12%": o total da semana (faturado + a entrar) e a variação. */
+/**
+ * "R$ 1.335 faturados · −34%": a variação compara só o faturado, então fica ao
+ * lado dele. Ao lado do total com o a entrar parecia que um número maior tinha
+ * caído (revisão de 2026-12-25).
+ */
 function WeekTotal({ report }: { report: RevenueReport }) {
   const change = homeChange(report);
   return (
     <span className="hm-head-value">
-      <b>{homeMoney(report.billed.amount + report.expected.amount)}</b>
+      <b>{homeMoney(report.billed.amount)}</b> faturados
       {change && (
         <>
           {" · "}
@@ -424,8 +432,11 @@ export function PanelPhone({
   const [period, setPeriod] = useState<MobilePeriod>(
     () => recall<MobilePeriod>(MOBILE_PERIOD_KEY) ?? "day",
   );
-  const report = reports[period];
   if (!reports.day && !reports.week) return null;
+  // Só uma das leituras chegou: mostra a que há, em vez de uma aba vazia.
+  const both = Boolean(reports.day && reports.week);
+  const shown = both ? period : reports.day ? "day" : "week";
+  const report = reports[shown];
 
   function choose(next: MobilePeriod) {
     remember(MOBILE_PERIOD_KEY, next);
@@ -446,10 +457,12 @@ export function PanelPhone({
               ["day", "Hoje"],
               ["week", "Semana"],
             ] as const
-          ).map(([value, label]) => (
+          )
+            .filter(([value]) => both || value === shown)
+            .map(([value, label]) => (
             <button
-              aria-pressed={period === value}
-              className={clsx("hm-seg-option", period === value && "is-active")}
+              aria-pressed={shown === value}
+              className={clsx("hm-seg-option", shown === value && "is-active")}
               key={value}
               onClick={() => choose(value)}
               type="button"
@@ -460,7 +473,7 @@ export function PanelPhone({
         </div>
       </div>
 
-      {report && period === "day" && (
+      {report && shown === "day" && (
         <div className="hm-period" key="day">
           <HeroRow
             animate={animate}
@@ -468,22 +481,26 @@ export function PanelPhone({
             change={homeChange(report)}
             to={report.billed.amount}
           />
-          <div className="hm-meter-block">
-            <DayMeter report={report} />
-            <span className="hm-meter-caption">
-              <b>{homeMoney(report.billed.amount + report.expected.amount)}</b>{" "}
-              no dia, se tudo confirmar
-            </span>
-          </div>
+          {report.billed.count + report.expected.count > 0 && (
+            <div className="hm-meter-block">
+              <DayMeter report={report} />
+              <span className="hm-meter-caption">
+                <b>
+                  {homeMoney(report.billed.amount + report.expected.amount)}
+                </b>{" "}
+                no dia, se tudo confirmar
+              </span>
+            </div>
+          )}
           <DayFacts layout="phone" report={report} />
         </div>
       )}
 
-      {report && period === "week" && (
+      {report && shown === "week" && (
         <div className="hm-period" key="week">
           <HeroRow
             animate={animate}
-            caption={`faturados nesta semana · ${report.billed.count} ${report.billed.count === 1 ? "atendimento" : "atendimentos"}`}
+            caption={`faturados · ${report.billed.count} ${report.billed.count === 1 ? "atendimento" : "atendimentos"}`}
             change={homeChange(report)}
             to={report.billed.amount}
           />
@@ -585,10 +602,11 @@ export function PanelWide({
           <div className="hm-zone-head">
             <h3 className="hm-eyebrow">Hoje</h3>
             <span className="hm-zone-note">
-              {dayCount(day)}{" "}
-              {day.billed.count + day.expected.count === 1
-                ? "concluído"
-                : "concluídos"}
+              {dayCount(day)}
+              {day.billed.count + day.expected.count > 0 &&
+                (day.billed.count + day.expected.count === 1
+                  ? " concluído"
+                  : " concluídos")}
             </span>
           </div>
           <div className="hm-hero-block">
@@ -598,8 +616,16 @@ export function PanelWide({
               to={day.billed.amount}
             />
             <span className="hm-hero-caption">
-              faturado até agora ·{" "}
-              <b>{homeMoney(day.billed.amount + day.expected.amount)}</b> no dia
+              faturado até agora
+              {day.billed.count + day.expected.count > 0 && (
+                <>
+                  {" · "}
+                  <b>
+                    {homeMoney(day.billed.amount + day.expected.amount)}
+                  </b>{" "}
+                  no dia
+                </>
+              )}
               {homeChange(day) && (
                 <>
                   {" · "}

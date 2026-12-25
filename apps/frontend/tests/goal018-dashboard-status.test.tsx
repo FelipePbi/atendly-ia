@@ -13,7 +13,7 @@
  * - "teste concluído" — o quarto item do vault — não aparece: não existe
  *   produtor em camada nenhuma até o Goal018B;
  * - `PENDING` tem apresentação própria, distinta de "IA desligada" (`OFF`) e
- *   de "IA não confirmado" (`UNKNOWN`/erro);
+ *   de "IA não confirmada" (`UNKNOWN`/erro);
  * - `AppShell` e `DashboardScreen`, montados juntos como na árvore real de
  *   `/inicio`, fazem uma única chamada a `GET /v1/status` — não duas.
  */

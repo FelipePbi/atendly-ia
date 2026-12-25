@@ -192,6 +192,12 @@ async function renderHome() {
     </ShellConfigProvider>,
   );
   await screen.findByRole("heading", { level: 1 });
+  // A agenda espera o status e o faturamento por um instante (Home sem salto).
+  await vi.waitFor(() =>
+    expect(
+      utils.container.querySelector("#agenda-today, .error-state"),
+    ).not.toBeNull(),
+  );
   return utils;
 }
 

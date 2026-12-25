@@ -18,13 +18,14 @@
  * - se a leitura do faturamento falhar, só ele sai: a agenda continua.
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type {
   Appointment,
   CalendarState,
+  Conversation,
   Dashboard,
   RevenueReport,
   SystemStatus,
@@ -407,7 +408,7 @@ describe("1b · Painel do dia no celular", () => {
 
     await user.click(within(region).getByRole("button", { name: "Semana" }));
 
-    expect(text(region)).toContain("faturados nesta semana · 20 atendimentos");
+    expect(text(region)).toContain("faturados · 20 atendimentos");
     expect(text(region)).toContain(
       "+12%que a semana passada até quinta (R$ 2.410)",
     );
@@ -582,5 +583,233 @@ describe("tablet e desktop", () => {
       name: "O que a IA fez por você",
     });
     expect(text(proof)).not.toContain("Desde que você começou");
+  });
+});
+
+/** Uma conversa que a IA passou às 10:40 e que falou de novo às 13:39. */
+function waiting(overrides: Partial<Conversation> = {}): Conversation {
+  return {
+    aiPaused: false,
+    category: "COMMERCIAL",
+    categorySource: "AUTOMATIC",
+    customerId: null,
+    customerName: "Daniela Fontes",
+    externalContactId: "5511900000001",
+    handling: "AI",
+    handoffAt: "2026-10-15T13:40:00.000Z",
+    handoffReason: "human_requested",
+    humanHandoff: true,
+    id: "conv-daniela",
+    ignored: false,
+    ignoredAt: null,
+    lastMessage: null,
+    session: null,
+    status: "HUMAN_HANDOFF",
+    suggestedCategory: null,
+    unreadCount: 1,
+    updatedAt: "2026-10-15T16:39:00.000Z",
+    ...overrides,
+  };
+}
+
+function withAttention(conversations: Conversation[], count: number): Dashboard {
+  const base = dashboard();
+  if (base.ai.status !== "ok") throw new Error("fixture");
+  return {
+    ...base,
+    ai: {
+      ...base.ai,
+      data: {
+        ...base.ai.data,
+        conversationsNeedingAttention: conversations,
+        conversationsNeedingAttentionCount: count,
+      },
+    },
+  };
+}
+
+/** A pessoa volta para a aba depois de um tempo fora. */
+async function comeBack(seconds: number) {
+  vi.setSystemTime(new Date(Date.now() + seconds * 1000));
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+  });
+}
+
+describe("revisão da área logada de 2026-12-25", () => {
+  test("a pendência diz o motivo em português e conta a espera desde a passagem", async () => {
+    // A tela mostrava "human_requested", e "há 3 h" virava "agora" quando a
+    // cliente mandava outra mensagem.
+    dashboardGet.mockResolvedValue(withAttention([waiting()], 1));
+    home();
+    const block = await screen.findByRole("region", {
+      name: "Precisa da sua atenção",
+    });
+    expect(text(block)).toContain("Daniela Fontes pediu para falar com você");
+    expect(text(block)).toContain("Aguardando há 3 h");
+    expect(text(block)).not.toContain("human_requested");
+  });
+
+  test("com mais gente esperando do que cabe, diz quantas e leva às conversas", async () => {
+    dashboardGet.mockResolvedValue(withAttention([waiting()], 7));
+    home();
+    expect(
+      await screen.findByRole("link", {
+        name: "Ver todas as 7 conversas que aguardam você",
+      }),
+    ).toHaveAttribute("href", "/conversas");
+  });
+
+  test("volta para a aba: relê a agenda e o dinheiro", async () => {
+    // O horário que a IA marcava só aparecia ao recarregar a página.
+    home();
+    await panel();
+    expect(screen.queryByText("Nova Cliente")).toBeNull();
+    const base = dashboard();
+    if (base.scheduling.status !== "ok") throw new Error("fixture");
+    dashboardGet.mockResolvedValue({
+      ...base,
+      scheduling: {
+        ...base.scheduling,
+        data: {
+          ...base.scheduling.data,
+          todayAppointments: [
+            ...APPOINTMENTS,
+            appointment(
+              "nova",
+              "Nova Cliente",
+              "19:00",
+              "19:45",
+              "CONFIRMED",
+              90,
+              "AI",
+            ),
+          ],
+        },
+      },
+    });
+    const before = revenueGet.mock.calls.length;
+    await comeBack(120);
+    expect(await screen.findByText("Nova Cliente")).toBeVisible();
+    expect(revenueGet.mock.calls.length).toBe(before + 3);
+  });
+
+  test("uma falha do status não afirma que a IA parou nem reabre o checklist", async () => {
+    const base = dashboard();
+    if (base.scheduling.status !== "ok") throw new Error("fixture");
+    // Conta com um passo pendente: era ela que via o painel descer 461 px.
+    dashboardGet.mockResolvedValue({
+      ...base,
+      scheduling: {
+        ...base.scheduling,
+        data: {
+          ...base.scheduling.data,
+          calendar: {
+            ...base.scheduling.data.calendar,
+            capabilities: { ...CAPABILITIES, activationTestCompleted: false },
+          },
+        },
+      },
+    });
+    home();
+    expect(await screen.findByText("IA ativa")).toBeVisible();
+    statusGet.mockRejectedValue(new Error("sem rede"));
+    await comeBack(60);
+    expect(screen.getByText("IA ativa")).toBeVisible();
+    expect(screen.queryByText("Ative sua IA")).toBeNull();
+    // Falhou três vezes seguidas: aí a tela diz que não sabe, sem checklist.
+    await comeBack(60);
+    await comeBack(60);
+    expect(await screen.findByText("WhatsApp não confirmado")).toBeVisible();
+    expect(screen.queryByText("Ative sua IA")).toBeNull();
+  });
+
+  test("dia sem atendimento não fala em 0 de 0 nem em R$ 0 no dia", async () => {
+    revenueGet.mockImplementation(({ period }: { period: string }) =>
+      Promise.resolve(period === "day" ? report({}) : REPORTS[period]),
+    );
+    home();
+    const region = await panel();
+    await vi.waitFor(() =>
+      expect(text(region)).toContain("faturado hoje · nenhum atendimento"),
+    );
+    expect(text(region)).not.toContain("0 de 0");
+    expect(text(region)).not.toContain("se tudo confirmar");
+  });
+
+  test("a IA marcou só serviço sem preço: diz quantos, não 'nenhum atendimento'", async () => {
+    revenueGet.mockImplementation(({ period }: { period: string }) =>
+      Promise.resolve(
+        period === "day"
+          ? report({
+              ai: { ...NO_AI, expected: { amount: 0, count: 2 } },
+              expected: { amount: 0, count: 2, unvaluedCount: 2 },
+            })
+          : REPORTS[period],
+      ),
+    );
+    home();
+    const region = await panel();
+    await vi.waitFor(() =>
+      expect(text(region)).toContain("2 atendimentos sem preço"),
+    );
+  });
+
+  test("se só a leitura do dia falhar, o painel mostra a semana", async () => {
+    revenueGet.mockImplementation(({ period }: { period: string }) =>
+      period === "day"
+        ? Promise.reject(new Error("falhou"))
+        : Promise.resolve(REPORTS[period]),
+    );
+    home();
+    const region = await panel();
+    await vi.waitFor(() =>
+      expect(text(region)).toContain("faturados · 20 atendimentos"),
+    );
+    expect(within(region).queryByRole("button", { name: "Hoje" })).toBeNull();
+  });
+
+  test("a variação da semana fica ao lado do faturado, que é o que ela compara", async () => {
+    // "R$ 2.125 · −34%": o total, maior que o da semana passada, parecia cair.
+    stubViewport(1440);
+    home();
+    const region = await panel();
+    await vi.waitFor(() =>
+      expect(text(region)).toContain("R$ 2.700 faturados · +12%"),
+    );
+    expect(text(region)).not.toContain("R$ 5.470 · +12%");
+  });
+
+  test("quem faltou aparece sem valor na agenda que fatura", async () => {
+    const base = dashboard();
+    if (base.scheduling.status !== "ok") throw new Error("fixture");
+    dashboardGet.mockResolvedValue({
+      ...base,
+      scheduling: {
+        ...base.scheduling,
+        data: {
+          ...base.scheduling.data,
+          todayAppointments: [
+            appointment(
+              "falta",
+              "Paula Faltou",
+              "10:00",
+              "10:45",
+              "NO_SHOW",
+              45,
+            ),
+          ],
+        },
+      },
+    });
+    const user = userEvent.setup();
+    home();
+    await panel();
+    await user.click(
+      screen.getByRole("button", { name: "Faturamento na agenda" }),
+    );
+    const row = await screen.findByRole("link", { name: /Paula Faltou/ });
+    expect(text(row)).not.toContain("R$ 45");
   });
 });

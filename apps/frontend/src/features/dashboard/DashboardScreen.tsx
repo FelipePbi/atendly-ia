@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -32,8 +33,10 @@ import { ChatSheetShell } from "@/features/conversations/ConversationActionsShee
 import {
   conversationState,
   handoffReasonCopy,
+  handoffReasonLabel,
+  isImageReason,
   needsAttention,
-  waitingNoticeCopy,
+  waitingSince,
 } from "@/features/conversations/conversationState";
 import {
   businessDaysAgo,
@@ -58,6 +61,7 @@ import {
   useSystemStatus,
   type UseSystemStatusResult,
 } from "@/shared/runtime/systemStatus";
+import { useLiveRefresh } from "@/shared/runtime/useLiveRefresh";
 import { swatchProps } from "@/shared/serviceColor";
 import { BrandLoader } from "@/shared/ui/Brand";
 import { StatePanel } from "@/shared/ui/States";
@@ -100,6 +104,8 @@ export function ProductDashboardScreen() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const status = useSystemStatus();
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  useLiveRefresh(refresh);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -167,7 +173,7 @@ export function ProductDashboardScreen() {
           actionLabel="Tentar novamente"
           description={error ?? "Tente novamente em instantes."}
           icon="alert"
-          onAction={() => setReload((value) => value + 1)}
+          onAction={refresh}
           title="Não foi possível carregar o início"
           tone="error"
         />
@@ -179,7 +185,7 @@ export function ProductDashboardScreen() {
     <RealDashboard
       arriving={arriving}
       dashboard={dashboard}
-      onRetry={() => setReload((value) => value + 1)}
+      onRetry={refresh}
       status={status}
     />
   );
@@ -439,12 +445,14 @@ function OperationalBand({
   controls,
   extra,
   pauseRef,
+  resumeRef,
   state,
 }: {
   controls: BandControls;
   /** No tablet, " · 2 aguardam você" na mesma linha da IA ativa. */
   extra?: string | null;
   pauseRef: RefObject<HTMLButtonElement | null>;
+  resumeRef: RefObject<HTMLButtonElement | null>;
   state: OperationalState;
 }) {
   const active = state.tone === "ok";
@@ -549,6 +557,7 @@ function OperationalBand({
           className="operational-resume"
           disabled={!controls.ready || controls.busy}
           onClick={controls.onResume}
+          ref={resumeRef}
           type="button"
         >
           Reativar
@@ -612,7 +621,9 @@ function AgendaRow({
   serviceColors: ServiceColorMap;
 }) {
   const colors = appointmentServiceColors(appointment, serviceColors);
-  const amount = price ? appointmentAmount(appointment) : null;
+  // Quem faltou não pagou: o valor ao lado parecia dinheiro que entrou.
+  const missed = appointment.status.toUpperCase() === "NO_SHOW";
+  const amount = price && !missed ? appointmentAmount(appointment) : null;
   return (
     <Link
       className={clsx(
@@ -892,8 +903,10 @@ function ConversationPendency({
   const reason =
     state === "ai-unstable"
       ? handoffReasonCopy(conversation.handoffReason)
-      : waitingNoticeCopy(conversation.handoffReason);
-  const elapsed = formatWaitingTime(conversation.updatedAt);
+      : isImageReason(conversation.handoffReason)
+        ? "enviou uma imagem"
+        : handoffReasonLabel(conversation.handoffReason);
+  const elapsed = formatWaitingTime(waitingSince(conversation));
   return (
     <Link
       className="pendency-row is-conversation"
@@ -1044,14 +1057,14 @@ function RealDashboard({
   const checklistComplete = checklistItems.every((item) => item.done);
   /**
    * Checklist pós-onboarding (Goal018/WU-10): só aparece com uma leitura
-   * confirmada de `GET /v1/status` (nunca durante `loading`, para não afirmar
-   * pendência antes de saber), some assim que a IA está efetivamente ativa e
+   * confirmada de `GET /v1/status` (nunca durante `loading` nem em erro, para
+   * não afirmar pendência sem saber), some assim que a IA está efetivamente ativa e
    * some também com todos os passos concluídos mesmo antes disso — nunca ao
    * lado da faixa "IA pausada" (Goal074, blocker 1: "IA inativa", com o
    * checklist, é um estado diferente de "IA pausada").
    */
   const checklistVisible =
-    status.phase !== "loading" &&
+    status.phase === "loaded" &&
     status.aiView !== "active" &&
     !checklistComplete;
   const greeting = homeGreeting(timezone, session?.user.name);
@@ -1075,7 +1088,11 @@ function RealDashboard({
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseError, setPauseError] = useState<string | null>(null);
   const pauseRef = useRef<HTMLButtonElement>(null);
+  const resumeRef = useRef<HTMLButtonElement>(null);
   const pauseWasOpen = useRef(false);
+  // "Pausar" e "Reativar" trocam de lugar depois de gravar: sem isto o foco do
+  // teclado caía no início da página (revisão de 2026-12-25).
+  const refocusControl = useRef(false);
   const viewport = useHomeViewport();
   const revenue = useHomeRevenue(dashboard);
   const [variant, setVariant] = useState<HomeVariant>(
@@ -1177,11 +1194,12 @@ function RealDashboard({
   const listedAppointments = hasPendencies
     ? remainingAppointments
     : todayAppointments;
-  const todayCount = hasPendencies
-    ? `· ${remainingAppointments.length} ${remainingAppointments.length === 1 ? "restante" : "restantes"}`
-    : todayAppointments.length > 0
-      ? `· ${todayAppointments.length} ${todayAppointments.length === 1 ? "atendimento" : "atendimentos"}`
-      : null;
+  const todayCount =
+    listedAppointments.length === 0
+      ? null
+      : hasPendencies
+        ? `· ${remainingAppointments.length} ${remainingAppointments.length === 1 ? "restante" : "restantes"}`
+        : `· ${todayAppointments.length} ${todayAppointments.length === 1 ? "atendimento" : "atendimentos"}`;
 
   const operationalState = resolveOperationalState({
     aiUnavailable,
@@ -1200,6 +1218,12 @@ function RealDashboard({
     whatsappIssue,
   });
   const unreadCount = status.notificationsSummary?.unreadCount ?? 0;
+  const bandControl = operationalState.control ?? null;
+  useEffect(() => {
+    if (!refocusControl.current || !bandControl) return;
+    refocusControl.current = false;
+    (bandControl === "pause" ? pauseRef : resumeRef).current?.focus();
+  }, [bandControl]);
 
   async function writeAi(enabled: boolean): Promise<boolean> {
     if (settings.phase !== "ready" || aiBusy) return false;
@@ -1209,6 +1233,7 @@ function RealDashboard({
         enabled,
         tone: settings.tone,
       });
+      refocusControl.current = true;
       status.refresh();
       onRetry();
       return true;
@@ -1450,6 +1475,7 @@ function RealDashboard({
           }}
           extra={viewport === "tablet" ? bandExtra : null}
           pauseRef={pauseRef}
+          resumeRef={resumeRef}
           state={operationalState}
         />
 
@@ -1474,6 +1500,11 @@ function RealDashboard({
                 <ServicePendency key={service.id} service={service} />
               ))}
             </div>
+            {waitingCount > pendencyConversations.length && (
+              <Link className="dashboard-link pendency-more" href="/conversas">
+                Ver todas as {waitingCount} conversas que aguardam você
+              </Link>
+            )}
           </section>
         )}
 

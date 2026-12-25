@@ -48,6 +48,7 @@ import {
   isImageReason,
   needsAttention,
   waitingNoticeCopy,
+  waitingSince,
 } from "./conversationState";
 import { ConversationSuggestions } from "./ConversationSuggestions";
 import {
@@ -1014,7 +1015,7 @@ function HeaderState({
     return (
       <span className="chat-header-state is-waiting">
         <span aria-hidden="true" className="chat-header-dot" />
-        {view.label} · {formatWaitingTime(conversation.updatedAt)}
+        {view.label} · {formatWaitingTime(waitingSince(conversation))}
       </span>
     );
   }

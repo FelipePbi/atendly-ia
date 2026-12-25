@@ -6,7 +6,11 @@ import Link from "next/link";
 import type { Conversation } from "@/data";
 import { ContactPhoto, conversationPhotoUrl } from "@/shared/ui/ContactPhoto";
 
-import { conversationState, conversationStateView } from "./conversationState";
+import {
+  conversationState,
+  conversationStateView,
+  waitingSince,
+} from "./conversationState";
 import {
   DEFAULT_BUSINESS_TIMEZONE,
   formatInboxPhone,
@@ -113,7 +117,7 @@ function InboxRow({
             dateTime={conversation.updatedAt}
           >
             {waiting
-              ? formatWaitingTime(conversation.updatedAt)
+              ? formatWaitingTime(waitingSince(conversation))
               : formatInboxTime(conversation.updatedAt, timezone)}
           </time>
         </span>

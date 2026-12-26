@@ -517,6 +517,9 @@ export function ConversationThread({
     event.preventDefault();
     const text = draft.trim();
     if (!conversation || !text || busy) return;
+    // Pelo teclado, o foco está no botão, que se desabilita no envio.
+    if (document.activeElement instanceof HTMLButtonElement)
+      composerRef.current?.focus();
     if (text.length > MAX_REPLY_LENGTH) {
       setActionError({
         message: `Mensagem longa demais: ${text.length.toLocaleString("pt-BR")} letras, e o limite é ${MAX_REPLY_LENGTH.toLocaleString("pt-BR")}. Divida em duas.`,
@@ -898,6 +901,9 @@ export function ConversationThread({
               aria-label="Enviar mensagem"
               className="composer-send"
               disabled={!canReply || busy || !draft.trim()}
+              // Tocar no botão não tira o foco do campo: no celular o teclado
+              // fechava a cada mensagem (reteste de 2026-12-26).
+              onMouseDown={(event) => event.preventDefault()}
               type="submit"
             >
               <svg

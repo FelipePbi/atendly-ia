@@ -308,6 +308,18 @@
   align-items: center;
   justify-content: center;
 }
+/* Contador nas duas abas: sem apertar, "Pessoal" saía da tela em 360 px e
+   encostava na borda da coluna ao lado do chat (reteste de 2026-12-26). */
+.is-inbox
+  .conversation-tabs:has(.conversation-tab + .conversation-tab > .conversation-tab-count) {
+  gap: 12px;
+}
+.is-inbox
+  .conversation-tabs:has(.conversation-tab + .conversation-tab > .conversation-tab-count)
+  .conversation-tab-count {
+  box-sizing: border-box;
+  padding: 0 5px;
+}
 .is-inbox .conversation-lens-note {
   margin: 16px var(--inbox-gutter) 6px;
   padding: 12px 14px;

@@ -275,6 +275,30 @@ describe("escrever e enviar", () => {
     );
   });
 
+  // Pelo botão, o foco ia embora e o teclado do celular fechava a cada
+  // mensagem (reteste de 2026-12-26).
+  test.each(["toque", "teclado"])(
+    "enviar pelo botão (%s) deixa o foco no campo",
+    async (how) => {
+      api.sendMessage.mockResolvedValue({
+        message: message({ direction: "OUTBOUND", id: "m2", source: "OWNER" }),
+        status: 201,
+      });
+      renderThread();
+      const user = userEvent.setup();
+      await user.type(await field(), "Oi");
+      const blurred = vi.fn();
+      (await field()).addEventListener("blur", blurred);
+      if (how === "toque") {
+        await user.click(sendButton());
+        // Nem por um instante: o teclado do celular piscaria.
+        expect(blurred).not.toHaveBeenCalled();
+      } else await user.keyboard("{Tab}{Enter}");
+      await waitFor(async () => expect(await field()).toHaveValue(""));
+      expect(await field()).toHaveFocus();
+    },
+  );
+
   test("no celular, Enter quebra linha", async () => {
     finePointer(false);
     renderThread();
@@ -534,6 +558,14 @@ describe("estilo", () => {
   // cliente chegava escondida.
   test("quem segura a rolagem do chat é a tela, não o navegador", () => {
     expect(rule(".message-timeline")).toMatch(/overflow-anchor:\s*none/u);
+  });
+
+  // Com contador em Comercial e em Não classificadas, "Pessoal" saía da tela em
+  // 360 px (reteste de 2026-12-26). Medido no navegador: cabe com 20 px de folga.
+  test("contador nas duas abas aperta a linha para Pessoal caber", () => {
+    expect(css).toMatch(
+      /\.conversation-tabs:has\([^)]*\+ \.conversation-tab > \.conversation-tab-count\) \{\s*gap: 12px/u,
+    );
   });
 
   test("no toque o campo tem 16 px, senão o iPhone amplia a página", () => {

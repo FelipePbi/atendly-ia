@@ -50,6 +50,7 @@ import {
   weekdaySaid,
   weeklyHoursText,
 } from "../assistant/reply-review.js";
+import { resolveFocusServiceIds } from "../graph/graph-runtime.js";
 import {
   isOperationalKnowledgeQuery,
   type KnowledgeVectorStore,
@@ -872,10 +873,18 @@ export class AssistantToolRegistry {
         code: "KNOWLEDGE_QUERY_NOT_ALLOWED",
       });
     }
+    // Sem o servico em foco a busca devolve so documento geral: a resposta que a
+    // profissional ligou a um servico nunca chegava por aqui (revisao de
+    // 2026-12-25). Mesma fonte da busca automatica do grafo.
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: context.conversationId },
+      select: { state: true },
+    });
     const matches = await this.knowledge.search({
       tenantId: context.tenantId,
       query: args.query,
       limit: args.limit ?? env.KNOWLEDGE_SEARCH_LIMIT,
+      focusServiceIds: resolveFocusServiceIds(conversation?.state),
     });
     return {
       matches: matches.map((match) => ({

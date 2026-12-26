@@ -1,3 +1,7 @@
+import {
+  KNOWLEDGE_CONTENT_MAX_LENGTH,
+  KNOWLEDGE_TITLE_MAX_LENGTH,
+} from "@avenly-ia/public-api-contract";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -31,7 +35,7 @@ const listQuerySchema = z.object({
 
 const chunkSchema = z
   .object({
-    content: z.string().trim().min(1),
+    content: z.string().trim().min(1).max(KNOWLEDGE_CONTENT_MAX_LENGTH),
     metadata: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -40,7 +44,7 @@ const createDocumentSchema = z
   .object({
     type: knowledgeDocumentTypeSchema,
     serviceId: z.string().trim().min(1).optional(),
-    title: z.string().trim().min(1),
+    title: z.string().trim().min(1).max(KNOWLEDGE_TITLE_MAX_LENGTH),
     source: z.string().trim().min(1).optional(),
     chunks: z.array(chunkSchema).min(1),
   })
@@ -48,13 +52,16 @@ const createDocumentSchema = z
 
 const editDocumentSchema = z
   .object({
-    title: z.string().trim().min(1).optional(),
+    title: z.string().trim().min(1).max(KNOWLEDGE_TITLE_MAX_LENGTH).optional(),
     serviceId: z.string().trim().min(1).nullable().optional(),
     chunks: z.array(chunkSchema).min(1),
   })
   .strict();
 
-const otherInfoSchema = z.object({ content: z.string().trim().min(1) }).strict();
+// Texto vazio apaga (revisao de 2026-12-25).
+const otherInfoSchema = z
+  .object({ content: z.string().trim().max(KNOWLEDGE_CONTENT_MAX_LENGTH) })
+  .strict();
 
 /**
  * Conhecimento do negocio editavel pelo modulo (Goal012, WU-01/WU-06): FAQ

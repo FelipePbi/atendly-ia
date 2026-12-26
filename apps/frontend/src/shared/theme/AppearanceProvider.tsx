@@ -34,10 +34,13 @@ import {
 
 type AppearanceContextValue = {
   appearance: AppearancePreference;
+  /** Tira o aviso de falha: quem sai da tela não o reencontra ao voltar. */
+  dismissFailure: () => void;
   /** A escolha não foi salva na conta e voltou para a anterior. */
   failed: boolean;
   saving: boolean;
-  setAppearance: (next: AppearancePreference) => Promise<void>;
+  /** Só o que mudou: o resto pode ter sido trocado em outro aparelho. */
+  setAppearance: (change: Partial<AppearancePreference>) => Promise<void>;
   theme: ResolvedTheme;
 };
 
@@ -48,9 +51,10 @@ const AppearanceContext = createContext<AppearanceContextValue | null>(null);
  * (a mesma que o script do `<head>` já aplicou), confere com a conta quando
  * há sessão e acompanha o sistema no modo Automático.
  *
- * Trocar aplica na hora, guarda a cópia local e grava na conta; se a conta
- * recusar, volta para a anterior e avisa — a tela nunca mostra salvo o que
- * não foi salvo.
+ * Trocar aplica na hora, guarda a cópia local e grava na conta, uma gravação
+ * por vez: duas cores tocadas em seguida podiam chegar fora de ordem, e a conta
+ * ficava com a penúltima (revisão de 2026-12-25). Se a conta recusar, volta
+ * para a última gravada e avisa — a tela nunca mostra salvo o que não foi salvo.
  */
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const { phase, session } = useProductRuntime();
@@ -64,6 +68,10 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const current = useRef(appearance);
   const version = useRef(0);
+  /** O que a conta tem, até onde esta aba sabe. */
+  const saved = useRef(appearance);
+  const queued = useRef<Partial<AppearancePreference> | null>(null);
+  const sending = useRef(false);
 
   // O React do desenvolvimento remonta e limpa os atributos do <html> que o
   // script pôs; reaplicar antes da pintura é inofensivo em produção.
@@ -108,6 +116,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       .settings.getAppearance(controller.signal)
       .then((stored) => {
         if (version.current !== asked) return;
+        saved.current = stored;
         if (!sameAppearance(stored, current.current)) adopt(stored, true);
       })
       .catch(() => undefined);
@@ -115,35 +124,52 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, [adopt, signedIn, userId]);
 
   const setAppearance = useCallback(
-    async (next: AppearancePreference) => {
-      const previous = current.current;
-      if (sameAppearance(previous, next)) return;
-      const mine = ++version.current;
+    async (change: Partial<AppearancePreference>) => {
+      const next = { ...current.current, ...change };
+      if (sameAppearance(current.current, next)) return;
+      version.current += 1;
       setFailed(false);
       setSaving(true);
       adopt(next, true);
-      try {
-        await getProductServices().settings.updateAppearance(next);
-      } catch {
-        if (version.current !== mine) return;
-        adopt(previous, true);
-        setFailed(true);
-      } finally {
-        if (version.current === mine) setSaving(false);
+      queued.current = { ...queued.current, ...change };
+      if (sending.current) return;
+      sending.current = true;
+      while (queued.current) {
+        const batch: Partial<AppearancePreference> = queued.current;
+        queued.current = null;
+        try {
+          saved.current =
+            await getProductServices().settings.updateAppearance(batch);
+        } catch {
+          // Já há outra escolha na fila: ela leva junto o que não foi gravado.
+          const later = queued.current as Partial<AppearancePreference> | null;
+          if (later) {
+            queued.current = { ...batch, ...later };
+            continue;
+          }
+          setFailed(true);
+        }
+        // A resposta traz também o que outro aparelho mudou nesse meio-tempo.
+        if (!queued.current && !sameAppearance(saved.current, current.current))
+          adopt(saved.current, true);
       }
+      sending.current = false;
+      setSaving(false);
     },
     [adopt],
   );
+  const dismissFailure = useCallback(() => setFailed(false), []);
 
   const value = useMemo<AppearanceContextValue>(
     () => ({
       appearance,
+      dismissFailure,
       failed,
       saving,
       setAppearance,
       theme: resolveTheme(appearance.mode, prefersDark),
     }),
-    [appearance, failed, prefersDark, saving, setAppearance],
+    [appearance, dismissFailure, failed, prefersDark, saving, setAppearance],
   );
 
   return (

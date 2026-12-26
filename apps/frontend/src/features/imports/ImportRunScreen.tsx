@@ -21,6 +21,7 @@ import {
   importedCardCount,
   importedCardHint,
   importReviewCopy,
+  notImportedCount,
   notImportedSentence,
   PENDING_ITEMS_READ_FAILED,
   PENDING_PANEL_NOTE,
@@ -153,7 +154,7 @@ function outstandingDetail(
   }
   if (category.failed > 0) {
     parts.push(
-      `${importCountFormatter.format(category.failed)} não importados`,
+      notImportedCount(category.failed),
     );
   }
   return parts.join(" · ");
@@ -499,7 +500,7 @@ function ImportPendingBody({
                       {capitalized(CATEGORY_LABELS[category.category])}
                     </span>
                     <span className="imports-pending-why">
-                      {`${importCountFormatter.format(category.failed)} não importados`}
+                      {notImportedCount(category.failed)}
                     </span>
                     {category.failedReasons.map((reason) => (
                       <span

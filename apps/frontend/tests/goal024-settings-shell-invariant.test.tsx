@@ -344,16 +344,16 @@ describe("ShellConfigProvider + IA não excede a profundidade de atualização",
 });
 
 describe("ShellConfigProvider + Perguntas frequentes não excede a profundidade de atualização", () => {
-  test("reabre o diálogo de novo documento repetidamente", async () => {
+  test("reabre a janela de nova pergunta repetidamente", async () => {
     // Goal104 (A1): o conhecimento saiu da tela de IA para Negócio › Perguntas frequentes.
     const user = userEvent.setup();
     renderScenario("business-faq");
 
     await screen.findByRole("heading", { level: 1, name: "Perguntas frequentes" });
-    await screen.findByRole("heading", { name: "Conhecimento do negócio" });
+    await screen.findByRole("heading", { name: "Perguntas e respostas" });
     for (let i = 0; i < 4; i += 1) {
-      await user.click(screen.getByRole("button", { name: "Novo documento" }));
-      await screen.findByRole("dialog", { name: "Novo documento" });
+      await user.click(screen.getByRole("button", { name: "Nova pergunta" }));
+      await screen.findByRole("dialog", { name: "Nova pergunta" });
       await user.click(screen.getByRole("button", { name: "Cancelar" }));
     }
 

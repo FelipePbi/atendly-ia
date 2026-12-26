@@ -248,6 +248,8 @@ const tenantPurgeSchema = z
 const ignoreContactByPhoneSchema = z.object({
   phone: z.string().trim().min(8).max(20),
   ignored: z.boolean(),
+  // Nome na lista do aparelho de quem foi escolhido ali.
+  displayName: z.string().trim().min(1).max(120).optional(),
   origin: ignoredOriginSchema.optional(),
 });
 
@@ -342,13 +344,10 @@ const updateCustomerMemorySchema = z
   .object({ aiAllowed: z.boolean() })
   .strict();
 
-const otherInfoSchema = z
-  .object({ content: z.string().trim().min(1) })
-  .strict();
+const otherInfoSchema = z.object({ content: z.string().trim() }).strict();
 
-// Instrucao privada por servico (Goal078): texto vazio remove (sem `min`,
-// ao contrario de `otherInfoSchema`); o limite de tamanho e conferido pelo
-// servico, que responde 400 antes de tocar o banco.
+// Instrucao privada por servico (Goal078): texto vazio remove; o limite de
+// tamanho e conferido pelo servico, que responde 400 antes de tocar o banco.
 const serviceInstructionParamsSchema = z.object({
   serviceId: z.string().trim().min(1).max(128),
 });
@@ -415,7 +414,7 @@ export interface InternalRoutesOptions {
     | "currentSession"
     | "setCategoryOverride"
     | "setIgnored"
-    | "setIgnoredByExternalContact"
+    | "setIgnoredByPhone"
     | "listIgnoredContacts"
     | "releaseToAi"
     | "assumeHumanControl"
@@ -429,6 +428,7 @@ export interface InternalRoutesOptions {
     | "edit"
     | "deactivate"
     | "saveOtherInfo"
+    | "getContent"
     | "getOtherInfo"
     | "saveServiceInstruction"
     | "getServiceInstruction"
@@ -1327,8 +1327,7 @@ export async function registerInternalRoutes(
   app.put("/internal/contacts/ignore", async (request) => {
     const { tenantId, userId } = trustedTenantContext(request);
     const body = parseOrThrow(ignoreContactByPhoneSchema, request.body);
-    const externalContactId = normalizePhone(body.phone);
-    if (!externalContactId) {
+    if (!normalizePhone(body.phone)) {
       throw new AppError("Phone number is invalid after normalization.", {
         statusCode: 400,
         code: "CONTACT_PHONE_INVALID",
@@ -1336,10 +1335,11 @@ export async function registerInternalRoutes(
     }
     const channel =
       await channelConnections.resolveTenantEvolutionChannel(tenantId);
-    const contact = await sessions.setIgnoredByExternalContact({
+    const contact = await sessions.setIgnoredByPhone({
       tenantId,
       channelId: channel.id,
-      externalContactId,
+      phone: body.phone,
+      displayName: body.displayName,
       ignored: body.ignored,
       actor: userId,
       source: ignoredSourceFromOrigin(body.origin ?? "ONBOARDING"),
@@ -1497,7 +1497,10 @@ export async function registerInternalRoutes(
     const { tenantId } = trustedTenantContext(request);
     const { id } = parseOrThrow(knowledgeDocumentParamsSchema, request.params);
     const document = await knowledgeDocuments.get(tenantId, id);
-    return internalData(request, knowledgeDocumentDto(document));
+    return internalData(request, {
+      ...knowledgeDocumentDto(document),
+      content: await knowledgeDocuments.getContent(tenantId, id),
+    });
   });
 
   app.put("/internal/knowledge/documents/:id", async (request) => {
@@ -1554,6 +1557,11 @@ export async function registerInternalRoutes(
       { content: clipActivityText(body.content) },
       ["content"],
     );
+    // Grava antes de registrar: falha ao salvar nao vira atividade.
+    const document = await knowledgeDocuments.saveOtherInfo({
+      tenantId,
+      content: body.content,
+    });
     if (changes.length > 0) {
       await recordKnowledgeActivity(prisma, tenantId, userActor(userId), {
         action: "knowledge.other_info_updated",
@@ -1561,11 +1569,7 @@ export async function registerInternalRoutes(
         changes,
       });
     }
-    const document = await knowledgeDocuments.saveOtherInfo({
-      tenantId,
-      content: body.content,
-    });
-    return internalData(request, knowledgeDocumentDto(document));
+    return internalData(request, document && knowledgeDocumentDto(document));
   });
 
   /** Leitura do campo livre "Outras informações importantes" (Goal067/§1).

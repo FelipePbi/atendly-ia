@@ -701,6 +701,8 @@ Ativar a partir da **mesma** execução bem-sucedida duas vezes não gera duas a
 
 ## Vínculo WhatsApp: estados ambíguos
 
+`GET /v1/whatsapp` com a Evolution sem sessão aberta (`400`) devolve a linha guardada quando ela não está conectada; com a linha em `CONNECTED`, continua erro. O número pedido no modo código aparece na resposta de `connect`/`reconnect`, mas só é gravado quando a leitura o vê conectado.
+
 `GET /v1/whatsapp` também reprojeta a credencial da instância na IA. É idempotente e não altera o estado do número; existe para que um vínculo criado antes da projeção cifrada se restabeleça sozinho, sem o negócio precisar reconectar o número na mão. Falha nessa projeção é registrada e não impede a leitura de status.
 
 O `phoneNumber` desta rota segue a mesma regra de `GET /v1/status`: sempre em dígitos, sem servidor nem sufixo de aparelho (Goal059).
@@ -840,7 +842,7 @@ Como as demais mutações, ambas resolvem o negócio pela sessão autenticada e 
 
 ### Contato ignorado por telefone, sem conversa ainda (Goal019/WU-07)
 
-`PUT /v1/conversations/ignored-contacts` marca (ou desmarca) um contato como ignorado a partir de um número informado manualmente, sem exigir uma conversa já existente — a etapa opcional do onboarding entre conectar o WhatsApp e testar (vault `02-Ativacao-e-Teste-do-WhatsApp.md` §"Contatos ignorados"). Corpo `{ "phone": string, "ignored": boolean, "origin"?: "ONBOARDING" | "SETTINGS" }` (8 a 20 caracteres antes de normalizar). `origin` (Goal139) é opcional: ausente vale `ONBOARDING`, o comportamento anterior, e o corpo repassado à IA é o mesmo de antes; fora dessa lista dá `400` antes de chamar a IA; com `ignored: false` é aceito e não grava nada. O telefone chega à IA como dígitos (mesma normalização de `tenantPhone` no teste real); o contato é **criado** quando ainda não existe, pela mesma chave `(tenantId, channelId, externalContactId)` usada pelo canal conectado.
+`PUT /v1/conversations/ignored-contacts` marca (ou desmarca) um contato como ignorado a partir de um número informado manualmente, sem exigir uma conversa já existente — a etapa opcional do onboarding entre conectar o WhatsApp e testar (vault `02-Ativacao-e-Teste-do-WhatsApp.md` §"Contatos ignorados"). Corpo `{ "phone": string, "ignored": boolean, "displayName"?: string, "origin"?: "ONBOARDING" | "SETTINGS" }` (8 a 20 caracteres antes de normalizar). O número brasileiro vale com ou sem o 55 e com ou sem o nono dígito: a marca vai para o contato que já conversa, e quem ainda não escreveu a recebe na primeira mensagem. `displayName` é o nome de quem foi escolhido na lista do aparelho e nunca troca um nome já gravado. `origin` (Goal139) é opcional: ausente vale `ONBOARDING`, o comportamento anterior, e o corpo repassado à IA é o mesmo de antes; fora dessa lista dá `400` antes de chamar a IA; com `ignored: false` é aceito e não grava nada. O telefone chega à IA como dígitos (mesma normalização de `tenantPhone` no teste real); o contato é **criado** quando ainda não existe, pela mesma chave `(tenantId, channelId, externalContactId)` usada pelo canal conectado.
 
 Resposta: `{ "contactId": string, "externalContactId": string, "ignored": boolean, "ignoredAt": string | null }`. A origem gravada no contato (`ignoredSource: "onboarding"`) é distinta da marcação feita a partir de uma conversa existente (`"panel"`, via `PUT /v1/conversations/:id/ignore`) — mesma regra do contato, mesmo caminho de recusa da IA (contato ignorado nunca recebe resposta automática), origem apenas para auditoria.
 

@@ -443,20 +443,65 @@ describe("Goal106 prova 1: W1 conectado em /configuracoes/whatsapp", () => {
     expect(screen.getByText("Conectado desde 18/09")).toBeVisible();
   });
 
+  function aiStatus(enabled: boolean) {
+    return {
+      accountDeletion: { dueAt: null, status: "NONE" },
+      ai: {
+        desiredEnabled: enabled,
+        effectiveEnabled: enabled,
+        reconciled: "NOOP",
+        state: enabled ? "ACTIVE" : "OFF",
+      },
+      degraded: false,
+      whatsapp: {
+        checkedAt: "2026-09-27T12:00:00.000Z",
+        phoneNumber: "5511987654321",
+        status: "CONNECTED",
+      },
+    };
+  }
+
   test("com a IA ligada, o cartão diz 'IA ativa neste número'", async () => {
+    statusGet.mockResolvedValue(aiStatus(true));
     await renderConnected();
 
     expect(screen.getByText("IA ativa neste número")).toBeVisible();
     expect(screen.queryByText("A IA não está atendendo neste número")).toBeNull();
   });
 
+  // Revisão de 2026-12-25: `settings` foi lido antes da troca de número, que
+  // desliga a IA. A tela dizia "IA ativa" e ninguém avisava que falta o teste.
+  test("com a IA desligada pela troca de número, diz que falta o teste, mesmo com `settings` antigo", async () => {
+    statusGet.mockResolvedValue(aiStatus(false));
+    getActivationTest.mockResolvedValue({
+      state: "SUCCEEDED",
+      supersededByChannelChange: true,
+    });
+    await renderConnected();
+
+    expect(
+      await screen.findByText("Falta o teste para a IA atender aqui"),
+    ).toBeVisible();
+    expect(screen.queryByText("IA ativa neste número")).toBeNull();
+    expect(screen.getByRole("link", { name: "Fazer o teste" })).toHaveAttribute(
+      "href",
+      "/configuracoes/ia",
+    );
+  });
+
   test("sem a IA ligada, o cartão diz 'A IA não está atendendo neste número' e leva a /configuracoes/ia", async () => {
+    getActivationTest.mockResolvedValue({
+      state: "SUCCEEDED",
+      supersededByChannelChange: false,
+    });
     settingsGet.mockResolvedValue(
       settingsFixture({ enabled: false, tone: "BALANCED" }),
     );
     await renderConnected();
 
-    expect(screen.getByText("A IA não está atendendo neste número")).toBeVisible();
+    expect(
+      await screen.findByText("A IA não está atendendo neste número"),
+    ).toBeVisible();
     expect(screen.queryByText("IA ativa neste número")).toBeNull();
     expect(screen.getByRole("link", { name: "Ver em IA" })).toHaveAttribute(
       "href",
@@ -544,7 +589,7 @@ describe("Goal106 prova 2: ações do W1", () => {
     const dialog = screen.getByRole("dialog", { name: "Trocar número?" });
     expect(
       within(dialog).getByText(
-        "Clientes, agenda e conversas continuam. O número atual é desconectado, e a IA para de atender até você conectar o novo.",
+        "Clientes, agenda e conversas continuam. O número atual é desconectado, e a IA para de atender até você conectar o novo e refazer o teste.",
       ),
     ).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Desconectar e trocar" })).toBeVisible();
@@ -568,6 +613,21 @@ describe("Goal106 prova 2: ações do W1", () => {
     expect(await screen.findByRole("checkbox", { name: CONSENT_TEXT })).not.toBeChecked();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText("Conectado desde 18/09")).toBeNull();
+  });
+
+  // Revisão de 2026-12-25: conectado de novo, o aviso "Atendimento automático
+  // parado" continuava em cima da tela até a leitura periódica.
+  test("desconectar pede o status de novo, para o aviso da casca acompanhar", async () => {
+    const user = userEvent.setup();
+    await renderConnected();
+    const before = statusGet.mock.calls.length;
+
+    await user.click(swapRow());
+    await user.click(screen.getByRole("button", { name: "Desconectar e trocar" }));
+
+    await waitFor(() =>
+      expect(statusGet.mock.calls.length).toBeGreaterThan(before),
+    );
   });
 
   test("a falha de desconectar pelo diálogo mostra a mensagem de hoje e mantém a tela conectada", async () => {

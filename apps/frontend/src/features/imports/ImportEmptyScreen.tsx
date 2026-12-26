@@ -23,7 +23,15 @@ export function ImportEmptyScreen({
   const [started, setStarted] = useState(false);
 
   if (frame === "onboarding" || started) {
-    return <ConnectSourceScreen onConnected={onConnected} />;
+    // No computador não há seta de voltar: sem "Cancelar", quem abriu só para
+    // olhar ficava preso no formulário (revisão de 2026-12-25). O onboarding
+    // tem a própria saída.
+    return (
+      <ConnectSourceScreen
+        onCancel={frame === "onboarding" ? undefined : () => setStarted(false)}
+        onConnected={onConnected}
+      />
+    );
   }
 
   return (

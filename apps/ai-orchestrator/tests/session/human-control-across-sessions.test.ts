@@ -369,3 +369,55 @@ describe("a profissional escreve para uma cliente cadastrada", () => {
     );
   });
 });
+
+// Revisão de 2026-12-25: marcada pelo telefone antes de escrever, a pessoa
+// recebia resposta da IA, porque a mensagem chega com o DDI e, fora de São
+// Paulo, muitas vezes sem o nono dígito.
+describe("contato ignorado pelo telefone antes da primeira mensagem", () => {
+  const WHEN = new Date("2026-12-20T12:00:00.000Z");
+
+  async function firstMessage(marked: string, arriving: string) {
+    const { store, prisma } = createFakePrisma();
+    store.contact.rows.push({
+      id: "marked",
+      tenantId: TENANT,
+      channelId: CHANNEL,
+      externalContactId: marked,
+      displayName: null,
+      ignored: true,
+      ignoredAt: WHEN,
+      ignoredBy: "user-1",
+      ignoredSource: "settings",
+    });
+    const session = await new SessionService(prisma, {
+      inactivitySeconds: 60,
+    }).resolveContext({
+      tenantId: TENANT,
+      channelId: CHANNEL,
+      conversationId: CONVERSATION,
+      externalContactId: arriving,
+      customerName: "Mãe",
+    });
+    return { rows: store.contact.rows, session };
+  }
+
+  it.each([
+    ["sem o DDI, como ficou gravado", "11987654321", "5511987654321"],
+    ["com o nono dígito que o WhatsApp não tem", "5531988886666", "553188886666"],
+    ["sem o nono dígito que o WhatsApp tem", "551188887777", "5511988887777"],
+  ])("%s: a mensagem encontra a marca", async (_name, marked, arriving) => {
+    const { rows, session } = await firstMessage(marked, arriving);
+
+    expect(session.ignored).toBe(true);
+    expect(
+      rows.map((row) => [row.externalContactId, row.ignored, row.ignoredAt]),
+    ).toEqual([[arriving, true, WHEN]]);
+  });
+
+  it("número de outra pessoa não herda a marca", async () => {
+    const { rows, session } = await firstMessage("11987654321", "5521987654321");
+
+    expect(session.ignored).toBe(false);
+    expect(rows).toHaveLength(2);
+  });
+});

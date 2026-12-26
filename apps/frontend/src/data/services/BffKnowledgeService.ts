@@ -2,6 +2,7 @@ import { type BffHttpClient, routeSchema } from "../http/BffHttpClient";
 import {
   type KnowledgeChunk,
   type KnowledgeDocument,
+  type KnowledgeDocumentDetail,
   type KnowledgeDocumentStatus,
   type KnowledgeDocumentType,
 } from "../mappers/publicApiSchemas";
@@ -61,10 +62,11 @@ export class BffKnowledgeService {
     });
   }
 
+  /** Com o texto (`content`), que a lista não traz. */
   get(id: string, signal?: AbortSignal) {
     return this.http.request({
       path: `/v1/knowledge/documents/${encodeURIComponent(id)}`,
-      schema: routeSchema<KnowledgeDocument>(
+      schema: routeSchema<KnowledgeDocumentDetail>(
         "GET",
         "/v1/knowledge/documents/:id",
       ),
@@ -99,13 +101,16 @@ export class BffKnowledgeService {
     });
   }
 
-  /** Documento `BUSINESS_INFO` unico por negocio, source fixa. */
+  /** Documento `BUSINESS_INFO` unico por negocio, source fixa. Vazio apaga. */
   saveOtherInfo(content: string, signal?: AbortSignal) {
     return this.http.request({
       body: { content },
       method: "PUT",
       path: "/v1/knowledge/other-info",
-      schema: routeSchema<KnowledgeDocument>("PUT", "/v1/knowledge/other-info"),
+      schema: routeSchema<KnowledgeDocument | null>(
+        "PUT",
+        "/v1/knowledge/other-info",
+      ),
       signal,
     });
   }

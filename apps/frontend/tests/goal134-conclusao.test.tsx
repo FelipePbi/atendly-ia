@@ -630,7 +630,7 @@ describe("o que não muda", () => {
     ).toBeVisible();
     expect(screen.getByRole("heading", { level: 1, name: "Importação" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 3, name: "3 registros com pendência" })).toBeVisible();
-    expect(screen.getByText("1 não importados")).toBeVisible();
+    expect(screen.getByText("1 não importado")).toBeVisible();
     expect(screen.getByText(/A importação do Minha Agenda é feita uma única vez\./)).toBeVisible();
     expect(container.querySelector(".import-history")).not.toBeNull();
     expect(container.querySelector(".imports-done")).toBeNull();

@@ -72,7 +72,14 @@ export async function registerV1WhatsAppRoutes(
       // segredo, que é idempotente do lado da IA, e assim o vínculo se
       // restabelece sozinho na primeira vez que o negócio abre a tela.
       await projectChannelCredential(request, instance, credential, ai);
-      const status = await evolution.getStatus(credential, request.id);
+      // Durante a troca de sessão o fork responde `400` (D-214). Sem número
+      // conectado, isso é "ainda não": devolver erro escondia o formulário de
+      // reconectar (revisão de 2026-12-25). Com a linha em `CONNECTED`, segue
+      // erro: a tela não afirma conexão que não conferiu.
+      const read = evolution.getStatus(credential, request.id);
+      const status =
+        instance.status === "CONNECTED" ? await read : await nullWhileNotReady(read);
+      if (!status) return dataResponse(request, whatsappDto(instance));
       // O legado guarda o JID cru: converte antes de gravar, nunca depois,
       // para que a linha antiga saia limpa já na primeira releitura.
       const rawPhone = status.phoneNumber ?? instance.phoneNumber;
@@ -374,11 +381,13 @@ async function connect(
     const updated = await getPrisma().whatsAppInstance.update({
       where: { id: instance.id },
       // Modo código limpa o marcador de vinculação por QR em curso
-      // (Goal071/WU-01): esta vinculação não é por QR.
-      data: { status: "CONNECTING", phoneNumber: phone, qrcode: null },
+      // (Goal071/WU-01): esta vinculação não é por QR. O número digitado não é
+      // gravado: digitado errado e abandonado, virava "o número" do negócio
+      // (revisão de 2026-12-25). Quem grava é a leitura que o vê conectado.
+      data: { status: "CONNECTING", qrcode: null },
     });
     return {
-      connection: whatsappDto(updated),
+      connection: whatsappDto({ ...updated, phoneNumber: phone }),
       pairingCode: pairing.pairingCode,
       expiresAt: new Date(Date.now() + 160_000).toISOString(),
       qrcode: null,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { IgnoredContactEntry, SettingsState } from "@/data";
+import { isValidActivationProof } from "@/features/activation-test/ActivationTestPanels";
 import type { WhatsAppConnectedContext } from "@/features/whatsapp/WhatsAppConnectionPanel";
 import { Icon } from "@/shared/icons/Icon";
 import { formatBrazilianPhone } from "@/shared/phone";
@@ -67,11 +68,17 @@ function RowSvg({ children }: { children: React.ReactNode }) {
  * o que o app leu: nome e telefone vêm do negócio e da conexão, o cartão da IA
  * vem de `settings.ai.enabled` e some quando ele é nulo. Desconectar e trocar
  * de número reusam o mesmo `whatsapp.disconnect` do painel.
+ *
+ * `aiEnabled` é o estado de agora: `settings` foi lido antes da troca de número,
+ * que desliga a IA até o teste ser refeito, e a tela dizia "IA ativa neste
+ * número" com a IA desligada (revisão de 2026-12-25).
  */
 export function WhatsAppConnectedSettings({
+  aiEnabled = null,
   context,
   settings,
 }: {
+  aiEnabled?: boolean | null;
   context: WhatsAppConnectedContext;
   settings: SettingsState;
 }) {
@@ -88,7 +95,7 @@ export function WhatsAppConnectedSettings({
     connection.connectedAt,
     settings.business?.timezone ?? "America/Sao_Paulo",
   );
-  const aiEnabled: boolean | null = settings.ai.enabled;
+  const [testMissing, setTestMissing] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -104,6 +111,20 @@ export function WhatsAppConnectedSettings({
       .catch(() => undefined);
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (aiEnabled !== false) return;
+    const controller = new AbortController();
+    // Lido dentro da promessa: sem a leitura, fica o texto geral.
+    Promise.resolve()
+      .then(() => getProductServices().activationTest.get(controller.signal))
+      .then((run) => {
+        if (!controller.signal.aborted)
+          setTestMissing(!isValidActivationProof(run));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [aiEnabled]);
 
   async function swapNumber() {
     const ok = await disconnect();
@@ -152,11 +173,13 @@ export function WhatsAppConnectedSettings({
           <span className="wa-ai-title">
             {aiEnabled
               ? "IA ativa neste número"
-              : "A IA não está atendendo neste número"}
+              : testMissing
+                ? "Falta o teste para a IA atender aqui"
+                : "A IA não está atendendo neste número"}
           </span>
           {!aiEnabled && (
             <Link className="wa-ai-link" href="/configuracoes/ia">
-              Ver em IA
+              {testMissing ? "Fazer o teste" : "Ver em IA"}
             </Link>
           )}
         </div>
@@ -199,7 +222,7 @@ export function WhatsAppConnectedSettings({
         responde, a IA sai de cena naquela conversa.
       </p>
       {error && (
-        <p className="field-help" role="alert">
+        <p className="field-help is-error" role="alert">
           {error}
         </p>
       )}
@@ -226,7 +249,7 @@ export function WhatsAppConnectedSettings({
       >
         <p className="settings-modal-copy">
           Clientes, agenda e conversas continuam. O número atual é desconectado,
-          e a IA para de atender até você conectar o novo.
+          e a IA para de atender até você conectar o novo e refazer o teste.
         </p>
         <div className="modal-actions">
           <button

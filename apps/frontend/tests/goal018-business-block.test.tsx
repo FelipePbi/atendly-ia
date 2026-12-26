@@ -23,12 +23,13 @@
  *   `contextProjectionStatus: "PENDING"`.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { SettingsState } from "@/data";
 import { ProductSettingsScreen } from "@/features/settings/ProductSettingsScreen";
+import { timezoneChangeEffect, timezoneOptions } from "@/features/settings/timezones";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
 import {
@@ -218,7 +219,12 @@ describe("configurações/negocio: BusinessSettings dentro de ProductSettingsScr
         timezone: "America/Sao_Paulo",
       }),
     );
-    expect(await screen.findByText("Dados do negócio salvos.")).toBeVisible();
+    // Salvou: volta às linhas. Antes o formulário ficava aberto e a única saída
+    // era "Cancelar" (revisão de 2026-12-25).
+    expect(
+      await screen.findByRole("button", { name: /^Endereço/ }),
+    ).toHaveTextContent("Rua das Flores");
+    expect(screen.queryByLabelText("Nome do negócio")).toBeNull();
   });
 
   test("desmarcar ON_SITE depois de digitar o endereço envia updateBusiness sem a chave address", async () => {
@@ -258,8 +264,178 @@ describe("configurações/negocio: BusinessSettings dentro de ProductSettingsScr
 
     expect(
       await screen.findByText(
-        "Os dados do negócio foram salvos. A IA ainda está atualizando o contexto com essa mudança.",
+        /a IA ainda não recebeu a mudança/,
       ),
     ).toBeVisible();
+  });
+
+  // Tudo abaixo: revisão de 2026-12-25.
+  const salvar = () => screen.getByRole("button", { name: "Salvar alterações" });
+
+  test("não desfaz o que outro aparelho mudou: grava só o que a pessoa trocou", async () => {
+    const user = await renderSettings(
+      settingsFixture({ category: "Unhas", modalities: ["ONLINE"] }),
+    );
+    // Enquanto esta aba estava aberta, o nome mudou no celular.
+    getSettings.mockResolvedValue(
+      settingsFixture({
+        category: "Unhas",
+        modalities: ["ONLINE"],
+        name: "Studio Novo",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Cabelo" }));
+    await user.click(salvar());
+    await waitFor(() =>
+      expect(updateBusiness).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "Cabelo", name: "Studio Novo" }),
+      ),
+    );
+  });
+
+  test("o formulário abre com o que as linhas mostram, não com o da primeira leitura", async () => {
+    updateBusiness.mockResolvedValue(
+      settingsFixture({ modalities: ["ONLINE"], name: "Studio Novo" }),
+    );
+    const user = await renderSettings();
+    await user.type(screen.getByLabelText("Nome do negócio"), " X");
+    await user.click(salvar());
+    await user.click(await screen.findByRole("button", { name: /^NomeStudio Novo/ }));
+    expect(screen.getByLabelText("Nome do negócio")).toHaveValue("Studio Novo");
+  });
+
+  test("endereço antigo, em texto único, não trava a troca do nome", async () => {
+    const user = await renderSettings(
+      settingsFixture({
+        address: "Rua das Acácias, 120 — Sala 4",
+        addressParts: null,
+        modalities: ["ON_SITE"],
+      }),
+    );
+    expect(screen.getByText(/Endereço salvo: Rua das Acácias, 120/)).toBeVisible();
+    await user.type(screen.getByLabelText("Nome do negócio"), " X");
+    await user.click(salvar());
+    await waitFor(() => expect(updateBusiness).toHaveBeenCalled());
+    expect(updateBusiness.mock.calls[0]?.[0]).not.toHaveProperty("addressParts");
+  });
+
+  test("começar a preencher o endereço novo volta a exigir as partes", async () => {
+    const user = await renderSettings(
+      settingsFixture({
+        address: "Rua das Acácias, 120",
+        addressParts: null,
+        modalities: ["ON_SITE"],
+      }),
+    );
+    const group = await settingsAddressGroup();
+    await user.type(addressField("Rua", group), "Rua das Flores");
+    await user.click(salvar());
+    expect(addressField("Número", group)).toHaveAttribute("aria-invalid", "true");
+    // "Sem número" é válida e mora no mesmo campo: não pode apagar a marca.
+    expect(addressField("Número", group).closest(".field")).toHaveClass(
+      "field-error",
+    );
+    expect(updateBusiness).not.toHaveBeenCalled();
+  });
+
+  test("falha ao trocar o fuso aparece dentro da janela", async () => {
+    updateBusiness.mockRejectedValue(new Error("falhou"));
+    const user = await renderSettings();
+    await user.selectOptions(screen.getByLabelText(/^Fuso horário/), "America/Manaus");
+    await user.click(salvar());
+    const dialog = await screen.findByRole("dialog", { name: "Alterar fuso horário?" });
+    expect(dialog).toHaveTextContent("o das 14:00 passa a ser às 13:00");
+    await user.click(within(dialog).getByRole("button", { name: "Alterar fuso" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Não foi possível salvar",
+    );
+  });
+
+  test("falha ao salvar é um erro, não uma nota igual à de sucesso", async () => {
+    updateBusiness.mockRejectedValue(new Error("falhou"));
+    const user = await renderSettings();
+    await user.type(screen.getByLabelText("Nome do negócio"), " X");
+    await user.click(salvar());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível salvar");
+    expect(screen.getByLabelText("Nome do negócio")).toHaveValue("Studio Marina X");
+  });
+
+  test("nome só de espaços é barrado no próprio campo", async () => {
+    const user = await renderSettings();
+    const nome = screen.getByLabelText("Nome do negócio");
+    expect(nome).toHaveAttribute("maxlength", "160");
+    await user.clear(nome);
+    await user.type(nome, "    ");
+    await user.click(salvar());
+    expect(nome).toHaveAccessibleDescription(/Informe o nome do negócio/);
+    expect(updateBusiness).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [/^Nome/, () => screen.getByLabelText("Nome do negócio")],
+    [/^Segmento/, () => screen.getByRole("button", { name: "Cabelo" })],
+    [/^Onde você atende/, () => screen.getByRole("checkbox", { name: /Local próprio/ })],
+    [/^Endereço/, () => screen.getByLabelText("CEP")],
+  ])("a linha %s abre o formulário no campo dela", async (linha, campo) => {
+    const user = await renderSettings(
+      settingsFixture({
+        address: composedAddress(FLORES_ADDRESS),
+        addressParts: FLORES_ADDRESS,
+        category: "Cabelo",
+        modalities: ["ON_SITE"],
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(screen.getByRole("button", { name: linha }));
+    expect(campo()).toHaveFocus();
+  });
+
+  test("o segmento escolhido não é dito só pela cor", async () => {
+    await renderSettings(settingsFixture({ category: "Outra coisa" }));
+    expect(screen.getByRole("button", { name: "Outro" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("textbox", { name: "Qual é o seu segmento?" })).toHaveValue(
+      "Outra coisa",
+    );
+  });
+
+  test("sair com alteração pergunta antes; sem alteração, sai direto", async () => {
+    const user = await renderSettings();
+    const voltar = screen.getByRole("link", { name: "Voltar para configurações" });
+    voltar.addEventListener("click", (event) => event.preventDefault());
+    await user.click(voltar);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.type(screen.getByLabelText("Nome do negócio"), " X");
+    await user.click(voltar);
+    expect(await screen.findByRole("dialog", { name: "Sair sem salvar?" })).toBeVisible();
+  });
+});
+
+describe("fuso horário do negócio", () => {
+  test("mostra o fuso gravado mesmo fora da lista", () => {
+    expect(timezoneOptions("America/Cuiaba")[0]).toEqual({
+      label: "Cuiaba (GMT−4)",
+      value: "America/Cuiaba",
+    });
+    expect(timezoneOptions("America/Sao_Paulo").map((o) => o.value)).toEqual([
+      "America/Sao_Paulo",
+      "America/Manaus",
+      "America/Rio_Branco",
+      "America/Noronha",
+    ]);
+  });
+
+  test("diz para onde a hora anda", () => {
+    expect(timezoneChangeEffect("America/Sao_Paulo", "America/Rio_Branco")).toContain(
+      "2 horas mais cedo: o das 14:00 passa a ser às 12:00",
+    );
+    expect(timezoneChangeEffect("America/Manaus", "America/Sao_Paulo")).toContain(
+      "1 hora mais tarde: o das 14:00 passa a ser às 15:00",
+    );
+    expect(timezoneChangeEffect("America/Cuiaba", "America/Manaus")).toContain(
+      "continuam nos mesmos horários",
+    );
   });
 });

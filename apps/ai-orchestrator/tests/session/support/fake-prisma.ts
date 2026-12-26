@@ -42,6 +42,11 @@ function matches(row: Row, where: Row | undefined): boolean {
       return actual.getTime() === expected.getTime();
     }
     if (expected === null) return actual === null || actual === undefined;
+    if (isPlainObject(expected)) {
+      if (Array.isArray(expected.in)) return expected.in.includes(actual);
+      // Relacao sem linha nenhuma (`{ none: {} }`): este falso nao tem relacao.
+      if ("none" in expected) return true;
+    }
     return actual === expected;
   });
 }
@@ -143,6 +148,12 @@ class FakeTable {
     return { count: affected.length };
   }
 
+  async deleteMany(args: { where?: Row }): Promise<{ count: number }> {
+    const removed = this.rows.filter((row) => matches(row, args.where));
+    for (const row of removed) this.rows.splice(this.rows.indexOf(row), 1);
+    return { count: removed.length };
+  }
+
   async upsert(args: {
     where: Row;
     update: Row;
@@ -162,6 +173,7 @@ export interface FakePrismaStore {
   conversation: FakeTable;
   conversationSession: FakeTable;
   handoff: FakeTable;
+  activityLog: FakeTable;
   message: FakeTable;
   humanTakeover: FakeTable;
 }
@@ -210,6 +222,7 @@ export function createFakePrisma(): {
       humanHandlingBy: null,
       contextResetAt: null,
     }),
+    activityLog: new FakeTable("activityLog", {}),
     handoff: new FakeTable("handoff", {
       status: "OPEN",
       summary: null,
@@ -254,6 +267,7 @@ export function createFakePrisma(): {
     conversation: conversationWithInclude,
     conversationSession: store.conversationSession,
     handoff: store.handoff,
+    activityLog: store.activityLog,
     message: store.message,
     humanTakeover: store.humanTakeover,
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),

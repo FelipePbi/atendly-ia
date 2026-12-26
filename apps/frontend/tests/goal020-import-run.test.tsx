@@ -454,7 +454,7 @@ describe("PARTIAL é estado legítimo", () => {
       await screen.findByRole("heading", { name: "2 registros precisam de revisão" }),
     ).toBeInTheDocument();
     expect(screen.getByText("5 ainda não foram importados")).toBeInTheDocument();
-    expect(screen.getByText("1 não importados")).toBeInTheDocument();
+    expect(screen.getByText("1 não importado")).toBeInTheDocument();
     expect(await screen.findAllByText("cliente sem nome")).toHaveLength(2);
 
     await user.click(

@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Conversation, WhatsappContact } from "@/data";
 import { BffHttpError } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
-import { formatBrazilianPhone } from "@/shared/phone";
+import { formatBrazilianPhone, isDialablePhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { ContactPhoto, conversationPhotoUrl } from "@/shared/ui/ContactPhoto";
 
@@ -13,6 +13,8 @@ import { ContactPhoto, conversationPhotoUrl } from "@/shared/ui/ContactPhoto";
 const SEARCH_DEBOUNCE_MS = 250;
 /** Contatos do WhatsApp mostrados por leitura (validação de 2026-10-11). */
 const CONTACTS_LIMIT = 30;
+
+const PHONE_FORMAT_ERROR = "Use o formato +55 11 99999-0000, com DDD.";
 
 type KnownConversation = { externalContactId: string; ignored: boolean };
 
@@ -233,9 +235,10 @@ export function OnboardingIgnoredContacts({
     setMarkError(null);
     try {
       const saved = await getProductServices().conversations.ignoreByPhone(
-        contact.phone,
+        `+${contact.phone}`,
         next,
         "ONBOARDING",
+        (next && contact.name) || undefined,
       );
       const id = saved.externalContactId;
       setIgnoredPhones((current) => {
@@ -273,6 +276,10 @@ export function OnboardingIgnoredContacts({
       setPhoneError("Informe um número de telefone.");
       return;
     }
+    if (!isDialablePhone(trimmed)) {
+      setPhoneError(PHONE_FORMAT_ERROR);
+      return;
+    }
     setPhoneBusy(true);
     setPhoneError(null);
     try {
@@ -299,7 +306,7 @@ export function OnboardingIgnoredContacts({
       setPhone("");
     } catch (error) {
       if (error instanceof BffHttpError && error.code === "VALIDATION_ERROR") {
-        setPhoneError("Use o formato +55 11 99999-0000, com DDD.");
+        setPhoneError(PHONE_FORMAT_ERROR);
       } else {
         setPhoneError("Não foi possível marcar este número. Tente novamente.");
       }

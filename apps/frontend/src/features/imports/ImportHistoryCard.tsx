@@ -7,6 +7,7 @@ import {
   formatImportMoment,
   HISTORY_CATEGORY_ORDER,
   importCountFormatter,
+  notImportedCount,
 } from "./labels";
 import type { ImportHistory } from "./types";
 
@@ -63,7 +64,7 @@ export function ImportHistoryCard({
                   <small>Minha Agenda não oferece esta categoria</small>
                 )}
                 {category.failed > 0 && (
-                  <small>{category.failed} não importados</small>
+                  <small>{notImportedCount(category.failed)}</small>
                 )}
               </div>
             </li>
@@ -81,7 +82,8 @@ export function ImportHistoryCard({
             </h3>
           </div>
           <p>
-            Ficaram pendentes e foram aceitos por decisão explícita em{" "}
+            {pendingCount === 1 ? "Ficou de fora" : "Ficaram de fora"} quando você
+            concluiu a importação, em{" "}
             {formatImportMoment(pending.acceptedAt, zone)}.
           </p>
         </div>

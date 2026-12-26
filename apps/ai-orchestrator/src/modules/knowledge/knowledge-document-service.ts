@@ -155,6 +155,16 @@ export class KnowledgeDocumentService {
     return toRecord(document);
   }
 
+  /** Texto vigente de um documento, para a tela abrir a edição preenchida. */
+  async getContent(tenantId: string, id: string): Promise<string> {
+    const chunks = await this.prisma.knowledgeChunk.findMany({
+      where: { tenantId, documentId: id },
+      orderBy: { createdAt: "asc" },
+      select: { content: true },
+    });
+    return chunks.map((chunk) => chunk.content).join("\n\n");
+  }
+
   async create(
     input: CreateKnowledgeDocumentInput,
   ): Promise<KnowledgeDocumentRecord> {
@@ -247,11 +257,16 @@ export class KnowledgeDocumentService {
     return toRecord(updated);
   }
 
+  /**
+   * Texto vazio apaga: inativa a versão vigente e não cria outra, como a
+   * instrução por serviço. Sem isso a profissional limpava o campo e a IA
+   * seguia respondendo com o texto antigo (revisão de 2026-12-25).
+   */
   async saveOtherInfo(
     input: SaveOtherInfoInput,
-  ): Promise<KnowledgeDocumentRecord> {
+  ): Promise<KnowledgeDocumentRecord | null> {
     const tenantId = requireText(input.tenantId, "tenantId");
-    const chunks = normalizeChunks([{ content: input.content }]);
+    const content = input.content.trim();
     const current = await this.prisma.knowledgeDocument.findFirst({
       where: {
         tenantId,
@@ -260,6 +275,11 @@ export class KnowledgeDocumentService {
         status: "ACTIVE",
       },
     });
+
+    if (!content) {
+      return current ? this.deactivate(tenantId, current.id) : null;
+    }
+    const chunks = normalizeChunks([{ content }]);
 
     if (!current) {
       const version = String(
@@ -460,7 +480,7 @@ export class KnowledgeDocumentService {
       source: input.source,
       chunks: input.chunks,
     });
-    const embeddings = await this.embedOrThrow(input.chunks);
+    const embeddings = await this.embedOrThrow(input);
 
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.knowledgeDocument.create({
@@ -515,7 +535,11 @@ export class KnowledgeDocumentService {
       return this.requireDocument(current.tenantId, current.id);
     }
 
-    const embeddings = await this.embedOrThrow(input.chunks);
+    const embeddings = await this.embedOrThrow({
+      type: current.type,
+      title: input.title,
+      chunks: input.chunks,
+    });
     const version = String(
       await this.prisma.knowledgeDocument.count({
         where: { tenantId: current.tenantId, type: current.type, source: current.source },
@@ -555,15 +579,35 @@ export class KnowledgeDocumentService {
     });
   }
 
-  private async embedOrThrow(
-    chunks: Array<{ content: string }>,
-  ): Promise<number[][]> {
+  private async embedOrThrow(input: {
+    type: KnowledgeDocumentType;
+    title: string;
+    chunks: Array<{ content: string }>;
+  }): Promise<number[][]> {
     try {
-      return await this.chunkIndexer.embedChunks(chunks.map((chunk) => chunk.content));
+      return await this.chunkIndexer.embedChunks(
+        input.chunks.map((chunk) => textToEmbed(input, chunk.content)),
+      );
     } catch (error) {
       throw new KnowledgeIndexUnavailableError(error);
     }
   }
+}
+
+/**
+ * O que entra no vetor: a pergunta (título) junto da resposta. Só com a
+ * resposta, "vocês aceitam cartão?" era comparada com "Sim, todas as
+ * bandeiras" e ficava abaixo do corte (revisão de 2026-12-25). O trecho
+ * gravado e devolvido à IA continua sendo só a resposta. "Outras informações"
+ * tem título fixo, que não diz nada sobre o texto.
+ */
+function textToEmbed(
+  document: { type: KnowledgeDocumentType; title: string },
+  content: string,
+): string {
+  return document.type === "BUSINESS_INFO"
+    ? content
+    : `${document.title}\n${content}`;
 }
 
 function businessInfoReservedError(): AppError {
@@ -632,6 +676,9 @@ function computeChecksum(input: {
         serviceId: input.serviceId,
         source: input.source,
         chunks: input.chunks,
+        // Marca o vetor com a pergunta dentro (`textToEmbed`): salvar de novo,
+        // mesmo sem mudar nada, refaz o vetor de quem é anterior.
+        ...(input.type === "BUSINESS_INFO" ? {} : { embeds: "title+content" }),
       }),
     )
     .digest("hex");

@@ -94,6 +94,10 @@ function fakeKnowledgeDocuments(
           ...(args as Partial<StoredDocument>),
         });
       },
+      async getContent(tenantId: string, id: string) {
+        calls.push({ method: "getContent", args: { tenantId, id } });
+        return "Sim, todas as bandeiras.";
+      },
       async getOtherInfo(tenantId: string) {
         calls.push({ method: "getOtherInfo", args: { tenantId } });
         return otherInfoByTenant[tenantId] ?? "";
@@ -278,6 +282,33 @@ describe("rotas internas de conhecimento", () => {
       method: "saveOtherInfo",
       args: { tenantId: "tenant-a", content: "Aceitamos pets de pequeno porte." },
     });
+  });
+
+  // Revisão de 2026-12-25: a tela de editar abria em branco e o campo livre não
+  // podia ser apagado (400).
+  it("devolve o texto do documento para a tela de editar", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/internal/knowledge/documents/doc-1",
+      headers: headers("tenant-a"),
+    });
+    expect(response.json().data).toMatchObject({
+      id: "doc-1",
+      content: "Sim, todas as bandeiras.",
+    });
+  });
+
+  it("aceita apagar o campo livre com texto vazio", async () => {
+    const response = await app.inject({
+      method: "PUT",
+      url: "/internal/knowledge/other-info",
+      headers: headers("tenant-a"),
+      payload: { content: "  " },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(
+      knowledgeDocuments.calls.find((call) => call.method === "saveOtherInfo"),
+    ).toMatchObject({ args: { tenantId: "tenant-a", content: "" } });
   });
 
   it("registra o antes e o depois do campo livre, pela profissional", async () => {

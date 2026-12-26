@@ -471,6 +471,22 @@ describe("Goal140 Remover", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
+  // Revisão de 2026-12-25: com a lista longa, o aviso nascia no fim dela, fora
+  // da tela, e tocar em Remover parecia não fazer nada.
+  test("a falha aparece na linha de quem não saiu", async () => {
+    ignoreByPhone.mockRejectedValue(new Error("falhou"));
+    renderScreen();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Remover Mãe" }),
+    );
+
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByRole("alert").closest("li")).toBe(
+      screen.getByRole("button", { name: "Remover Mãe" }).closest("li"),
+    );
+  });
+
   test("a remoção da última linha leva ao vazio, sem a nota", async () => {
     listIgnoredContacts.mockResolvedValue(list([MAE]));
     renderScreen();
@@ -673,6 +689,32 @@ describe("Goal140 a busca", () => {
     );
   });
 
+  // Revisão de 2026-12-25: "20 9999-9999" (DDD que não existe) entrava na lista
+  // sem impedir resposta nenhuma.
+  test("um número que não existe não é adicionado", async () => {
+    renderScreen();
+    await screen.findByText("Mãe");
+    await typeSearch("20 99999-9999");
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Adicionar" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Use o formato +55 11 99999-0000, com DDD.",
+    );
+    expect(ignoreByPhone).not.toHaveBeenCalled();
+  });
+
+  test("buscar quem já está na lista diz isso, em vez de 'Ninguém encontrado'", async () => {
+    renderScreen();
+    await screen.findByText("Mãe");
+    await typeSearch("mae");
+
+    expect(await screen.findByText("Já está na lista abaixo.")).toBeVisible();
+    expect(screen.queryByText(/Ninguém encontrado/u)).toBeNull();
+  });
+
   test("com um pedido em curso, os botões do bloco ficam desabilitados", async () => {
     listConversations.mockResolvedValue([conversation()]);
     ignoreByPhone.mockReturnValue(new Promise(() => undefined));
@@ -848,7 +890,14 @@ describe("a busca nos contatos do WhatsApp", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Ignorar Felipe Borges" }),
     );
-    expect(ignoreByPhone).toHaveBeenCalledWith("5511912345678", true, "SETTINGS");
+    // Com o nome da lista do aparelho: sem ele, a pessoa virava um número
+    // sem nome entre os ignorados (revisão de 2026-12-25).
+    expect(ignoreByPhone).toHaveBeenCalledWith(
+      "+5511912345678",
+      true,
+      "SETTINGS",
+      "Felipe Borges",
+    );
     expect(await screen.findByText("Felipe Borges entrou na lista.")).toBeVisible();
   });
 

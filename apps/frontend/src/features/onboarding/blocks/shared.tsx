@@ -225,7 +225,11 @@ function clearFieldError(root: HTMLElement, element: HTMLElement) {
   if (tokens.length > 0)
     element.setAttribute("aria-describedby", tokens.join(" "));
   else element.removeAttribute("aria-describedby");
-  element.closest<HTMLElement>(".field")?.classList.remove("field-error");
+  // "Sem número" divide o `.field` com o Número: a caixa válida não pode apagar
+  // a marca do campo ao lado, ainda errado (revisão de 2026-12-25).
+  const field = element.closest<HTMLElement>(".field");
+  if (!field?.querySelector('[aria-invalid="true"]'))
+    field?.classList.remove("field-error");
   root.querySelector(`#${CSS.escape(errorId)}`)?.remove();
 }
 

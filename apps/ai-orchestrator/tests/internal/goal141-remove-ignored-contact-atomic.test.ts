@@ -170,6 +170,27 @@ function fakePrisma(options: { contacts?: ContactRow[]; sessions?: SessionRow[] 
       contact: {
         // Nome do contato no registro de atividade (D-200): sem nome aqui.
         findFirst: async () => null,
+        // As formas do mesmo telefone (revisão de 2026-12-25).
+        findMany: async ({
+          where,
+        }: {
+          where: { externalContactId: { in: string[] } } & Record<string, unknown>;
+        }) => {
+          const { externalContactId, ...scope } = where;
+          return contacts
+            .filter(
+              (row) =>
+                externalContactId.in.includes(row.externalContactId) &&
+                matches(row, scope),
+            )
+            .map((row) => ({
+              ...row,
+              _count: {
+                conversations: sessions.filter((item) => item.contactId === row.id)
+                  .length,
+              },
+            }));
+        },
         findUnique: async ({ where }: { where: Record<string, unknown> }) =>
           findContact(where) ?? null,
         update: async ({

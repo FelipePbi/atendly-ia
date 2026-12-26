@@ -210,10 +210,18 @@ export class BffConversationService {
     phone: string,
     ignored: boolean,
     origin?: IgnorePhoneOrigin,
+    // De quem foi escolhido na lista do aparelho: sem ele, a lista dos
+    // ignorados mostrava só o número (revisão de 2026-12-25).
+    displayName?: string,
     signal?: AbortSignal,
   ) {
     return this.http.request({
-      body: origin ? { phone, ignored, origin } : { phone, ignored },
+      body: {
+        phone,
+        ignored,
+        ...(displayName ? { displayName } : {}),
+        ...(origin ? { origin } : {}),
+      },
       method: "PUT",
       path: "/v1/conversations/ignored-contacts",
       schema: routeSchema<IgnoredContact>(

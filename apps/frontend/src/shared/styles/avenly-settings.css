@@ -462,6 +462,15 @@
 .settings-connect-panel {
   margin-top: 16px;
 }
+/* Pergunta, opções e passos vinham colados no cartão de cima. */
+.settings-connect-panel > * + :not(.settings-form-actions, .settings-mobile-only) {
+  margin-top: 16px;
+}
+.settings-link-exit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .settings-connect-layout {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1214,7 +1223,8 @@ button.business-row:last-child {
   color: var(--at-color-ink-ghost);
   stroke-width: 1.75;
 }
-.business-form {
+.business-form,
+.business-screen > .onboarding-note {
   margin: 12px 20px 0;
 }
 /* Goal097 (M1): hub de Configurações com identidade e grupos */
@@ -1456,7 +1466,8 @@ button.business-row:last-child {
   .settings-pushed-body {
     padding-inline: 28px;
   }
-  .business-form {
+  .business-form,
+  .business-screen > .onboarding-note {
     margin-inline: 28px;
   }
 }
@@ -2884,10 +2895,12 @@ button.business-row:last-child {
   overflow-wrap: anywhere;
 }
 .account-action {
+  min-width: 44px;
   margin: -13px 0;
   padding: 13px 0;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   border: 0;
   background: transparent;
   color: var(--at-color-primary);
@@ -3946,7 +3959,8 @@ button.account-danger-card {
   border-radius: 14px;
   background: var(--at-color-surface);
   color: var(--at-color-ink-muted);
-  font-size: 15px;
+  /* Abaixo de 16 px o iPhone aproxima a página ao tocar no campo. */
+  font-size: 16px;
 }
 .wa-ignored-search:focus-within {
   border-color: var(--at-color-primary);

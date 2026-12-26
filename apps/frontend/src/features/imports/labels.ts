@@ -307,6 +307,11 @@ export const CATEGORY_SINGULAR_LABELS: Record<ImportCategory, string> = {
   NO_SHOW_APPOINTMENT: "falta",
 };
 
+/** "2 não importados" e, no singular, "1 não importado". */
+export function notImportedCount(count: number): string {
+  return `${importCountFormatter.format(count)} ${count === 1 ? "não importado" : "não importados"}`;
+}
+
 /** Título da tela parada (2.I8), com a importação ainda por concluir. */
 export const IMPORT_PENDING_TITLE = "Importação quase concluída";
 

@@ -34,6 +34,7 @@ interface ContactRow {
 
 function fakePrisma(options: { activeChannel: boolean }) {
   const contacts: ContactRow[] = [];
+  const withConversation = new Set<string>();
   let sequence = 0;
   const findByKey = (key: {
     tenantId: string;
@@ -50,6 +51,7 @@ function fakePrisma(options: { activeChannel: boolean }) {
     // Registro de atividade (D-176): gravado, não conferido aqui.
     activityLog: { create: async () => ({}) },
     contacts,
+    withConversation,
     // Goal141: "Remover" grava numa transacao; o falso nao desfaz nada.
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(prisma),
     channelConnection: {
@@ -70,6 +72,35 @@ function fakePrisma(options: { activeChannel: boolean }) {
     // desmarcou; esta suite nao tem sessao.
     conversationSession: { findMany: async () => [] },
     contact: {
+      findMany: async ({
+        where,
+      }: {
+        where: { tenantId: string; externalContactId: { in: string[] } };
+      }) =>
+        contacts
+          .filter(
+            (row) =>
+              row.tenantId === where.tenantId &&
+              where.externalContactId.in.includes(row.externalContactId),
+          )
+          .map((row) => ({
+            ...row,
+            _count: { conversations: withConversation.has(row.externalContactId) ? 1 : 0 },
+          })),
+      deleteMany: async ({
+        where,
+      }: {
+        where: { externalContactId: { in: string[] } };
+      }) => {
+        for (const id of where.externalContactId.in) {
+          const index = contacts.findIndex(
+            (row) =>
+              row.externalContactId === id && row.ignored && !withConversation.has(id),
+          );
+          if (index >= 0) contacts.splice(index, 1);
+        }
+        return { count: 0 };
+      },
       updateMany: async ({
         where,
         data,
@@ -227,6 +258,85 @@ describe("PUT /internal/contacts/ignore", () => {
     expect(response.statusCode).toBe(400);
     expect(response.json().code).toBe("CONTACT_PHONE_INVALID");
     expect(prisma.contacts).toHaveLength(0);
+  });
+
+  // Revisão de 2026-12-25: "11 98765-4321" era gravado sem o DDI. A lista
+  // mostrava "+55 11 98765-4321" e a IA respondia a pessoa.
+  it.each([
+    ["11 98765-4321", "5511987654321"],
+    ["(31) 98888-7777", "5531988887777"],
+    ["011 98765-4321", "5511987654321"],
+    ["1134567890", "551134567890"],
+    ["+1 202 555 0123", "12025550123"],
+    ["+49 30 123456", "4930123456"],
+  ])("grava %s como a mensagem chega: %s", async (phone, stored) => {
+    const response = await app.inject({
+      method: "PUT",
+      url: "/internal/contacts/ignore",
+      headers: headers("tenant-a"),
+      payload: { phone, ignored: true, origin: "SETTINGS" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(prisma.contacts.map((row) => row.externalContactId)).toEqual([stored]);
+  });
+
+  it("marca o contato que já conversa, mesmo digitado com o nono dígito que o WhatsApp não tem", async () => {
+    const put = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: "PUT",
+        url: "/internal/contacts/ignore",
+        headers: headers("tenant-a"),
+        payload,
+      });
+    await put({ phone: "553188886666", ignored: true });
+    await put({ phone: "553188886666", ignored: false });
+    prisma.withConversation.add("553188886666");
+
+    await put({ phone: "+55 31 98888-6666", ignored: true });
+
+    expect(
+      prisma.contacts.map((row) => [row.externalContactId, row.ignored]),
+    ).toEqual([["553188886666", true]]);
+
+    // Tirar da lista vale para a pessoa, em qualquer forma do número.
+    await put({ phone: "31 98888-6666", ignored: false });
+    expect(prisma.contacts.map((row) => row.ignored)).toEqual([false]);
+  });
+
+  it("o que ficou gravado sem o DDI vira uma linha só quando a pessoa é marcada de novo", async () => {
+    prisma.contacts.push({
+      id: "legado",
+      tenantId: "tenant-a",
+      channelId: "channel-tenant-a",
+      externalContactId: "11987654321",
+      ignored: true,
+      ignoredAt: new Date("2026-12-01T12:00:00.000Z"),
+      ignoredBy: "user-tenant-a",
+      ignoredSource: "settings",
+    });
+
+    await app.inject({
+      method: "PUT",
+      url: "/internal/contacts/ignore",
+      headers: headers("tenant-a"),
+      payload: { phone: "11 98765-4321", ignored: true, origin: "SETTINGS" },
+    });
+
+    expect(prisma.contacts.map((row) => row.externalContactId)).toEqual([
+      "5511987654321",
+    ]);
+  });
+
+  it("guarda o nome de quem foi escolhido na lista do aparelho", async () => {
+    await app.inject({
+      method: "PUT",
+      url: "/internal/contacts/ignore",
+      headers: headers("tenant-a"),
+      payload: { phone: "+5511970000003", ignored: true, displayName: "Vizinha Lu" },
+    });
+
+    expect(prisma.contacts[0]).toMatchObject({ displayName: "Vizinha Lu" });
   });
 
   it("as rotas de contato exigem o mesmo escopo de escrita de conversa", () => {

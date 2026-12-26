@@ -12,8 +12,9 @@ import type {
 import { BffHttpError } from "@/data";
 import { schedulingRefusalCode } from "@/data/http/schedulingRefusal";
 import { Icon } from "@/shared/icons/Icon";
-import { formatBrazilianPhone } from "@/shared/phone";
+import { formatBrazilianPhone, isDialablePhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { searchText } from "@/shared/searchText";
 
 import { dayMonthLabel } from "./dayMonth";
 import { SettingsPage } from "./shared/SettingsPage";
@@ -29,6 +30,7 @@ const SEARCH_LIMIT = 20;
 const SEARCH_DEBOUNCE_MS = 250;
 /** Dígitos a partir dos quais o texto da busca pode ser um número a adicionar. */
 const PHONE_MIN_DIGITS = 10;
+const PHONE_FORMAT_ERROR = "Use o formato +55 11 99999-0000, com DDD.";
 
 type ListStatus = "loading" | "ready" | "no-channel" | "error";
 type Pending = { id: string; kind: "add" | "ignore" | "remove" };
@@ -108,7 +110,10 @@ export function IgnoredContactsScreen({
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [removeError, setRemoveError] = useState(false);
+  // Contato cuja remoção falhou: o aviso fica na linha dele. No fim da lista,
+  // nascia fora da tela e tocar em Remover parecia não fazer nada (revisão de
+  // 2026-12-25).
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -212,7 +217,7 @@ export function IgnoredContactsScreen({
   async function remove(contact: IgnoredContactEntry, name: string) {
     if (pending) return;
     setPending({ id: contact.contactId, kind: "remove" });
-    setRemoveError(false);
+    setRemoveError(null);
     setNotice("");
     try {
       await getProductServices().conversations.ignoreByPhone(
@@ -225,7 +230,7 @@ export function IgnoredContactsScreen({
       setTotal((current) => Math.max(0, current - 1));
       setNotice(`${name} saiu da lista.`);
     } catch {
-      setRemoveError(true);
+      setRemoveError(contact.contactId);
     } finally {
       setPending(null);
     }
@@ -265,9 +270,10 @@ export function IgnoredContactsScreen({
     setNotice("");
     try {
       await getProductServices().conversations.ignoreByPhone(
-        contact.phone,
+        `+${contact.phone}`,
         true,
         "SETTINGS",
+        contact.name ?? undefined,
       );
       entered(name);
     } catch {
@@ -279,6 +285,10 @@ export function IgnoredContactsScreen({
 
   async function addPhone() {
     if (pending) return;
+    if (!isDialablePhone(query)) {
+      setMarkError(PHONE_FORMAT_ERROR);
+      return;
+    }
     setPending({ id: query, kind: "add" });
     setMarkError(null);
     setNotice("");
@@ -292,7 +302,7 @@ export function IgnoredContactsScreen({
     } catch (failure: unknown) {
       setMarkError(
         failure instanceof BffHttpError && failure.code === "VALIDATION_ERROR"
-          ? "Use o formato +55 11 99999-0000, com DDD."
+          ? PHONE_FORMAT_ERROR
           : "Não foi possível marcar este número. Tente novamente.",
       );
     } finally {
@@ -314,6 +324,16 @@ export function IgnoredContactsScreen({
             ),
         )
       : [];
+  // Quem já está na lista não volta na busca: sem isto, a tela dizia "Ninguém
+  // encontrado" com a pessoa logo abaixo.
+  const alreadyListed = items.some((entry) => {
+    const name = entry.displayName ?? "";
+    return (
+      (query !== "" && searchText(name).includes(searchText(query))) ||
+      (digits >= PHONE_MIN_DIGITS &&
+        phoneLabel(entry.externalContactId) === phoneLabel(query))
+    );
+  });
   const showBlock = query !== "" && (matched !== null || phoneLike);
 
   return (
@@ -382,7 +402,9 @@ export function IgnoredContactsScreen({
                 ) : matched.items.length === 0 &&
                   contactMatches.length === 0 ? (
                   <p className="wa-ignored-hint">
-                    Ninguém encontrado. Confira o nome ou digite o número.
+                    {alreadyListed
+                      ? "Já está na lista abaixo."
+                      : "Ninguém encontrado. Confira o nome ou digite o número."}
                   </p>
                 ) : (
                   <ul className="wa-ignored-rows">
@@ -451,7 +473,7 @@ export function IgnoredContactsScreen({
                     })}
                   </ul>
                 )}
-                {phoneLike && (
+                {phoneLike && !alreadyListed && (
                   <div className="wa-ignored-row is-add">
                     <Avatar letter="" />
                     <div className="wa-ignored-text">
@@ -520,6 +542,14 @@ export function IgnoredContactsScreen({
                                 {caption.text}
                               </span>
                             )}
+                            {removeError === contact.contactId && (
+                              <span
+                                className="wa-ignored-hint is-error"
+                                role="alert"
+                              >
+                                Não foi possível remover agora. Tente novamente.
+                              </span>
+                            )}
                           </div>
                           <button
                             aria-label={`Remover ${name}`}
@@ -537,11 +567,6 @@ export function IgnoredContactsScreen({
                       );
                     })}
                   </ul>
-                  {removeError && (
-                    <p className="wa-ignored-hint is-error" role="alert">
-                      Não foi possível remover agora. Tente novamente.
-                    </p>
-                  )}
                   {total > items.length && (
                     <button
                       className="wa-ignored-link"

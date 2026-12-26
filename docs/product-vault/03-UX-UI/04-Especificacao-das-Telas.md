@@ -19,6 +19,8 @@ Este documento lista as principais telas que o protótipo deve cobrir. Regras de
 - recuperar senha;
 - criar conta.
 
+Quando a sessão acaba no meio do uso, o login diz isso, e quem entra de novo volta à tela em que estava, na mesma aba. "Sair" sempre recomeça no Início.
+
 ### Cadastro
 
 - nome;
@@ -506,9 +508,11 @@ Linha "Aparência" no grupo "Dados e conta", entre Atividade e Conta (`/configur
 - sair de todos os dispositivos;
 - exclusão de conta.
 
+Trocar a senha encerra os outros aparelhos, e a tela avisa. Cada erro da senha aparece no campo a que se refere. Com a exclusão agendada, a tela e o aviso do topo mostram o mesmo prazo: em dias e, nas últimas 24 horas, com a hora em que termina. Vencido o prazo, "Cancelar exclusão" some.
+
 ### Atividade
 
-Linha "Atividade" no grupo "Dados e conta", entre Conversas e Aparência (`/configuracoes/atividade`, D-176, D-200). Mostra tudo o que você e a IA fizeram no negócio, do mais recente para o mais antigo, agrupado por dia ("Hoje", "Ontem", "Quinta, 16 de outubro"), um cartão por dia com a quantidade de registros.
+Linha "Atividade" no grupo "Dados e conta", entre Conversas e Aparência (`/configuracoes/atividade`, D-176, D-200). Mostra tudo o que você e a IA fizeram no negócio, do mais recente para o mais antigo, agrupado por dia ("Hoje", "Ontem", "Quinta, 16 de outubro"), um cartão por dia com a quantidade de registros (o dia que ainda não carregou inteiro fica sem ela).
 
 Cada linha:
 
@@ -521,9 +525,9 @@ Cada linha:
 - nota quando houver (motivo do cancelamento, resumo do que a IA passou, itens importados e não importados, dias e horário de um bloqueio que se repete, o efeito de ligar ou desligar o modo sandbox);
 - área numa etiqueta com ícone.
 
-Linha de cliente, agendamento ou conversa abre o detalhe, que volta para Atividade.
+Linha de cliente, agendamento ou conversa abre o detalhe, que volta para Atividade com a busca e os filtros de antes.
 
-Busca pelo nome do cliente, serviço ou contato, no servidor, sempre à vista. Ao lado, o botão "Filtros" abre um modal no centro com Período (todo o período, hoje, 7, 30 ou 90 dias), Quem fez (você e a IA, só você, só a IA), Área (Agenda, Clientes, Serviços, Conversas, Configurações, Importação) e Tipo de ação (criou ou marcou, alterou, cancelou ou removeu), cada um em chips de escolha única. Nada muda até "Aplicar"; fechar descarta a escolha; "Limpar filtros" volta tudo para o padrão. O botão mostra quantos filtros estão ligados, e cada filtro ligado aparece como chip embaixo da busca, que se remove com um toque ("Limpar filtros" ao lado quando há mais de um).
+Busca pelo nome do cliente, serviço ou contato, com ou sem acento, no servidor, sempre à vista. Ao lado, o botão "Filtros" abre um modal no centro com Período (todo o período, hoje, 7, 30 ou 90 dias), Quem fez (você e a IA, só você, só a IA), Área (Agenda, Clientes, Serviços, Conversas, Configurações, Importação) e Tipo de ação (criou ou marcou, alterou, cancelou ou removeu), cada um em chips de escolha única. Nada muda até "Aplicar"; fechar descarta a escolha; "Limpar filtros" volta tudo para o padrão. O botão mostra quantos filtros estão ligados, e cada filtro ligado aparece como chip embaixo da busca, que se remove com um toque ("Limpar filtros" ao lado quando há mais de um).
 
 Rolagem sob demanda como na lista de Clientes: a próxima leva chega perto do fim; falha numa leva mostra "Tentar novamente" sem perder o que já veio.
 

@@ -571,6 +571,30 @@ describe("Goal105 prova 1: I2 e a entrada da importação", () => {
 });
 
 describe("Goal105 prova 2: a origem (2.I1) vem antes das credenciais", () => {
+  // Revisão de 2026-12-25: no computador, com a lista ao lado, a origem e as
+  // credenciais não tinham saída nenhuma na própria tela.
+  test("'Cancelar' na origem e nas credenciais volta à entrada, sem pedido", async () => {
+    const user = userEvent.setup();
+    getImportState.mockResolvedValue(emptyImportState());
+    renderImports();
+    const start = { name: "Importar do Minha Agenda" };
+
+    await user.click(await screen.findByRole("button", start));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("heading", { name: EMPTY_TITLE })).toBeVisible();
+
+    await user.click(screen.getByRole("button", start));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("button", { name: "Analisar meus dados" }));
+    const email = screen.getByLabelText("E-mail do Minha Agenda");
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription("Informe o e-mail do Minha Agenda.");
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("heading", { name: EMPTY_TITLE })).toBeVisible();
+    expect(connectIntegration).not.toHaveBeenCalled();
+  });
+
   test("na etapa importacao do onboarding: h1 da origem, sem o I2 e sem credencial antes de 'Continuar'", async () => {
     const user = userEvent.setup();
     renderOnboardingStep("importacao");
@@ -767,7 +791,7 @@ describe("Goal105 prova 3: I1, o histórico só de leitura", () => {
     ).toBeVisible();
     expect(
       screen.getByText(
-        "Ficaram pendentes e foram aceitos por decisão explícita em 18 de setembro de 2026, 10:41.",
+        "Ficaram de fora quando você concluiu a importação, em 18 de setembro de 2026, 10:41.",
       ),
     ).toBeVisible();
     view.unmount();
@@ -788,6 +812,11 @@ describe("Goal105 prova 3: I1, o histórico só de leitura", () => {
       await screen.findByRole("heading", { name: "1 registro com pendência" }),
     ).toBeVisible();
     expect(screen.queryByText(/registros com pendência/)).toBeNull();
+    // No singular a linha dizia "Ficaram pendentes e foram aceitos por decisão
+    // explícita" (revisão de 2026-12-25).
+    expect(
+      screen.getByText(/^Ficou de fora quando você concluiu a importação, em /u),
+    ).toBeVisible();
   });
 
   test.each([
@@ -802,7 +831,7 @@ describe("Goal105 prova 3: I1, o histórico só de leitura", () => {
     await screen.findByRole("heading", { name: "Importação concluída" });
 
     expect(screen.queryByText(/com pendência/)).toBeNull();
-    expect(screen.queryByText(/foram aceitos por decisão explícita/)).toBeNull();
+    expect(screen.queryByText(/quando você concluiu a importação/)).toBeNull();
   });
 
   test("nenhum 'Importar novamente' nem a descrição antiga da tela", async () => {

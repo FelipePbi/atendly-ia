@@ -59,6 +59,8 @@ Exemplos:
 
 Contato ignorado pode continuar aparecendo normalmente na inbox.
 
+O número vale do jeito que for digitado: com ou sem +55, com ou sem o nono dígito.
+
 ## Grupos
 
 A IA nunca participa de grupos no MVP.

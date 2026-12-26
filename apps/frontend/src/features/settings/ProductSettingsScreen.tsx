@@ -180,6 +180,7 @@ function SettingsSection({
   if (scenario.startsWith("whatsapp"))
     return (
       <WhatsAppSettings
+        onSaved={setSettings}
         onStatusChange={setWhatsappConnected}
         settings={settings}
       />

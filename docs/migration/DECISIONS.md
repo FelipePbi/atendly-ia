@@ -8693,3 +8693,41 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - **Antecedência mínima e máxima também para a profissional:** hoje valem também quando ela marca, e a tela agora diz isso. Proposta: valer só para a IA.
 
 **Prova:** `configuracoes-da-agenda.integration.test.ts`, `configuracoes-da-agenda-revisao.test.tsx` e `goal021-reminder-settings-section.test.tsx`.
+
+## D-228 — Conhecimento do negócio: a pergunta entra na busca, apagar apaga, e a tela não regrava o que não mudou
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Revê a D-028 e a D-040 (item 4).
+
+**Contexto:** a IA procurava só no texto da resposta: "vocês aceitam cartão?" era comparada com "Sim, todas as bandeiras" e não encontrava nada. Limpar "Outras informações" não apagava, e a IA seguia usando o texto antigo. Perguntas sobre política de cancelamento, atraso ou multa eram recusadas pela busca. O formulário do Negócio abria com o que tinha sido lido antes e desfazia mudança feita em outro aparelho.
+
+**Decisão:**
+
+1. O vetor de cada resposta inclui a pergunta (título); o trecho entregue à IA continua só a resposta.
+2. `GET /v1/knowledge/documents/:id` devolve `content`, para editar sem reescrever; a lista, não.
+3. `PUT /v1/knowledge/other-info` vazio desativa o documento e devolve o documento desativado, ou `null`.
+4. Título até 200 e texto até 6.000 letras.
+5. `search_business_knowledge` leva os serviços em foco e aceita perguntas sobre política, regra, taxa, multa, atraso, tolerância, sinal e reembolso; preço e agenda seguem barrados.
+6. Salvar o Negócio relê o gravado e muda só o que a pessoa trocou. A aparência grava uma escolha por vez, só com o campo alterado.
+
+**Ao publicar:** BFF e IA sobem juntos (o BFF novo exige `content` da IA ao abrir uma pergunta). Resposta já gravada só entra na busca nova quando for salva de novo.
+
+**Aberto, para o dono:** resposta ligada a um serviço continua fora da busca enquanto a cliente não escolheu o serviço (D-028); a tela avisa. "Como chegar", "Estacionamento", "Acessibilidade", "Formas e parcelamento" e "Instagram" aparecem como "Não informado" sem ter onde preencher.
+
+**Prova:** `goal018-business-block.test.tsx`, `goal024-knowledge-section.test.tsx`, `aparencia-tema.test.tsx`, `search-business-knowledge.test.ts`, `knowledge-document-service.test.ts` e `goal067-other-info.integration.test.ts`.
+
+## D-229 — Contato ignorado vale para a pessoa, não para a grafia do número
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop.
+
+**Contexto:** um número digitado sem o 55, ou com o nono dígito que o WhatsApp não usa em muitos DDDs, aparecia na lista de ignorados e a IA respondia do mesmo jeito. Quem era escolhido pelo nome virava um número sem nome.
+
+**Decisão:**
+
+1. O telefone brasileiro vale com ou sem 55 e com ou sem o nono dígito. A marca vai para o contato que já conversa; quem ainda não escreveu a recebe na primeira mensagem; remover limpa todas as formas.
+2. Da lista do aparelho, só o número e o nome de quem foi marcado são gravados.
+3. O número pedido no modo código só é gravado quando conecta: digitado errado e abandonado, virava "o número do negócio".
+4. Desconectado e com o serviço de WhatsApp respondendo 400 (troca de sessão, D-214), a tela oferece reconectar em vez de erro.
+
+**Aberto, para o dono:** depois de trocar de número, quem desliga a IA sem teste é a próxima leitura de `/v1/status`. Com o app fechado, ela pode atender até alguém abrir. Desligar já na conexão muda a regra de ativação.
+
+**Prova:** `ignored-contacts.routes.test.ts`, `human-control-across-sessions.test.ts`, `goal140-contatos-ignorados.test.tsx`, `goal106-whatsapp.test.tsx` e `goal071-whatsapp-consent-qr.integration.test.ts`.

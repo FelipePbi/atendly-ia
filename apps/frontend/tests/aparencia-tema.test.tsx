@@ -43,6 +43,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 
+/** O que a conta tem: a rota guarda só o campo que veio e devolve tudo. */
+let account: AppearancePreference = { accent: "VERDE", mode: "LIGHT" };
 let prefersDark = false;
 const mediaListeners = new Set<(event: { matches: boolean }) => void>();
 
@@ -66,9 +68,13 @@ beforeEach(() => {
     ) => mediaListeners.delete(fn),
   }));
   getAppearance.mockResolvedValue({ accent: "VERDE", mode: "LIGHT" });
-  updateAppearance.mockImplementation(async (input: AppearancePreference) => ({
-    ...input,
-  }));
+  account = { accent: "VERDE", mode: "LIGHT" };
+  updateAppearance.mockImplementation(
+    async (input: Partial<AppearancePreference>) => {
+      account = { ...account, ...input };
+      return account;
+    },
+  );
 });
 
 afterEach(() => {
@@ -141,19 +147,16 @@ describe("escolher", () => {
     expect(html()).toHaveAttribute("data-accent", "rose");
     expect(html()).toHaveAttribute("data-theme", "light");
     expect(stored()).toEqual({ accent: "ROSE", mode: "LIGHT" });
-    expect(updateAppearance).toHaveBeenLastCalledWith({
-      accent: "ROSE",
-      mode: "LIGHT",
-    });
+    expect(updateAppearance).toHaveBeenLastCalledWith({ accent: "ROSE" });
 
     await user.click(screen.getByRole("radio", { name: /Escuro/ }));
     expect(html()).toHaveAttribute("data-theme", "dark");
     expect(html()).toHaveAttribute("data-accent", "rose");
     expect(stored()).toEqual({ accent: "ROSE", mode: "DARK" });
-    expect(updateAppearance).toHaveBeenLastCalledWith({
-      accent: "ROSE",
-      mode: "DARK",
-    });
+    await waitFor(() =>
+      expect(updateAppearance).toHaveBeenLastCalledWith({ mode: "DARK" }),
+    );
+    expect(account).toEqual({ accent: "ROSE", mode: "DARK" });
     expect(screen.getByRole("radio", { name: /Escuro/ })).toBeChecked();
     expect(screen.queryByRole("button", { name: /Salvar/ })).toBeNull();
   });
@@ -188,6 +191,65 @@ describe("escolher", () => {
     expect(stored()).toEqual({ accent: "VERDE", mode: "LIGHT" });
     expect(screen.getByRole("radio", { name: /Verde-petróleo/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Terracota" })).not.toBeChecked();
+  });
+
+  // As três abaixo: revisão de 2026-12-25.
+  test("duas cores seguidas gravam uma por vez: a conta fica com a última", async () => {
+    const user = userEvent.setup();
+    const release: Array<() => void> = [];
+    updateAppearance.mockImplementation(
+      (input: Partial<AppearancePreference>) =>
+        new Promise((resolve) => {
+          release.push(() => {
+            account = { ...account, ...input };
+            resolve(account);
+          });
+        }),
+    );
+    renderScreen();
+    await waitFor(() => expect(getAppearance).toHaveBeenCalled());
+
+    await user.click(screen.getByRole("radio", { name: "Lavanda" }));
+    await user.click(screen.getByRole("radio", { name: "Terracota" }));
+    expect(updateAppearance).toHaveBeenCalledTimes(1);
+
+    await act(async () => release[0]?.());
+    expect(html()).toHaveAttribute("data-accent", "terracota");
+    await waitFor(() => expect(updateAppearance).toHaveBeenCalledTimes(2));
+    await act(async () => release[1]?.());
+    expect(account.accent).toBe("TERRACOTA");
+    expect(html()).toHaveAttribute("data-accent", "terracota");
+  });
+
+  test("trocar só o modo não desfaz a cor escolhida em outro aparelho", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await waitFor(() => expect(getAppearance).toHaveBeenCalled());
+    account = { accent: "CHAMPANHE", mode: "LIGHT" };
+
+    await user.click(screen.getByRole("radio", { name: /Escuro/ }));
+    await waitFor(() =>
+      expect(html()).toHaveAttribute("data-accent", "champanhe"),
+    );
+    expect(account).toEqual({ accent: "CHAMPANHE", mode: "DARK" });
+    expect(html()).toHaveAttribute("data-theme", "dark");
+  });
+
+  test("o aviso de falha não espera a pessoa voltar para a tela", async () => {
+    const user = userEvent.setup();
+    updateAppearance.mockRejectedValue(new Error("offline"));
+    const { rerender } = renderScreen();
+    await waitFor(() => expect(getAppearance).toHaveBeenCalled());
+    await user.click(screen.getByRole("radio", { name: "Terracota" }));
+    await screen.findByRole("alert");
+
+    rerender(<AppearanceProvider>outra tela</AppearanceProvider>);
+    rerender(
+      <AppearanceProvider>
+        <AppearanceSettings />
+      </AppearanceProvider>,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

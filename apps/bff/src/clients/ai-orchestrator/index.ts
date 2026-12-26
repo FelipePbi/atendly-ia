@@ -608,6 +608,7 @@ export class AiOrchestratorClient {
     input: {
       phone: string;
       ignored: boolean;
+      displayName?: string;
       origin?: "ONBOARDING" | "SETTINGS";
     },
   ) {
@@ -851,7 +852,9 @@ export class AiOrchestratorClient {
         method: "GET",
         path: `/internal/knowledge/documents/${encodeURIComponent(id)}`,
         context,
-        schema: envelope(knowledgeDocumentSchema),
+        schema: envelope(
+          knowledgeDocumentSchema.extend({ content: z.string() }),
+        ),
       })
     ).data;
   }
@@ -902,7 +905,7 @@ export class AiOrchestratorClient {
         path: "/internal/knowledge/other-info",
         context,
         body: input,
-        schema: envelope(knowledgeDocumentSchema),
+        schema: envelope(knowledgeDocumentSchema.nullable()),
       })
     ).data;
   }

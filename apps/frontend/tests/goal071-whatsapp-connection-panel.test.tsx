@@ -768,6 +768,47 @@ function stubClipboard(writeText: ReturnType<typeof vi.fn> | undefined) {
 }
 
 describe("visão de código", () => {
+  // Revisão de 2026-12-25: com o número errado digitado, ou o QR escolhido no
+  // celular, só recarregar a página devolvia o formulário.
+  test("com o código ou o QR na tela dá para corrigir o número e trocar de jeito, sem repetir o aceite", async () => {
+    const user = userEvent.setup();
+    whatsappConnect.mockResolvedValue({
+      connection: connectionFixture({ status: "CONNECTING" }),
+      expiresAt: null,
+      pairingCode: "K7M2-P9QX",
+      qrcode: null,
+    });
+    render(<WhatsAppConnectionPanel />);
+    await screen.findByRole("button", { name: "Conectar WhatsApp" });
+    await acceptConsent(user);
+    await user.click(screen.getByRole("radio", { name: "Código" }));
+    const phone = "Seu número de WhatsApp com DDD";
+    await user.type(screen.getByLabelText(phone), "11988887777");
+    await user.click(screen.getByRole("button", { name: "Conectar WhatsApp" }));
+    expect(await screen.findByText("K7M2-P9QX")).toBeVisible();
+    // O número da tela é o que foi digitado, não o último conectado.
+    expect(screen.getByText("+55 11 98888-7777")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Corrigir o número" }));
+    expect(screen.getByLabelText(phone)).toHaveValue("11988887777");
+    expect(screen.getByRole("checkbox")).toBeChecked();
+
+    whatsappReconnect.mockResolvedValue({
+      connection: connectionFixture({ status: "WAITING_QR" }),
+      expiresAt: null,
+      pairingCode: null,
+      qrcode: "cXI=",
+    });
+    await user.click(screen.getByRole("radio", { name: "QR Code" }));
+    await user.click(screen.getByRole("button", { name: /onectar WhatsApp$/u }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Conectar com código, sem câmera",
+      }),
+    );
+    expect(screen.getByLabelText(phone)).toBeVisible();
+  });
+
   test("copia, cinco passos, Abrir WhatsApp e Gerar novo código com o mesmo número", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-27T12:00:00.000Z"));

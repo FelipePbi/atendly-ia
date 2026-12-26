@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 import type { AppearanceAccent, AppearanceMode } from "@/data";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { ACCENT_OPTIONS, MODE_OPTIONS } from "@/shared/theme/appearance";
@@ -22,12 +24,14 @@ const MODE_ICONS: Record<AppearanceMode, IconName> = {
  * interface, no modo em uso.
  */
 export function AppearanceSettings() {
-  const { appearance, failed, saving, setAppearance } = useAppearance();
+  const { appearance, dismissFailure, failed, saving, setAppearance } =
+    useAppearance();
+  useEffect(() => dismissFailure, [dismissFailure]);
 
   const chooseAccent = (accent: AppearanceAccent) =>
-    void setAppearance({ ...appearance, accent });
+    void setAppearance({ accent });
   const chooseMode = (mode: AppearanceMode) =>
-    void setAppearance({ ...appearance, mode });
+    void setAppearance({ mode });
 
   return (
     <SettingsPage

@@ -66,6 +66,16 @@ export interface KnowledgeVectorStore {
 
 export function isOperationalKnowledgeQuery(query: string): boolean {
   const normalized = normalizeText(query);
+  // Politica cadastrada fala de cancelar, atraso no horario e valor de multa: a
+  // palavra sozinha barrava a busca e a IA dizia que nao sabia (revisao de
+  // 2026-12-25). Agenda e preco atuais continuam vindo so do Scheduling.
+  if (
+    /\b(politicas?|regras?|taxas?|multas?|atras\w*|tolerancia|sinal|reembolso|estorno)\b/u.test(
+      normalized,
+    )
+  ) {
+    return false;
+  }
   return (
     /(preco|valor|quanto custa|servico ativo|servicos ativos)/u.test(
       normalized,

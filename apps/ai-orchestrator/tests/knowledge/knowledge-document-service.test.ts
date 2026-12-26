@@ -173,6 +173,54 @@ describe("KnowledgeDocumentService", () => {
     service = new KnowledgeDocumentService(store.prisma, chunks.indexer);
   });
 
+  // Revisão de 2026-12-25: só a resposta entrava no vetor, e "vocês aceitam
+  // cartão?" era comparada com "Sim, todas as bandeiras".
+  it("procura pela pergunta que a profissional escreveu, e guarda só a resposta", async () => {
+    const criado = await service.create({
+      tenantId: "tenant-1",
+      type: "FAQ",
+      title: "Vocês aceitam cartão?",
+      chunks: [{ content: "Sim, todas as bandeiras." }],
+    });
+    expect(chunks.embedCalls).toEqual([
+      ["Vocês aceitam cartão?\nSim, todas as bandeiras."],
+    ]);
+    expect(store.chunkRows.map((row) => row.content)).toEqual([
+      "Sim, todas as bandeiras.",
+    ]);
+
+    await service.edit({
+      tenantId: "tenant-1",
+      id: criado.id,
+      title: "Parcelam no cartão?",
+      chunks: [{ content: "Sim, todas as bandeiras." }],
+    });
+    expect(chunks.embedCalls[1]).toEqual([
+      "Parcelam no cartão?\nSim, todas as bandeiras.",
+    ]);
+
+    await service.saveOtherInfo({ tenantId: "tenant-1", content: "Aceito pix." });
+    expect(chunks.embedCalls[2]).toEqual(["Aceito pix."]);
+  });
+
+  // Revisão de 2026-12-25: limpar o campo não fazia nada e a IA seguia
+  // respondendo com o texto antigo.
+  it("texto vazio apaga as outras informações", async () => {
+    expect(
+      await service.saveOtherInfo({ tenantId: "tenant-1", content: " " }),
+    ).toBeNull();
+    await service.saveOtherInfo({
+      tenantId: "tenant-1",
+      content: "Promoção de Natal até 24/12.",
+    });
+    const apagado = await service.saveOtherInfo({
+      tenantId: "tenant-1",
+      content: "",
+    });
+    expect(apagado).toMatchObject({ status: "INACTIVE" });
+    expect(await service.getOtherInfo("tenant-1")).toBe("");
+  });
+
   it("cria a primeira versão ativa com o embedding calculado", async () => {
     const created = await service.create({
       tenantId: "tenant-a",
@@ -403,17 +451,17 @@ describe("KnowledgeDocumentService", () => {
         tenantId: "tenant-a",
         content: "Aceitamos pets de pequeno porte.",
       });
-      expect(first.type).toBe("BUSINESS_INFO");
-      expect(first.source).toBe(OTHER_INFO_SOURCE);
-      expect(first.version).toBe("1");
+      expect(first?.type).toBe("BUSINESS_INFO");
+      expect(first?.source).toBe(OTHER_INFO_SOURCE);
+      expect(first?.version).toBe("1");
 
       const second = await service.saveOtherInfo({
         tenantId: "tenant-a",
         content: "Aceitamos pets de pequeno e médio porte.",
       });
-      expect(second.version).toBe("2");
+      expect(second?.version).toBe("2");
       expect(store.rows.filter((row) => row.type === "BUSINESS_INFO")).toHaveLength(2);
-      expect(store.rows.find((row) => row.id === first.id)?.status).toBe("INACTIVE");
+      expect(store.rows.find((row) => row.id === first?.id)?.status).toBe("INACTIVE");
     });
 
     it("conteúdo igual no campo livre não gera versão nova", async () => {
@@ -425,7 +473,7 @@ describe("KnowledgeDocumentService", () => {
         tenantId: "tenant-a",
         content: "Mesmo texto.",
       });
-      expect(second.id).toBe(first.id);
+      expect(second?.id).toBe(first?.id);
       expect(store.rows).toHaveLength(1);
     });
 

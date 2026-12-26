@@ -535,6 +535,11 @@ p {
     box-shadow 140ms,
     background 140ms;
 }
+/* Sem respiro o texto encostava na borda de cima; `:where` deixa cada tela
+   mandar no próprio campo. */
+:where(textarea).input {
+  padding-block: 12px;
+}
 .input::placeholder {
   color: var(--disabled-fg);
 }
@@ -591,12 +596,17 @@ p {
   line-height: 1.45;
   color: var(--muted);
 }
-.field-error .input {
+.field-error .input,
+.field-error .select {
   border-color: var(--danger);
 }
 .field-error .field-help,
 .field-help.is-error {
   color: var(--danger);
+}
+/* Dica, não erro: a marca do campo não pode pintá-la também. */
+.field-error .address-lookup {
+  color: var(--muted);
 }
 .field-success .input {
   border-color: var(--accent);

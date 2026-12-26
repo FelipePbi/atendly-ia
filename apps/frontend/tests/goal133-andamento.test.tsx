@@ -382,7 +382,7 @@ describe.each<ImportsFrame>(["onboarding", "platform"])(
       const list = await runningList();
       const [service, customer] = within(list).getAllByRole("listitem");
       expect(service.querySelector(".imports-running-detail")).toHaveTextContent(
-        "2 esperando sua decisão · 1 não importados",
+        "2 esperando sua decisão · 1 não importado",
       );
       expect(service.textContent).not.toMatch(/ainda não processados/);
       expect(customer.querySelector(".imports-running-detail")).toBeNull();

@@ -146,7 +146,13 @@ describe.skipIf(!RUN_INTEGRATION)("Goal012: conhecimento, memória, resumo e sug
         return { status: 200, body: { data: [knowledgeDocumentPayload()], requestId: "up-2" } };
       }
       if (call.path === "/internal/knowledge/documents/document-1" && call.method === "GET") {
-        return { status: 200, body: { data: knowledgeDocumentPayload(), requestId: "up-3" } };
+        return {
+          status: 200,
+          body: {
+            data: knowledgeDocumentPayload({ content: "Abrimos das 9h às 18h." }),
+            requestId: "up-3",
+          },
+        };
       }
       if (call.path === "/internal/knowledge/documents/document-1" && call.method === "PUT") {
         return {
@@ -200,6 +206,16 @@ describe.skipIf(!RUN_INTEGRATION)("Goal012: conhecimento, memória, resumo e sug
     });
     expect(got.statusCode).toBe(200);
     expect(got.json().data.id).toBe("document-1");
+    // Revisão de 2026-12-25: sem o texto, a tela de editar abria em branco.
+    expect(got.json().data.content).toBe("Abrimos das 9h às 18h.");
+
+    const longTitle = await app.inject({
+      method: "POST",
+      url: "/v1/knowledge/documents",
+      headers: browserMutation(owner),
+      payload: { type: "FAQ", title: "a".repeat(201), chunks: [{ content: "x" }] },
+    });
+    expect(longTitle.statusCode).toBe(400);
 
     const edited = await app.inject({
       method: "PUT",

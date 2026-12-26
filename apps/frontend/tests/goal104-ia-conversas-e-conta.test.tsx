@@ -580,9 +580,9 @@ describe("Goal104 prova 1: IA1 em /configuracoes/ia", () => {
   test("nenhum texto de KnowledgeSection nem de OtherInfoSection aparece na tela", async () => {
     await renderRoute("ai", NARROW, AI_READY);
 
-    expect(screen.queryByText("Conhecimento do negócio")).toBeNull();
+    expect(screen.queryByText("Perguntas e respostas")).toBeNull();
     expect(screen.queryByText("Outras informações importantes")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Novo documento" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nova pergunta" })).toBeNull();
     expect(knowledgeList).not.toHaveBeenCalled();
     expect(knowledgeGetOtherInfo).not.toHaveBeenCalled();
   });
@@ -623,13 +623,13 @@ describe("Goal104 prova 2: conhecimento em Negócio", () => {
     const { container } = await renderRoute(
       "business-faq",
       NARROW,
-      "Conhecimento do negócio",
+      "Perguntas e respostas",
     );
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Perguntas frequentes" }),
     ).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Conhecimento do negócio" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Perguntas e respostas" })).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "Outras informações importantes" }),
     ).toBeVisible();
@@ -640,6 +640,33 @@ describe("Goal104 prova 2: conhecimento em Negócio", () => {
     );
     expect(container.querySelector(".app-frame.is-pushed")).not.toBeNull();
     expect(container.querySelector(".list-detail")).toBeNull();
+  });
+
+  // Revisão de 2026-12-25: com muitas perguntas, "Outras informações" abria no
+  // topo, com o campo telas abaixo.
+  test("pela âncora, a tela desce até Outras informações quando a lista entra", async () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    window.location.hash = "#outras-informacoes";
+    try {
+      await renderRoute("business-faq", NARROW, "Perguntas e respostas");
+      await waitFor(() => expect(scrolled).toEqual(["outras-informacoes"]));
+    } finally {
+      window.location.hash = "";
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  test("sair com Outras informações alterado pergunta antes", async () => {
+    const user = userEvent.setup();
+    await renderRoute("business-faq", NARROW, "Perguntas e respostas");
+    await user.type(await screen.findByLabelText("Conteúdo"), "Aceito pix.");
+    await user.click(screen.getByRole("link", { name: "Voltar para Negócio" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Sair sem salvar?" }),
+    ).toBeVisible();
   });
 
   test("no N1, as duas linhas são links para a rota nova (a segunda com âncora)", async () => {
@@ -1000,7 +1027,7 @@ describe("Goal104 prova 4: Conta em /configuracoes/conta", () => {
     const sheet = await screen.findByRole("dialog", { name: "Nome" });
     await user.click(within(sheet).getByRole("button", { name: "Salvar nome" }));
 
-    expect(await screen.findByText("Não foi possível salvar o nome.")).toBeVisible();
+    expect(await screen.findByText(/Não foi possível salvar o nome agora/)).toBeVisible();
     expect(screen.getByRole("dialog", { name: "Nome" })).toBeVisible();
     expect(refreshSession).not.toHaveBeenCalled();
   });
@@ -1027,7 +1054,7 @@ describe("Goal104 prova 4: Conta em /configuracoes/conta", () => {
       currentPassword: "senhaAtual123",
       newPassword: "novaSenha123",
     });
-    expect(await screen.findByText("Senha alterada.")).toBeVisible();
+    expect(await screen.findByText(/^Senha alterada\./)).toBeVisible();
   });
 
   test("a folha de senha recusa senhas que não coincidem e senha fraca, sem pedido", async () => {
@@ -1062,7 +1089,7 @@ describe("Goal104 prova 4: Conta em /configuracoes/conta", () => {
     await user.click(within(sheet).getByRole("button", { name: "Alterar senha" }));
 
     expect(
-      await screen.findByText("Não foi possível alterar a senha. Revise os dados."),
+      await screen.findByText(/Não foi possível alterar a senha agora/),
     ).toBeVisible();
   });
 
@@ -1181,7 +1208,10 @@ describe("Goal104 prova 4: Conta em /configuracoes/conta", () => {
     const user = userEvent.setup();
     await renderRoute("account", NARROW, "Exclusão da conta agendada");
 
-    expect(screen.getByText(/dias para os dados serem apagados definitivamente/)).toBeVisible();
+    // O aviso da casca e a linha da Conta dizem o mesmo prazo.
+    const deadlines = screen.getAllByText(/dias para os dados serem apagados definitivamente/);
+    expect(deadlines).toHaveLength(2);
+    for (const deadline of deadlines) expect(deadline).toBeVisible();
     expect(screen.queryByRole("link", { name: /^Excluir conta/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancelar exclusão" }));
     const dialog = await screen.findByRole("dialog", {

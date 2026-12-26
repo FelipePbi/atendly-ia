@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { BffHttpError, type KnowledgeDocument, type Service } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Skeleton } from "@/shared/ui/States";
+import { showToast } from "@/shared/ui/toastBus";
 
 import {
   KNOWLEDGE_TYPE_LABELS,
@@ -14,31 +15,34 @@ import {
 } from "./KnowledgeDocumentForm";
 
 /**
- * Conhecimento do negócio editável (Goal024/WU-04, Goal012/§Conhecimento):
- * documentos versionados que a IA usa como referência — FAQ, orientação,
- * cuidado, procedimento e política, gerais ou ligados a um serviço do
- * catálogo. `BUSINESS_INFO` (o campo livre "Outras informações importantes")
- * é excluído desta lista de propósito: ele vive em `OtherInfoSection`, sem
- * criar/editar/desativar aqui, porque o contrato reserva esse type ao
- * `PUT /v1/knowledge/other-info`.
+ * Conhecimento do negócio editável (Goal024/WU-04, Goal012/§Conhecimento): o
+ * que a IA usa como referência — pergunta frequente, orientação, cuidado,
+ * procedimento e política, para todos os serviços ou para um. `BUSINESS_INFO`
+ * (o campo livre "Outras informações importantes") é excluído desta lista de
+ * propósito: ele vive em `OtherInfoSection`, porque o contrato reserva esse
+ * type ao `PUT /v1/knowledge/other-info`.
  *
- * `GET /v1/knowledge/documents` nunca devolve o conteúdo indexado (só
- * metadado: título, tipo, serviço, versão, checksum), então editar aqui
- * sempre pede o texto de novo — não é possível pré-preencher com o conteúdo
- * salvo antes.
+ * A lista vem só com o título; a resposta é lida ao abrir a edição. "Remover"
+ * inativa a versão vigente no servidor, que guarda o histórico.
  */
-export function KnowledgeSection() {
+export function KnowledgeSection({
+  onDirtyChange,
+  onSettled,
+}: {
+  onDirtyChange?: (dirty: boolean) => void;
+  /** A lista entrou (ou falhou): a altura da página não muda mais. */
+  onSettled?: () => void;
+} = {}) {
   const [documents, setDocuments] = useState<KnowledgeDocument[] | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<KnowledgeDocument | null>(null);
-  const [deactivating, setDeactivating] = useState<KnowledgeDocument | null>(
+  const [editing, setEditing] = useState<KnowledgeDocument | "new" | null>(
     null,
   );
+  const [removing, setRemoving] = useState<KnowledgeDocument | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,17 +59,19 @@ export function KnowledgeSection() {
       .catch((caught: unknown) => {
         if (!controller.signal.aborted)
           setLoadError(
-            requestError(
-              caught,
-              "Não foi possível carregar o conhecimento do negócio.",
-            ),
+            requestError(caught, "Não foi possível carregar suas perguntas."),
           );
       });
     return () => controller.abort();
   }, [reload]);
 
+  const settled = documents !== null || loadError !== null;
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [onSettled, settled]);
+
   function serviceName(serviceId: string | null): string {
-    if (!serviceId) return "Geral";
+    if (!serviceId) return "Todos os serviços";
     return (
       services.find((service) => service.id === serviceId)?.name ??
       "Serviço não encontrado"
@@ -84,22 +90,28 @@ export function KnowledgeSection() {
     });
   }
 
-  async function deactivate() {
-    if (!deactivating) return;
+  const closeForm = useCallback(() => setEditing(null), []);
+  const closeRemove = useCallback(() => {
+    if (busy) return;
+    setRemoving(null);
+    setRemoveError(null);
+  }, [busy]);
+
+  async function remove() {
+    if (!removing) return;
     setBusy(true);
-    setFeedback(null);
+    setRemoveError(null);
     try {
-      await getProductServices().knowledge.deactivate(deactivating.id);
+      await getProductServices().knowledge.deactivate(removing.id);
       setDocuments((current) =>
-        (current ?? []).filter((item) => item.id !== deactivating.id),
+        (current ?? []).filter((item) => item.id !== removing.id),
       );
-      setFeedback(
-        "Documento desativado: ele sai do contexto usado pela IA. Nada foi apagado.",
-      );
-      setDeactivating(null);
-    } catch (caught: unknown) {
-      setFeedback(
-        requestError(caught, "Não foi possível desativar este documento."),
+      showToast("Pergunta removida. A IA não usa mais esta resposta.");
+      setRemoving(null);
+    } catch {
+      // Dentro da janela: atrás dela ninguém via (revisão de 2026-12-25).
+      setRemoveError(
+        "Não deu para remover. A IA continua usando esta resposta; tente de novo.",
       );
     } finally {
       setBusy(false);
@@ -107,31 +119,24 @@ export function KnowledgeSection() {
   }
 
   return (
-    <section className="settings-panel">
+    <section className="settings-panel knowledge-panel">
       <div className="settings-panel-header">
         <div>
-          <h2>Conhecimento do negócio</h2>
+          <h2>Perguntas e respostas</h2>
           <p>
-            Documentos que a IA usa para responder: perguntas frequentes,
-            orientações, cuidados, procedimentos e políticas (gerais ou ligados
-            a um serviço).
+            A IA usa estas respostas para atender suas clientes: dúvidas comuns,
+            cuidados, orientações e políticas.
           </p>
         </div>
         <button
           className="btn btn-secondary"
           type="button"
-          onClick={() => setCreating(true)}
+          onClick={() => setEditing("new")}
         >
           <Icon name="plus" />
-          Novo documento
+          Nova pergunta
         </button>
       </div>
-
-      {feedback && (
-        <p className="settings-save-note" role="status">
-          {feedback}
-        </p>
-      )}
 
       {!documents && !loadError ? (
         <div aria-busy="true" className="settings-stack">
@@ -154,7 +159,9 @@ export function KnowledgeSection() {
           </button>
         </div>
       ) : documents && documents.length === 0 ? (
-        <p className="muted small">Nenhum documento cadastrado ainda.</p>
+        <p className="muted small">
+          Nenhuma pergunta ainda. Comece pelas que suas clientes mais fazem.
+        </p>
       ) : (
         <div className="knowledge-list">
           {documents?.map((document) => (
@@ -168,6 +175,7 @@ export function KnowledgeSection() {
               </div>
               <div className="knowledge-row-actions">
                 <button
+                  aria-label={`Editar "${document.title}"`}
                   className="btn btn-tertiary"
                   type="button"
                   onClick={() => setEditing(document)}
@@ -175,11 +183,12 @@ export function KnowledgeSection() {
                   Editar
                 </button>
                 <button
+                  aria-label={`Remover "${document.title}"`}
                   className="btn btn-tertiary"
                   type="button"
-                  onClick={() => setDeactivating(document)}
+                  onClick={() => setRemoving(document)}
                 >
-                  Desativar
+                  Remover
                 </button>
               </div>
             </div>
@@ -187,58 +196,52 @@ export function KnowledgeSection() {
         </div>
       )}
 
-      <KnowledgeDocumentForm
-        mode="create"
-        open={creating}
-        services={services}
-        onClose={() => setCreating(false)}
-        onSaved={(document) => {
-          upsertDocument(document);
-          setCreating(false);
-          setFeedback("Documento criado.");
-        }}
-      />
-      <KnowledgeDocumentForm
-        document={editing}
-        mode="edit"
-        open={editing !== null}
-        services={services}
-        onClose={() => setEditing(null)}
-        onSaved={(document) => {
-          upsertDocument(document, editing?.id);
-          setEditing(null);
-          setFeedback(
-            "Nova versão publicada. A versão anterior não foi apagada.",
-          );
-        }}
-      />
+      {editing && (
+        <KnowledgeDocumentForm
+          document={editing === "new" ? null : editing}
+          existing={documents ?? []}
+          services={services}
+          onClose={closeForm}
+          onDirtyChange={onDirtyChange}
+          onSaved={(document) => {
+            upsertDocument(
+              document,
+              editing === "new" ? undefined : editing.id,
+            );
+            setEditing(null);
+          }}
+        />
+      )}
 
       <Dialog
-        eyebrow="Conhecimento"
-        onClose={() => !busy && setDeactivating(null)}
-        open={deactivating !== null}
-        title="Desativar este documento?"
+        onClose={closeRemove}
+        open={removing !== null}
+        title="Remover esta pergunta?"
       >
         <p className="settings-modal-copy">
-          O documento sai do contexto que a IA usa para responder. Nada é
-          apagado: as versões continuam guardadas.
+          A IA deixa de usar a resposta de “{removing?.title}” na hora.
         </p>
+        {removeError && (
+          <p className="field-help is-error" role="alert">
+            {removeError}
+          </p>
+        )}
         <div className="modal-actions">
           <button
             className="btn btn-secondary"
             disabled={busy}
             type="button"
-            onClick={() => setDeactivating(null)}
+            onClick={closeRemove}
           >
-            Manter ativo
+            Manter
           </button>
           <button
             className="btn btn-danger"
             disabled={busy}
             type="button"
-            onClick={() => void deactivate()}
+            onClick={() => void remove()}
           >
-            {busy ? "Salvando..." : "Desativar documento"}
+            {busy ? "Removendo..." : "Remover"}
           </button>
         </div>
       </Dialog>

@@ -130,3 +130,19 @@ export function maskPhoneInput(value: string): string {
       : subscriber;
   return `+55 (${ddd}) ${local}`;
 }
+
+/**
+ * Número que pode chegar pelo WhatsApp: brasileiro com DDD, com ou sem o 55, ou
+ * de fora com "+" e o código do país. "20 9999-9999", com um DDD que não
+ * existe, entrava na lista de ignorados sem servir para nada.
+ */
+export function isDialablePhone(value: string): boolean {
+  if (normalizeBrazilianPhoneDigits(value)) return true;
+  const digits = extractPhoneDigits(value);
+  return (
+    value.trim().startsWith("+") &&
+    !digits.startsWith("55") &&
+    digits.length >= 8 &&
+    digits.length <= 15
+  );
+}

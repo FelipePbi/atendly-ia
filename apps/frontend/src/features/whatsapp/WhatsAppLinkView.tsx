@@ -176,6 +176,14 @@ export function WhatsAppLinkView({
           >
             Abrir WhatsApp
           </a>
+          <button
+            className="onboarding-link-action"
+            disabled={busy}
+            type="button"
+            onClick={() => onModeChange("PAIRING_CODE")}
+          >
+            Corrigir o número
+          </button>
         </>
       ) : (
         <>

@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import type { BusinessModality, SettingsState } from "@/data";
 import {
@@ -15,14 +22,88 @@ import {
   getProductServices,
   useProductRuntime,
 } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import {
   type AddressDraft,
   addressDraftFrom,
   AddressFields,
   addressPartsFromDraft,
+  EMPTY_ADDRESS_DRAFT,
 } from "@/shared/ui/AddressFields";
 import { Dialog } from "@/shared/ui/Dialog";
 import { showToast } from "@/shared/ui/toastBus";
+
+import { timezoneChangeEffect, timezoneOptions } from "./timezones";
+
+type Business = SettingsState["business"];
+
+type BusinessForm = {
+  address: AddressDraft;
+  category: string;
+  modalities: BusinessModality[];
+  name: string;
+  timezone: string;
+};
+
+/** A parte do formulário que cada linha do resumo abre. */
+type EditTarget = "address" | "category" | "modalities" | "name";
+
+/** O campo da linha tocada: a opção já escolhida, ou o primeiro controle. */
+function fieldOf(
+  form: HTMLFormElement | null,
+  target: EditTarget,
+): HTMLElement | null {
+  const field = form?.querySelector(`[data-edit="${target}"]`);
+  return (
+    field?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+    field?.querySelector<HTMLElement>("input, button") ??
+    null
+  );
+}
+
+// Os mesmos tetos do servidor (`PATCH /v1/settings/business`).
+const NAME_MAX_LENGTH = 160;
+const SEGMENT_MAX_LENGTH = 120;
+
+const PENDING_PROJECTION_COPY =
+  "Seus dados foram salvos, mas a IA ainda não recebeu a mudança. Por enquanto ela responde com os dados anteriores.";
+
+function formFrom(business: Business): BusinessForm {
+  return {
+    address: addressDraftFrom(business?.addressParts),
+    category: business?.category ?? "",
+    modalities: business?.modalities ?? [],
+    name: business?.name ?? "",
+    timezone: business?.timezone ?? "America/Sao_Paulo",
+  };
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * O que a pessoa mudou sobre o que está gravado agora. A gravação leva todos os
+ * campos, e uma aba aberta há tempo devolvia o nome antigo ao trocar só o
+ * segmento (revisão de 2026-12-25).
+ */
+function mergeForm(
+  form: BusinessForm,
+  opened: BusinessForm,
+  current: BusinessForm,
+): BusinessForm {
+  return {
+    address: same(form.address, opened.address) ? current.address : form.address,
+    category:
+      form.category === opened.category ? current.category : form.category,
+    modalities: same(form.modalities, opened.modalities)
+      ? current.modalities
+      : form.modalities,
+    name: form.name === opened.name ? current.name : form.name,
+    timezone:
+      form.timezone === opened.timezone ? current.timezone : form.timezone,
+  };
+}
 
 export function BusinessSettings({
   headingLevel = "h1",
@@ -34,71 +115,82 @@ export function BusinessSettings({
   onSaved: (state: SettingsState) => void;
 }) {
   const { refreshSession } = useProductRuntime();
-  const [name, setName] = useState(settings.business?.name ?? "");
-  const [category, setCategory] = useState(settings.business?.category ?? "");
-  const [customSegment, setCustomSegment] = useState(
-    () =>
-      !!settings.business?.category &&
-      !FREQUENT_BUSINESS_SEGMENTS.includes(settings.business.category),
-  );
-  const [modalities, setModalities] = useState<BusinessModality[]>(
-    settings.business?.modalities ?? [],
-  );
-  const [address, setAddress] = useState<AddressDraft>(() =>
-    addressDraftFrom(settings.business?.addressParts),
-  );
-  const [timezone, setTimezone] = useState(
-    settings.business?.timezone ?? "America/Sao_Paulo",
-  );
+  const business = settings.business;
+  // O que estava gravado quando a edição abriu, para saber o que a pessoa mudou.
+  const [opened, setOpened] = useState(() => formFrom(business));
+  const [form, setForm] = useState(opened);
+  const [customSegment, setCustomSegment] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const knowledge = useKnowledgeSummary();
   // N1 não tem formulário permanente: a linha com `›` abre o editor na própria
-  // tela empurrada, e "Cancelar" volta às linhas sem salvar nada.
-  const [editing, setEditing] = useState(false);
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  // tela empurrada, no campo da linha tocada, e "Cancelar" volta às linhas sem
+  // salvar nada.
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
-  const returnFocusRef = useRef(false);
+  const returnFocusRef = useRef<EditTarget | null>(null);
+  const segmentLabelId = useId();
+  const modalitiesLabelId = useId();
   useEffect(() => {
     if (editing) {
-      nameInputRef.current?.focus();
+      fieldOf(formRef.current, editing)?.focus();
       return;
     }
     if (!returnFocusRef.current) return;
-    returnFocusRef.current = false;
     summaryRef.current
-      ?.querySelector<HTMLButtonElement>("button.business-row")
+      ?.querySelector<HTMLButtonElement>(
+        `button[data-target="${returnFocusRef.current}"]`,
+      )
       ?.focus();
+    returnFocusRef.current = null;
   }, [editing]);
-  function cancelEditing() {
-    setName(settings.business?.name ?? "");
-    setCategory(settings.business?.category ?? "");
-    setCustomSegment(
-      !!settings.business?.category &&
-        !FREQUENT_BUSINESS_SEGMENTS.includes(settings.business.category),
-    );
-    setModalities(settings.business?.modalities ?? []);
-    setAddress(addressDraftFrom(settings.business?.addressParts));
-    setTimezone(settings.business?.timezone ?? "America/Sao_Paulo");
-    setMessage(null);
-    returnFocusRef.current = true;
-    setEditing(false);
-  }
+
   const [timezoneConfirmationOpen, setTimezoneConfirmationOpen] =
     useState(false);
-  const requiresAddress = modalities.includes("ON_SITE");
-  const pendingProjection =
-    settings.business?.contextProjectionStatus === "PENDING";
+  const dirty = editing !== null && !same(form, opened);
+  const { dialog: leaveDialog } = useLeaveGuard(dirty, "/configuracoes");
+
+  function openEditor(target: EditTarget) {
+    // Sempre a partir do que as linhas mostram agora.
+    const current = formFrom(business);
+    setOpened(current);
+    setForm(current);
+    setCustomSegment(
+      !!current.category &&
+        !FREQUENT_BUSINESS_SEGMENTS.includes(current.category),
+    );
+    setError(null);
+    setEditing(target);
+  }
+  function closeEditor() {
+    returnFocusRef.current = editing;
+    setError(null);
+    setEditing(null);
+  }
+  function change(patch: Partial<BusinessForm>) {
+    setForm((current) => ({ ...current, ...patch }));
+  }
+
+  const requiresAddress = form.modalities.includes("ON_SITE");
+  // Endereço anterior aos campos separados: vale o texto gravado até a pessoa
+  // começar a preencher. Antes, trocar o nome exigia redigitar o endereço.
+  const storedAddressText =
+    business?.address && !business.addressParts ? business.address : null;
+  const keepsStoredAddress =
+    storedAddressText !== null && same(form.address, EMPTY_ADDRESS_DRAFT);
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError(null);
     // Mesmo padrão do onboarding: o formulário é `noValidate` e cada campo
     // inválido ganha o próprio erro abaixo dele, no lugar do balão nativo.
     if (!applyInlineValidation(event.currentTarget)) return;
-    if (modalities.length === 0) {
-      setMessage("Escolha ao menos uma modalidade de atendimento.");
+    if (form.modalities.length === 0) {
+      setError("Escolha ao menos uma modalidade de atendimento.");
       return;
     }
-    if (timezone !== settings.business?.timezone) {
+    if (form.timezone !== opened.timezone) {
       setTimezoneConfirmationOpen(true);
       return;
     }
@@ -106,25 +198,33 @@ export function BusinessSettings({
   }
   async function persist() {
     setBusy(true);
-    setMessage(null);
+    setError(null);
     try {
+      const services = getProductServices();
+      const latest = await services.settings.get();
+      const next = mergeForm(form, opened, formFrom(latest.business));
+      const sendsAddress =
+        next.modalities.includes("ON_SITE") &&
+        !same(next.address, EMPTY_ADDRESS_DRAFT);
       onSaved(
-        await getProductServices().settings.updateBusiness({
-          ...(requiresAddress
-            ? { addressParts: addressPartsFromDraft(address) }
+        await services.settings.updateBusiness({
+          ...(sendsAddress
+            ? { addressParts: addressPartsFromDraft(next.address) }
             : {}),
-          category,
-          modalities,
-          name,
-          timezone,
+          category: next.category.trim(),
+          modalities: next.modalities,
+          name: next.name.trim(),
+          timezone: next.timezone,
         }),
       );
       await refreshSession();
       setTimezoneConfirmationOpen(false);
-      setMessage("Dados do negócio salvos.");
       showToast("Dados do negócio salvos.");
+      closeEditor();
     } catch {
-      setMessage("Não foi possível salvar os dados.");
+      setError(
+        "Não foi possível salvar. O que você mudou continua aqui; tente de novo.",
+      );
     } finally {
       setBusy(false);
     }
@@ -138,12 +238,18 @@ export function BusinessSettings({
         hideBackWide
         title="Negócio"
       />
+      {business?.contextProjectionStatus === "PENDING" && (
+        <div className="onboarding-note is-important" role="status">
+          <Icon name="info" />
+          <span>{PENDING_PROJECTION_COPY}</span>
+        </div>
+      )}
       {!editing && (
         <BusinessSummary
           knowledge={knowledge}
           ref={summaryRef}
           settings={settings}
-          onEdit={() => setEditing(true)}
+          onEdit={openEditor}
         />
       )}
       {editing && (
@@ -152,104 +258,90 @@ export function BusinessSettings({
           className="business-form"
           id="business-form"
           noValidate
+          ref={formRef}
           onSubmit={(event) => void save(event)}
         >
           <div className="settings-form-grid">
-            <label className="field">
+            <label className="field is-wide" data-edit="name">
               <span className="label">Nome do negócio</span>
               <input
                 className="input"
+                data-error-message="Informe o nome do negócio, com pelo menos 2 letras."
+                maxLength={NAME_MAX_LENGTH}
                 minLength={2}
-                ref={nameInputRef}
+                // `required` sozinho não barra um nome só de espaços.
+                pattern="\s*\S.*\S\s*"
                 required
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+                value={form.name}
+                onChange={(event) => change({ name: event.target.value })}
               />
             </label>
-            <div className="field is-wide">
-              <span className="label">Qual é o seu segmento?</span>
-              <div className="chip-row">
-                {FREQUENT_BUSINESS_SEGMENTS.map((segment) => (
-                  <button
-                    className={`chip${!customSegment && category === segment ? " is-active" : ""}`}
-                    key={segment}
-                    type="button"
-                    onClick={() => {
-                      setCustomSegment(false);
-                      setCategory(segment);
-                    }}
-                  >
-                    {segment}
-                  </button>
-                ))}
+            <div className="field is-wide" data-edit="category">
+              <span className="label" id={segmentLabelId}>
+                Qual é o seu segmento?
+              </span>
+              <div
+                aria-labelledby={segmentLabelId}
+                className="chip-row segment-chip-row"
+                role="group"
+              >
+                {FREQUENT_BUSINESS_SEGMENTS.map((segment) => {
+                  const pressed = !customSegment && form.category === segment;
+                  return (
+                    <button
+                      aria-pressed={pressed}
+                      className={`chip${pressed ? " is-active" : ""}`}
+                      key={segment}
+                      type="button"
+                      onClick={() => {
+                        setCustomSegment(false);
+                        change({ category: segment });
+                      }}
+                    >
+                      {pressed && <Icon name="check" />}
+                      {segment}
+                    </button>
+                  );
+                })}
                 <button
+                  aria-pressed={customSegment}
                   className={`chip${customSegment ? " is-active" : ""}`}
                   type="button"
                   onClick={() => {
+                    if (customSegment) return;
                     setCustomSegment(true);
-                    setCategory("");
+                    change({ category: "" });
                   }}
                 >
+                  {customSegment && <Icon name="check" />}
                   Outro
                 </button>
               </div>
               {customSegment && (
                 <input
+                  aria-label="Qual é o seu segmento?"
                   className="input"
+                  data-error-message="Digite seu segmento."
+                  maxLength={SEGMENT_MAX_LENGTH}
+                  pattern=".*\S.*"
                   required
                   placeholder="Qual é o seu segmento?"
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value)}
+                  value={form.category}
+                  onChange={(event) => change({ category: event.target.value })}
                 />
               )}
             </div>
-            <label className="field">
-              <span className="label">Idioma</span>
-              <span className="input-wrap">
-                <select className="select" disabled value="pt-BR">
-                  <option value="pt-BR">Português (Brasil)</option>
-                </select>
-                <span className="select-icon">
-                  <Icon name="chevron-down" />
-                </span>
+            <div className="field is-wide" data-edit="modalities">
+              <span className="label" id={modalitiesLabelId}>
+                Modalidade de atendimento
               </span>
-            </label>
-            <label className="field">
-              <span className="label">Moeda</span>
-              <span className="input-wrap">
-                <select className="select" disabled value="BRL">
-                  <option value="BRL">Real brasileiro (BRL)</option>
-                </select>
-                <span className="select-icon">
-                  <Icon name="chevron-down" />
-                </span>
-              </span>
-            </label>
-            <label className="field is-wide">
-              <span className="label">Fuso horário</span>
-              <span className="input-wrap">
-                <select
-                  className="select"
-                  value={timezone}
-                  onChange={(event) => setTimezone(event.target.value)}
-                >
-                  <option value="America/Sao_Paulo">Brasília (GMT−3)</option>
-                  <option value="America/Manaus">Manaus (GMT−4)</option>
-                  <option value="America/Rio_Branco">Rio Branco (GMT−5)</option>
-                </select>
-                <span className="select-icon">
-                  <Icon name="chevron-down" />
-                </span>
-              </span>
-              <span className="field-help">
-                A mudança exige revisão porque altera horários futuros.
-              </span>
-            </label>
-            <div className="field is-wide">
-              <span className="label">Modalidade de atendimento</span>
-              <div className="choice-grid">
+              <div
+                aria-labelledby={modalitiesLabelId}
+                className="choice-grid"
+                role="group"
+              >
                 {BUSINESS_MODALITY_OPTIONS.map((option) => {
-                  const selected = modalities.includes(option.value);
+                  const selected = form.modalities.includes(option.value);
                   return (
                     <label
                       className={`choice-card${selected ? " is-selected" : ""}`}
@@ -260,11 +352,13 @@ export function BusinessSettings({
                         className="sr-only"
                         type="checkbox"
                         onChange={(event) =>
-                          setModalities((current) =>
-                            event.target.checked
-                              ? [...current, option.value]
-                              : current.filter((item) => item !== option.value),
-                          )
+                          change({
+                            modalities: event.target.checked
+                              ? [...form.modalities, option.value]
+                              : form.modalities.filter(
+                                  (item) => item !== option.value,
+                                ),
+                          })
                         }
                       />
                       <h3>{option.title}</h3>
@@ -275,30 +369,63 @@ export function BusinessSettings({
               </div>
             </div>
             {requiresAddress && (
-              <fieldset className="field is-wide address-fieldset">
+              <fieldset
+                className="field is-wide address-fieldset"
+                data-edit="address"
+              >
                 <legend className="label">Endereço do seu espaço</legend>
-                <AddressFields value={address} onChange={setAddress} />
+                {storedAddressText && (
+                  <p className="field-help">
+                    Endereço salvo: {storedAddressText}. Preencha abaixo só se
+                    quiser trocar.
+                  </p>
+                )}
+                <AddressFields
+                  required={!keepsStoredAddress}
+                  value={form.address}
+                  onChange={(updater) =>
+                    setForm((current) => ({
+                      ...current,
+                      address: updater(current.address),
+                    }))
+                  }
+                />
               </fieldset>
             )}
-          </div>
-          {pendingProjection && (
-            <div className="onboarding-note is-important">
-              <Icon name="info" />
-              <span>
-                Os dados do negócio foram salvos. A IA ainda está atualizando o
-                contexto com essa mudança.
+            <label className="field is-wide">
+              <span className="label">Fuso horário</span>
+              <span className="input-wrap">
+                <select
+                  className="select"
+                  value={form.timezone}
+                  onChange={(event) => change({ timezone: event.target.value })}
+                >
+                  {timezoneOptions(opened.timezone).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="select-icon">
+                  <Icon name="chevron-down" />
+                </span>
               </span>
-            </div>
+              <span className="field-help">
+                Trocar muda a hora que aparece nos atendimentos já marcados.
+              </span>
+            </label>
+          </div>
+          {error && !timezoneConfirmationOpen && (
+            <p className="field-help is-error" role="alert">
+              {error}
+            </p>
           )}
           <div className="settings-form-actions">
-            <span className="settings-save-note" role="status">
-              {message}
-            </span>
             <button
               className="btn btn-secondary"
               disabled={busy}
               type="button"
-              onClick={cancelEditing}
+              onClick={closeEditor}
             >
               Cancelar
             </button>
@@ -315,9 +442,13 @@ export function BusinessSettings({
         title="Alterar fuso horário?"
       >
         <p className="settings-modal-copy">
-          Horários futuros passarão a usar o novo fuso. Revise disponibilidade,
-          bloqueios e próximos atendimentos depois da mudança.
+          {timezoneChangeEffect(opened.timezone, form.timezone)}
         </p>
+        {error && (
+          <p className="field-help is-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="modal-actions">
           <button
             className="btn btn-secondary"
@@ -337,13 +468,14 @@ export function BusinessSettings({
           </button>
         </div>
       </Dialog>
+      {leaveDialog}
     </section>
   );
 }
 
 type SummaryRow = {
-  /** A linha abre o editor dos dados do negócio; sem isso ela é só leitura. */
-  editable?: boolean;
+  /** O que a linha abre no editor; sem isso ela é só leitura. */
+  edits?: EditTarget;
   /** A linha leva a outra rota. */
   href?: string;
   label: string;
@@ -402,7 +534,7 @@ function BusinessSummary({
   settings,
 }: {
   knowledge: KnowledgeSummary;
-  onEdit: () => void;
+  onEdit: (target: EditTarget) => void;
   ref: Ref<HTMLDivElement>;
   settings: SettingsState;
 }) {
@@ -418,14 +550,14 @@ function BusinessSummary({
     {
       title: "Identidade",
       rows: [
-        { editable: true, label: "Nome", value: business?.name ?? null },
+        { edits: "name", label: "Nome", value: business?.name ?? null },
         {
-          editable: true,
+          edits: "category",
           label: "Segmento",
           value: business?.category ?? null,
         },
         {
-          editable: true,
+          edits: "modalities",
           label: "Onde você atende",
           value: modalities.length > 0 ? modalities.join(", ") : null,
         },
@@ -434,7 +566,13 @@ function BusinessSummary({
     {
       title: "Endereço e chegada",
       rows: [
-        { editable: true, label: "Endereço", value: business?.address ?? null },
+        // Sem "Local próprio" o formulário não tem os campos de endereço.
+        {
+          edits: business?.modalities?.includes("ON_SITE")
+            ? "address"
+            : "modalities",
+          label: "Endereço",
+          value: business?.address ?? null },
         { label: "Como chegar", value: null },
         { label: "Estacionamento", value: null },
         { label: "Acessibilidade", value: null },
@@ -482,7 +620,7 @@ function BusinessSummary({
                       {row.value ?? NOT_INFORMED}
                     </span>
                   )}
-                  {(row.editable || row.href) && <Icon name="chevron-right" />}
+                  {(row.edits || row.href) && <Icon name="chevron-right" />}
                 </span>
               </>
             );
@@ -493,12 +631,14 @@ function BusinessSummary({
                 </Link>
               );
             }
-            return row.editable ? (
+            const { edits } = row;
+            return edits ? (
               <button
                 className="business-row"
+                data-target={edits}
                 key={row.label}
                 type="button"
-                onClick={onEdit}
+                onClick={() => onEdit(edits)}
               >
                 {content}
               </button>

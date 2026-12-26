@@ -65,6 +65,8 @@ const ignoreSchema = z.object({
 const ignoreByPhoneSchema = z.object({
   phone: z.string().trim().min(8).max(20),
   ignored: z.boolean(),
+  // Nome de quem foi escolhido na lista do aparelho (revisão de 2026-12-25).
+  displayName: z.string().trim().min(1).max(120).optional(),
   origin: z.enum(["ONBOARDING", "SETTINGS"]).optional(),
 });
 // Goal139: leitura dos contatos ignorados do canal ativo.

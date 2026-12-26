@@ -147,7 +147,7 @@ export class PrismaGraphRuntime implements GraphRuntimePort {
  * (`pendingAction`), nunca texto livre. `state` e JSON de forma livre e pode
  * vir vazio, nulo ou com formato inesperado de um binario anterior.
  */
-function resolveFocusServiceIds(state: unknown): string[] {
+export function resolveFocusServiceIds(state: unknown): string[] {
   if (!state || typeof state !== "object") return [];
   const record = state as Record<string, unknown>;
   const ids = new Set<string>();

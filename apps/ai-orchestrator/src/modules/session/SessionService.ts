@@ -3,6 +3,7 @@ import type {
   Prisma,
   PrismaClient,
 } from "../../generated/prisma/client.js";
+import { contactNumberForms } from "../../lib/phone.js";
 import {
   type AiEligibilityReason,
   categoryFromClassification,
@@ -131,6 +132,20 @@ export function ignoredOriginFromSource(
   return entry ?? null;
 }
 
+function ignoredResult(contact: {
+  id: string;
+  externalContactId: string;
+  ignored: boolean;
+  ignoredAt: Date | null;
+}) {
+  return {
+    contactId: contact.id,
+    externalContactId: contact.externalContactId,
+    ignored: contact.ignored,
+    ignoredAt: contact.ignoredAt,
+  };
+}
+
 export interface IgnoredContactEntry {
   contactId: string;
   externalContactId: string;
@@ -159,22 +174,24 @@ export class SessionService implements GraphSessionPort, CategorySuggestionPort 
     scope: SessionScope,
     now = new Date(),
   ): Promise<SessionSnapshot> {
-    const contact = await this.prisma.contact.upsert({
-      where: {
-        tenantId_channelId_externalContactId: {
+    const contact = await this.inheritIgnoredNumber(
+      await this.prisma.contact.upsert({
+        where: {
+          tenantId_channelId_externalContactId: {
+            tenantId: scope.tenantId,
+            channelId: scope.channelId,
+            externalContactId: scope.externalContactId,
+          },
+        },
+        update: scope.customerName ? { displayName: scope.customerName } : {},
+        create: {
           tenantId: scope.tenantId,
           channelId: scope.channelId,
           externalContactId: scope.externalContactId,
+          displayName: scope.customerName ?? null,
         },
-      },
-      update: scope.customerName ? { displayName: scope.customerName } : {},
-      create: {
-        tenantId: scope.tenantId,
-        channelId: scope.channelId,
-        externalContactId: scope.externalContactId,
-        displayName: scope.customerName ?? null,
-      },
-    });
+      }),
+    );
 
     await this.prisma.conversation.updateMany({
       where: {
@@ -512,12 +529,18 @@ export class SessionService implements GraphSessionPort, CategorySuggestionPort 
    * decidido pela propria escrita: falha no meio desfaz tudo e o pedido
    * repetido ainda encontra o contato ignorado; dois pedidos simultaneos
    * gravam a decisao uma vez so.
+   *
+   * O telefone vale em todas as formas de `contactNumberForms`: quem ja escreveu
+   * e marcado no proprio contato, e tirar da lista limpa a pessoa inteira.
    */
-  async setIgnoredByExternalContact(input: {
+  async setIgnoredByPhone(input: {
     tenantId: string;
     channelId: string;
-    externalContactId: string;
+    /** Como foi digitado, ou o contato gravado. */
+    phone: string;
     ignored: boolean;
+    /** Nome de quem foi escolhido na lista do aparelho; nunca troca um que ja existe. */
+    displayName?: string | null;
     actor?: string | null;
     source?: string;
     now?: Date;
@@ -528,54 +551,148 @@ export class SessionService implements GraphSessionPort, CategorySuggestionPort 
     ignoredAt: Date | null;
   }> {
     const now = input.now ?? new Date();
-    const key = {
-      tenantId_channelId_externalContactId: {
-        tenantId: input.tenantId,
-        channelId: input.channelId,
-        externalContactId: input.externalContactId,
+    const scope = { tenantId: input.tenantId, channelId: input.channelId };
+    const digits = input.phone.replace(/\D/gu, "");
+    const forms = contactNumberForms(input.phone);
+    const rows = await this.prisma.contact.findMany({
+      where: {
+        ...scope,
+        externalContactId: {
+          in: [...new Set([digits, ...forms.whatsapp, ...forms.withoutCountryCode])],
+        },
       },
-    };
+      select: {
+        externalContactId: true,
+        displayName: true,
+        ignored: true,
+        _count: { select: { conversations: true } },
+      },
+    });
     const ignoredFields = {
       ignored: input.ignored,
       ignoredAt: input.ignored ? now : null,
       ignoredBy: input.ignored ? (input.actor ?? null) : null,
       ignoredSource: input.ignored ? (input.source ?? "onboarding") : null,
     };
-    const upsertContact = (db: DbClient) =>
-      db.contact.upsert({
-        where: key,
-        update: ignoredFields,
+    const upsertContact = (db: DbClient, externalContactId: string) => {
+      const known = rows.find((row) => row.externalContactId === externalContactId);
+      return db.contact.upsert({
+        where: {
+          tenantId_channelId_externalContactId: { ...scope, externalContactId },
+        },
+        update: {
+          ...ignoredFields,
+          ...(input.displayName && !known?.displayName
+            ? { displayName: input.displayName }
+            : {}),
+        },
         create: {
-          tenantId: input.tenantId,
-          channelId: input.channelId,
-          externalContactId: input.externalContactId,
+          ...scope,
+          externalContactId,
+          displayName: input.displayName ?? null,
           ...ignoredFields,
         },
       });
-    const contact = input.ignored
-      ? await upsertContact(this.prisma)
-      : await this.prisma.$transaction(async (tx) => {
-          const cleared = await tx.contact.updateMany({
-            where: { ...key.tenantId_channelId_externalContactId, ignored: true },
-            data: ignoredFields,
-          });
-          const current = await upsertContact(tx);
-          if (cleared.count === 1) {
-            await this.keepOpenSessionsOutOfAi(tx, {
-              tenantId: input.tenantId,
-              contact: current,
-              actor: input.actor ?? null,
-              now,
-            });
-          }
-          return current;
-        });
-    return {
-      contactId: contact.id,
-      externalContactId: contact.externalContactId,
-      ignored: contact.ignored,
-      ignoredAt: contact.ignoredAt,
     };
+
+    if (input.ignored) {
+      const [current] = rows
+        .filter((row) => forms.whatsapp.includes(row.externalContactId))
+        .sort((left, right) => right._count.conversations - left._count.conversations);
+      const target = current?.externalContactId ?? forms.whatsapp[0] ?? digits;
+      const contact = await upsertContact(this.prisma, target);
+      // A mesma pessoa marcada antes em outra forma, sem conversa: fica uma linha.
+      const repeated = rows
+        .map((row) => row.externalContactId)
+        .filter((id) => id !== target);
+      if (repeated.length > 0) {
+        await this.prisma.contact.deleteMany({
+          where: {
+            ...scope,
+            externalContactId: { in: repeated },
+            ignored: true,
+            conversations: { none: {} },
+          },
+        });
+      }
+      return ignoredResult(contact);
+    }
+
+    const target =
+      rows.find((row) => row.externalContactId === digits)?.externalContactId ??
+      rows.find((row) => row.ignored)?.externalContactId ??
+      forms.whatsapp[0] ??
+      digits;
+    const others = rows
+      .filter((row) => row.ignored && row.externalContactId !== target)
+      .map((row) => row.externalContactId);
+    const contact = await this.prisma.$transaction(async (tx) => {
+      const clear = async (externalContactId: string) => {
+        const cleared = await tx.contact.updateMany({
+          where: { ...scope, externalContactId, ignored: true },
+          data: ignoredFields,
+        });
+        const current = await upsertContact(tx, externalContactId);
+        if (cleared.count === 1) {
+          await this.keepOpenSessionsOutOfAi(tx, {
+            tenantId: input.tenantId,
+            contact: current,
+            actor: input.actor ?? null,
+            now,
+          });
+        }
+        return current;
+      };
+      for (const other of others) await clear(other);
+      return clear(target);
+    });
+    return ignoredResult(contact);
+  }
+
+  /**
+   * Quem foi marcado pelo telefone antes de escrever ganha a marca no contato
+   * de verdade, na chegada da mensagem: o numero digitado pode estar sem o DDI
+   * (gravado antes de 2026-12-25) ou com o nono digito que o WhatsApp nao tem.
+   */
+  private async inheritIgnoredNumber<
+    T extends {
+      id: string;
+      tenantId: string;
+      channelId: string;
+      externalContactId: string;
+      ignored: boolean;
+    },
+  >(contact: T): Promise<T> {
+    if (contact.ignored) return contact;
+    const forms = contactNumberForms(`+${contact.externalContactId}`);
+    const others = [...forms.whatsapp, ...forms.withoutCountryCode].filter(
+      (form) => form !== contact.externalContactId,
+    );
+    if (others.length === 0) return contact;
+    const where = {
+      tenantId: contact.tenantId,
+      channelId: contact.channelId,
+      externalContactId: { in: others },
+      ignored: true,
+      conversations: { none: {} },
+    };
+    const marked = await this.prisma.contact.findFirst({
+      where,
+      select: { ignoredAt: true, ignoredBy: true, ignoredSource: true },
+    });
+    if (!marked) return contact;
+    const data = {
+      ignored: true,
+      ignoredAt: marked.ignoredAt,
+      ignoredBy: marked.ignoredBy,
+      ignoredSource: marked.ignoredSource,
+    };
+    await this.prisma.contact.updateMany({
+      where: { tenantId: contact.tenantId, id: contact.id },
+      data,
+    });
+    await this.prisma.contact.deleteMany({ where });
+    return { ...contact, ...data };
   }
 
   /**

@@ -684,6 +684,64 @@ describe.skipIf(!RUN_INTEGRATION)(
       ]);
     });
 
+    // Revisão de 2026-12-25: o número digitado errado e abandonado virava "o
+    // número" do negócio, no lugar do que estava conectado.
+    it("o número digitado no modo código não é gravado antes de conectar", async () => {
+      const owner = await business("qr071-typed-number");
+      await linkInstance(owner, "wa_qr071_typed", "qr071_typed", {
+        phoneNumber: "5511911112222",
+        status: "DISCONNECTED",
+      });
+      stubUpstream({
+        evolutionConnect: () => jsonResponse({ data: {} }),
+        evolutionPair: () => jsonResponse({ data: { pairingCode: "K7M2P9QX" } }),
+        aiChannel: aiOk(),
+        aiTenantConfig: aiConfigOk(),
+      });
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/whatsapp/reconnect",
+        headers: browserMutation(owner),
+        payload: { mode: "PAIRING_CODE", phone: "11988880000", consentAccepted: true },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.connection.phoneNumber).toBe("5511988880000");
+      const row = await getPrisma().whatsAppInstance.findUnique({
+        where: { userId: owner.userId },
+      });
+      expect(row).toMatchObject({ phoneNumber: "5511911112222", status: "CONNECTING" });
+    });
+
+    // Revisão de 2026-12-25: o fork responde 400 sem sessão aberta. Desconectado,
+    // isso virava "Não foi possível verificar a conexão", sem o reconectar.
+    it.each([
+      ["DISCONNECTED", 200],
+      ["CONNECTED", 400],
+    ])(
+      "GET /v1/whatsapp com o 400 do fork e a linha em %s responde %i",
+      async (status, expected) => {
+        const owner = await business(`qr071-gap-${status.toLowerCase()}`);
+        await linkInstance(owner, `wa_qr071_gap_${status}`, `qr071_gap_${status}`, {
+          status,
+        });
+        stubUpstream({
+          evolutionStatus: () => jsonResponse({ error: "client disconnected" }, 400),
+          aiChannel: aiOk(),
+        });
+
+        const response = await app.inject({
+          method: "GET",
+          url: "/v1/whatsapp",
+          headers: browserRead(owner),
+        });
+
+        expect(response.statusCode).toBe(expected);
+        if (expected === 200) expect(response.json().data.status).toBe(status);
+      },
+    );
+
     it("connect com consentimento no modo PAIRING_CODE limpa o marcador: a leitura seguinte recusa 409 WHATSAPP_QR_NOT_IN_PROGRESS sem chamar /instance/qr", async () => {
       const owner = await business("qr071-pairing-clears");
       stubUpstream({

@@ -205,7 +205,7 @@ Explicar conexão e permitir:
 
 Se pular, onboarding é considerado concluído, mas IA fica inativa.
 
-Depois de conectar, a etapa opcional de contatos ignorados mostra as conversas que já chegaram na Avenly e os contatos do WhatsApp do número conectado (lidos na hora, nunca gravados), além de "Adicionar por telefone". Na primeira vez quase não há conversas, por isso os contatos do aparelho são a fonte principal. Configurações › WhatsApp › Contatos ignorados busca nas mesmas duas fontes.
+Depois de conectar, a etapa opcional de contatos ignorados mostra as conversas que já chegaram na Avenly e os contatos do WhatsApp do número conectado (lidos na hora, nunca gravados; de quem é marcado ficam o número e o nome), além de "Adicionar por telefone". Na primeira vez quase não há conversas, por isso os contatos do aparelho são a fonte principal. Configurações › WhatsApp › Contatos ignorados busca nas mesmas duas fontes.
 
 ## 10. Conclusão sem WhatsApp
 

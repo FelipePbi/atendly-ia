@@ -166,6 +166,8 @@ export function ConnectSourceScreen({
               E-mail do Minha Agenda
             </label>
             <input
+              aria-describedby={fieldErrors.email ? `${emailId}-error` : undefined}
+              aria-invalid={fieldErrors.email ? true : undefined}
               autoComplete="username"
               className="input"
               id={emailId}
@@ -174,7 +176,9 @@ export function ConnectSourceScreen({
               onChange={(event) => setField("email", event.target.value)}
             />
             {fieldErrors.email && (
-              <span className="field-help">{fieldErrors.email}</span>
+              <span className="field-help" id={`${emailId}-error`} role="alert">
+                {fieldErrors.email}
+              </span>
             )}
           </div>
           <div className={`field${fieldErrors.password ? " field-error" : ""}`}>
@@ -183,6 +187,10 @@ export function ConnectSourceScreen({
             </label>
             <span className="input-wrap">
               <input
+                aria-describedby={
+                  fieldErrors.password ? `${passwordId}-error` : undefined
+                }
+                aria-invalid={fieldErrors.password ? true : undefined}
                 autoComplete="current-password"
                 className="input input-with-action"
                 id={passwordId}
@@ -202,11 +210,17 @@ export function ConnectSourceScreen({
               </button>
             </span>
             {fieldErrors.password && (
-              <span className="field-help">{fieldErrors.password}</span>
+              <span
+                className="field-help"
+                id={`${passwordId}-error`}
+                role="alert"
+              >
+                {fieldErrors.password}
+              </span>
             )}
           </div>
           {formError && (
-            <p className="field-help" role="alert">
+            <p className="field-help is-error" role="alert">
               {formError}
             </p>
           )}

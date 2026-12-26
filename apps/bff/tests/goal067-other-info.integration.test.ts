@@ -145,6 +145,26 @@ describe.skipIf(!RUN_INTEGRATION)("Goal067/WU-01: leitura de outras informaçõe
     });
   });
 
+  // Revisão de 2026-12-25: limpar o campo dava 400 e a IA seguia com o texto.
+  it("texto vazio chega à IA para apagar; acima do teto, nem sai do BFF", async () => {
+    const owner = await business("other-info-clear");
+    stubUpstreamOtherInfo();
+    const put = (content: string) =>
+      app.inject({
+        method: "PUT",
+        url: "/v1/knowledge/other-info",
+        headers: browserMutation(owner),
+        payload: { content },
+      });
+
+    expect((await put("  ")).statusCode).toBe(200);
+    expect(upstream.at(-1)?.body).toEqual({ content: "" });
+
+    const sent = upstream.length;
+    expect((await put("a".repeat(6001))).statusCode).toBe(400);
+    expect(upstream).toHaveLength(sent);
+  });
+
   it("GET /v1/knowledge/other-info devolve vazio quando o negócio nunca salvou nada", async () => {
     const owner = await business("other-info-empty");
     stubUpstreamOtherInfo();

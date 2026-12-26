@@ -723,7 +723,12 @@ describe("4.5: contatos do WhatsApp", () => {
 
     const mae = await screen.findByRole("checkbox", { name: "Mãe" });
     await user.click(mae);
-    expect(ignoreByPhone).toHaveBeenCalledWith("5511900000001", true, "ONBOARDING");
+    expect(ignoreByPhone).toHaveBeenCalledWith(
+      "+5511900000001",
+      true,
+      "ONBOARDING",
+      "Mãe",
+    );
     expect(mae).toHaveAttribute("aria-checked", "false");
 
     pending.resolve({
@@ -742,9 +747,10 @@ describe("4.5: contatos do WhatsApp", () => {
     });
     await user.click(mae);
     expect(ignoreByPhone).toHaveBeenLastCalledWith(
-      "5511900000001",
+      "+5511900000001",
       false,
       "ONBOARDING",
+      undefined,
     );
     await waitFor(() => expect(mae).toHaveAttribute("aria-checked", "false"));
   });

@@ -8,6 +8,7 @@ import {
   HISTORY_CATEGORY_ORDER,
   historyPillLabel,
   importCountFormatter,
+  notImportedCount,
 } from "./labels";
 import type { ImportHistory } from "./types";
 
@@ -85,7 +86,7 @@ export function ImportDoneScreen({
   const notes = [
     ...(pendingCount > 0 ? [pendingNote(pendingCount)] : []),
     ...(failedCount > 0
-      ? [`${importCountFormatter.format(failedCount)} não importados`]
+      ? [notImportedCount(failedCount)]
       : []),
   ];
 

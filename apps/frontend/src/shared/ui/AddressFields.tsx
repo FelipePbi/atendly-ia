@@ -162,9 +162,12 @@ function usePostalCodeFill(
 }
 
 export function AddressFields({
+  required = true,
   value,
   onChange,
 }: {
+  /** `false` enquanto vale o endereço já gravado e nada foi preenchido. */
+  required?: boolean;
   value: AddressDraft;
   onChange: (updater: (current: AddressDraft) => AddressDraft) => void;
 }) {
@@ -200,7 +203,7 @@ export function AddressFields({
           pattern="\d{5}-?\d{3}"
           placeholder="00000-000"
           ref={postalCodeRef}
-          required
+          required={required}
           value={value.postalCode}
           onChange={(event) =>
             set("postalCode")(formatPostalCode(event.target.value))
@@ -225,7 +228,7 @@ export function AddressFields({
           id={`${id}-street`}
           maxLength={200}
           pattern={NOT_BLANK}
-          required
+          required={required}
           value={value.street}
           onChange={(event) => set("street")(event.target.value)}
         />
@@ -247,7 +250,7 @@ export function AddressFields({
             ref={numberRef}
             pattern={value.noNumber ? undefined : NOT_BLANK}
             placeholder={value.noNumber ? "S/N" : undefined}
-            required={!value.noNumber}
+            required={required && !value.noNumber}
             value={value.noNumber ? "" : value.number}
             onChange={(event) => set("number")(event.target.value)}
           />
@@ -289,7 +292,7 @@ export function AddressFields({
           id={`${id}-district`}
           maxLength={120}
           pattern={NOT_BLANK}
-          required
+          required={required}
           value={value.district}
           onChange={(event) => set("district")(event.target.value)}
         />
@@ -305,7 +308,7 @@ export function AddressFields({
           id={`${id}-city`}
           maxLength={120}
           pattern={NOT_BLANK}
-          required
+          required={required}
           value={value.city}
           onChange={(event) => set("city")(event.target.value)}
         />
@@ -320,7 +323,7 @@ export function AddressFields({
             className="select"
             data-error-message="Escolha o estado."
             id={`${id}-state`}
-            required
+            required={required}
             value={value.state}
             onChange={(event) => set("state")(event.target.value)}
           >

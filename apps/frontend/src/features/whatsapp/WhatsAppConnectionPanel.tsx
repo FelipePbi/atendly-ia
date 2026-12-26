@@ -450,8 +450,11 @@ export function WhatsAppConnectionPanel({
 
   const connected = connection?.status === "CONNECTED";
   const phased = consentPhase !== undefined;
-  const displayPhone = connection?.phoneNumber
-    ? formatBrazilianPhone(connection.phoneNumber, "plus")
+  // Com o código na tela, vale o número para o qual ele foi pedido.
+  const shownPhone =
+    linking?.mode === "PAIRING_CODE" ? phone : connection?.phoneNumber;
+  const displayPhone = shownPhone
+    ? formatBrazilianPhone(shownPhone, "plus")
     : null;
 
   if (consentPhase?.phase === "consent" && !connected) {
@@ -648,7 +651,7 @@ export function WhatsAppConnectionPanel({
 
       {!connected && expired && (
         <section className="settings-panel settings-connect-panel">
-          <p className="field-help" role="alert">
+          <p className="field-help is-error" role="alert">
             {mode === "QR" ? "O QR Code expirou." : "O código expirou."}
           </p>
           <div className="settings-form-actions">
@@ -665,6 +668,7 @@ export function WhatsAppConnectionPanel({
                   : "Gerar novo código"}
             </button>
           </div>
+          <LinkExit busy={busy} mode={mode} onChange={changeMode} />
         </section>
       )}
 
@@ -704,8 +708,9 @@ export function WhatsAppConnectionPanel({
               </span>
             </div>
           </div>
+          <LinkExit busy={busy} mode="QR" onChange={changeMode} />
           {error && (
-            <p className="field-help" role="alert">
+            <p className="field-help is-error" role="alert">
               {error}
             </p>
           )}
@@ -738,7 +743,7 @@ export function WhatsAppConnectionPanel({
           <ol className="settings-steps">
             <li>Copie o código acima.</li>
             <li>
-              Abra o <strong>WhatsApp</strong> neste celular.
+              Abra o <strong>WhatsApp</strong> no seu celular.
             </li>
             <li>
               Toque em <strong>⋮</strong> ou <strong>Configurações</strong> ›{" "}
@@ -756,18 +761,21 @@ export function WhatsAppConnectionPanel({
               Aguardando conexão… detectamos sozinhos quando conectar.
             </span>
           </div>
-          <div className="settings-form-actions">
-            <a
-              className="btn btn-secondary"
-              href="whatsapp://send"
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              Abrir WhatsApp
-            </a>
+          <LinkExit busy={busy} mode="PAIRING_CODE" onChange={changeMode} />
+          <div className="settings-mobile-only">
+            <div className="settings-form-actions">
+              <a
+                className="btn btn-secondary"
+                href="whatsapp://send"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Abrir WhatsApp
+              </a>
+            </div>
           </div>
           {error && (
-            <p className="field-help" role="alert">
+            <p className="field-help is-error" role="alert">
               {error}
             </p>
           )}
@@ -896,7 +904,7 @@ export function WhatsAppConnectionPanel({
           )}
 
           {error && (
-            <p className="field-help" role="alert">
+            <p className="field-help is-error" role="alert">
               {error}
             </p>
           )}
@@ -919,6 +927,44 @@ export function WhatsAppConnectionPanel({
       )}
 
       {disconnectDialog}
+    </div>
+  );
+}
+
+/**
+ * Saída de quem escolheu o jeito errado ou digitou outro número: com o código ou
+ * o QR na tela (e depois de vencido) só recarregando a página dava para voltar
+ * ao formulário (revisão de 2026-12-25). O aceite já dado continua valendo.
+ */
+function LinkExit({
+  busy,
+  mode,
+  onChange,
+}: {
+  busy: boolean;
+  mode: LinkMode;
+  onChange: (next: LinkMode) => void;
+}) {
+  return (
+    <div className="settings-link-exit">
+      <button
+        className="btn btn-secondary"
+        disabled={busy}
+        type="button"
+        onClick={() => onChange("PAIRING_CODE")}
+      >
+        {mode === "QR" ? "Conectar com código, sem câmera" : "Corrigir o número"}
+      </button>
+      {mode === "PAIRING_CODE" && (
+        <button
+          className="btn btn-secondary"
+          disabled={busy}
+          type="button"
+          onClick={() => onChange("QR")}
+        >
+          Conectar com QR Code
+        </button>
+      )}
     </div>
   );
 }

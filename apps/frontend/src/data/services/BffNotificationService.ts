@@ -21,7 +21,10 @@ export interface ListNotificationsQuery {
   offset?: number;
 }
 
-export type MarkNotificationsReadInput = { id: string } | { all: true };
+export type MarkNotificationsReadInput =
+  | { id: string }
+  | { ids: string[] }
+  | { all: true };
 
 export interface NotificationPreferencesInput {
   aiAppointmentCreated: boolean;

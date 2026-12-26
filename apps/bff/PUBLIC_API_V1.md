@@ -1221,7 +1221,7 @@ Quatro rotas, todas sob `requireTenantContext` e escopadas pelo tenant da sessã
 | --- | --- |
 | `GET /v1/notifications` | lista paginada, com filtro por `level`, `unread` e `resolved` |
 | `GET /v1/notifications/summary` | contadores baratos para o chrome: não lidas por nível e condições abertas |
-| `POST /v1/notifications/read` | marca uma notificação (`{ id }`) ou todas as não lidas (`{ all: true }`) como lidas |
+| `POST /v1/notifications/read` | marca uma notificação (`{ id }`), as que a tela mostra (`{ ids }`, até 100) ou todas as não lidas (`{ all: true }`) como lidas |
 | `GET /v1/notifications/preferences` | lê a preferência da central |
 | `PATCH /v1/notifications/preferences` | grava a preferência da central |
 
@@ -1268,7 +1268,7 @@ Query opcional: `level` (`INFO`, `ATTENTION`, `CRITICAL`), `unread` (booleano), 
 
 ### `POST /v1/notifications/read`
 
-Idempotente nos dois formatos. Marcar como lida um `id` que não existe, que já está lido, ou que pertence a outro tenant produz exatamente a mesma resposta — `{ "updated": 0 }` — porque a notificação de outro tenant nunca aparece no filtro para começar; não há distinção informativa entre "não existe" e "não é seu". `{ "all": true }` marca todas as não lidas do tenant como lidas nesta chamada; repetir devolve `updated: 0`.
+Idempotente nos três formatos. Marcar como lida um `id` que não existe, que já está lido, ou que pertence a outro tenant produz exatamente a mesma resposta — `{ "updated": 0 }` — porque a notificação de outro tenant nunca aparece no filtro para começar; não há distinção informativa entre "não existe" e "não é seu". `{ "all": true }` marca todas as não lidas do tenant como lidas nesta chamada; repetir devolve `updated: 0`.
 
 ### Preferências
 

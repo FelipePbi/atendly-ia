@@ -262,6 +262,33 @@ describe.skipIf(!RUN_INTEGRATION)(
       expect(untouched.readAt).toBeNull();
     });
 
+    it("marca numa chamada só as que a tela mostra, sem tocar nas outras nem nas de outro negócio", async () => {
+      // Revisão de 2026-12-26: um pedido por aviso estourava o limite de
+      // pedidos, e o app inteiro parava de abrir por um minuto.
+      const owner = await business("routes-read-ids");
+      const other = await business("routes-read-ids-other");
+      const [first, second, unseen] = [
+        await seedNotification(owner),
+        await seedNotification(owner),
+        await seedNotification(owner),
+      ];
+      const theirs = await seedNotification(other);
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/notifications/read",
+        headers: browserMutation(owner),
+        payload: { ids: [first.id, second.id, theirs.id] },
+      });
+
+      expect((response.json() as { data: unknown }).data).toEqual({ updated: 2 });
+      const unread = await getPrisma().tenantNotification.findMany({
+        where: { id: { in: [first.id, second.id, unseen.id, theirs.id] }, readAt: null },
+        select: { id: true },
+      });
+      expect(unread.map((row) => row.id).sort()).toEqual([unseen.id, theirs.id].sort());
+    });
+
     it("POST /v1/notifications/read é idempotente, sozinho e com `all`", async () => {
       const owner = await business("routes-read-idempotent");
       const mine = await seedNotification(owner);

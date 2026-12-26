@@ -133,9 +133,9 @@ beforeEach(() => {
     );
   markRead
     .mockReset()
-    .mockImplementation((input: { id: string } | { all: true }) => {
+    .mockImplementation((input: { id?: string; ids?: string[]; all?: true }) => {
       for (const item of rows)
-        if ("all" in input || item.id === input.id)
+        if (input.all || item.id === input.id || input.ids?.includes(item.id))
           item.readAt ??= "2026-12-25T12:05:00.000Z";
       return Promise.resolve({ updated: 1 });
     });

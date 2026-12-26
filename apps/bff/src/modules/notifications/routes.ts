@@ -56,8 +56,12 @@ const listQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+const notificationIdSchema = z.string().trim().min(1).max(128);
 const readBodySchema = z.union([
-  z.object({ id: z.string().trim().min(1).max(128) }),
+  z.object({ id: notificationIdSchema }),
+  // Uma página inteira num pedido só: um pedido por aviso estourava o limite
+  // de pedidos do app em quem tinha muitos acumulados (revisão de 2026-12-26).
+  z.object({ ids: z.array(notificationIdSchema).min(1).max(MAX_PAGE_LIMIT) }),
   z.object({ all: z.literal(true) }),
 ]);
 
@@ -169,6 +173,7 @@ export async function registerV1NotificationRoutes(
           tenantId: tenant.tenantId,
           readAt: null,
           ...("id" in body ? { id: body.id } : {}),
+          ...("ids" in body ? { id: { in: body.ids } } : {}),
         },
         data: { readAt: new Date() },
       });

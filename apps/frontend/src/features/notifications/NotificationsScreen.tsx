@@ -163,9 +163,9 @@ function useNotificationList(): NotificationListState {
 
 /**
  * Ver é ler (pedido de 2026-10-12): assim que a lista aparece, cada não lida
- * visível é marcada como lida pelo próprio `id` — nunca `{ all: true }`, que
- * levaria junto o que chegou depois da leitura ou ficou além da primeira
- * página. O destaque de não lida continua enquanto a pessoa olha, para ela ver
+ * visível é marcada como lida pelo próprio `id`, todas num pedido só — nunca
+ * `{ all: true }`, que levaria junto o que chegou depois da leitura ou ficou
+ * além da primeira página. O destaque de não lida continua enquanto a pessoa olha, para ela ver
  * o que é novo.
  *
  * O contador da casca (badge da sidebar, ponto do sino da Home) muda quando a
@@ -197,7 +197,7 @@ function useMarkVisibleAsRead(items: Notification[] | null) {
       state.requested.add(`${item.id}@${item.occurredAt}`);
     state.pending = Promise.allSettled([
       state.pending,
-      ...unread.map(({ id }) => notifications.markRead({ id })),
+      notifications.markRead({ ids: unread.map(({ id }) => id) }),
     ]);
   }, [items]);
 

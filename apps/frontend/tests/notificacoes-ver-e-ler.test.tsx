@@ -6,8 +6,8 @@
  *
  * O que este arquivo prova, pelo que a usuária encontra na tela:
  *
- * - abrir a gaveta pede `POST /v1/notifications/read` com o `id` de cada não
- *   lida visível — nunca `{ all: true }`, nunca para a já lida — e a linha
+ * - abrir a gaveta pede um só `POST /v1/notifications/read` com o `id` de cada
+ *   não lida visível (revisão de 2026-12-26: era um pedido por aviso) — nunca `{ all: true }`, nunca para a já lida — e a linha
  *   continua destacada como não lida enquanto a gaveta está aberta;
  * - fechar a gaveta relê o resumo na hora: o badge da sidebar e o sino da Home
  *   ficam sem contador, sem esperar o intervalo de 45 s de `/v1/status`;
@@ -250,9 +250,9 @@ beforeEach(() => {
     offset: 0,
     total: 3,
   }));
-  markRead.mockImplementation(async (input: { id: string }) => {
-    const updated = serverUnread.delete(input.id) ? 1 : 0;
-    return { updated };
+  markRead.mockImplementation(async (input: { id: string } | { ids: string[] }) => {
+    const ids = "ids" in input ? input.ids : [input.id];
+    return { updated: ids.filter((id) => serverUnread.delete(id)).length };
   });
   getPreferences.mockResolvedValue({ aiAppointmentCreated: false });
   stubDesktop();
@@ -273,11 +273,11 @@ describe("a gaveta: ver é ler", () => {
     const drawer = await screen.findByRole("dialog", { name: "Notificações" });
     await within(drawer).findByText("Sua IA está ativa");
 
-    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2));
-    expect(markRead).toHaveBeenCalledWith({ id: "activated-unread" });
-    expect(markRead).toHaveBeenCalledWith({ id: "whatsapp-open" });
-    expect(markRead).not.toHaveBeenCalledWith({ id: "import-read" });
-    expect(markRead).not.toHaveBeenCalledWith({ all: true });
+    await waitFor(() =>
+      expect(markRead.mock.calls).toEqual([
+        [{ ids: ["activated-unread", "whatsapp-open"] }],
+      ]),
+    );
 
     // Enquanto a gaveta está aberta, o que é novo continua destacado.
     expect(
@@ -296,7 +296,7 @@ describe("a gaveta: ver é ler", () => {
       await screen.findByRole("button", { name: "Notificações, 2 não lidas" }),
     );
     const drawer = await screen.findByRole("dialog", { name: "Notificações" });
-    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1));
     expect(within(sidebarItem()).getByText("2")).toBeInTheDocument();
     const summaryCallsBeforeClose = notificationsSummary.mock.calls.length;
 
@@ -322,7 +322,7 @@ describe("a gaveta: ver é ler", () => {
       await screen.findByRole("button", { name: "Notificações, 2 não lidas" }),
     );
     const drawer = await screen.findByRole("dialog", { name: "Notificações" });
-    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1));
     await user.click(within(drawer).getByRole("button", { name: "Fechar" }));
 
     await waitFor(() =>
@@ -345,7 +345,7 @@ describe("a gaveta: ver é ler", () => {
       await screen.findByRole("button", { name: "Notificações, 2 não lidas" }),
     );
     const drawer = await screen.findByRole("dialog", { name: "Notificações" });
-    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1));
     expect(within(drawer).getByText("Sua IA está ativa")).toBeVisible();
     expect(within(drawer).queryByText("Notificações indisponíveis")).toBeNull();
 
@@ -372,7 +372,7 @@ describe("/notificacoes: ver é ler", () => {
     const { rerender } = render(notificacoesInShell());
 
     await screen.findByText("Sua IA está ativa");
-    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1));
     expect(markRead).not.toHaveBeenCalledWith({ all: true });
     // Ainda na página, o contador não muda.
     expect(within(sidebarItem()).getByText("2")).toBeInTheDocument();
@@ -395,7 +395,7 @@ describe("/notificacoes: ver é ler", () => {
     const { rerender } = render(notificacoesInShell());
 
     await screen.findByText("Sua IA está ativa");
-    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1));
     const summaryCallsBeforeLeave = notificationsSummary.mock.calls.length;
 
     rerender(homeInShell());

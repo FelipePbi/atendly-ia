@@ -117,11 +117,13 @@ export function useLeaveGuard(
 
     window.addEventListener("popstate", onPopState, true);
     window.addEventListener("beforeunload", onBeforeUnload);
-    document.addEventListener("click", onClick, true);
+    // Na janela, antes do `document`: a casca trata ali os links do menu, já na
+    // captura, e a edição se perdia sem pergunta (reteste de 2026-12-26).
+    window.addEventListener("click", onClick, true);
     return () => {
       window.removeEventListener("popstate", onPopState, true);
       window.removeEventListener("beforeunload", onBeforeUnload);
-      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("click", onClick, true);
     };
   }, [active, fallbackHref, leave, router]);
 

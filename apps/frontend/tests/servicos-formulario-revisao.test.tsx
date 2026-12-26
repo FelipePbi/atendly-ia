@@ -299,6 +299,29 @@ describe("sair com alterações não salvas (vault, pergunta 838)", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/servicos"));
   });
 
+  // Reteste de 2026-12-26: a casca escuta o clique no `document`, na captura, e
+  // navega sozinha para a seção do menu. Ela rodava antes, e "Agenda" levava
+  // embora a edição sem pergunta.
+  test("link do menu, que a casca trata antes de todos, também pergunta", async () => {
+    const shell = vi.fn((event: Event) => event.preventDefault());
+    document.addEventListener("click", shell, true);
+    const menu = document.body.appendChild(document.createElement("a"));
+    menu.href = "/agenda";
+    try {
+      await openEdit();
+      setDuration("77");
+      shell.mockClear();
+      fireEvent.click(menu);
+      expect(
+        await screen.findByRole("dialog", { name: "Sair sem salvar?" }),
+      ).toBeVisible();
+      expect(shell).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("click", shell, true);
+      menu.remove();
+    }
+  });
+
   test("o voltar do navegador também pergunta, sem trocar de tela", async () => {
     await openEdit();
     setDuration("77");

@@ -18,6 +18,7 @@ import {
 } from "@/features/availability/WeeklyHours";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { showToast } from "@/shared/ui/toastBus";
 
 import { SaveActions } from "./shared/fields";
@@ -43,6 +44,7 @@ const DEFAULT_PATTERN: Pattern = [{ endTime: "18:00", startTime: "09:00" }];
 const OVERLAP_MESSAGE = "Os intervalos não podem se sobrepor.";
 const END_BEFORE_START_MESSAGE =
   "O horário final deve ser depois do horário inicial.";
+const MISSING_TIME_MESSAGE = "Preencha o início e o fim do horário.";
 
 function samePattern(a: Pattern, b: Pattern): boolean {
   return (
@@ -97,12 +99,39 @@ function patternOf(week: Week, day: number): Pattern {
   return week.own[day] ?? week.base;
 }
 
+/** O que a semana grava: uma regra por intervalo de cada dia marcado. */
+function rulesOf(week: Week) {
+  return week.days.flatMap((day) =>
+    patternOf(week, day).map((interval) => ({
+      active: true,
+      dayOfWeek: day,
+      startTime: interval.startTime,
+      endTime: interval.endTime,
+    })),
+  );
+}
+
+/** Duas semanas são a mesma quando gravam a mesma coisa. */
+function sameWeek(a: Week, b: Week): boolean {
+  return JSON.stringify(rulesOf(a)) === JSON.stringify(rulesOf(b));
+}
+
+/** Quantos confirmados ficaram nos dias que acabaram de fechar. */
+function closedDaysNote(count: number): string {
+  if (count === 0) return "";
+  return count === 1
+    ? " 1 atendimento confirmado continua na Agenda em dia que você fechou."
+    : ` ${count} atendimentos confirmados continuam na Agenda em dias que você fechou.`;
+}
+
 function hasOwn(week: Week, day: number): boolean {
   return week.own[day] !== undefined;
 }
 
 /** `null` quando o padrão está válido; senão, a mensagem a mostrar. */
 function patternError(pattern: Pattern): string | null {
+  if (pattern.some((interval) => !interval.startTime || !interval.endTime))
+    return MISSING_TIME_MESSAGE;
   const sorted = [...pattern].sort((a, b) =>
     a.startTime.localeCompare(b.startTime),
   );
@@ -264,13 +293,30 @@ export function AvailabilitySettings({
     [initialRules],
   );
   const [week, setWeek] = useState<Week>(() => weekFromRules(initialRules));
+  const dirty = !sameWeek(week, weekFromRules(initialRules));
+  const { dialog: leaveDialog } = useLeaveGuard(dirty, "/configuracoes/agenda");
   const [perDayOpen, setPerDayOpen] = useState(
     () => Object.keys(week.own).length > 0,
   );
+  // A leitura em segundo plano pode trazer horários mudados em outro aparelho:
+  // quem não mexeu em nada passa a ver os novos. Antes a tela mostrava os
+  // velhos, e salvar os gravava por cima (revisão de 2026-12-25).
+  const [loadedRules, setLoadedRules] = useState(initialRules);
+  if (loadedRules !== initialRules) {
+    setLoadedRules(initialRules);
+    if (sameWeek(week, weekFromRules(loadedRules))) {
+      const next = weekFromRules(initialRules);
+      if (!sameWeek(week, next)) {
+        setWeek(next);
+        if (Object.keys(next.own).length > 0) setPerDayOpen(true);
+      }
+    }
+  }
   const [openDay, setOpenDay] = useState<number | null>(null);
   const [lastAdjusted, setLastAdjusted] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const titleId = useId();
   const fieldsId = useId();
   const perDayId = useId();
@@ -352,6 +398,8 @@ export function AvailabilitySettings({
       patternError(patternOf(week, day)),
     );
     if (invalidDay !== undefined) {
+      // O erro já está anunciado no próprio horário; aqui só diz em qual dia.
+      setFailed(false);
       setMessage(
         `${weekdayLabels[invalidDay]}: ${patternError(patternOf(week, invalidDay))}`,
       );
@@ -359,15 +407,8 @@ export function AvailabilitySettings({
     }
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
-      const activeRules = week.days.flatMap((day) =>
-        patternOf(week, day).map((interval) => ({
-          active: true,
-          dayOfWeek: day,
-          startTime: interval.startTime,
-          endTime: interval.endTime,
-        })),
-      );
       const preservedInactiveRules = inactiveRules.map((rule) => ({
         active: false,
         dayOfWeek: rule.dayOfWeek,
@@ -377,12 +418,15 @@ export function AvailabilitySettings({
       const availability =
         await getProductServices().settings.updateAvailability({
           timezone: settings.business?.timezone ?? "America/Sao_Paulo",
-          rules: [...activeRules, ...preservedInactiveRules],
+          rules: [...rulesOf(week), ...preservedInactiveRules],
         });
       onSaved({ ...settings, availability });
-      setMessage("Disponibilidade salva.");
+      setMessage(
+        `Disponibilidade salva.${closedDaysNote(availability.confirmedOnClosedDays ?? 0)}`,
+      );
       showToast("Disponibilidade salva.");
     } catch {
+      setFailed(true);
       setMessage("Não foi possível salvar a disponibilidade.");
     } finally {
       setBusy(false);
@@ -391,9 +435,12 @@ export function AvailabilitySettings({
 
   return (
     <SettingsPage
+      backHref="/configuracoes/agenda"
+      backLabel="Voltar para Agenda"
       title="Disponibilidade"
       description="Defina os dias e os intervalos de atendimento da Agenda."
     >
+      {leaveDialog}
       <div className="availability-screen">
         <section
           aria-labelledby={`${titleId}-days`}
@@ -404,6 +451,12 @@ export function AvailabilitySettings({
           </h2>
           <DayPills days={week.days} onToggle={toggleDay} />
           <DaysSummary days={week.days} />
+          {week.days.length === 0 && (
+            <p className="availability-no-days" role="status">
+              <Icon name="alert" />
+              Nenhum dia marcado. Assim a IA não tem horário para oferecer.
+            </p>
+          )}
         </section>
 
         <section
@@ -498,6 +551,7 @@ export function AvailabilitySettings({
 
         <SaveActions
           busy={busy}
+          failed={failed}
           message={message}
           onClick={() => void save()}
         />

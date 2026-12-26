@@ -27,6 +27,10 @@ const calendarGetCalendar = vi.fn();
 const calendarListAppointments = vi.fn();
 const customersListMemory = vi.fn();
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
     calendar: {

@@ -34,6 +34,10 @@ const getReminders = vi.fn();
 const updateReminders = vi.fn();
 const listServices = vi.fn();
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
     serviceCatalog: { list: listServices },

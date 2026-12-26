@@ -16,7 +16,11 @@ Default:
 - 1 lembrete;
 - 24 horas antes.
 
-Antecedência pode usar presets e opção personalizada.
+Antecedência pode usar presets e opção personalizada. Os dois lembretes precisam ter antecedências diferentes.
+
+Mudar os lembretes vale também para quem já está marcada: os lembretes que ainda não saíram passam para o horário novo, o segundo é criado, e o retirado deixa de sair. O que já saiu não se repete. Se o prazo novo já passou para um atendimento, o lembrete que estava agendado continua valendo.
+
+A cliente é chamada pelo primeiro nome.
 
 ## Conteúdo do lembrete
 

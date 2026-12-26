@@ -107,6 +107,7 @@ import {
   claimDueNotificationIntents,
   settleNotificationIntent,
 } from "../reminders/notification-dispatch-service.js";
+import { recomputeTenantReminderIntentsWithin } from "../reminders/notification-intent-service.js";
 import {
   FAILED_NOTIFICATION_INTENTS_MAX_LIMIT,
   listFailedNotificationIntents,
@@ -168,6 +169,8 @@ const offerRulesShape = {
 };
 const availabilityBodySchema = z.object({
   timezone: z.string().trim().min(1).max(100),
+  // Ausente mantem os dias e horarios gravados (revisao de 2026-12-25): quem
+  // so muda antecedencia ou intervalo nao regrava a semana que leu antes.
   rules: z
     .array(
       z.object({
@@ -177,7 +180,8 @@ const availabilityBodySchema = z.object({
         active: z.boolean().default(true),
       }),
     )
-    .max(28),
+    .max(28)
+    .optional(),
   ...offerRulesShape,
 });
 // --- Configuracao de lembrete (Goal021, WU-002) -----------------------------
@@ -1386,7 +1390,7 @@ export async function registerManagementRoutes(
       const calendar = await requireCalendar(prisma, context.tenantId);
       const body = parse(availabilityBodySchema, request.body);
       assertTimezone(body.timezone);
-      assertNonOverlappingRules(body.rules);
+      if (body.rules) assertNonOverlappingRules(body.rules);
       const minLeadMinutes = body.minLeadMinutes ?? calendar.minLeadMinutes;
       const maxLeadDays = body.maxLeadDays ?? calendar.maxLeadDays;
       const granularityMinutes =
@@ -1413,7 +1417,9 @@ export async function registerManagementRoutes(
             timezone: calendar.timezone,
           },
           {
-            ...availabilityActivityFields(body.rules),
+            ...availabilityActivityFields(
+              body.rules ?? previousRules.map(availabilityRuleDto),
+            ),
             minLeadMinutes,
             maxLeadDays,
             granularityMinutes,
@@ -1431,6 +1437,7 @@ export async function registerManagementRoutes(
             customerChangeMinNoticeMinutes,
           },
         });
+        if (!body.rules) return;
         await transaction.availabilityRule.deleteMany({
           where: { tenantId: context.tenantId },
         });
@@ -1457,6 +1464,12 @@ export async function registerManagementRoutes(
         maxLeadDays,
         granularityMinutes,
         customerChangeMinNoticeMinutes,
+        confirmedOnClosedDays: await countConfirmedOnClosedDays(
+          prisma,
+          context.tenantId,
+          body.timezone,
+          closedWeekdays(previousRules, rules),
+        ),
       });
     },
   );
@@ -1480,15 +1493,21 @@ export async function registerManagementRoutes(
     const body = parse(reminderSettingsBodySchema, request.body);
     const reminders = new ReminderService(prisma, context.tenantId);
     const previous = await reminders.get();
-    const config = await reminders.set(body, (transaction, next) =>
-      recordSettingsChange(
+    const config = await reminders.set(body, async (transaction, next) => {
+      await recordSettingsChange(
         transaction,
         context,
         "settings.reminders_updated",
         reminderActivityFields(previous),
         reminderActivityFields(next),
-      ),
-    );
+      );
+      // A escolha nova vale para quem ja esta marcada, no mesmo commit.
+      await recomputeTenantReminderIntentsWithin(
+        transaction,
+        context.tenantId,
+        next.rules,
+      );
+    });
     return data(request, reminderConfigDto(config));
   });
 
@@ -3029,6 +3048,44 @@ async function recordImportFact(
 }
 
 /** Mudança de configuração da agenda: só registra o que mudou de fato. */
+/** Dias da semana que tinham horario e deixaram de ter nesta gravacao. */
+function closedWeekdays(
+  before: Array<{ dayOfWeek: number; active: boolean }>,
+  after: Array<{ dayOfWeek: number; active: boolean }>,
+): number[] {
+  const openAfter = new Set(
+    after.filter((rule) => rule.active).map((rule) => rule.dayOfWeek),
+  );
+  return [
+    ...new Set(
+      before.filter((rule) => rule.active).map((rule) => rule.dayOfWeek),
+    ),
+  ].filter((day) => !openAfter.has(day));
+}
+
+/**
+ * Atendimentos confirmados e futuros nos dias que acabaram de fechar (revisao
+ * de 2026-12-25). Fechar o dia nao mexe neles; a contagem e para a tela dizer
+ * que continuam na Agenda. O dia da semana e o local do negocio.
+ */
+async function countConfirmedOnClosedDays(
+  prisma: PrismaClient,
+  tenantId: string,
+  timezone: string,
+  weekdays: number[],
+): Promise<number> {
+  if (weekdays.length === 0) return 0;
+  const rows = await prisma.appointment.findMany({
+    where: { tenantId, status: "CONFIRMED", startAt: { gt: new Date() } },
+    select: { startAt: true },
+  });
+  return rows.filter((row) =>
+    weekdays.includes(
+      weekdayIndex(instantToLocalDateTime(row.startAt, timezone).date),
+    ),
+  ).length;
+}
+
 async function recordSettingsChange(
   transaction: Prisma.TransactionClient,
   context: InternalRequestContext,

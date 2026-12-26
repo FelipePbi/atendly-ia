@@ -293,7 +293,9 @@ export function offerSimulation({
   const nowLocal = localWallClock(now, timeZone);
   const today = dayIndex(nowLocal);
   const limit = nowLocal + Math.max(0, minLeadMinutes);
-  const horizon = nowLocal + Math.max(0, maxLeadDays) * MINUTES_PER_DAY;
+  // O último dia vale inteiro, como no motor de disponibilidade.
+  const horizon =
+    (today + Math.max(0, maxLeadDays) + 1) * MINUTES_PER_DAY - 1;
 
   let pills: number[] = [];
   let struck: number[] = [];

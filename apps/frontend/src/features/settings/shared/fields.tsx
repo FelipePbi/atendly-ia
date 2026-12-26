@@ -35,19 +35,25 @@ export function Password({ label, name }: { label: string; name: string }) {
 export function SaveActions({
   busy,
   disabled = false,
+  failed = false,
   label = "Salvar alterações",
   message,
   onClick,
 }: {
   busy: boolean;
   disabled?: boolean;
+  /** A mensagem é de falha: anunciada como alerta e na cor de erro. */
+  failed?: boolean;
   label?: string;
   message: string | null;
   onClick?: () => void;
 }) {
   return (
     <div className="settings-form-actions">
-      <span className="settings-save-note" role="status">
+      <span
+        className={`settings-save-note${failed ? " is-error" : ""}`}
+        role={failed ? "alert" : "status"}
+      >
         {message}
       </span>
       <button

@@ -306,8 +306,16 @@ export class AvenlyAvailability {
     // oferta — a IA, o BFF e o override humano de sobreposicao (que ignora a
     // GRADE, nao o horizonte) nunca decidem isso por fora.
     const earliestAllowed = addMinutes(now, settings.minLeadMinutes);
-    const latestAllowed = new Date(
-      now.getTime() + settings.maxLeadDays * 86_400_000,
+    // O ultimo dia vale inteiro (revisao de 2026-12-25): contado em horas a
+    // partir de agora, o dia que a tela promete ("nao marca nada depois de 25
+    // de marco") so oferecia horarios ate a hora em que a cliente perguntou.
+    const horizonEnd = localDateTimeToInstant(
+      addDays(
+        instantToLocalDateTime(now, this.timeZone).date,
+        settings.maxLeadDays + 1,
+      ),
+      "00:00",
+      this.timeZone,
     );
     const granularityMinutes = settings.granularityMinutes;
 
@@ -372,7 +380,7 @@ export class AvenlyAvailability {
           const endAt = addMinutes(startAt, input.durationMinutes);
           if (endAt > intervalEnd) break;
           if (startAt < earliestAllowed) continue;
-          if (startAt > latestAllowed) continue;
+          if (startAt >= horizonEnd) continue;
           const extendedStart = addMinutes(startAt, -input.bufferBeforeMinutes);
           const extendedEnd = addMinutes(endAt, input.bufferAfterMinutes);
           if (

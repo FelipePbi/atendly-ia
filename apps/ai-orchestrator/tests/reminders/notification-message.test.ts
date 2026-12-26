@@ -497,14 +497,30 @@ describe("reminder message example", () => {
     ).toBe("Oii! Tudo bem?\n\nSeu Corte é na quarta-feira, 16/09, às 14h30.");
   });
 
+  it("chama a cliente pelo primeiro nome, no padrao e no exemplo", () => {
+    // Revisao de 2026-12-25: a previa mostrava "Oi, Ana!" e a mensagem saia
+    // "Oi, Elaine Siqueira!".
+    const customerName = " Elaine  Siqueira ";
+    expect(casual({ customerName })).toMatch(/^Oii, Elaine!/u);
+    expect(casual({ customerName, kind: "CHANGE_NOTICE" })).toMatch(
+      /^Oii, Elaine!/u,
+    );
+    expect(
+      casual({
+        customerName,
+        messageExample: "Oi, {nome}!\nSeu {servico} é {data}, às {hora}.",
+      }),
+    ).toMatch(/^Oi, Elaine!/u);
+  });
+
   it("replaces the fields in one pass, so a fact never becomes a field", () => {
     expect(
       casual({
-        customerName: "{data} $& Bia",
+        customerName: "{data}$&Bia",
         messageExample: "Oi, {nome}!\nSeu {servico} é {data}, às {hora}.",
       }),
     ).toBe(
-      "Oi, {data} $& Bia!\n\nSeu Corte é na quarta-feira, 16/09, às 14h30.",
+      "Oi, {data}$&Bia!\n\nSeu Corte é na quarta-feira, 16/09, às 14h30.",
     );
   });
 

@@ -18,6 +18,9 @@ export const MIN_LEAD_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 120, label: "2 h" },
   { value: 240, label: "4 h" },
   { value: 1_440, label: "1 dia" },
+  // O padrão de toda conta: fora da lista, sumia ao escolher outra opção e
+  // não havia como voltar (revisão de 2026-12-25).
+  { value: 0, label: "Sem antecedência mínima" },
 ];
 
 export const MAX_LEAD_DAYS_OPTIONS: Array<{ value: number; label: string }> = [

@@ -39,6 +39,10 @@ const updateAgendaViewPreference = vi.fn();
 const getOtherInfo = vi.fn();
 const saveOtherInfo = vi.fn();
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
     knowledge: { getOtherInfo, saveOtherInfo },
@@ -126,7 +130,7 @@ describe("Cancelar ou remarcar pelo WhatsApp", () => {
     ).toBeChecked();
   });
 
-  test("gravar a política envia o prazo com as rules e as regras de oferta lidas sem mudança", async () => {
+  test("gravar a política envia o prazo com as regras de oferta lidas, sem os dias e horários", async () => {
     const settings = settingsFixture();
     updateAvailability.mockResolvedValue(settings.availability);
     const user = userEvent.setup();
@@ -142,9 +146,6 @@ describe("Cancelar ou remarcar pelo WhatsApp", () => {
         maxLeadDays: 90,
         minLeadMinutes: 0,
         timezone: "America/Sao_Paulo",
-        rules: [
-          { active: true, dayOfWeek: 1, endTime: "18:00", startTime: "09:00" },
-        ],
       }),
     );
   });
@@ -178,9 +179,6 @@ describe("Antecedência e intervalos: um só Salvar grava os quatro campos", () 
       maxLeadDays: 90,
       minLeadMinutes: 240,
       timezone: "America/Sao_Paulo",
-      rules: [
-        { active: true, dayOfWeek: 1, endTime: "18:00", startTime: "09:00" },
-      ],
     });
     await waitFor(() =>
       expect(saveStatus()).toHaveTextContent("Regras da Agenda salvas."),
@@ -208,9 +206,6 @@ describe("Antecedência e intervalos: um só Salvar grava os quatro campos", () 
       maxLeadDays: 90,
       minLeadMinutes: 240,
       timezone: "America/Sao_Paulo",
-      rules: [
-        { active: true, dayOfWeek: 1, endTime: "18:00", startTime: "09:00" },
-      ],
     });
   });
 
@@ -310,7 +305,7 @@ describe("Outras informações importantes: somente leitura durante a leitura", 
     render(<OtherInfoSection />);
 
     await screen.findByText(
-      "Não foi possível carregar o texto salvo agora. Atualize a página e tente de novo.",
+      "Não foi possível carregar o texto salvo agora.",
     );
     const field = screen.getByLabelText("Conteúdo");
     await user.type(field, "Tentando digitar");

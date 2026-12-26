@@ -15,8 +15,9 @@ import {
 import { Icon } from "@/shared/icons/Icon";
 import { resolveMessageDelivery } from "@/shared/messages/messageParts";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { MessageBubbles } from "@/shared/ui/ChatPhone";
-import { Skeleton } from "@/shared/ui/States";
+import { Skeleton, StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
 import {
@@ -39,6 +40,11 @@ function ruleFor(
   slot: ReminderSlot,
 ): ReminderRule | null {
   return rules.find((rule) => rule.slot === slot) ?? null;
+}
+
+/** As antecedências por posição, para saber se algo mudou. */
+function leadsKey(rules: ReminderRule[]): string {
+  return rules.map((rule) => `${rule.slot}:${rule.leadMinutes}`).join(",");
 }
 
 function isValidLeadMinutes(value: number): boolean {
@@ -96,8 +102,11 @@ export function ReminderSettingsSection({
   const [editingExample, setEditingExample] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [now] = useState(() => new Date());
 
+  // Leitura: na montagem e no "Tentar novamente" (`attempt` muda).
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const catalog = getProductServices()
@@ -121,27 +130,12 @@ export function ReminderSettingsSection({
         setError(true);
       });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
-  if (!settings && !error) {
-    return (
-      <section className="settings-panel" aria-busy="true">
-        <Skeleton style={{ width: "40%", height: 20 }} />
-        <Skeleton style={{ width: "100%", height: 56 }} />
-      </section>
-    );
-  }
-  if (error || !settings) return null;
-
-  const tone = businessSettings.ai.tone;
   // Em várias mensagens ou numa só, como a IA envia (D-208).
+  const tone = businessSettings.ai.tone;
   const delivery = resolveMessageDelivery(businessSettings.ai.messageDelivery);
   const defaultExample = defaultReminderMessageExample(tone, delivery);
-  const exampleText = messageExample ?? defaultExample;
-  const exampleIssue =
-    messageExample === null
-      ? null
-      : reminderMessageExampleIssue(messageExample);
 
   // Texto vazio ou igual ao inicial do editor é o padrão: assim ele continua
   // acompanhando o estilo da IA se ela mudar depois.
@@ -151,7 +145,46 @@ export function ReminderSettingsSection({
     return trimmed;
   }
 
-  const loadedExample = settings.messageExample ?? null;
+  const loadedExample = settings?.messageExample ?? null;
+  const dirty =
+    settings !== null &&
+    (leadsKey(rules) !== leadsKey(settings.rules) ||
+      confirmationEnabled !== settings.confirmationEnabled ||
+      pricePolicy !== settings.pricePolicy ||
+      savedExample() !== loadedExample);
+  const { dialog: leaveDialog } = useLeaveGuard(dirty, "/configuracoes/agenda");
+
+  if (!settings && !error) {
+    return (
+      <section className="settings-panel" aria-busy="true">
+        <Skeleton style={{ width: "40%", height: 20 }} />
+        <Skeleton style={{ width: "100%", height: 56 }} />
+      </section>
+    );
+  }
+  if (error || !settings) {
+    // Antes a tela ficava em branco (revisão de 2026-12-25).
+    return (
+      <StatePanel
+        actionLabel="Tentar novamente"
+        description="Nada foi alterado. Os lembretes já configurados continuam saindo."
+        icon="alert"
+        title="Não foi possível abrir os lembretes"
+        tone="error"
+        onAction={() => {
+          setError(false);
+          setAttempt((current) => current + 1);
+        }}
+      />
+    );
+  }
+
+  const exampleText = messageExample ?? defaultExample;
+  const exampleIssue =
+    messageExample === null
+      ? null
+      : reminderMessageExampleIssue(messageExample);
+
   const first = ruleFor(rules, "FIRST");
   const second = ruleFor(rules, "SECOND");
 
@@ -176,8 +209,15 @@ export function ReminderSettingsSection({
   }
 
   async function save() {
+    setFailed(false);
     if (rules.some((rule) => !isValidLeadMinutes(rule.leadMinutes))) {
       setMessage("A antecedência deve ser de 1 minuto até 30 dias.");
+      return;
+    }
+    if (first && second && first.leadMinutes === second.leadMinutes) {
+      setMessage(
+        "Escolha tempos diferentes para os dois lembretes: iguais, a cliente recebe a mesma mensagem duas vezes.",
+      );
       return;
     }
     if (exampleIssue) {
@@ -207,6 +247,7 @@ export function ReminderSettingsSection({
       setMessage("Lembretes salvos.");
       showToast("Lembretes salvos.");
     } catch {
+      setFailed(true);
       setMessage("Não foi possível salvar os lembretes.");
     } finally {
       setBusy(false);
@@ -226,6 +267,7 @@ export function ReminderSettingsSection({
 
   return (
     <div className="rules-screen reminders-screen">
+      {leaveDialog}
       <div className="rules-fields reminders-fields">
         {first ? (
           <ReminderRuleField
@@ -258,7 +300,14 @@ export function ReminderSettingsSection({
           <button
             className="reminders-add"
             type="button"
-            onClick={() => setRule("SECOND", DEFAULT_SECOND_LEAD_MINUTES)}
+            onClick={() =>
+              setRule(
+                "SECOND",
+                first.leadMinutes === DEFAULT_SECOND_LEAD_MINUTES
+                  ? DEFAULT_LEAD_MINUTES
+                  : DEFAULT_SECOND_LEAD_MINUTES,
+              )
+            }
           >
             <Icon name="plus" />
             Adicionar segundo lembrete
@@ -410,7 +459,10 @@ export function ReminderSettingsSection({
         </section>
       </div>
       <div className="rules-save">
-        <p className="rules-save-note" role="status">
+        <p
+          className={`rules-save-note${failed ? " is-error" : ""}`}
+          role={failed ? "alert" : "status"}
+        >
           {message}
         </p>
         <button

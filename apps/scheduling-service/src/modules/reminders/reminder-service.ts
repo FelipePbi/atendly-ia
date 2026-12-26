@@ -262,6 +262,15 @@ function normalizeRules(rules: ReminderRuleInput[]): ReminderRuleRecord[] {
       );
     }
   }
+  // Duas posicoes com a mesma antecedencia mandariam a mesma mensagem duas
+  // vezes para a cliente (revisao de 2026-12-25).
+  if (new Set(rules.map((rule) => rule.leadMinutes)).size < rules.length) {
+    throw new AppError(
+      "DUPLICATE_REMINDER_LEAD_MINUTES",
+      "The two reminders must have different lead times.",
+      400,
+    );
+  }
   return sortRules(
     rules.map((rule) => ({ slot: rule.slot, leadMinutes: rule.leadMinutes })),
   );

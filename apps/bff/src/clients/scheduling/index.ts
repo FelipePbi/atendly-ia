@@ -343,6 +343,7 @@ const availabilitySettingsSchema = z.object({
   // Antecedencia minima do cliente (Goal073). Default igual ao motor: resposta
   // antiga (sem este campo) continua decodavel.
   customerChangeMinNoticeMinutes: z.number().int().nonnegative().default(0),
+  confirmedOnClosedDays: z.number().int().nonnegative().optional(),
 });
 const timeBlockKindSchema = z.enum(["BLOCK", "PERSONAL"]);
 const timeBlockSchema = z.object({

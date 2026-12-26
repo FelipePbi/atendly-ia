@@ -143,6 +143,9 @@ export const availabilitySettingsSchema = z.object({
   // atendimento (Goal073). Default igual ao motor: resposta antiga continua
   // decodavel.
   customerChangeMinNoticeMinutes: z.number().int().nonnegative().optional().default(0),
+  // Só na resposta do PATCH: confirmados futuros nos dias da semana que esta
+  // gravação fechou. Eles continuam na Agenda; a tela avisa quantos são.
+  confirmedOnClosedDays: z.number().int().nonnegative().optional(),
 });
 
 const serviceColorTokenSchema = z.enum([
@@ -1543,6 +1546,14 @@ export const knowledgeChunkSchema = z.object({
 export const otherInfoResultSchema = z.object({ content: z.string() });
 export type OtherInfoResult = z.infer<typeof otherInfoResultSchema>;
 
+/**
+ * Tetos do conhecimento do negócio, ditos na tela e conferidos no servidor. O
+ * texto é o que a IA lê por inteiro no atendimento; acima disso o resto sumia
+ * sem aviso, e um título sem fim quebrava a página (revisão de 2026-12-25).
+ */
+export const KNOWLEDGE_TITLE_MAX_LENGTH = 200;
+export const KNOWLEDGE_CONTENT_MAX_LENGTH = 6000;
+
 export const knowledgeDocumentSchema = z.object({
   id: z.string().min(1),
   type: knowledgeDocumentTypeSchema,
@@ -1557,6 +1568,14 @@ export const knowledgeDocumentSchema = z.object({
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });
+
+/** `GET /v1/knowledge/documents/:id`: o documento com o texto, para editar. */
+export const knowledgeDocumentDetailSchema = knowledgeDocumentSchema.extend({
+  content: z.string(),
+});
+export type KnowledgeDocumentDetail = z.infer<
+  typeof knowledgeDocumentDetailSchema
+>;
 
 export const customerMemoryKindSchema = z.enum([
   "PREFERRED_PERIOD",

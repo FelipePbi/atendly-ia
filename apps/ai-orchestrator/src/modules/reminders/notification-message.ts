@@ -1,4 +1,5 @@
 import { reais } from "../assistant/reply-review.js";
+import { firstName } from "../customer-return/return-message.js";
 import type { NotificationFacts } from "../scheduling-service/types.js";
 import type {
   AiConversationStyle,
@@ -253,7 +254,7 @@ function composeFromExample(
   // afirmar um fato, e "atendimento de atendimento" seria pior que o padrao.
   if (fields.has("servico") && subject === null) return null;
 
-  const name = facts.customerName?.trim() || null;
+  const name = firstName(facts.customerName);
   const when = localWhen(facts.date, facts.time);
   const values: Record<ExampleField, string> = {
     nome: name ?? "",
@@ -319,7 +320,7 @@ export function composeNotificationParts(input: {
     const custom = composeFromExample(example, input.facts, voice);
     if (custom !== null) return custom;
   }
-  const greeting = voice.greeting(input.facts.customerName?.trim() || null);
+  const greeting = voice.greeting(firstName(input.facts.customerName));
   const blocks = [
     ...(input.delivery === "SINGLE" ? [greeting.join(" ")] : greeting),
     ...notificationFactualLines(input.facts),

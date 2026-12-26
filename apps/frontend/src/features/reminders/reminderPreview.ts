@@ -1,4 +1,5 @@
 import type { AiMessageDelivery, AiTone, ReminderPricePolicy } from "@/data";
+import { firstName } from "@/features/customer-return/returnMessage";
 import { messageBubbles } from "@/shared/messages/messageParts";
 
 /**
@@ -153,7 +154,7 @@ function composeFromExample(
   }
   if (fields.has("servico") && facts.subject === null) return null;
 
-  const name = facts.customerName?.trim() || null;
+  const name = firstName(facts.customerName);
   const when = localWhen(facts.date, facts.time);
   const values: Record<ExampleField, string> = {
     nome: name ?? "",
@@ -227,7 +228,7 @@ export function composeReminderPreviewParts(input: {
     const custom = composeFromExample(example, facts, voice);
     if (custom !== null) return custom;
   }
-  const greeting = voice.greeting(facts.customerName?.trim() || null);
+  const greeting = voice.greeting(firstName(facts.customerName));
   const blocks = [
     ...(input.delivery === "SINGLE" ? [greeting.join(" ")] : greeting),
     ...factualLines(facts),

@@ -225,6 +225,9 @@
   color: var(--muted);
   font-size: 13px;
 }
+.settings-save-note.is-error {
+  color: var(--at-color-danger-ink);
+}
 .settings-inline-message {
   margin-top: 14px;
 }
@@ -723,6 +726,23 @@
   font-size: 13px;
   line-height: 1.4;
 }
+.availability-no-days {
+  margin: 0;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  background: var(--at-color-warning-bg);
+  color: var(--at-color-warning-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.availability-no-days .icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
 .hours-copy.availability-add {
   min-height: 32px;
   margin: 0;
@@ -788,6 +808,17 @@
 }
 .knowledge-row-copy strong {
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+/* Aberta pela âncora a partir de Negócio. */
+.knowledge-other-info {
+  scroll-margin-top: 72px;
+}
+@media (max-width: 640px) {
+  .knowledge-panel .settings-panel-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 .knowledge-row-copy span {
   color: var(--muted);
@@ -1557,6 +1588,8 @@ button.business-row:last-child {
   line-height: 1.45;
 }
 .rules-section {
+  /* Aberta por "#cancelamento": o título não fica atrás da barra do topo. */
+  scroll-margin-top: 72px;
   min-width: 0;
   display: flex;
   flex-direction: column;

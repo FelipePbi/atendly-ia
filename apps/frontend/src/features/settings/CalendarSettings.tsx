@@ -133,7 +133,7 @@ export function CalendarSettings({ settings }: { settings: SettingsState }) {
                   )
                 : null
             }
-            href="/configuracoes/agenda/regras"
+            href="/configuracoes/agenda/regras#cancelamento"
             title="Cancelamento e remarcação"
           />
           <AgendaRow

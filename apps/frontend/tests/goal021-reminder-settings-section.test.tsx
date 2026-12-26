@@ -16,7 +16,7 @@
  * - erro ao carregar some silenciosamente, sem inventar estado próprio.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -26,6 +26,10 @@ import { ReminderSettingsSection } from "@/features/reminders/ReminderSettingsSe
 const getReminders = vi.fn();
 const updateReminders = vi.fn();
 const listServices = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
@@ -194,10 +198,63 @@ test("salvar com lembretes desativados envia rules vazio explicitamente", async 
 });
 
 describe("nunca inventa estado próprio", () => {
-  test("erro ao carregar: some silenciosamente em vez de fabricar um estado", async () => {
-    getReminders.mockRejectedValue(new Error("falhou"));
-    const { container } = render(<ReminderSettingsSection settings={settingsFixture()} />);
+  test("erro ao carregar: diz o que houve e tenta de novo, sem fabricar um estado", async () => {
+    // Revisão de 2026-12-25: a tela ficava em branco, só com o título.
+    const user = userEvent.setup();
+    getReminders.mockRejectedValueOnce(new Error("falhou"));
+    getReminders.mockResolvedValue({
+      configured: true,
+      confirmationEnabled: false,
+      pricePolicy: "NEVER",
+      rules: [{ slot: "FIRST", leadMinutes: 1_440 }],
+    });
+    render(<ReminderSettingsSection settings={settingsFixture()} />);
 
-    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível abrir os lembretes",
+    );
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("button", { name: "Salvar" })).toBeVisible();
+  });
+});
+
+describe("dois lembretes com o mesmo tempo (revisão de 2026-12-25)", () => {
+  function configured(...leads: number[]) {
+    getReminders.mockResolvedValue({
+      configured: true,
+      confirmationEnabled: false,
+      pricePolicy: "NEVER",
+      rules: leads.map((leadMinutes, index) => ({
+        slot: index === 0 ? "FIRST" : "SECOND",
+        leadMinutes,
+      })),
+    });
+  }
+
+  test("são recusados com o motivo, sem chamar a API", async () => {
+    configured(1_440, 1_440);
+    updateReminders.mockClear();
+    const user = userEvent.setup();
+    render(<ReminderSettingsSection settings={settingsFixture()} />);
+    await user.click(await screen.findByRole("button", { name: "Salvar" }));
+    expect(
+      screen.getByText(/Escolha tempos diferentes para os dois lembretes/),
+    ).toBeVisible();
+    expect(updateReminders).not.toHaveBeenCalled();
+  });
+
+  test("com o primeiro em 2 h, o segundo nasce em 24 h", async () => {
+    configured(120);
+    const user = userEvent.setup();
+    render(<ReminderSettingsSection settings={settingsFixture()} />);
+    await user.click(
+      await screen.findByRole("button", { name: /Adicionar segundo lembrete/ }),
+    );
+    expect(
+      within(
+        screen.getByRole("group", { name: "Lembrete 2 · quanto tempo antes" }),
+      ).getByRole("button", { name: "24 h" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });

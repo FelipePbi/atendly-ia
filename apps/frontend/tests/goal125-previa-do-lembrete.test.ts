@@ -48,6 +48,13 @@ const PAIRS: Array<{
   text: string;
 }> = [
   {
+    // Revisão de 2026-12-25: a mensagem saía com o nome completo.
+    name: "PROFESSIONAL com nome completo: só o primeiro nome",
+    style: "PROFESSIONAL",
+    facts: { customerName: "Elaine Siqueira" },
+    text: "Olá, Elaine.\n\nPassando para lembrar do seu atendimento de Corte na quarta-feira, 16/09, às 15h30.\n\nFico à disposição.",
+  },
+  {
     name: "PROFESSIONAL com serviço, sem preço, sem confirmação",
     style: "PROFESSIONAL",
     facts: {},

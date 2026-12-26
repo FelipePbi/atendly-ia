@@ -1,10 +1,11 @@
 "use client";
 
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 
 import type { AvailabilitySettingsInput, SettingsState } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { showToast } from "@/shared/ui/toastBus";
 
 import {
@@ -26,16 +27,29 @@ import {
 } from "./offerPreview";
 import { SettingsPage } from "./shared/SettingsPage";
 
+const CHANGE_POLICY_ID = "cancelamento";
+
+type OfferRules = {
+  customerChangeMinNoticeMinutes: number;
+  granularityMinutes: number;
+  maxLeadDays: number;
+  minLeadMinutes: number;
+};
+
 type Option = { value: number; label: string };
 
-function withCustomOption(
+/** As opções, mais o valor gravado (ou escolhido) que não está entre elas. */
+function withCustomOptions(
   options: Option[],
-  value: number,
+  values: number[],
   formatLabel: (value: number) => string,
 ): Option[] {
-  return options.some((option) => option.value === value)
-    ? options
-    : [...options, { value, label: formatLabel(value) }];
+  const known = new Set(options.map((option) => option.value));
+  const extra = [...new Set(values)].filter((value) => !known.has(value));
+  return [
+    ...options,
+    ...extra.map((value) => ({ value, label: formatLabel(value) })),
+  ];
 }
 
 /**
@@ -60,6 +74,7 @@ function ChoiceGroup({
   list = false,
   onChange,
   options,
+  saved,
   value,
 }: {
   animate: boolean;
@@ -70,6 +85,8 @@ function ChoiceGroup({
   list?: boolean;
   onChange: (value: number) => void;
   options: Option[];
+  /** O valor gravado: continua na lista depois de escolher outro. */
+  saved: number;
   value: number;
 }) {
   const name = useId();
@@ -92,7 +109,7 @@ function ChoiceGroup({
         className={`rules-options${list ? " is-list" : ""}`}
         role="radiogroup"
       >
-        {withCustomOption(options, value, formatLabel).map((option) => {
+        {withCustomOptions(options, [saved, value], formatLabel).map((option) => {
           const selected = option.value === value;
           return (
             <label
@@ -124,15 +141,17 @@ function ChoiceGroup({
 function RulesSection({
   children,
   icon,
+  id,
   title,
 }: {
   children: ReactNode;
   icon: "calendar" | "clock" | "refresh";
+  id?: string;
   title: string;
 }) {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} className="rules-section">
+    <section aria-labelledby={titleId} className="rules-section" id={id}>
       <h2 className="rules-section-title" id={titleId}>
         <Icon name={icon} />
         {title}
@@ -210,17 +229,29 @@ export function OfferRulesSettings({
   settings: SettingsState;
 }) {
   const availability = settings.availability;
-  const [minLeadMinutes, setMinLeadMinutes] = useState(
-    availability?.minLeadMinutes ?? 0,
+  const saved: OfferRules = {
+    customerChangeMinNoticeMinutes:
+      availability?.customerChangeMinNoticeMinutes ?? 0,
+    granularityMinutes: availability?.granularityMinutes ?? 30,
+    maxLeadDays: availability?.maxLeadDays ?? 90,
+    minLeadMinutes: availability?.minLeadMinutes ?? 0,
+  };
+  // Só o que a pessoa mudou aqui: o resto acompanha o que foi lido, inclusive
+  // quando a leitura em segundo plano traz um valor novo.
+  const [draft, setDraft] = useState<Partial<OfferRules>>({});
+  const {
+    customerChangeMinNoticeMinutes,
+    granularityMinutes,
+    maxLeadDays,
+    minLeadMinutes,
+  } = { ...saved, ...draft };
+  const dirty = (Object.keys(draft) as Array<keyof OfferRules>).some(
+    (field) => draft[field] !== saved[field],
   );
-  const [maxLeadDays, setMaxLeadDays] = useState(
-    availability?.maxLeadDays ?? 90,
+  const { dialog: leaveDialog } = useLeaveGuard(
+    dirty,
+    "/configuracoes/agenda",
   );
-  const [granularityMinutes, setGranularityMinutes] = useState(
-    availability?.granularityMinutes ?? 30,
-  );
-  const [customerChangeMinNoticeMinutes, setCustomerChangeMinNoticeMinutes] =
-    useState(availability?.customerChangeMinNoticeMinutes ?? 0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -233,10 +264,16 @@ export function OfferRulesSettings({
     "America/Sao_Paulo";
   const rules = availability?.rules ?? [];
 
-  function edit(setter: (value: number) => void) {
+  // "Cancelamento e remarcação", na tela da Agenda, traz direto a esta parte.
+  useEffect(() => {
+    if (window.location.hash !== `#${CHANGE_POLICY_ID}`) return;
+    document.getElementById(CHANGE_POLICY_ID)?.scrollIntoView?.();
+  }, []);
+
+  function edit(field: keyof OfferRules) {
     return (value: number) => {
       setEdited(true);
-      setter(value);
+      setDraft((current) => ({ ...current, [field]: value }));
     };
   }
 
@@ -244,23 +281,21 @@ export function OfferRulesSettings({
     setBusy(true);
     setMessage(null);
     setFailed(false);
+    // Sem `rules`: os dias e horários são de outra tela. Mandar os que foram
+    // lidos ao abrir esta desfazia em silêncio o que mudou em outro aparelho
+    // (revisão de 2026-12-25).
     const input: AvailabilitySettingsInput = {
       customerChangeMinNoticeMinutes,
       granularityMinutes,
       maxLeadDays,
       minLeadMinutes,
       timezone: timeZone,
-      rules: (availability?.rules ?? []).map((rule) => ({
-        active: rule.active,
-        dayOfWeek: rule.dayOfWeek,
-        endTime: rule.endTime,
-        startTime: rule.startTime,
-      })),
     };
     try {
       const updated =
         await getProductServices().settings.updateAvailability(input);
       onSaved({ ...settings, availability: updated });
+      setDraft({});
       setMessage("Regras da Agenda salvas.");
       showToast("Regras da Agenda salvas.");
     } catch {
@@ -278,11 +313,13 @@ export function OfferRulesSettings({
       title="Antecedência e intervalos"
       description="Defina como a IA oferece horários."
     >
+      {leaveDialog}
       <div className="rules-screen">
         <div className="rules-fields">
           <p className="rules-intro">
-            Regras que a IA segue ao marcar pelo WhatsApp. Os exemplos usam a
-            data e a hora de agora e mudam conforme você escolhe.
+            Regras que a IA segue ao marcar pelo WhatsApp. Os horários livres
+            que a Agenda sugere a você seguem as mesmas. Os exemplos usam a data
+            e a hora de agora e mudam conforme você escolhe.
           </p>
           <RulesSection icon="calendar" title="Quando a IA pode marcar">
             <ChoiceGroup
@@ -292,8 +329,9 @@ export function OfferRulesSettings({
               formatLabel={formatMinLeadLabel}
               label="Com quanta antecedência a IA pode marcar"
               options={MIN_LEAD_OPTIONS}
+              saved={saved.minLeadMinutes}
               value={minLeadMinutes}
-              onChange={edit(setMinLeadMinutes)}
+              onChange={edit("minLeadMinutes")}
             />
             <ChoiceGroup
               animate={edited}
@@ -302,8 +340,9 @@ export function OfferRulesSettings({
               formatLabel={formatMaxLeadDaysLabel}
               label="Até quantos dias à frente"
               options={MAX_LEAD_DAYS_OPTIONS}
+              saved={saved.maxLeadDays}
               value={maxLeadDays}
-              onChange={edit(setMaxLeadDays)}
+              onChange={edit("maxLeadDays")}
             />
           </RulesSection>
           <RulesSection icon="clock" title="Horários que a IA oferece">
@@ -314,12 +353,14 @@ export function OfferRulesSettings({
               formatLabel={formatGranularityLabel}
               label="Intervalo entre horários oferecidos"
               options={GRANULARITY_OPTIONS}
+              saved={saved.granularityMinutes}
               value={granularityMinutes}
-              onChange={edit(setGranularityMinutes)}
+              onChange={edit("granularityMinutes")}
             />
           </RulesSection>
           <RulesSection
             icon="refresh"
+            id={CHANGE_POLICY_ID}
             title="Cancelamento e remarcação pelo cliente"
           >
             <ChoiceGroup
@@ -334,8 +375,9 @@ export function OfferRulesSettings({
               label="Cancelar ou remarcar pelo WhatsApp"
               list
               options={CUSTOMER_CHANGE_POLICY_OPTIONS}
+              saved={saved.customerChangeMinNoticeMinutes}
               value={customerChangeMinNoticeMinutes}
-              onChange={edit(setCustomerChangeMinNoticeMinutes)}
+              onChange={edit("customerChangeMinNoticeMinutes")}
             />
             <p className="rules-help">
               <Icon name="info" />

@@ -1,11 +1,11 @@
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import type {
   AppointmentNotificationKind,
   AppointmentNotificationReason,
   AppointmentNotificationSlot,
   AppointmentNotificationState,
 } from "../../generated/prisma/enums.js";
-import { ReminderService } from "./reminder-service.js";
+import { type ReminderRuleRecord, ReminderService } from "./reminder-service.js";
 
 type TransactionClient = Prisma.TransactionClient;
 
@@ -243,4 +243,81 @@ async function putIntent(
     update: {},
   });
   return plan;
+}
+
+/**
+ * Mudanca da configuracao de lembrete (revisao de 2026-12-25): a escolha nova
+ * vale tambem para quem ja esta marcada, na mesma transacao que a grava. Antes
+ * so atendimento novo ou remarcado a usava, e a tela dizia "Lembretes salvos."
+ * enquanto a agenda inteira seguia com a antecedencia velha.
+ *
+ * So atendimento **futuro e confirmado**, na versao vigente:
+ *
+ * - posicao que saiu da configuracao: a pendente e dispensada com motivo;
+ * - posicao que ficou ou entrou: a pendente muda de vencimento, e a dispensada
+ *   que nunca chegou a sair (prazo vencido ou configuracao mudada) volta a
+ *   valer se o vencimento novo ainda esta no futuro;
+ * - vencimento novo ja passado: a pendente fica como estava. A cliente recebe
+ *   no prazo antigo, em vez de nao receber nada por causa da troca;
+ * - sem intencao: nasce como na criacao do atendimento, pendente ou dispensada.
+ *
+ * Reivindicada, enviada, falha e cancelada nao sao tocadas: o que ja saiu nao
+ * volta, e trocar a antecedencia nunca manda o mesmo lembrete duas vezes.
+ * Tudo por conjunto, no relogio do banco: a agenda inteira cabe em tres
+ * comandos, sem ler linha por linha. `Appointment.startAt` e `TIMESTAMP` em
+ * UTC, por isso o `AT TIME ZONE 'UTC'` antes de comparar com `now()`.
+ */
+export async function recomputeTenantReminderIntentsWithin(
+  transaction: TransactionClient,
+  tenantId: string,
+  rules: readonly ReminderRuleRecord[],
+): Promise<void> {
+  const futureConfirmed = Prisma.sql`
+    a."tenantId" = ${tenantId}
+    AND a."status"::text = 'CONFIRMED'
+    AND (a."startAt" AT TIME ZONE 'UTC') > now()`;
+  const keptSlots = rules.map((rule) => rule.slot as string);
+
+  await transaction.$executeRaw(Prisma.sql`
+    UPDATE "AppointmentNotificationIntent" i
+    SET "state" = 'DISMISSED', "reason" = 'REMINDER_CONFIGURATION_CHANGED',
+        "settledAt" = now(), "updatedAt" = (now() AT TIME ZONE 'UTC')
+    WHERE i."tenantId" = ${tenantId}
+      AND i."kind" = 'REMINDER'
+      AND i."state" = 'PENDING'
+      AND NOT (i."slot"::text = ANY(${keptSlots}::text[]))`);
+
+  for (const rule of rules) {
+    const dueAt = Prisma.sql`((a."startAt" AT TIME ZONE 'UTC') - make_interval(mins => ${rule.leadMinutes}::int))`;
+    await transaction.$executeRaw(Prisma.sql`
+      UPDATE "AppointmentNotificationIntent" i
+      SET "state" = 'PENDING', "reason" = NULL, "settledAt" = NULL,
+          "dueAt" = ${dueAt}, "updatedAt" = (now() AT TIME ZONE 'UTC')
+      FROM "Appointment" a
+      WHERE ${futureConfirmed}
+        AND i."tenantId" = a."tenantId"
+        AND i."appointmentId" = a."id"
+        AND i."appointmentVersion" = a."notifiableVersion"
+        AND i."kind" = 'REMINDER'
+        AND i."slot"::text = ${rule.slot}
+        AND ${dueAt} > now()
+        AND (
+          i."state" = 'PENDING'
+          OR (i."state" = 'DISMISSED' AND i."reason" IN ('LEAD_ALREADY_PASSED', 'REMINDER_CONFIGURATION_CHANGED'))
+        )`);
+    await transaction.$executeRaw(Prisma.sql`
+      INSERT INTO "AppointmentNotificationIntent"
+        ("id", "tenantId", "appointmentId", "kind", "slot", "appointmentVersion",
+         "state", "reason", "dueAt", "settledAt", "createdAt", "updatedAt")
+      SELECT gen_random_uuid()::text, a."tenantId", a."id", 'REMINDER',
+        ${rule.slot}::"AppointmentNotificationSlot", a."notifiableVersion",
+        (CASE WHEN ${dueAt} > now() THEN 'PENDING' ELSE 'DISMISSED' END)::"AppointmentNotificationState",
+        (CASE WHEN ${dueAt} > now() THEN NULL ELSE 'LEAD_ALREADY_PASSED' END)::"AppointmentNotificationReason",
+        ${dueAt},
+        CASE WHEN ${dueAt} > now() THEN NULL ELSE now() END,
+        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
+      FROM "Appointment" a
+      WHERE ${futureConfirmed}
+      ON CONFLICT ("tenantId", "appointmentId", "kind", "slot", "appointmentVersion") DO NOTHING`);
+  }
 }

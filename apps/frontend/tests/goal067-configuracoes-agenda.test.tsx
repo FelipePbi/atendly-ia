@@ -39,6 +39,10 @@ const updateAvailability = vi.fn();
 const getAgendaViewPreference = vi.fn();
 const updateAgendaViewPreference = vi.fn();
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
     settings: {
@@ -119,7 +123,7 @@ describe("Agenda › Antecedência e intervalos: regras de oferta", () => {
     expect(screen.getByRole("radio", { name: "30 min" })).toBeChecked();
   });
 
-  test("gravar as regras de oferta envia as rules de disponibilidade lidas sem mudança", async () => {
+  test("gravar as regras de oferta não manda os dias e horários (revisão de 2026-12-25)", async () => {
     const settings = settingsFixture();
     updateAvailability.mockResolvedValue(settings.availability);
     const user = userEvent.setup();
@@ -135,12 +139,6 @@ describe("Agenda › Antecedência e intervalos: regras de oferta", () => {
         maxLeadDays: 90,
         minLeadMinutes: 120,
         timezone: "America/Sao_Paulo",
-        rules: [
-          { active: true, dayOfWeek: 1, endTime: "12:00", startTime: "09:00" },
-          { active: true, dayOfWeek: 1, endTime: "18:00", startTime: "14:00" },
-          { active: true, dayOfWeek: 2, endTime: "16:00", startTime: "10:00" },
-          { active: false, dayOfWeek: 5, endTime: "12:00", startTime: "09:00" },
-        ],
       }),
     );
   });

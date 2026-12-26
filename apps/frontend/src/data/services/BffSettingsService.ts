@@ -36,7 +36,8 @@ export interface AiSettingsInput {
 }
 
 export interface AvailabilitySettingsInput {
-  rules: Array<{
+  /** Ausente mantém os dias e horários gravados; `[]` é "nenhum dia". */
+  rules?: Array<{
     active?: boolean;
     dayOfWeek: number;
     endTime: string;

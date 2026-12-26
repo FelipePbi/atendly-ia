@@ -183,6 +183,30 @@ describe.skipIf(!RUN_INTEGRATION)(
       expect(settings.availability.customerChangeMinNoticeMinutes).toBe(120);
     });
 
+    it("PATCH sem rules não manda dia nem horário ao Scheduling, e a contagem de confirmados chega à tela", async () => {
+      // Revisão de 2026-12-25: mudar só o intervalo regravava a semana lida ao
+      // abrir a tela e desfazia o que tinha mudado em outro aparelho.
+      const owner = await business("policy-without-rules");
+      const bodies: Array<Record<string, unknown>> = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({
+            data: { ...availabilityPayload(0), confirmedOnClosedDays: 3 },
+            requestId: "up-patch",
+          });
+        }),
+      );
+
+      const patch = await patchAvailability(owner, { granularityMinutes: 15 });
+      expect(patch.statusCode).toBe(200);
+      expect(patch.json().data.confirmedOnClosedDays).toBe(3);
+      expect(bodies).toEqual([
+        { granularityMinutes: 15, timezone: "America/Sao_Paulo" },
+      ]);
+    });
+
     it("GET /v1/settings/agenda-view sem linha devolve hiddenWeekdays [] e initialView null, sem gravar linha", async () => {
       const owner = await business("agenda-view-default");
 

@@ -99,7 +99,7 @@ A **disponibilidade extra** (horário extra numa data fora do horário de sempre
 O negócio pode configurar:
 
 - antecedência mínima para agendar;
-- antecedência máxima;
+- antecedência máxima (o último dia vale inteiro);
 - granularidade de horários.
 
 A IA sempre consulta disponibilidade atual antes de afirmar que há ou não há vaga.

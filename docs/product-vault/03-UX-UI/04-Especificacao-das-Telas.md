@@ -321,10 +321,10 @@ Destino "Retorno" do menu ([[../02-Fluxos/06-Retorno-de-Clientes|fluxo]], [[../.
 
 `/retorno/chamar`, em quatro etapas que nunca rolam a tela ([[../../migration/DECISIONS#D-212|D-212]]): quatro barras de progresso no topo ("Etapa N de 4 · Nome" no celular; o nome de cada etapa embaixo da barra a partir de 600 px) e o rodapé fixo com "Voltar" (a partir da segunda) e "Continuar". Continuar leva o foco ao título da etapa.
 
-1. **Quem você quer chamar?** Duas opções grandes, **Renovação** ("No prazo de refazer o serviço") e **Resgate** ("Não vem há um tempo"). A escolhida explica "Para que serve", "Quem entra" e "A mensagem". Embaixo, o período: Semana (Esta semana · Próxima semana) ou Sem vir há (30, 45, 60, 90 ou 120 dias, começando pelo da configuração).
+1. **Quem você quer chamar?** Duas opções grandes, **Renovação** ("No prazo de refazer o serviço") e **Resgate** ("Não vem há um tempo"). A escolhida explica "Para que serve", "Quem entra" e "A mensagem". Embaixo, o período: Semana (Esta semana · Próxima semana) ou Sem vir há (30, 45, 60, 90 ou 120 dias e, se for outro, o da configuração, que já vem marcado).
 2. **Quem recebe.** "Desmarcar todas"/"Marcar todas" ao lado do título (vale para a lista inteira, não só para a página), o período e "N de M marcadas". A lista chega toda marcada; cada linha tem caixa de marcar, nome, "Manutenção 5D vence em 5 dias" (ou "venceu há 2 dias"; no Resgate "Última vez há 3 meses · mais feito: …"), último atendimento e de onde veio o prazo ("a cada 15 dias, pelo serviço" ou "pela média dela") e o costume ("costuma vir sex ou sáb, das 16h às 19h"). Em cada linha, "Ver mensagem" (fora da caixa de marcar; só o ícone no celular e em duas colunas) abre o diálogo centralizado "Como a IA chama …" com um celular: o nome do negócio no topo e as mensagens daquela cliente chegando em ordem, cada uma depois do "digitando…", com a hora; "Repetir" toca de novo; com menos movimento, todas aparecem de uma vez ([[../../migration/DECISIONS#D-208|D-208]]). A lista é paginada no navegador ("Página 1 de 3", anterior e próxima), com quantas cabem entre o topo da lista e o rodapé; duas colunas a partir de 1100 px. Abaixo, "N clientes ficaram de fora" abre o porquê. Sem ninguém marcado, o botão vira "Marque quem vai receber".
 3. **A mensagem.** "Assim chega para …": a mensagem da primeira marcada, com o estilo da IA, um balão por mensagem (D-208); na Renovação os dois horários são exemplo (saem da agenda no envio, e a nota diz isso); "Editar mensagem" abre o texto-base num modal; no Resgate, o incentivo com "Editar" (ou "Adicionar").
-4. **Revisar e aprovar.** Tipo, quem (período), quantas clientes, o incentivo no Resgate e o ritmo ("Até 10 por dia, seg a sáb, das 9h às 19h.") com "Ajustar"; no rodapé, **Aprovar N clientes**. Quem não cabe até a própria data abre um modal com "Aumentar para N por dia", "Deixar essa(s) de fora" e "Voltar"; aprovado, toast "Aprovado: N mensagens saem aos poucos." e a tela abre o andamento da aprovação.
+4. **Revisar e aprovar.** Tipo, quem (período), quantas clientes, o incentivo no Resgate e o ritmo ("Até 10 por dia, seg a sáb, das 9h às 19h.") com "Ajustar"; no rodapé, **Aprovar N clientes**. "Ajustar" leva às configurações e volta para esta etapa, com as mesmas clientes marcadas. Quem não cabe até a própria data abre um modal com "Aumentar para N por dia", "Deixar essa(s) de fora" e "Voltar"; sem dia de envio até a data, o modal diz isso e troca o aumentar por "Ajustar dias e horário"; aprovado, toast "Aprovado: N mensagens saem aos poucos." e a tela abre o andamento da aprovação.
 
 Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novamente"; vazio: "Ninguém vence nesta semana sem horário marcado." (ou "na próxima semana") / "Ninguém está há tanto tempo sem vir.", com "Continuar" desligado.
 
@@ -343,7 +343,7 @@ Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novame
 
 ### Configurações do retorno
 
-`/retorno/configuracoes`: mensagens por dia (1 a 30, com o porquê do limite baixo), dias e horário de envio, quantos dias antes da data a Renovação sai (1 a 5), quantos dias sem vir contam para o Resgate (30, 45, 60, 90, 120 ou outro), o incentivo do Resgate e os textos-base de cada rotina (modal com os campos e "Restaurar padrão"). "Salvar" confirma com toast. Vale para as próximas aprovações. Saiu de Configurações (D-210); `/configuracoes/retorno` leva para cá.
+`/retorno/configuracoes`: mensagens por dia (1 a 30, com o porquê do limite baixo), dias e horário de envio, quantos dias antes da data a Renovação sai (1 a 5), quantos dias sem vir contam para o Resgate (30, 45, 60, 90, 120 ou outro), o incentivo do Resgate e os textos-base de cada rotina (modal com os campos e "Restaurar padrão"). O texto do Resgate não aceita `{horarios}`. "Salvar" confirma com toast; sair com mudança não salva avisa antes. Vale para as próximas aprovações. Saiu de Configurações (D-210); `/configuracoes/retorno` leva para cá.
 
 ## Serviços
 
@@ -454,7 +454,7 @@ A partir de 1024 px, a lista de Configurações fica ao lado da seção aberta, 
 
 ### Agenda
 
-- horários semanais — a Disponibilidade usa as mesmas peças do onboarding (dias em pílulas, horário de sempre em cartões, "Personalizar dias diferentes" com "Horários por dia" e "Copiar … para outros dias"), e aqui cada dia aceita mais de um intervalo ([[../../migration/DECISIONS#D-196|D-196]]);
+- horários semanais — a Disponibilidade usa as mesmas peças do onboarding (dias em pílulas, horário de sempre em cartões, "Personalizar dias diferentes" com "Horários por dia" e "Copiar … para outros dias"), e aqui cada dia aceita mais de um intervalo ([[../../migration/DECISIONS#D-196|D-196]]); fechar um dia não mexe em quem já está marcada nele, e a tela diz quantos atendimentos confirmados continuam; sem nenhum dia marcado, avisa que a IA não tem horário para oferecer;
 - antecedência mínima/máxima;
 - granularidade;
 - bloqueios e regras relacionadas.
@@ -464,7 +464,7 @@ A partir de 1024 px, a lista de Configurações fica ao lado da seção aberta, 
 - estilo;
 - "Como a IA envia as mensagens" ([[../../migration/DECISIONS#D-208|D-208]]): "Em várias mensagens curtas" (padrão) ou "Em uma mensagem só", com a explicação de onde vale e o exemplo de como chega para a cliente em balões, que muda ao vivo; salvar mostra o toast "Envio das mensagens salvo.";
 - comportamento geral;
-- status: com o WhatsApp desconectado, a IA aparece **pausada** ("IA pausada", sem "Pausar", com "Reconectar WhatsApp"), aqui e na lista de Configurações; ao reconectar, volta sozinha, sem mudar a escolha gravada;
+- status: com o WhatsApp desconectado, a IA aparece **pausada** ("IA pausada", sem "Pausar", com "Reconectar WhatsApp"), aqui e na lista de Configurações; ao reconectar, volta sozinha, sem mudar a escolha gravada. Pausada pela pessoa, a lista também diz "Pausada"; "Desligada" é só para quem ainda precisa do teste real. A confirmação de "Pausar" diz que lembretes e avisos de alteração do período não são enviados, nem depois de retomar;
 - "Modo sandbox", para testar sem afetar clientes ([[../../migration/DECISIONS#D-199|D-199]]): interruptor com explicação; ligado, as mensagens (respostas da IA, mensagens enviadas pelo app, lembretes e avisos de alteração) aparecem como enviadas, mas não chegam ao WhatsApp de quem não está na lista "Números que recebem de verdade" (até 20 números com DDD; vazia, nada sai). A IA, a agenda e os lembretes continuam funcionando. Enquanto ligado, toda tela mostra no topo o lembrete "Modo sandbox: mensagens não saem para clientes", sem opção de ocultar, que leva a esta seção;
 - FAQ/conhecimento acessado a partir dos módulos adequados.
 

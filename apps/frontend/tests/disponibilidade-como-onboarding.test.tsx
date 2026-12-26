@@ -20,6 +20,10 @@ import { expectNoA11yViolations } from "./support/a11y";
 const updateAvailability = vi.fn();
 const showToast = vi.fn();
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({ settings: { updateAvailability } }),
 }));

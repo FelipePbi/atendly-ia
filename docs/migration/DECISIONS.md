@@ -8671,3 +8671,25 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Aberto, para o dono:** parar os lembretes de uma aprovação já concluída; se falta conta como volta (hoje conta); se o mesmo horário pode ser oferecido a mais de uma cliente (hoje pode); e se quem veio há dois dias por outro serviço aparece como vencida no antigo (hoje aparece).
 
 **Prova:** `customer-return.integration.test.ts`, `customer-return-rules.test.ts`, `customer-return-outcome.test.ts`, `return-delivery.test.ts` e as suítes `retorno-*`.
+
+## D-227 — Configurações da Agenda: o que se salva vale para quem já está marcada, e uma tela não regrava a outra
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Revê a D-085 (item 1) e a D-116 (item 5) e refina a D-025.
+
+**Contexto:** a tela dizia "Lembretes salvos." e só atendimento novo usava a escolha. Salvar as regras de oferta regravava os dias e horários lidos ao abrir a tela, desfazendo em silêncio o que tinha mudado em outro aparelho. Dois lembretes com a mesma antecedência mandavam a mesma mensagem duas vezes.
+
+**Decisão:**
+
+1. Mudar os lembretes recalcula, na mesma transação, os pendentes dos atendimentos futuros confirmados. O que já saiu não volta. Se o prazo novo já passou, fica o que estava agendado.
+2. Dois lembretes não podem ter a mesma antecedência.
+3. `rules` é opcional no `PATCH /v1/settings/availability`: ausente mantém a semana.
+4. Fechar um dia não altera atendimentos; a resposta traz `confirmedOnClosedDays` e a tela avisa.
+5. O último dia do limite máximo vale inteiro.
+6. Lembrete e aviso usam o primeiro nome.
+
+**Aberto, para o dono:**
+
+- **Lembrete de madrugada:** 12 horas antes de um horário às 12h30 sai às 00:30. Proposta: sair só entre 8h e 21h, no fuso do negócio; o que cairia fora vai para as 21h anteriores, sempre mais cedo.
+- **Antecedência mínima e máxima também para a profissional:** hoje valem também quando ela marca, e a tela agora diz isso. Proposta: valer só para a IA.
+
+**Prova:** `configuracoes-da-agenda.integration.test.ts`, `configuracoes-da-agenda-revisao.test.tsx` e `goal021-reminder-settings-section.test.tsx`.

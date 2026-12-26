@@ -95,14 +95,18 @@ const reminderSettingsSchema = z.object({
 const availabilitySchema = z.object({
   // Ausente resolve para o fuso do negocio (Goal029/WU-03).
   timezone: z.string().trim().min(1).max(100).optional(),
-  rules: z.array(
-    z.object({
-      dayOfWeek: z.number().int().min(0).max(6),
-      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-      endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-      active: z.boolean().default(true),
-    }),
-  ),
+  // Ausente mantem os dias e horarios gravados (revisao de 2026-12-25): a tela
+  // de antecedencia nao regrava a semana que leu ao abrir.
+  rules: z
+    .array(
+      z.object({
+        dayOfWeek: z.number().int().min(0).max(6),
+        startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        active: z.boolean().default(true),
+      }),
+    )
+    .optional(),
   // Regras de oferta do negocio (Goal009), aditivas ao corpo existente:
   // ausentes preservam o valor ja gravado no Scheduling.
   minLeadMinutes: z.number().int().min(0).max(43_200).optional(),

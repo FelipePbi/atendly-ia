@@ -57,6 +57,7 @@ import {
   importSessionStartSchema,
   importStateSchema,
   importWorkStartSchema,
+  knowledgeDocumentDetailSchema,
   knowledgeDocumentSchema,
   loginResultSchema,
   messageResultSchema,
@@ -238,10 +239,10 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   // knowledge
   { method: "GET", pathPattern: "/v1/knowledge/documents", schema: z.array(knowledgeDocumentSchema) },
   { method: "POST", pathPattern: "/v1/knowledge/documents", schema: knowledgeDocumentSchema },
-  { method: "GET", pathPattern: "/v1/knowledge/documents/:id", schema: knowledgeDocumentSchema },
+  { method: "GET", pathPattern: "/v1/knowledge/documents/:id", schema: knowledgeDocumentDetailSchema },
   { method: "PUT", pathPattern: "/v1/knowledge/documents/:id", schema: knowledgeDocumentSchema },
   { method: "DELETE", pathPattern: "/v1/knowledge/documents/:id", schema: knowledgeDocumentSchema },
-  { method: "PUT", pathPattern: "/v1/knowledge/other-info", schema: knowledgeDocumentSchema },
+  { method: "PUT", pathPattern: "/v1/knowledge/other-info", schema: knowledgeDocumentSchema.nullable() },
   { method: "GET", pathPattern: "/v1/knowledge/other-info", schema: otherInfoResultSchema },
 
   // migrations

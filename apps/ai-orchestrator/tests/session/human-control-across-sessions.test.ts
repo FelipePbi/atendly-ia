@@ -317,3 +317,55 @@ describe("controle humano entre sessoes", () => {
     ).resolves.toMatchObject({ action: "replied" });
   });
 });
+
+// Revisao de 2026-12-25, na tela de Conversas.
+describe("a profissional escreve para uma cliente cadastrada", () => {
+  const scope = {
+    tenantId: TENANT,
+    channelId: CHANNEL,
+    conversationId: CONVERSATION,
+    externalContactId: CONTACT_PHONE,
+    customerName: "Maria",
+  };
+  const at = (seconds: number) =>
+    new Date(Date.parse("2026-12-25T12:00:00.000Z") + seconds * 1000);
+
+  it("a sessao nova continua em Comercial em vez de ir para Nao classificadas", async () => {
+    const { sessions, store } = buildSubject();
+    const first = await sessions.resolveContext(scope, at(0));
+    expect(first.category).toBe("UNCLASSIFIED");
+    await store.contact.updateMany({ data: { customerId: "customer-1" } });
+
+    // A sessao do teste vence em 60 s: e o "mais de 24 h" da vida real.
+    const next = await sessions.resolveContext(scope, at(3600));
+
+    expect(next.sessionId).not.toBe(first.sessionId);
+    expect(next.category).toBe("COMMERCIAL");
+  });
+
+  it("a hora de assumir nao anda a cada mensagem que ela manda", async () => {
+    const { sessions, store } = buildSubject();
+    const { sessionId } = await sessions.resolveContext(scope, at(0));
+    const assume = (now: Date) =>
+      sessions.assumeHumanControl({
+        now,
+        sessionId,
+        source: "AVENLY",
+        tenantId: TENANT,
+      });
+
+    await assume(at(5));
+    await assume(at(50));
+    expect(store.conversationSession.rows[0]?.humanHandlingSince).toEqual(at(5));
+
+    // Devolveu para a IA e assumiu de novo: ai a hora e nova.
+    await sessions.releaseToAi({
+      conversationId: CONVERSATION,
+      tenantId: TENANT,
+    });
+    await assume(at(55));
+    expect(store.conversationSession.rows[0]?.humanHandlingSince).toEqual(
+      at(55),
+    );
+  });
+});

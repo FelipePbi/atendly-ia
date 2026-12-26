@@ -253,7 +253,7 @@ describe("áudio: transcriptStatus nos quatro estados", () => {
         attachment: attachmentFixture({
           kind: "AUDIO",
           transcript: "texto que não deveria aparecer",
-          transcriptError: "provedor de transcrição indisponível",
+          transcriptError: "MEDIA_UNAVAILABLE",
           transcriptStatus: "FAILED",
         }),
         kind: "AUDIO",
@@ -263,9 +263,8 @@ describe("áudio: transcriptStatus nos quatro estados", () => {
     expect(
       screen.getByText(/Não foi possível transcrever este áudio/),
     ).toBeVisible();
-    expect(
-      screen.getByText(/provedor de transcrição indisponível/),
-    ).toBeVisible();
+    // O código do servidor aparecia no balão (revisão de 2026-12-25).
+    expect(screen.queryByText(/MEDIA_UNAVAILABLE/)).toBeNull();
     expect(
       screen.queryByText("texto que não deveria aparecer"),
     ).toBeNull();
@@ -567,7 +566,7 @@ describe("documento e vídeo continuam sob demanda", () => {
     expect(screen.getByText("video-grande.mp4")).toBeVisible();
     expect(screen.getByText("90.0 MB")).toBeVisible();
     expect(
-      screen.getByText(/os bytes não estão disponíveis/),
+      screen.getByText("Arquivo grande demais para abrir aqui. Veja no WhatsApp."),
     ).toBeVisible();
   });
 
@@ -578,11 +577,11 @@ describe("documento e vídeo continuam sob demanda", () => {
     ],
     [
       "MEDIA_TOO_LARGE",
-      "Este arquivo é maior do que o suportado para baixar agora.",
+      "Arquivo grande demais para abrir aqui. Veja no WhatsApp.",
     ],
     [
       "MEDIA_UNAVAILABLE",
-      "A mídia não está disponível na origem no momento.",
+      "Não foi possível abrir agora. Tente de novo ou veja no WhatsApp.",
     ],
   ])(
     "a recusa %s tem copy própria, nunca erro genérico",
@@ -744,7 +743,7 @@ describe("áudio: ouvir o original, não só ler a transcrição", () => {
 
     expect(screen.queryByRole("button", { name: "Ouvir áudio" })).toBeNull();
     expect(
-      screen.getByText("O áudio não está mais disponível na origem para ouvir."),
+      screen.getByText("Este áudio não está mais disponível para ouvir."),
     ).toBeVisible();
     expect(document.querySelector("audio")).toBeNull();
     expect(getMedia).not.toHaveBeenCalled();
@@ -759,7 +758,7 @@ describe("áudio: ouvir o original, não só ler a transcrição", () => {
 
     expect(
       await screen.findByText(
-        "A mídia não está disponível na origem no momento.",
+        "Não foi possível abrir agora. Tente de novo ou veja no WhatsApp.",
       ),
     ).toBeVisible();
     expect(

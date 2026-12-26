@@ -199,6 +199,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  // O rascunho fica na aba do navegador de propósito.
+  window.sessionStorage.clear();
   Reflect.deleteProperty(window, "matchMedia");
   vi.useRealTimers();
 });
@@ -253,7 +255,8 @@ describe("de 1024 px em diante a coluna é a lista do Goal113", () => {
       container.querySelector(".list-detail.conversation-list-detail"),
     ).not.toBeNull();
     for (const call of listConversations.mock.calls) {
-      expect((call[0] as ConversationQuery).limit).toBe(50);
+      // A lista (50) ou a leitura mínima que só conta quem espera (1).
+      expect([1, 50]).toContain((call[0] as ConversationQuery).limit);
       expect((call[0] as ConversationQuery).category).toBeDefined();
     }
   });

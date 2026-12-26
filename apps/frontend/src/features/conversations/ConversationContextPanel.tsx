@@ -215,7 +215,14 @@ export function ConversationContextPanel({
               <span>Assumir conversa</span>
             </button>
           )}
-          <Link className="chat-sheet-row" href="/agenda/novo">
+          <Link
+            className="chat-sheet-row"
+            href={
+              conversation.customerId
+                ? `/agenda/novo?customerId=${encodeURIComponent(conversation.customerId)}`
+                : "/agenda/novo"
+            }
+          >
             <RowIcon>
               <rect height="14.5" rx="2.5" width="16" x="4" y="5.5" />
               <path d="M4 10h16M8 3.5v4M16 3.5v4" />

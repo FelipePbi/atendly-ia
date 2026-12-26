@@ -51,6 +51,11 @@ import { PlatformWhatsAppSender } from "../channel/platform/PlatformWhatsAppSend
 import { deriveConversationEvents } from "../conversations/conversation-events.js";
 import { countInboundMessagesByWeekHour } from "../conversations/inbound-hours.js";
 import {
+  AWAITING_OWNER_LIMIT,
+  awaitingOwnerWhere,
+  searchConversationIds,
+} from "../conversations/inbox-list.js";
+import {
   countUnreadMessages,
   markConversationRead,
   unreadSummary,
@@ -160,6 +165,8 @@ const messageMediaParamsSchema = z.object({
   messageId: z.string().trim().min(1).max(128),
 });
 
+const CONVERSATION_LIST_MAX = 500;
+
 const conversationQuerySchema = z.object({
   status: z.enum(["ACTIVE", "HUMAN_HANDOFF", "CLOSED"]).optional(),
   // Organizacao da inbox e estado de atendimento: filtros por operacao, sem
@@ -168,9 +175,17 @@ const conversationQuerySchema = z.object({
   handling: z.enum(["AI", "HUMAN"]).optional(),
   ignored: z.enum(["true", "false"]).optional(),
   search: z.string().trim().max(160).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  // "Mostrar mais" pede a lista de novo com um limite maior.
+  limit: z.coerce.number().int().min(1).max(CONVERSATION_LIST_MAX).default(50),
   // Conversas de uma pessoa do Scheduling (Goal075), pelo perfil do cliente.
   customerId: z.string().trim().min(1).max(128).optional(),
+});
+
+// Mensagens da conversa: as mais novas, ou as `limit` anteriores a mensagem
+// `before` (o "Ver anteriores" da tela).
+const messagesQuerySchema = z.object({
+  before: z.string().trim().min(1).max(128).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
 });
 
 // D-195: ate onde a tela mostrou (o instante da mensagem mais nova). Ausente,
@@ -708,48 +723,64 @@ export async function registerInternalRoutes(
   app.get("/internal/conversations", async (request) => {
     const { tenantId } = trustedTenantContext(request);
     const query = parseOrThrow(conversationQuerySchema, request.query);
-    const conversations = await prisma.conversation.findMany({
-      where: {
-        tenantId,
-        ...(query.status ? { status: query.status } : {}),
-        // Categoria e atendimento humano vivem na sessao vigente (a que ainda
-        // nao terminou); `ignored` e regra do contato.
-        ...(query.category || query.handling
-          ? {
-              sessions: {
-                some: {
-                  endedAt: null,
-                  ...(query.category ? { category: query.category } : {}),
-                  ...(query.handling
-                    ? { humanHandling: query.handling === "HUMAN" }
-                    : {}),
-                },
+    const where: Prisma.ConversationWhereInput = {
+      tenantId,
+      ...(query.status ? { status: query.status } : {}),
+      // Categoria e atendimento humano vivem na sessao vigente (a que ainda
+      // nao terminou); `ignored` e regra do contato.
+      ...(query.category || query.handling
+        ? {
+            sessions: {
+              some: {
+                endedAt: null,
+                ...(query.category ? { category: query.category } : {}),
+                ...(query.handling
+                  ? { humanHandling: query.handling === "HUMAN" }
+                  : {}),
               },
-            }
-          : {}),
-        ...(query.ignored || query.customerId
-          ? {
-              contact: {
-                ...(query.ignored ? { ignored: query.ignored === "true" } : {}),
-                ...(query.customerId ? { customerId: query.customerId } : {}),
-              },
-            }
-          : {}),
-        ...(query.search
-          ? {
-              OR: [
-                {
-                  customerName: { contains: query.search, mode: "insensitive" },
-                },
-                { externalContactId: { contains: query.search } },
-              ],
-            }
-          : {}),
-      },
-      include: conversationInclude,
-      orderBy: { updatedAt: "desc" },
-      take: query.limit,
-    });
+            },
+          }
+        : {}),
+      ...(query.ignored || query.customerId
+        ? {
+            contact: {
+              ...(query.ignored ? { ignored: query.ignored === "true" } : {}),
+              ...(query.customerId ? { customerId: query.customerId } : {}),
+            },
+          }
+        : {}),
+      ...(query.search
+        ? {
+            id: {
+              in: await searchConversationIds(prisma, tenantId, query.search),
+            },
+          }
+        : {}),
+    };
+    const [recent, waiting] = await Promise.all([
+      prisma.conversation.findMany({
+        where,
+        include: conversationInclude,
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        take: query.limit,
+      }),
+      // Numa aba, quem espera a profissional vem sempre, mesmo fora do recorte
+      // das mais recentes: sem isto a conversa sumia da lista e do contador
+      // (revisao de 2026-12-25).
+      query.category
+        ? prisma.conversation.findMany({
+            where: { AND: [where, awaitingOwnerWhere()] },
+            include: conversationInclude,
+            orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+            take: AWAITING_OWNER_LIMIT,
+          })
+        : [],
+    ]);
+    const listed = new Set(recent.map((conversation) => conversation.id));
+    const conversations = [
+      ...recent,
+      ...waiting.filter((conversation) => !listed.has(conversation.id)),
+    ];
     const unread = await countUnreadMessages(
       prisma,
       tenantId,
@@ -815,14 +846,19 @@ export async function registerInternalRoutes(
   app.get("/internal/conversations/:id/messages", async (request) => {
     const { tenantId } = trustedTenantContext(request);
     const { id } = parseOrThrow(conversationParamsSchema, request.params);
+    const query = parseOrThrow(messagesQuerySchema, request.query ?? {});
     await requireConversation(prisma, tenantId, id);
+    // Sempre as mais novas primeiro no recorte: em ordem crescente a conversa
+    // com mais de 500 mensagens mostrava so as antigas, e a resposta que a
+    // profissional acabou de mandar sumia da tela (revisao de 2026-12-25).
     const messages = await prisma.message.findMany({
       where: { tenantId, conversationId: id },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      take: 500,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(query.before ? { cursor: { id: query.before }, skip: 1 } : {}),
+      take: query.limit,
       include: { attachments: { orderBy: { createdAt: "asc" }, take: 1 } },
     });
-    return internalData(request, messages.map(messageDto));
+    return internalData(request, messages.reverse().map(messageDto));
   });
 
   /**
@@ -1215,6 +1251,9 @@ export async function registerInternalRoutes(
       ...(body.scope ? { scope: body.scope } : {}),
       actor: userId,
     });
+    if (body.category === "PERSONAL") {
+      await stopWaitingForOwner(prisma, tenantId, id);
+    }
     const categorized = await conversationView(
       tenantId,
       await requireConversation(prisma, tenantId, id),
@@ -1260,6 +1299,7 @@ export async function registerInternalRoutes(
       actor: userId,
       source: ignoredSourceFromOrigin(body.origin ?? "CONVERSATION"),
     });
+    if (body.ignored) await stopWaitingForOwner(prisma, tenantId, id);
     await recordConversationActivity(
       prisma,
       tenantId,
@@ -1706,11 +1746,7 @@ export async function registerInternalRoutes(
       prisma.conversation.findMany({
         where: {
           tenantId,
-          status: "HUMAN_HANDOFF",
-          humanHandoff: true,
-          sessions: { some: { endedAt: null, humanHandling: false } },
-          handoffs: { none: { status: "OPEN", reason: "OWNER_TAKEOVER" } },
-          NOT: { contact: { is: { ignored: true } } },
+          ...awaitingOwnerWhere(),
         },
         include: conversationInclude,
       }),
@@ -2348,6 +2384,31 @@ async function resolveConversationHandoffs(
     where: { tenantId, conversationId, status: "OPEN" },
     data: { status: "RESOLVED", resolvedAt: new Date() },
   });
+}
+
+/**
+ * A profissional disse que a conversa nao e atendimento (pessoal ou contato
+ * ignorado): a espera acaba junto. Antes ela seguia "Aguardando voce" na aba
+ * Pessoal e no aviso de cliente esperando (revisao de 2026-12-25). Conversa que
+ * ela ja assumiu nao muda.
+ */
+async function stopWaitingForOwner(
+  prisma: PrismaClient,
+  tenantId: string,
+  conversationId: string,
+): Promise<void> {
+  const { count } = await prisma.conversation.updateMany({
+    where: {
+      tenantId,
+      id: conversationId,
+      status: "HUMAN_HANDOFF",
+      sessions: { some: { endedAt: null, humanHandling: false } },
+    },
+    data: { humanHandoff: false, status: "ACTIVE", handoffPausedUntil: null },
+  });
+  if (count > 0) {
+    await resolveConversationHandoffs(prisma, tenantId, conversationId);
+  }
 }
 
 function contactNumber(value: string): string {

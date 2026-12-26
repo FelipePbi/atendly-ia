@@ -1,5 +1,6 @@
 import type { Conversation } from "@/data";
 import type { IconName } from "@/shared/icons/Icon";
+import { useOptionalSystemStatus } from "@/shared/runtime/systemStatus";
 
 /**
  * Os seis estados de linguagem interna do vault
@@ -14,6 +15,7 @@ export type ConversationState =
   | "ai-handling"
   | "ai-paused"
   | "ai-unstable"
+  | "resolved"
   | "waiting-you"
   | "you-handling";
 
@@ -51,9 +53,27 @@ function hasLiveSession(conversation: Conversation): boolean {
   return Number.isFinite(expiry) && expiry > Date.now();
 }
 
+/**
+ * A IA está de fato no ar para o negócio? Só a queda confirmada conta: status
+ * carregando ou sem leitura não muda o que a conversa diz.
+ */
+export function useAiRunning(): boolean {
+  const status = useOptionalSystemStatus();
+  return status?.aiView !== "off" && status?.whatsappView !== "off";
+}
+
+/**
+ * `aiRunning: false` é a IA desligada ou o WhatsApp fora: nenhuma conversa pode
+ * dizer "IA atendendo". Uma cliente escrevia, ninguém respondia, e a tela
+ * mostrava a IA no comando (revisão de 2026-12-25).
+ */
 export function conversationState(
   conversation: Conversation,
+  aiRunning = true,
 ): ConversationState {
+  // Resolvida vence quem a atendia: a linha dizia "IA ativa" ou "Você
+  // atendendo" de uma conversa encerrada (revisão de 2026-12-25).
+  if (conversation.status === "CLOSED") return "resolved";
   const reason = conversation.handoffReason?.trim() || null;
   const handedOff =
     conversation.status === "HUMAN_HANDOFF" || conversation.humanHandoff;
@@ -72,7 +92,11 @@ export function conversationState(
   if (handedOff && isInstabilityReason(reason)) return "ai-unstable";
   if (handedOff) return "waiting-you";
 
-  if (conversation.aiPaused || conversation.category === "PERSONAL") {
+  if (
+    !aiRunning ||
+    conversation.aiPaused ||
+    conversation.category === "PERSONAL"
+  ) {
     return "ai-paused";
   }
 
@@ -126,6 +150,14 @@ const views: Record<ConversationState, ConversationStateView> = {
     copy: "Não foi possível continuar o atendimento automático.",
     icon: "alert",
     label: "IA com instabilidade",
+  },
+  resolved: {
+    action: "Assumir conversa",
+    className: "is-paused",
+    composer: "Esta conversa foi marcada como resolvida.",
+    copy: "A próxima mensagem do cliente reabre esta conversa.",
+    icon: "check",
+    label: "Resolvida",
   },
   "waiting-you": {
     action: "Assumir conversa",

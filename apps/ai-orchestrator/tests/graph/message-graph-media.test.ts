@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChannelInboundMessage } from "../../src/modules/channel/domain/ChannelMessage.js";
 import { InboundMessageProcessor } from "../../src/modules/channel/InboundMessageProcessor.js";
 import type { GraphRuntimePort } from "../../src/modules/graph/graph-runtime.js";
+import { HandoffService } from "../../src/modules/handoff/HandoffService.js";
 import type { SessionSnapshot } from "../../src/modules/session/SessionService.js";
+import { createFakePrisma } from "../session/support/fake-prisma.js";
 
 function baseMessage(
   overrides: Partial<ChannelInboundMessage> = {},
@@ -56,7 +58,9 @@ function snapshot(overrides: Partial<SessionSnapshot> = {}): SessionSnapshot {
   };
 }
 
-function buildSubject(options: { session?: SessionSnapshot } = {}) {
+function buildSubject(
+  options: { handoff?: HandoffService; session?: SessionSnapshot } = {},
+) {
   let inboundCounter = 0;
   const automation = {
     handleIncomingText: vi.fn(),
@@ -148,7 +152,7 @@ function buildSubject(options: { session?: SessionSnapshot } = {}) {
       automation as never,
       provider,
       idempotency,
-      handoff,
+      options.handoff ?? handoff,
       undefined,
       {
         debounce: false,
@@ -387,5 +391,77 @@ describe("despacho da resposta da IA recusa destino de grupo (Goal034)", () => {
     expect(subject.automation.markOutboundDelivery).toHaveBeenCalledWith(
       expect.objectContaining({ state: "FAILED" }),
     );
+  });
+});
+
+// Revisão de 2026-12-25: a cliente recebia "Recebi seu áudio, mas não
+// consegui entender" ou "Recebi sua imagem" e a conversa do app não mostrava
+// nada. Sem linha, o eco do WhatsApp também não era reconhecido: entrava como
+// mensagem da profissional e a IA parava de atender aquela cliente.
+describe("resposta fixa e gravada antes de sair e o eco dela nao pausa a IA", () => {
+  const scope = { tenantId: "tenant-1", channelId: "channel-1" };
+
+  it.each([
+    ["image", "imagem"],
+    ["document", "documento"],
+    ["video", "vídeo"],
+    ["audio", "por texto"],
+  ] as const)("%s", async (kind, trecho) => {
+    const { prisma, store } = createFakePrisma();
+    const subject = buildSubject({
+      handoff: new HandoffService(prisma, scope),
+    });
+
+    await subject.processor.handleInboundMessage(
+      baseMessage({ kind, messageId: `midia-${kind}`, text: undefined }),
+    );
+
+    expect(store.message.rows).toHaveLength(1);
+    const [row] = store.message.rows;
+    expect(row).toMatchObject({
+      ...scope,
+      conversationId: "conversation-1",
+      deliveryState: "PENDING",
+      direction: "OUTBOUND",
+      source: "AI",
+    });
+    expect(row?.body).toContain(trecho);
+    // O id da linha viaja no envio: é por ele que o eco e o recibo casam.
+    expect(subject.provider.sendText).toHaveBeenCalledWith(
+      expect.objectContaining({ correlationId: row?.correlationId }),
+    );
+    expect(subject.automation.markOutboundDelivery).toHaveBeenCalledWith(
+      expect.objectContaining({ messageRecordId: row?.id, state: "SENT" }),
+    );
+
+    await expect(
+      subject.processor.handleInboundMessage(
+        baseMessage({
+          fromMe: true,
+          messageId: String(row?.correlationId),
+          text: String(row?.body),
+        }),
+      ),
+    ).resolves.toMatchObject({ action: "ignored_bot_outbound" });
+    expect(subject.sessions.assumeHumanControl).not.toHaveBeenCalled();
+    expect(subject.automation.recordManualOutboundText).not.toHaveBeenCalled();
+  });
+
+  it("o retry do mesmo turno reusa a linha em vez de criar outra", async () => {
+    const { prisma, store } = createFakePrisma();
+    const handoff = new HandoffService(prisma, scope);
+    const input = {
+      conversationId: "conversation-1",
+      layout: "SINGLE" as const,
+      text: "Recebi sua imagem",
+      turnId: "channel-1:mensagem-1",
+    };
+
+    const first = await handoff.recordPlatformReply(input);
+    const again = await handoff.recordPlatformReply(input);
+
+    expect(again).toEqual(first);
+    expect(store.message.rows).toHaveLength(1);
+    expect(first.correlationId).toMatch(/^ai-[0-9a-f-]{36}$/u);
   });
 });

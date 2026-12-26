@@ -4,11 +4,13 @@ import clsx from "clsx";
 import Link from "next/link";
 
 import type { Conversation } from "@/data";
+import { Icon } from "@/shared/icons/Icon";
 import { ContactPhoto, conversationPhotoUrl } from "@/shared/ui/ContactPhoto";
 
 import {
   conversationState,
   conversationStateView,
+  useAiRunning,
   waitingSince,
 } from "./conversationState";
 import {
@@ -17,6 +19,7 @@ import {
   formatInboxTime,
   formatWaitingTime,
   initials,
+  messagePreview,
   waitingReasonLabel,
 } from "./format";
 
@@ -54,7 +57,7 @@ function InboxRow({
   selected: boolean;
   timezone: string;
 }) {
-  const state = conversationState(conversation);
+  const state = conversationState(conversation, useAiRunning());
   const view = conversationStateView(state);
   const name = conversation.customerName?.trim();
   const label = name || formatInboxPhone(conversation.externalContactId);
@@ -67,6 +70,7 @@ function InboxRow({
     waiting ||
     state === "ai-handling" ||
     state === "you-handling" ||
+    state === "resolved" ||
     state === "ai-unstable";
   const message = conversation.lastMessage;
   const prefix =
@@ -122,7 +126,7 @@ function InboxRow({
           </time>
         </span>
         <span className="conversation-row-preview">
-          {message?.body ? `${prefix}${message.body}` : "Sem mensagens"}
+          {`${prefix}${messagePreview(message)}`}
         </span>
         {hasPill && (
           <span
@@ -130,7 +134,7 @@ function InboxRow({
               "conversation-row-pill",
               waiting && "is-waiting",
               state === "ai-handling" && "is-ai",
-              state === "you-handling" && "is-human",
+              (state === "you-handling" || state === "resolved") && "is-human",
               state === "ai-unstable" && "is-error",
             )}
           >
@@ -149,6 +153,8 @@ function InboxRow({
                 <circle cx="12" cy="8.5" r="3.5" />
                 <path d="M5 20a7 7 0 0 1 14 0" />
               </svg>
+            ) : state === "resolved" ? (
+              <Icon name="check" />
             ) : (
               <span aria-hidden="true" className="conversation-row-pill-dot" />
             )}

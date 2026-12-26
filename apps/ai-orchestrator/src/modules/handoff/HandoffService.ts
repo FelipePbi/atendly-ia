@@ -1,5 +1,12 @@
+import { createHash } from "node:crypto";
+
 import type { PrismaClient } from "../../generated/prisma/client.js";
-import { messageCorrelationIdOf } from "../outbox/message-dispatch.js";
+import { awaitingOwnerWhere } from "../conversations/inbox-list.js";
+import {
+  messageCorrelationIdOf,
+  type MessageLayout,
+  storedBodyParts,
+} from "../outbox/message-dispatch.js";
 
 export const BOT_OFF_PAUSE_UNTIL = new Date("9999-12-31T23:59:59.000Z");
 
@@ -16,6 +23,12 @@ export interface BotPauseContext {
   summary?: string | null;
   pauseUntil?: Date | null;
   handoffId?: string;
+}
+
+/** Resposta fixa da plataforma, gravada antes de sair (ver `recordPlatformReply`). */
+export interface PlatformReplyRecord {
+  messageRecordId: string;
+  correlationId: string;
 }
 
 export interface HandoffTenantScope {
@@ -51,6 +64,11 @@ export interface ConversationAwaitingHuman {
  * conversa comecou a esperar, nao o da ultima tentativa. Handoff de takeover
  * do dono (`OWNER_TAKEOVER`) nunca e a fonte da entrada, porque a profissional
  * assumindo a conversa nao e cliente esperando por ela.
+ *
+ * Quem a profissional ja respondeu ou assumiu tambem nao espera mais: o pedido
+ * segue `OPEN` ate "Retomar IA", e a central repetia "esperando atendimento"
+ * horas depois da resposta (revisao de 2026-12-25). E a mesma regra da lista de
+ * Conversas (`awaitingOwnerWhere`).
  */
 export async function listConversationsAwaitingHuman(
   prisma: PrismaClient,
@@ -63,6 +81,7 @@ export async function listConversationsAwaitingHuman(
       status: "OPEN",
       conversationId: { not: null },
       reason: { not: OWNER_TAKEOVER_REASON },
+      conversation: awaitingOwnerWhere(),
     },
     orderBy: { createdAt: "asc" },
     include: {
@@ -116,6 +135,12 @@ export interface HandoffSessionReader {
 
 const PLATFORM_MESSAGE_ID =
   /^ai-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+
+/** Id da resposta fixa de um turno: o mesmo turno devolve sempre o mesmo. */
+function platformReplyId(turnId: string): string {
+  const hex = createHash("sha256").update(turnId).digest("hex");
+  return `ai-${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
 
 export class HandoffService {
   constructor(
@@ -220,6 +245,44 @@ export class HandoffService {
     // nenhum gera nesse formato. Sem isto, a resposta da propria IA voltava
     // como mensagem da profissional e pausava a IA (revisao de 2026-12-25).
     return PLATFORM_MESSAGE_ID.test(messageCorrelationIdOf(messageId));
+  }
+
+  /**
+   * Grava a resposta fixa da plataforma (audio nao entendido, imagem,
+   * documento, video, falha) antes de ela sair, como toda resposta do modelo.
+   *
+   * Sem a linha, a cliente recebia o texto e a conversa nao mostrava nada, e o
+   * eco do WhatsApp, sem id conhecido, entrava como mensagem da profissional e
+   * pausava a IA (revisao de 2026-12-25). O id sai do turno: o retry reusa a
+   * linha em vez de criar outra.
+   */
+  async recordPlatformReply(input: {
+    conversationId: string;
+    turnId: string;
+    text: string;
+    layout: MessageLayout;
+  }): Promise<PlatformReplyRecord> {
+    const correlationId = platformReplyId(input.turnId);
+    const message = await this.prisma.message.upsert({
+      where: {
+        tenantId_channelId_correlationId: { ...this.scope, correlationId },
+      },
+      update: {},
+      create: {
+        ...this.scope,
+        conversationId: input.conversationId,
+        direction: "OUTBOUND",
+        source: "AI",
+        role: "assistant",
+        body: input.text,
+        bodyParts: storedBodyParts(input.text, input.layout),
+        correlationId,
+        deliveryState: "PENDING",
+        deliveryUpdatedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    return { messageRecordId: message.id, correlationId };
   }
 
   async pauseForHuman(input: HandoffPauseInput): Promise<void> {

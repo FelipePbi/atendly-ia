@@ -32,8 +32,9 @@ const kindLabel: Record<MessageAttachmentKind, string> = {
  * (`error.details.upstreamCode`), nunca apresentadas como erro genérico.
  */
 const refusalCopy: Record<string, string> = {
-  MEDIA_TOO_LARGE: "Este arquivo é maior do que o suportado para baixar agora.",
-  MEDIA_UNAVAILABLE: "A mídia não está disponível na origem no momento.",
+  MEDIA_TOO_LARGE: "Arquivo grande demais para abrir aqui. Veja no WhatsApp.",
+  MEDIA_UNAVAILABLE:
+    "Não foi possível abrir agora. Tente de novo ou veja no WhatsApp.",
   MESSAGE_ATTACHMENT_NOT_FOUND: "Esta mídia não está mais disponível.",
 };
 
@@ -494,8 +495,7 @@ function AudioAttachment({ attachment, conversationId, messageId }: AttachmentPr
       </div>
       {attachment.tooLarge && (
         <p className="message-attachment-note">
-          Áudio maior do que o limite do WhatsApp: os bytes não estão
-          disponíveis.
+          Áudio grande demais para tocar aqui. Ouça no WhatsApp.
         </p>
       )}
       {media.status === "error" && (
@@ -516,11 +516,10 @@ function AudioAttachment({ attachment, conversationId, messageId }: AttachmentPr
       )}
       {!attachment.mediaAvailable && !attachment.tooLarge && (
         <p className="message-attachment-note">
-          O áudio não está mais disponível na origem para ouvir.
+          Este áudio não está mais disponível para ouvir.
         </p>
       )}
       <TranscriptView
-        error={attachment.transcriptError}
         status={attachment.transcriptStatus}
         transcript={attachment.transcript}
       />
@@ -583,11 +582,9 @@ function ImageOffGlyph() {
 }
 
 function TranscriptView({
-  error,
   status,
   transcript,
 }: {
-  error: string | null;
   status: TranscriptStatus | null;
   transcript: string | null;
 }) {
@@ -609,8 +606,8 @@ function TranscriptView({
   if (status === "FAILED") {
     return (
       <p className="message-transcript is-failed" role="alert">
-        Não foi possível transcrever este áudio
-        {error ? `: ${error}` : "."}
+        Não foi possível transcrever este áudio. Ouça para saber o que foi
+        dito.
       </p>
     );
   }
@@ -694,8 +691,7 @@ function MediaAttachment({ attachment, conversationId, messageId }: AttachmentPr
       </div>
       {attachment.tooLarge && (
         <p className="message-attachment-note">
-          Arquivo maior do que o limite do WhatsApp: os bytes não estão
-          disponíveis.
+          Arquivo grande demais para abrir aqui. Veja no WhatsApp.
         </p>
       )}
       {media.status === "error" && (

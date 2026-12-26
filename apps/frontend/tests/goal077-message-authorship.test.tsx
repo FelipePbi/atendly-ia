@@ -178,7 +178,7 @@ describe("estados de envio preservados, SENT sem selo próprio (§6.11)", () => 
     await renderThread([messageFixture({ deliveryState: "UNKNOWN" })]);
 
     const badge = screen
-      .getByText("Não confirmado")
+      .getByText(/^Não confirmado\./)
       .closest(".message-delivery");
     expect(badge).toHaveAttribute("role", "status");
     expect(badge).toBeVisible();

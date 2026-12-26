@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const ROOT = "root-internal-secret-with-32-chars-min";
 vi.stubEnv("INTERNAL_SERVICE_TOKEN", ROOT);
@@ -38,6 +38,8 @@ interface ConversationRow {
   tenantId: string;
   customerName: string | null;
   externalContactId: string;
+  /** A profissional assumiu a sessao aberta. */
+  humanHandling?: boolean;
 }
 
 function fakePrisma(handoffs: HandoffRow[], conversations: ConversationRow[]) {
@@ -52,10 +54,20 @@ function fakePrisma(handoffs: HandoffRow[], conversations: ConversationRow[]) {
           status: string;
           conversationId?: { not: null };
           reason?: { not: string };
+          conversation?: { sessions?: { some?: { humanHandling?: boolean } } };
         };
         orderBy: { createdAt: "asc" | "desc" };
       }) => {
+        const wanted = where.conversation?.sessions?.some?.humanHandling;
         const rows = handoffs
+          .filter(
+            (row) =>
+              wanted === undefined ||
+              wanted ===
+                (conversations.find((c) => c.id === row.conversationId)
+                  ?.humanHandling ??
+                  false),
+          )
           .filter((row) => row.tenantId === where.tenantId)
           .filter((row) => row.status === where.status)
           .filter((row) => row.conversationId !== null)
@@ -155,6 +167,38 @@ describe("GET /internal/handoffs/awaiting-human", () => {
       reason: "KEYWORD",
       openedAt: "2026-09-15T10:00:00.000Z",
     });
+  });
+
+  it("quem a profissional ja respondeu nao espera mais, com o pedido ainda aberto", async () => {
+    // Revisao de 2026-12-25: a central dizia "esperando atendimento" horas
+    // depois da resposta, porque so "Retomar IA" encerra o pedido.
+    const handoffs = ["conversation-1", "conversation-2"].map(
+      (conversationId): HandoffRow => ({
+        id: `handoff-${conversationId}`,
+        tenantId: "tenant-a",
+        channelId: "channel-a",
+        conversationId,
+        externalContactId: "5511999990000",
+        reason: "human_requested",
+        status: "OPEN",
+        createdAt: new Date("2026-12-25T11:45:04.000Z"),
+      }),
+    );
+    const contact = { tenantId: "tenant-a", externalContactId: "5511999990000" };
+    app = await buildApp(handoffs, [
+      { ...contact, id: "conversation-1", customerName: "Rita", humanHandling: true },
+      { ...contact, id: "conversation-2", customerName: "Daniela" },
+    ]);
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/internal/handoffs/awaiting-human",
+      headers: headers("tenant-a"),
+    });
+
+    expect(
+      response.json().data.map((entry: { contactName: string }) => entry.contactName),
+    ).toEqual(["Daniela"]);
   });
 
   it("exclui handoff de takeover do dono", async () => {

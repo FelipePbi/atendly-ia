@@ -42,6 +42,7 @@ import {
   dispatchMessage,
   type MessageDispatchOptions,
   type MessageDispatchOutcome,
+  type MessageLayout,
 } from "../outbox/message-dispatch.js";
 import { classifySendFailure } from "../outbox/outbox-policy.js";
 import type { ServiceInstructionPromptPort } from "../prompts/service-instructions.js";
@@ -138,11 +139,24 @@ export interface OutboundGate {
   requestCancel?(reason: string): Promise<void>;
 }
 
+/**
+ * Gravacao das respostas fixas deste modulo antes do envio. Opcional so para
+ * os dubles de teste que nao olham a gravacao.
+ */
+export interface PlatformReplyPort {
+  recordPlatformReply?(input: {
+    conversationId: string;
+    turnId: string;
+    text: string;
+    layout: MessageLayout;
+  }): Promise<{ messageRecordId: string; correlationId: string }>;
+}
+
 export interface MessageGraphDependencies {
   automation: AutomationPort;
   provider: WhatsAppProvider;
   idempotency: IdempotencyPort;
-  handoff: HandoffPort;
+  handoff: HandoffPort & PlatformReplyPort;
   runtime: GraphRuntimePort;
   knowledge?: KnowledgeVectorStore;
   checkpointer?: BaseCheckpointSaver;
@@ -1239,6 +1253,25 @@ export class MessageGraphWorkflow {
       return {
         result: { ok: true, action: "paused_conversation" },
       };
+    }
+
+    // Resposta fixa (audio, imagem, documento, video, falha): ninguem a gravou
+    // ainda, ao contrario da resposta do modelo. Sem linha ela nao aparecia na
+    // conversa e o eco dela pausava a IA (revisao de 2026-12-25).
+    if (
+      !state.response.messageRecordId &&
+      this.dependencies.handoff.recordPlatformReply
+    ) {
+      const layout = aiReplyLayout(
+        state.tenantConfig?.messageDelivery ?? "PARTS",
+      );
+      const recorded = await this.dependencies.handoff.recordPlatformReply({
+        conversationId: state.conversationId,
+        turnId: state.turnId,
+        text: state.response.text,
+        layout,
+      });
+      return { response: { ...state.response, ...recorded, layout } };
     }
 
     // Nada e marcado como enviado aqui: ate o Goal004 este no confirmava a

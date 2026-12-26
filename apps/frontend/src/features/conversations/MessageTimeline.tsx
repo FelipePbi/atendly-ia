@@ -2,17 +2,22 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { Fragment, type ReactNode, useEffect, useRef } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 import type { ConversationEvent, Message } from "@/data";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 
 import {
+  DEFAULT_BUSINESS_TIMEZONE,
   formatBusinessTime,
   formatEventDayMonth,
   formatEventWeekday,
   formatExpiredThroughDate,
-  formatMessageTime,
   formatTimelineDay,
 } from "./format";
 import { MessageAttachmentView } from "./MessageAttachment";
@@ -100,6 +105,28 @@ function placeNotice(
   return [...rows, row];
 }
 
+/** Só `http(s)`: o resto do texto da cliente nunca vira link. */
+const LINK = /(https?:\/\/[^\s<>"]+)/gu;
+
+/**
+ * Texto do balão com os endereços clicáveis. A pontuação que fecha a frase fica
+ * fora do endereço.
+ */
+function MessageText({ text }: { text: string }) {
+  return text.split(LINK).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const href = part.replace(/[.,;:!?)\]]+$/u, "");
+    return (
+      <Fragment key={index}>
+        <a href={href} rel="noopener noreferrer" target="_blank">
+          {href}
+        </a>
+        {part.slice(href.length)}
+      </Fragment>
+    );
+  });
+}
+
 /**
  * O histórico da conversa, como nos quadros K1 a K4. Autoria discreta e
  * honesta: o que a IA escreveu aparece como escrito pela IA, nunca com nome de
@@ -111,6 +138,9 @@ function placeNotice(
  *
  * A área rola sozinha para a mensagem mais recente quando o histórico não
  * cabe; quando cabe, começa no topo, com o dia, como em K2 e K4.
+ *
+ * A conversa abre nas mensagens mais novas; `older` traz as anteriores, e o que
+ * a pessoa estava lendo não sai do lugar quando elas entram em cima.
  */
 export function MessageTimeline({
   businessTimezone,
@@ -121,6 +151,7 @@ export function MessageTimeline({
   humanHandlingSince,
   messages,
   notice,
+  older,
   onResend,
   person,
   resendingId,
@@ -134,15 +165,24 @@ export function MessageTimeline({
   humanHandlingSince: string | null;
   messages: Message[];
   notice: { anchorImage: boolean; text: string } | null;
+  /** `null` quando a tela já mostra a conversa desde o começo. */
+  older?: { busy: boolean; error: string | null; onLoad: () => void } | null;
   onResend: (message: Message) => void;
   person: string;
   resendingId: string | null;
 }) {
   const expiredDate = contentExpiredThrough
-    ? formatExpiredThroughDate(contentExpiredThrough)
+    ? formatExpiredThroughDate(contentExpiredThrough, businessTimezone)
     : null;
+  // Com mensagens por carregar, evento mais antigo que a primeira à vista
+  // apareceria solto no topo: ele entra junto com as mensagens dele.
+  const since = older && messages[0] ? Date.parse(messages[0].createdAt) : 0;
   const rows = placeNotice(
-    buildTimelineRows(messages, events, humanHandlingSince),
+    buildTimelineRows(
+      messages,
+      events.filter((event) => Date.parse(event.occurredAt) >= since),
+      humanHandlingSince,
+    ),
     messages.length > 0 ? notice : null,
   );
   const logRef = useRef<HTMLDivElement>(null);
@@ -153,8 +193,29 @@ export function MessageTimeline({
   const pinned = useRef(true);
   const rowCount = rows.length;
   const lastKey = rows.at(-1)?.key ?? "";
+  const firstMessageId = messages[0]?.id;
 
-  useEffect(() => {
+  // Mensagens anteriores entram em cima: soma a altura delas à rolagem, para a
+  // pessoa continuar onde estava.
+  const before = useRef<{ first?: string; height: number }>({ height: 0 });
+  useLayoutEffect(() => {
+    const node = logRef.current;
+    if (!node) return;
+    const { first, height } = before.current;
+    if (
+      first &&
+      first !== firstMessageId &&
+      messages.some((message) => message.id === first)
+    ) {
+      node.scrollTop += node.scrollHeight - height;
+    }
+    before.current = { first: firstMessageId, height: node.scrollHeight };
+  });
+
+  // Antes da pintura: depois dela, a rolagem que o próprio navegador corrige
+  // chegava primeiro, parecia a pessoa subindo, e a resposta da cliente ficava
+  // escondida embaixo (revisão de 2026-12-25).
+  useLayoutEffect(() => {
     const node = logRef.current;
     if (!node) return;
     const pin = () => {
@@ -181,6 +242,19 @@ export function MessageTimeline({
       role="log"
       tabIndex={0}
     >
+      {older && (
+        <div className="message-older">
+          <button
+            className="btn btn-secondary"
+            disabled={older.busy}
+            onClick={older.onLoad}
+            type="button"
+          >
+            {older.busy ? "Carregando…" : "Ver anteriores"}
+          </button>
+          {older.error && <p role="alert">{older.error}</p>}
+        </div>
+      )}
       {expiredDate && (
         <div className="message-system" role="status">
           <Icon name="info" />
@@ -273,7 +347,10 @@ function TimelineItem({
     return (
       <EventLine glyph={<EventGlyph name="person" />}>
         Você assumiu a conversa ·{" "}
-        {formatMessageTime(new Date(row.instant).toISOString())}
+        {formatBusinessTime(
+          new Date(row.instant).toISOString(),
+          businessTimezone,
+        )}
       </EventLine>
     );
   }
@@ -289,6 +366,7 @@ function TimelineItem({
   }
   return (
     <MessageBubble
+      businessTimezone={businessTimezone}
       conversationId={conversationId}
       message={row.message}
       onResend={onResend}
@@ -422,6 +500,12 @@ function ConversationEventRow({
   );
 }
 
+/**
+ * O que houve e o que fazer. `deliveryDetail` é o motivo técnico do servidor e
+ * não aparece: a tela dizia "Não confirmado · transport_error_http_500"
+ * (revisão de 2026-12-25). Não confirmado não oferece reenviar, porque a
+ * mensagem pode ter chegado (D-033).
+ */
 const deliveryCopy: Record<
   NonNullable<Message["deliveryState"]>,
   { className: string; icon: IconName; label: string }
@@ -429,16 +513,19 @@ const deliveryCopy: Record<
   FAILED: { className: "is-failed", icon: "alert", label: "Não entregue" },
   PENDING: { className: "is-pending", icon: "clock", label: "Enviando…" },
   SENT: { className: "is-sent", icon: "check", label: "Enviado" },
-  UNKNOWN: { className: "is-unknown", icon: "info", label: "Não confirmado" },
+  UNKNOWN: {
+    className: "is-unknown",
+    icon: "info",
+    label:
+      "Não confirmado. Confira no WhatsApp antes de mandar de novo.",
+  },
 };
 
 function DeliveryBadge({
-  detail,
   onResend,
   resending,
   state,
 }: {
-  detail: string | null | undefined;
   onResend: () => void;
   resending: boolean;
   state: NonNullable<Message["deliveryState"]>;
@@ -447,10 +534,7 @@ function DeliveryBadge({
   return (
     <span className={clsx("message-delivery", copy.className)} role="status">
       <Icon name={copy.icon} />
-      <span>
-        {copy.label}
-        {detail ? ` · ${detail}` : ""}
-      </span>
+      <span>{copy.label}</span>
       {state === "FAILED" && (
         <button
           className="message-delivery-retry"
@@ -466,11 +550,13 @@ function DeliveryBadge({
 }
 
 export function MessageBubble({
+  businessTimezone = DEFAULT_BUSINESS_TIMEZONE,
   conversationId,
   message,
   onResend,
   resending,
 }: {
+  businessTimezone?: string;
   conversationId: string;
   message: Message;
   onResend: (message: Message) => void;
@@ -479,7 +565,7 @@ export function MessageBubble({
   const outgoing = message.direction === "OUTBOUND";
   const source = message.source;
   const ai = source === "AI";
-  const time = formatMessageTime(message.createdAt);
+  const time = formatBusinessTime(message.createdAt, businessTimezone);
   const meta = ai ? `IA · ${time}` : outgoing ? `Você · ${time}` : time;
   const deliveryState = message.deliveryState;
   const attachmentKind = message.attachment?.kind;
@@ -502,14 +588,18 @@ export function MessageBubble({
       {parts && parts.length > 1 && !message.attachment ? (
         parts.map((part, index) => (
           <div className="message-bubble" key={index}>
-            <span className="message-text">{part}</span>
+            <span className="message-text">
+              <MessageText text={part} />
+            </span>
           </div>
         ))
       ) : (
         <div className="message-bubble">
           {/* Legenda da imagem vem depois dela, como no WhatsApp. */}
           {message.body && attachmentKind !== "IMAGE" && (
-            <span className="message-text">{message.body}</span>
+            <span className="message-text">
+              <MessageText text={message.body} />
+            </span>
           )}
           {message.attachment && (
             <MessageAttachmentView
@@ -519,7 +609,9 @@ export function MessageBubble({
             />
           )}
           {message.body && attachmentKind === "IMAGE" && (
-            <span className="message-text message-caption">{message.body}</span>
+            <span className="message-text message-caption">
+              <MessageText text={message.body} />
+            </span>
           )}
         </div>
       )}
@@ -545,7 +637,6 @@ export function MessageBubble({
       </span>
       {outgoing && deliveryState && deliveryState !== "SENT" && (
         <DeliveryBadge
-          detail={message.deliveryDetail}
           onResend={() => onResend(message)}
           resending={resending}
           state={deliveryState}

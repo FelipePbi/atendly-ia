@@ -76,6 +76,32 @@ describe("categoria vigente", () => {
     });
   });
 
+  // Revisao de 2026-12-25: a profissional escrevia para uma cliente com
+  // horario marcado depois de 24 h e a conversa saia da aba Comercial.
+  it.each([null, "UNCLASSIFIED", "COMMERCIAL"] as const)(
+    "cliente cadastrada fica em Comercial (sugestao %s)",
+    (suggestion) => {
+      expect(
+        resolveEffectiveCategory({ registeredCustomer: true, suggestion }),
+      ).toEqual({ category: "COMMERCIAL", source: "AUTOMATIC" });
+    },
+  );
+
+  it("cliente cadastrada com assunto pessoal ou decisao manual sai de Comercial", () => {
+    expect(
+      resolveEffectiveCategory({
+        registeredCustomer: true,
+        suggestion: "PERSONAL",
+      }).category,
+    ).toBe("PERSONAL");
+    expect(
+      resolveEffectiveCategory({
+        override: "UNCLASSIFIED",
+        registeredCustomer: true,
+      }),
+    ).toEqual({ category: "UNCLASSIFIED", source: "MANUAL" });
+  });
+
   it("traduz a classificacao tecnica do agente sem inventar Comercial", () => {
     expect(categoryFromClassification("potential_customer")).toBe("COMMERCIAL");
     expect(categoryFromClassification("existing_customer")).toBe("COMMERCIAL");

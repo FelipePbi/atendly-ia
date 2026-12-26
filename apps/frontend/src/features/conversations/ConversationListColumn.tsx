@@ -17,8 +17,8 @@ import {
   type InboxLens,
   inboxTabs,
   lensLabels,
-  useCommercialAttention,
   useInboxConversations,
+  useTabAttention,
 } from "./inboxLenses";
 
 /** A aba em que a coluna abre ao lado de uma conversa: a categoria dela. */
@@ -47,12 +47,30 @@ export function useConversationList(
   const { session } = useProductRuntime();
   const timezone =
     session?.businessProfile?.timezone ?? DEFAULT_BUSINESS_TIMEZONE;
-  const { attention, conversations, error, loading, reload, searching } =
-    useInboxConversations(lens, search, enabled);
+  const {
+    attention,
+    conversations,
+    error,
+    hasMore,
+    isCapped,
+    loading,
+    loadingMore,
+    reload,
+    searching,
+    showMore,
+  } = useInboxConversations(lens, search, enabled);
   const term = search.trim();
-  const commercialAttention = useCommercialAttention(
+  const ready = !loading && !error;
+  const commercialAttention = useTabAttention(
+    "commercial",
     lens === "commercial" && !term ? conversations : null,
-    !loading && !error,
+    ready,
+    enabled,
+  );
+  const unclassifiedAttention = useTabAttention(
+    "unclassified",
+    lens === "unclassified" && !term ? conversations : null,
+    ready,
     enabled,
   );
   const emptyTab = !loading && !error && conversations.length === 0 && !term;
@@ -70,8 +88,11 @@ export function useConversationList(
     conversations,
     emptyTab,
     error,
+    hasMore,
+    isCapped,
     lens,
     loading,
+    loadingMore,
     reload,
     search,
     searchOpen,
@@ -79,8 +100,10 @@ export function useConversationList(
     setLens,
     setSearch,
     setSearchOpen,
+    showMore,
     term,
     timezone,
+    unclassifiedAttention,
   };
 }
 
@@ -109,8 +132,11 @@ export function ConversationListColumn({
     conversations,
     emptyTab,
     error,
+    hasMore,
+    isCapped,
     lens,
     loading,
+    loadingMore,
     reload,
     search,
     searchOpen,
@@ -118,8 +144,10 @@ export function ConversationListColumn({
     setLens,
     setSearch,
     setSearchOpen,
+    showMore,
     term,
     timezone,
+    unclassifiedAttention,
   } = list;
   const searchInput = useRef<HTMLInputElement | null>(null);
   const searchToggle = useRef<HTMLButtonElement | null>(null);
@@ -236,7 +264,10 @@ export function ConversationListColumn({
           )}
 
           <InboxTabs
-            attention={commercialAttention}
+            attention={{
+              commercial: commercialAttention,
+              unclassified: unclassifiedAttention,
+            }}
             lens={lens}
             onSelect={setLens}
           />
@@ -329,6 +360,21 @@ export function ConversationListColumn({
                   ))}
                 </div>
               ))}
+            {showRows && hasMore && (
+              <button
+                className="btn btn-secondary conversation-list-more"
+                disabled={loadingMore}
+                onClick={showMore}
+                type="button"
+              >
+                {loadingMore ? "Carregando…" : "Mostrar mais"}
+              </button>
+            )}
+            {showRows && isCapped && (
+              <p className="conversation-list-capped">
+                Para achar uma conversa mais antiga, use a busca.
+              </p>
+            )}
           </section>
         </>
       )}
@@ -368,8 +414,8 @@ function ConnectedEmpty({ phone }: { phone: string | null }) {
 /**
  * As três abas do vault, sublinhadas como no quadro. Roving tabindex: a aba
  * corrente recebe o foco pelo Tab e as setas andam entre elas — teclado sem
- * depender de cor para saber onde se está. O contador âmbar de Comercial conta
- * só quem exige atenção e some em zero; o texto acessível dele é a descrição
+ * depender de cor para saber onde se está. O contador âmbar de Comercial e de
+ * Não classificadas conta só quem exige atenção e some em zero; o texto acessível dele é a descrição
  * da aba, para o nome dela continuar sendo só "Comercial".
  */
 function InboxTabs({
@@ -377,7 +423,7 @@ function InboxTabs({
   lens,
   onSelect,
 }: {
-  attention: number | null;
+  attention: Partial<Record<InboxLens, number | null>>;
   lens: InboxLens;
   onSelect: (lens: InboxLens) => void;
 }) {
@@ -393,10 +439,12 @@ function InboxTabs({
       role="tablist"
     >
       {inboxTabs.map((tab, index) => {
-        const counted = tab.id === "commercial" && Boolean(attention);
+        const waiting = attention[tab.id];
+        const counted = Boolean(waiting);
+        const noteId = `${countNoteId}-${tab.id}`;
         return (
           <button
-            aria-describedby={counted ? countNoteId : undefined}
+            aria-describedby={counted ? noteId : undefined}
             aria-selected={lens === tab.id}
             className={clsx("conversation-tab", lens === tab.id && "is-active")}
             key={tab.id}
@@ -425,10 +473,10 @@ function InboxTabs({
             {counted && (
               <>
                 <span aria-hidden="true" className="conversation-tab-count">
-                  {attention}
+                  {waiting}
                 </span>
-                <span hidden id={countNoteId}>
-                  {attention} aguardando você
+                <span hidden id={noteId}>
+                  {waiting} aguardando você
                 </span>
               </>
             )}

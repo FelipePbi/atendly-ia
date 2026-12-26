@@ -486,12 +486,17 @@ export class AiOrchestratorClient {
     ).data;
   }
 
-  async listMessages(context: InternalRequestContext, id: string) {
+  async listMessages(
+    context: InternalRequestContext,
+    id: string,
+    query: { before?: string; limit?: number } = {},
+  ) {
     return (
       await this.http.request({
         method: "GET",
         path: `/internal/conversations/${encodeURIComponent(id)}/messages`,
         context,
+        query,
         schema: envelope(z.array(messageSchema)),
       })
     ).data;

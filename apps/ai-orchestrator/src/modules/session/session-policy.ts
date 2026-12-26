@@ -58,20 +58,31 @@ export type CategoryScope = "CONVERSATION" | "CONTACT";
  * nasce sem ela; o override do contato atravessa a troca de sessao; a sugestao
  * do agente so vale quando ninguem decidiu manualmente. Sem decisao nem
  * sugestao, a conversa fica em `Nao classificadas` — nunca em um palpite.
+ *
+ * Cliente cadastrada nao cai em `Nao classificadas`: a plataforma ja sabe que
+ * ela e cliente. Sessao nova nasce sem sugestao, e quando era a profissional
+ * quem escrevia depois de 24 h ninguem classificava: a conversa sumia da aba
+ * Comercial (revisao de 2026-12-25). Assunto pessoal reconhecido e decisao
+ * manual continuam valendo.
  */
 export function resolveEffectiveCategory(input: {
   sessionOverride?: SessionCategory | null;
   override?: SessionCategory | null;
   suggestion?: SessionCategory | null;
+  registeredCustomer?: boolean;
 }): { category: SessionCategory; source: CategorySource } {
   if (input.sessionOverride) {
     return { category: input.sessionOverride, source: "MANUAL" };
   }
   if (input.override) return { category: input.override, source: "MANUAL" };
-  if (input.suggestion) {
-    return { category: input.suggestion, source: "AUTOMATIC" };
-  }
-  return { category: "UNCLASSIFIED", source: "AUTOMATIC" };
+  const suggestion = input.suggestion ?? "UNCLASSIFIED";
+  return {
+    category:
+      suggestion === "UNCLASSIFIED" && input.registeredCustomer
+        ? "COMMERCIAL"
+        : suggestion,
+    source: "AUTOMATIC",
+  };
 }
 
 /** Escopo da decisao manual que `resolveEffectiveCategory` faria valer. */

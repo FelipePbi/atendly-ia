@@ -495,6 +495,10 @@
   border-radius: 50%;
   background: var(--at-color-warning-border);
 }
+.conversation-row-pill > .icon {
+  width: 12px;
+  height: 12px;
+}
 .conversation-row-pill.is-ai .conversation-row-pill-dot {
   background: var(--at-color-primary);
 }
@@ -588,6 +592,18 @@
   .conversation-detail-panel .list-detail-empty {
     min-height: calc(100dvh - var(--shell-status-h, 0px) - 81px - env(safe-area-inset-bottom));
   }
+}
+
+.conversation-list-more {
+  display: flex;
+  margin: 16px auto;
+}
+.conversation-list-capped {
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--at-color-ink-muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 /* C4 · Vazio com o WhatsApp conectado (Goal113), portado de Conversas-e-Chat.dc.html */
@@ -1176,6 +1192,9 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Quem segura a posição é `MessageTimeline`: a correção do navegador soltava
+     o chat do fim quando chegava mensagem (revisão de 2026-12-25). */
+  overflow-anchor: none;
   padding: 14px 16px 10px;
   display: flex;
   flex-direction: column;
@@ -1190,6 +1209,18 @@
 }
 .message-timeline-spacer {
   flex: 1 1 0;
+}
+.message-older {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--at-color-coral-ink);
+  font-size: 13px;
+}
+.message-older p {
+  margin: 0;
 }
 .message-day {
   align-self: center;
@@ -1229,6 +1260,15 @@
   font-size: 15px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+/* As linhas que a pessoa escreveu: lista e endereço viravam um parágrafo só
+   (revisão de 2026-12-25). */
+.message-text {
+  white-space: pre-wrap;
+}
+.message-text a {
+  color: inherit;
+  text-decoration: underline;
 }
 .message-group.is-outgoing .message-bubble {
   border: 0;
@@ -1773,6 +1813,12 @@
   overflow-y: auto;
   outline: 0;
 }
+/* No toque, 16 px: abaixo disso o iPhone amplia a página ao focar o campo. */
+@media (pointer: coarse) {
+  .composer-input {
+    font-size: 16px;
+  }
+}
 /* "Sua primeira mensagem assume a conversa" quebra em duas linhas no celular,
    e o quadro K2 mostra as duas dentro do campo de 44 px. */
 @media (max-width: 479px) {
@@ -1833,6 +1879,11 @@
   background: var(--danger-soft);
   font-size: 12px;
 }
+.composer-error a {
+  margin-left: auto;
+  color: inherit;
+  font-weight: 600;
+}
 .composer-error button {
   min-height: 44px;
   padding: 0 10px;
@@ -1841,12 +1892,6 @@
   color: var(--danger);
   background: var(--at-color-surface);
   font-weight: 600;
-}
-.composer-confirmation {
-  margin: 0;
-  color: var(--at-color-ink-muted);
-  font-size: 12px;
-  text-align: center;
 }
 .composer-suggestions {
   display: flex;

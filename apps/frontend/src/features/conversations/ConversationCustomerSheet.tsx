@@ -6,7 +6,6 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   type Appointment,
   appointmentStatusLabel,
-  BffHttpError,
   type Conversation,
   type CustomerAppointmentSummary,
   type CustomerDetail,
@@ -23,7 +22,12 @@ import {
   ConversationContextPanel,
   type TreatmentPosition,
 } from "./ConversationContextPanel";
-import { formatInboxPhone, initials } from "./format";
+import {
+  businessDaysAgo,
+  DEFAULT_BUSINESS_TIMEZONE,
+  formatInboxPhone,
+  initials,
+} from "./format";
 
 type CustomerLoad =
   | { status: "loading" }
@@ -48,6 +52,7 @@ export function ConversationCustomerSheet({
   onTakeover,
   person,
   takeoverBusy,
+  timezone = DEFAULT_BUSINESS_TIMEZONE,
   treatmentBusy,
   treatmentError,
 }: {
@@ -58,6 +63,7 @@ export function ConversationCustomerSheet({
   onTakeover: () => void;
   person: string;
   takeoverBusy: boolean;
+  timezone?: string;
   treatmentBusy: boolean;
   treatmentError: string | null;
 }) {
@@ -74,6 +80,7 @@ export function ConversationCustomerSheet({
           fallbackPhone={conversation.externalContactId}
           person={person}
           returnTo={`/conversas/${conversation.id}`}
+          timezone={timezone}
         />
       ) : (
         <>
@@ -132,12 +139,14 @@ function CustomerSection({
   fallbackPhone,
   person,
   returnTo,
+  timezone,
 }: {
   customerId: string;
   fallbackPhone: string;
   person: string;
   /** Para onde o perfil volta: a propria conversa (pedido de 2026-10-12). */
   returnTo: string;
+  timezone: string;
 }) {
   const [load, setLoad] = useState<CustomerLoad>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -174,13 +183,10 @@ function CustomerSection({
         if (!controller.signal.aborted) {
           setLoad({ appointments, customer, status: "ready" });
         }
-      } catch (caught: unknown) {
+      } catch {
         if (!controller.signal.aborted) {
           setLoad({
-            message: requestMessage(
-              caught,
-              "Não foi possível carregar este cliente.",
-            ),
+            message: "Não foi possível carregar este cliente.",
             status: "error",
           });
         }
@@ -229,7 +235,12 @@ function CustomerSection({
 
   const { appointments, customer } = load;
   const phone = formatInboxPhone(customer.phone ?? fallbackPhone);
-  const since = customer.appointmentStats?.firstAppointmentDate;
+  // Quem só tem horário pela frente ainda não é "cliente desde": uma cliente
+  // nova aparecia como "cliente desde jan 2027" (revisão de 2026-12-25).
+  const first = customer.appointmentStats?.firstAppointmentDate;
+  const since = first && businessDaysAgo(`${first}T12:00:00Z`, timezone) >= 0
+      ? first
+      : null;
   const subtitle = since
     ? `${phone} · cliente desde ${monthYear(since)}`
     : phone;
@@ -379,11 +390,6 @@ function money(value: number): string {
     minimumFractionDigits: digits,
     style: "currency",
   }).format(value);
-}
-
-function requestMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof BffHttpError)) return fallback;
-  return `${fallback} Referência: ${error.requestId}`;
 }
 
 /**

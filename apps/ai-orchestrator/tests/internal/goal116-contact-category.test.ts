@@ -92,6 +92,8 @@ function fakePrisma(rows: Row[]) {
       },
       findMany: async ({ where }: { where: Record<string, unknown> }) =>
         rows.filter((item) => item.tenantId === where.tenantId).map(shape),
+      // Marcar como pessoal ou ignorar encerra a espera; aqui ninguem espera.
+      updateMany: async () => ({ count: 0 }),
     },
   } as never;
 }

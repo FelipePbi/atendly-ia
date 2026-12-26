@@ -220,7 +220,9 @@ describe("takeover, release e resolve continuam alcançáveis", () => {
     expect(takeover).toHaveBeenCalledWith("conv-1");
   });
 
-  test("Retomar IA abre diálogo que explica a reavaliação do contexto, e confirmar chama release", async () => {
+  // Revisão de 2026-12-25: a janela prometia que a IA "reavalia o contexto", e a
+  // mensagem que a cliente já tinha mandado ficava sem resposta.
+  test("Retomar IA diz a partir de quando a IA atende, e confirmar chama release", async () => {
     release.mockResolvedValue(
       conversationFixture({ handling: "AI", status: "ACTIVE" }),
     );
@@ -234,7 +236,9 @@ describe("takeover, release e resolve continuam alcançáveis", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Devolver conversa para a IA?",
     });
-    expect(within(dialog).getByText(/reavalia o contexto atual/)).toBeVisible();
+    expect(
+      within(dialog).getByText(/a partir da próxima mensagem de/),
+    ).toBeVisible();
 
     await user.click(
       within(dialog).getByRole("button", { name: "Retomar IA" }),

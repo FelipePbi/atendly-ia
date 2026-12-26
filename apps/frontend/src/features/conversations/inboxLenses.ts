@@ -29,13 +29,19 @@ export const lensLabels: Record<InboxLens, string> = {
   unclassified: "Não classificadas",
 };
 
-/** Teto explícito: a tela mostra até isto e diz que é um recorte, nunca um total. */
+/** Quantas conversas vêm de cada vez; "Mostrar mais" pede outra leva. */
 export const inboxLimit = 50;
+/** O teto do servidor. Daí em diante a tela manda usar a busca. */
+export const inboxMaxLimit = 500;
 
 export const refreshIntervalMs = 8_000;
 export const searchDebounceMs = 300;
 
-export function lensQuery(lens: InboxLens, search: string): ConversationQuery {
+export function lensQuery(
+  lens: InboxLens,
+  search: string,
+  limit = inboxLimit,
+): ConversationQuery {
   const trimmed = search.trim();
   return {
     // Contato ignorado continua aparecendo nas abas por categoria (regra do
@@ -50,21 +56,22 @@ export function lensQuery(lens: InboxLens, search: string): ConversationQuery {
                 ? ("PERSONAL" as const)
                 : ("UNCLASSIFIED" as const),
         }),
-    limit: inboxLimit,
+    limit,
     ...(trimmed ? { search: trimmed } : {}),
   };
 }
 
 /**
- * Prioridade de quem espera: na aba Comercial, conversa em `Aguardando você`
- * sobe para o topo. Dentro de cada grupo a ordem do backend (mais recente
- * primeiro) é preservada.
+ * Prioridade de quem espera: conversa em `Aguardando você` sobe para o topo.
+ * Dentro de cada grupo a ordem do backend (mais recente primeiro) é preservada.
+ * Vale também em Não classificadas: um número novo que manda uma foto espera
+ * lá, e ninguém via (revisão de 2026-12-25).
  */
 export function prioritizeWaiting(
   lens: InboxLens,
   conversations: Conversation[],
 ): Conversation[] {
-  if (lens !== "commercial") return conversations;
+  if (lens !== "commercial" && lens !== "unclassified") return conversations;
   const waiting: Conversation[] = [];
   const rest: Conversation[] = [];
   for (const conversation of conversations) {
@@ -84,9 +91,9 @@ export type InboxGroup = {
 };
 
 /**
- * Os grupos da lista. Só a aba Comercial agrupa: `Aguardando você` no topo,
- * `Hoje` e as anteriores, com o dia no fuso do negócio. As outras abas são uma
- * lista só, sem título. As anteriores só ganham título à vista quando nada de
+ * Os grupos da lista. A aba Comercial agrupa por dia: `Aguardando você` no topo,
+ * `Hoje` e as anteriores, no fuso do negócio. Não classificadas só separa quem
+ * espera; Pessoal e Ignorados são uma lista só, sem título. As anteriores só ganham título à vista quando nada de
  * hoje as antecede — depois de `Hoje` o quadro as continua sem título.
  */
 export function groupInbox(
@@ -94,17 +101,18 @@ export function groupInbox(
   conversations: Conversation[],
   timezone: string,
 ): InboxGroup[] {
-  if (lens !== "commercial") {
-    return conversations.length > 0
-      ? [{ conversations, key: "all", label: "", labelHidden: true }]
-      : [];
-  }
   const waiting: Conversation[] = [];
   const today: Conversation[] = [];
   const earlier: Conversation[] = [];
+  const rest: Conversation[] = [];
+  const separatesWaiting = lens === "commercial" || lens === "unclassified";
   for (const conversation of conversations) {
-    if (conversationState(conversation) === "waiting-you")
+    if (
+      separatesWaiting &&
+      conversationState(conversation) === "waiting-you"
+    )
       waiting.push(conversation);
+    else if (lens !== "commercial") rest.push(conversation);
     else if (businessDaysAgo(conversation.updatedAt, timezone) <= 0)
       today.push(conversation);
     else earlier.push(conversation);
@@ -134,17 +142,29 @@ export function groupInbox(
       labelHidden: today.length > 0 || waiting.length === 0,
     });
   }
+  if (rest.length > 0) {
+    groups.push({
+      conversations: rest,
+      key: "all",
+      label: waiting.length > 0 ? "Outras" : "",
+      labelHidden: waiting.length === 0,
+    });
+  }
   return groups;
 }
 
+/** As abas em que alguém pode estar esperando a profissional. */
+export type AttentionTab = "commercial" | "unclassified";
+
 /**
- * Contador de atenção da aba Comercial. Na aba Comercial sem busca ele sai da
- * própria lista (`own`); nas outras abas e com a busca ativa vem de uma leitura
- * de `category=COMMERCIAL` com o mesmo teto e o mesmo intervalo de atualização.
+ * Contador de atenção de uma aba. Na própria aba sem busca ele sai da lista
+ * (`own`); fora dela vem de uma leitura mínima da categoria — o servidor
+ * sempre devolve junto quem espera, então `limit: 1` basta para contar.
  * `null` enquanto essa leitura não respondeu, ou quando falhou: sem número, em
  * vez de um zero que ninguém calculou.
  */
-export function useCommercialAttention(
+export function useTabAttention(
+  tab: AttentionTab,
   own: Conversation[] | null,
   ownReady: boolean,
   active = true,
@@ -164,7 +184,7 @@ export function useCommercialAttention(
     const load = async () => {
       try {
         const items = await getProductServices().conversations.list(
-          lensQuery("commercial", ""),
+          lensQuery(tab, "", 1),
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -182,7 +202,7 @@ export function useCommercialAttention(
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [enabled]);
+  }, [enabled, tab]);
 
   return (own === null ? count : ownCount) ?? remembered;
 }
@@ -191,11 +211,17 @@ export type InboxQueryResult = {
   attention: boolean;
   conversations: Conversation[];
   error: string | null;
+  /** Há mais conversas nesta aba do que as mostradas. */
+  hasMore: boolean;
+  /** A aba passou do teto: o resto só pela busca. */
+  isCapped: boolean;
   /** Primeira carga desta aba: a lista ainda não existe. */
   loading: boolean;
+  loadingMore: boolean;
   reload: () => void;
   /** Há uma busca em voo — distinto de "sem resultado" e de aba vazia. */
   searching: boolean;
+  showMore: () => void;
 };
 
 /**
@@ -216,6 +242,7 @@ export function useInboxConversations(
   const [result, setResult] = useState<{
     items: Conversation[];
     key: string;
+    limit: number;
   } | null>(null);
   const [failure, setFailure] = useState<{
     key: string;
@@ -223,12 +250,16 @@ export function useInboxConversations(
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const debounced = useDebounced(search, searchDebounceMs);
-  const key = `${lens}|${debounced.trim()}|${attempt}`;
+  const view = `${lens}|${debounced.trim()}`;
+  const key = `${view}|${attempt}`;
+  // A leva extra vale só para a aba e a busca em que foi pedida.
+  const [more, setMore] = useState({ limit: inboxLimit, view });
+  const limit = more.view === view ? more.limit : inboxLimit;
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const query = lensQuery(lens, debounced);
+    const query = lensQuery(lens, debounced, limit);
 
     const load = async (background: boolean) => {
       try {
@@ -237,7 +268,7 @@ export function useInboxConversations(
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        setResult({ items, key });
+        setResult({ items, key, limit });
         setFailure(null);
       } catch (caught: unknown) {
         if (controller.signal.aborted || background) return;
@@ -257,7 +288,7 @@ export function useInboxConversations(
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [debounced, enabled, key, lens]);
+  }, [debounced, enabled, key, lens, limit]);
 
   const error = failure?.key === key ? failure.message : null;
   const loading = !error && result?.key !== key;
@@ -265,14 +296,20 @@ export function useInboxConversations(
     () => prioritizeWaiting(lens, result?.key === key ? result.items : []),
     [key, lens, result],
   );
+  const full = result?.key === key && result.items.length >= result.limit;
 
   return {
     attention: ordered.some((item) => needsAttention(conversationState(item))),
     conversations: ordered,
     error,
+    hasMore: full && limit < inboxMaxLimit,
+    isCapped: full && limit >= inboxMaxLimit,
     loading,
+    loadingMore: result?.key === key && result.limit !== limit,
     reload: () => setAttempt((value) => value + 1),
     searching: loading && (debounced.trim() !== "" || search.trim() !== ""),
+    showMore: () =>
+      setMore({ limit: Math.min(limit + inboxLimit, inboxMaxLimit), view }),
   };
 }
 

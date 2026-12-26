@@ -356,7 +356,7 @@ describe("Marcar como pessoal pergunta onde vale", () => {
     await user.click(buttons[buttons.length - 1]);
 
     const alert = await within(sheet).findByRole("alert");
-    expect(alert).toHaveTextContent("A IA não respondeu. (ID req-9)");
+    expect(alert).toHaveTextContent(/^A IA não respondeu\.$/);
     expect(screen.getByRole("dialog", { name: "Mais ações" })).toBeVisible();
     expect(
       within(sheet).getByRole("radio", { name: /Só esta conversa/ }),

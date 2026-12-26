@@ -4,11 +4,14 @@ import clsx from "clsx";
 import Link from "next/link";
 import {
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import type {
@@ -17,6 +20,7 @@ import type {
   Message,
   SessionCategory,
 } from "@/data";
+import { internalReturnTo } from "@/features/agenda/agendaLinks";
 import { Icon } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
@@ -47,6 +51,7 @@ import {
   conversationStateView,
   isImageReason,
   needsAttention,
+  useAiRunning,
   waitingNoticeCopy,
   waitingSince,
 } from "./conversationState";
@@ -55,16 +60,49 @@ import {
   type ThreadSnapshot,
   useConversationsWorkspace,
 } from "./conversationsWorkspaceContext";
+import { readDraft, saveDraft } from "./draftStore";
 import {
   conversationLabel,
   formatWaitingTime,
   initials,
+  isWhatsappDisconnected,
   requestError,
 } from "./format";
 import type { InboxLens } from "./inboxLenses";
 import { refreshIntervalMs } from "./inboxLenses";
+import {
+  firstPage,
+  type LoadedMessages,
+  messagePageSize,
+  withLatest,
+  withOlder,
+} from "./messagePages";
 import { MessageTimeline } from "./MessageTimeline";
 import { useMarkConversationRead } from "./useMarkConversationRead";
+
+/** O mesmo teto do servidor para uma resposta da profissional. */
+const MAX_REPLY_LENGTH = 4_000;
+
+/** Altura do campo com uma linha e o respiro vertical dele (CSS). */
+const COMPOSER_PADDING = 24;
+
+/** De onde a pessoa veio (`?voltar=`), só quando é caminho deste app. */
+function useReturnTo(): string {
+  const search = useSyncExternalStore(
+    noSubscription,
+    () => window.location.search,
+    () => "",
+  );
+  return (
+    internalReturnTo(new URLSearchParams(search).get("voltar")) ?? "/conversas"
+  );
+}
+
+function noSubscription(): () => void {
+  return () => undefined;
+}
+
+type ActionError = { message: string; reconnect?: boolean };
 
 /** Leitura da casca mais nova que isso não é refeita quando o chat abre. */
 const FRESH_SNAPSHOT_MS = 5_000;
@@ -101,7 +139,14 @@ export function ConversationThread({
   const [conversation, setConversation] = useState<Conversation | null>(
     initial?.conversation ?? null,
   );
-  const [messages, setMessages] = useState<Message[]>(initial?.messages ?? []);
+  const [loaded, setLoaded] = useState<LoadedMessages>(() =>
+    firstPage(initial?.messages ?? []),
+  );
+  const messages = loaded.items;
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  const aiRunning = useAiRunning();
+  const backHref = useReturnTo();
   const [events, setEvents] = useState<ConversationEvent[]>(
     initial?.events ?? [],
   );
@@ -110,9 +155,9 @@ export function ConversationThread({
   // repetida. Mais velha que isso, o chat confere por trás ao abrir.
   const snapshotAt = useRef(initial?.fetchedAt ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftText] = useState(() => readDraft(conversationId));
   const [contextOpen, setContextOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -129,6 +174,23 @@ export function ConversationThread({
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const setDraft = useCallback(
+    (text: string) => {
+      setDraftText(text);
+      saveDraft(conversationId, text);
+    },
+    [conversationId],
+  );
+  // O campo cresce com o texto até o teto do CSS: com altura fixa, a linha nova
+  // empurrava o que já estava escrito para fora da vista.
+  useLayoutEffect(() => {
+    const field = composerRef.current;
+    if (!field) return;
+    field.style.height = "";
+    if (draft && field.scrollHeight > field.clientHeight) {
+      field.style.height = `${field.scrollHeight - COMPOSER_PADDING}px`;
+    }
+  }, [draft]);
   const markedRead = useCallback(
     (id: string, unreadCount: number) =>
       setConversation((current) =>
@@ -159,10 +221,11 @@ export function ConversationThread({
           getProductServices().conversations.listMessages(
             conversationId,
             signal,
+            { limit: messagePageSize },
           ),
         ]);
         setConversation(conversationResult);
-        setMessages(messagesResult);
+        setLoaded((current) => withLatest(current, messagesResult));
         if (!background) setError(null);
         remember?.({
           conversation: conversationResult,
@@ -209,6 +272,27 @@ export function ConversationThread({
     };
   }, [load, attempt]);
 
+  async function loadOlder() {
+    const before = loaded.items[0]?.id;
+    if (!before || olderBusy) return;
+    setOlderBusy(true);
+    setOlderError(null);
+    try {
+      const page = await getProductServices().conversations.listMessages(
+        conversationId,
+        undefined,
+        { before, limit: messagePageSize },
+      );
+      setLoaded((current) => withOlder(current, before, page));
+    } catch (caught: unknown) {
+      setOlderError(
+        requestError(caught, "Não foi possível carregar as anteriores."),
+      );
+    } finally {
+      setOlderBusy(false);
+    }
+  }
+
   function retry() {
     setLoading(true);
     setError(null);
@@ -227,9 +311,12 @@ export function ConversationThread({
       setConversation(result);
       if (action === "release") setReleaseOpen(false);
     } catch (caught: unknown) {
-      setActionError(
-        requestError(caught, "Não foi possível alterar o atendimento."),
-      );
+      setActionError({
+        message: requestError(
+          caught,
+          "Não foi possível alterar o atendimento.",
+        ),
+      });
     } finally {
       setBusy(false);
     }
@@ -398,10 +485,44 @@ export function ConversationThread({
     setContextOpen(true);
   }
 
+  /**
+   * O que dizer quando a mensagem não saiu. A confirmação da anterior some
+   * junto: a tela dizia "enviada ao WhatsApp" ao lado do erro.
+   */
+  function failSend(caught: unknown) {
+    setSendConfirmation(null);
+    setActionError(
+      isWhatsappDisconnected(caught)
+        ? {
+            message:
+              "WhatsApp desconectado. Reconecte para responder. Seu texto continua aqui.",
+            reconnect: true,
+          }
+        : { message: "Não foi possível enviar. Seu texto continua aqui." },
+    );
+  }
+
+  /**
+   * Com teclado físico, Enter envia e Shift+Enter quebra linha, como no
+   * WhatsApp do computador. No celular, Enter quebra linha.
+   */
+  function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.nativeEvent.isComposing || !hasPhysicalKeyboard()) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
     if (!conversation || !text || busy) return;
+    if (text.length > MAX_REPLY_LENGTH) {
+      setActionError({
+        message: `Mensagem longa demais: ${text.length.toLocaleString("pt-BR")} letras, e o limite é ${MAX_REPLY_LENGTH.toLocaleString("pt-BR")}. Divida em duas.`,
+      });
+      return;
+    }
     setBusy(true);
     setActionError(null);
     try {
@@ -410,17 +531,15 @@ export function ConversationThread({
           conversation.id,
           text,
         );
-      setMessages((current) => [...current, message]);
+      setLoaded((current) => ({
+        ...current,
+        items: [...current.items, message],
+      }));
       setDraft("");
       announceSendResult(status);
       markHumanHandling();
     } catch (caught: unknown) {
-      setActionError(
-        requestError(
-          caught,
-          "Não foi possível enviar. Sua mensagem foi preservada.",
-        ),
-      );
+      failSend(caught);
     } finally {
       setBusy(false);
     }
@@ -429,16 +548,13 @@ export function ConversationThread({
   /**
    * Os dois sucessos do envio, ditos pelo que cada um significa no contrato
    * (`PUBLIC_API_V1.md`): `201` é a saída gravada e despachada ao transporte,
-   * `202` é a tentativa gravada sem confirmação de envio. Nenhum dos dois
-   * afirma entrega no WhatsApp — isso quem diz é `deliveryState`, na própria
-   * mensagem.
+   * `202` é a tentativa gravada sem confirmação de envio. Quem enxerga já vê o
+   * balão, e o `202` tem o aviso dele no balão; aqui fica só o que o leitor de
+   * tela precisa ouvir. O texto que ficava preso no rodapé saiu na revisão de
+   * 2026-12-25.
    */
   function announceSendResult(status: number) {
-    setSendConfirmation(
-      status === 202
-        ? "Tentativa registrada: a mensagem foi gravada, mas o envio ainda não foi confirmado. O estado da mensagem acompanha."
-        : "Mensagem registrada e enviada ao WhatsApp. A entrega aparece no estado da mensagem.",
-    );
+    setSendConfirmation(status === 202 ? null : "Mensagem enviada.");
   }
 
   async function resend(message: Message) {
@@ -451,11 +567,14 @@ export function ConversationThread({
           conversation.id,
           message.body,
         );
-      setMessages((current) => [...current, sent]);
+      setLoaded((current) => ({
+        ...current,
+        items: [...current.items, sent],
+      }));
       announceSendResult(status);
       markHumanHandling();
     } catch (caught: unknown) {
-      setActionError(requestError(caught, "Não foi possível reenviar."));
+      failSend(caught);
     } finally {
       setResendingId(null);
     }
@@ -475,7 +594,7 @@ export function ConversationThread({
   });
   // O chat em tela cheia volta para a lista arrastando da borda (D-198),
   // como o voltar do cabeçalho.
-  useSwipeBack({ enabled: ready, href: "/conversas" });
+  useSwipeBack({ enabled: ready, href: backHref });
 
   const businessName =
     session?.businessProfile?.businessName ??
@@ -514,7 +633,7 @@ export function ConversationThread({
       </section>
     );
   } else {
-    const state = conversationState(conversation);
+    const state = conversationState(conversation, aiRunning);
     const closed = conversation.status === "CLOSED";
     const personal =
       state === "ai-paused" && conversation.category === "PERSONAL";
@@ -551,9 +670,11 @@ export function ConversationThread({
       >
         <header className="chat-header">
           <Link
-            aria-label="Voltar para conversas"
+            aria-label={
+              backHref === "/conversas" ? "Voltar para conversas" : "Voltar"
+            }
             className="chat-header-icon chat-header-back"
-            href="/conversas"
+            href={backHref}
           >
             <svg
               aria-hidden="true"
@@ -690,6 +811,15 @@ export function ConversationThread({
                 }
               : null
           }
+          older={
+            loaded.hasOlder
+              ? {
+                  busy: olderBusy,
+                  error: olderError,
+                  onLoad: () => void loadOlder(),
+                }
+              : null
+          }
           onResend={(message) => void resend(message)}
           person={person}
           resendingId={resendingId}
@@ -700,7 +830,10 @@ export function ConversationThread({
         >
           {actionError && (
             <div className="composer-error" role="alert">
-              <span>{actionError}</span>
+              <span>{actionError.message}</span>
+              {actionError.reconnect && (
+                <Link href="/configuracoes/whatsapp">Reconectar WhatsApp</Link>
+              )}
               <button onClick={() => setActionError(null)} type="button">
                 Fechar
               </button>
@@ -718,7 +851,7 @@ export function ConversationThread({
             )
           )}
           {sendConfirmation && (
-            <p className="composer-confirmation" role="status">
+            <p className="sr-only" role="status">
               {sendConfirmation}
             </p>
           )}
@@ -749,10 +882,14 @@ export function ConversationThread({
                 "composer-input",
                 !draft && placeholder !== "Mensagem" && "is-long-placeholder",
               )}
-              disabled={!canReply || busy}
+              disabled={!canReply}
               id="message-composer"
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={handleComposerKey}
               placeholder={placeholder}
+              // Travado no envio sem `disabled`, que tirava o foco do campo (e
+              // o teclado do celular) a cada mensagem.
+              readOnly={busy}
               ref={composerRef}
               rows={1}
               value={draft}
@@ -841,6 +978,7 @@ export function ConversationThread({
               }}
               person={person}
               takeoverBusy={busy}
+              timezone={businessTimezone}
               treatmentBusy={treatmentBusy}
               treatmentError={treatmentError}
             />
@@ -917,9 +1055,10 @@ export function ConversationThread({
             title="Devolver conversa para a IA?"
           >
             <p className="small muted">
-              A IA volta a responder em nome de {businessName} e reavalia o
-              contexto atual da conversa, em vez de simplesmente continuar do
-              ponto em que parou.
+              A IA volta a atender em nome de {businessName} a partir da próxima
+              mensagem de {person}.
+              {messages.at(-1)?.direction === "INBOUND" &&
+                " A última mensagem ainda está sem resposta, e a IA não volta a ela: responda antes de devolver."}
             </p>
             <div className="modal-actions">
               <button
@@ -961,6 +1100,14 @@ function ThreadListColumn({
 }) {
   const list = useConversationList(initialLens);
   return <ConversationListColumn list={list} selectedId={selectedId} />;
+}
+
+/** Mouse ou trackpad: o teclado é físico, e Enter pode enviar. */
+function hasPhysicalKeyboard(): boolean {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  );
 }
 
 /** Cor do avatar do cabeçalho, a mesma da linha da lista (quadros C1 e K1–K4). */

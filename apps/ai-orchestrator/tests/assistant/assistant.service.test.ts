@@ -1343,10 +1343,10 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
     }
   });
 
-  it("classifica os 16 sítios `text:` de message-graph.ts em categorias nomeadas, com resíduo zero", () => {
+  it("classifica os 18 sítios `text:` de message-graph.ts em categorias nomeadas, com resíduo zero", () => {
     const source = readFileSync(messageGraphSourcePath, "utf8");
     const sites = classifyDispatchedTextSites(source, messageGraphSourcePath);
-    expect(sites).toHaveLength(16);
+    expect(sites).toHaveLength(18);
     const counts = {
       module_constant: sites.filter((s) => s.category === "module_constant")
         .length,
@@ -1358,8 +1358,8 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
     };
     expect(counts).toEqual({
       module_constant: 3,
-      dynamic_turn_expression: 10,
-      type_annotation: 3,
+      dynamic_turn_expression: 11,
+      type_annotation: 4,
     });
   });
 
@@ -1506,7 +1506,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
           // vencido da CDN, pelas rotas do modo sandbox (D-199) e pelo schema
           // da lista do retorno (D-206) e pelo modo de envio (D-208); a linha
           // é o número real, não um valor escolhido.
-          line: 988,
+          line: 1024,
           category: "person_typed_text",
           origin: undefined,
         },
@@ -1897,7 +1897,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: undefined,
           },
           {
-            at: "modules/graph/message-graph.ts:1344",
+            at: "modules/graph/message-graph.ts:1377",
             callerFunction: "sendResponse",
             category: "assistant_decision_text",
             origin: undefined,
@@ -2732,7 +2732,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1040,
+        line: 1041,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
@@ -6480,7 +6480,7 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(244);
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(245);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12171,7 +12171,7 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(244);
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(245);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);

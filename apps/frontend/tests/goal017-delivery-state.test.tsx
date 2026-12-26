@@ -109,26 +109,37 @@ describe("deliveryState nos quatro valores, composto no balão", () => {
     expect(screen.queryByText("Enviado")).toBeNull();
   });
 
-  test("FAILED mostra o detalhe e oferece reenviar", async () => {
+  // Revisão de 2026-12-25: a tela dizia "transport_error_http_500" embaixo do
+  // balão. O motivo técnico não aparece mais.
+  test("FAILED não mostra o motivo técnico e oferece reenviar", async () => {
     await renderThread([
       messageFixture({
-        deliveryDetail: "número não respondeu a tempo",
+        deliveryDetail: "transport_rejected_http_400",
         deliveryState: "FAILED",
       }),
     ]);
 
-    expect(
-      screen.getByText("Não entregue · número não respondeu a tempo"),
-    ).toBeVisible();
+    expect(screen.getByText("Não entregue")).toBeVisible();
+    expect(screen.queryByText(/transport_/)).toBeNull();
     expect(
       screen.getByRole("button", { name: "Tentar reenviar" }),
     ).toBeVisible();
   });
 
-  test("UNKNOWN se apresenta como não confirmado e não oferece reenviar", async () => {
-    await renderThread([messageFixture({ deliveryState: "UNKNOWN" })]);
+  test("UNKNOWN diz o que fazer e não oferece reenviar", async () => {
+    await renderThread([
+      messageFixture({
+        deliveryDetail: "transport_error_http_500",
+        deliveryState: "UNKNOWN",
+      }),
+    ]);
 
-    expect(screen.getByText("Não confirmado")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Não confirmado. Confira no WhatsApp antes de mandar de novo.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/transport_/)).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Tentar reenviar" }),
     ).toBeNull();
@@ -210,7 +221,9 @@ describe("ausência e mensagem recebida", () => {
 });
 
 describe("registro do envio: 202 tentativa vs 201 confirmação", () => {
-  test("201 diz registro e envio, nunca entrega confirmada", async () => {
+  // O texto visível ficava preso no rodapé até a próxima mensagem (revisão de
+  // 2026-12-25); quem enxerga já vê o balão.
+  test("201 avisa o envio só ao leitor de tela, nunca entrega confirmada", async () => {
     sendMessage.mockResolvedValue({
       message: messageFixture({ id: "msg-new", deliveryState: "PENDING" }),
       status: 201,
@@ -224,15 +237,13 @@ describe("registro do envio: 202 tentativa vs 201 confirmação", () => {
     );
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
-    expect(
-      await screen.findByText(/Mensagem registrada e enviada ao WhatsApp/),
-    ).toBeVisible();
+    expect(await screen.findByText("Mensagem enviada.")).toHaveClass("sr-only");
     expect(screen.queryByText(/entregue/iu)).toBeNull();
   });
 
-  test("202 é apresentado como tentativa registrada", async () => {
+  test("202 nunca diz enviada: o balão avisa que não foi confirmado", async () => {
     sendMessage.mockResolvedValue({
-      message: messageFixture({ id: "msg-new", deliveryState: "PENDING" }),
+      message: messageFixture({ id: "msg-new", deliveryState: "UNKNOWN" }),
       status: 202,
     });
     await renderThread([]);
@@ -244,6 +255,7 @@ describe("registro do envio: 202 tentativa vs 201 confirmação", () => {
     );
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
-    expect(await screen.findByText(/Tentativa registrada/)).toBeVisible();
+    expect(await screen.findByText(/^Não confirmado\./)).toBeVisible();
+    expect(screen.queryByText("Mensagem enviada.")).toBeNull();
   });
 });

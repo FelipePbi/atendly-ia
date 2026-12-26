@@ -30,6 +30,7 @@ import {
 } from "./conversationsWorkspaceContext";
 import { ConversationThread } from "./ConversationThread";
 import { useNoWhatsappProbe } from "./inboxLenses";
+import { messagePageSize } from "./messagePages";
 
 function threadIdOf(pathname: string): string | null {
   const prefix = "/conversas/";
@@ -120,7 +121,9 @@ export function ConversationsWorkspace({ children }: { children: ReactNode }) {
     const services = getProductServices().conversations;
     void Promise.all([
       services.get(targetId, controller.signal),
-      services.listMessages(targetId, controller.signal),
+      services.listMessages(targetId, controller.signal, {
+        limit: messagePageSize,
+      }),
       // Eventos são complementares (Goal070 §4): sem eles, o chat abre igual.
       (async () => {
         try {

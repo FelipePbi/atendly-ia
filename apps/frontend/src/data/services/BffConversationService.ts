@@ -93,9 +93,18 @@ export class BffConversationService {
     });
   }
 
-  listMessages(id: string, signal?: AbortSignal) {
+  /**
+   * As mensagens mais novas da conversa, em ordem de leitura; com `before`, as
+   * anteriores a essa mensagem.
+   */
+  listMessages(
+    id: string,
+    signal?: AbortSignal,
+    page: { before?: string; limit?: number } = {},
+  ) {
     return this.http.request({
       path: `/v1/conversations/${encodeURIComponent(id)}/messages`,
+      query: { before: page.before, limit: page.limit },
       schema: routeSchema<Message[]>("GET", "/v1/conversations/:id/messages"),
       signal,
     });

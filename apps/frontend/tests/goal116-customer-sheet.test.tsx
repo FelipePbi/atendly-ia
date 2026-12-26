@@ -458,7 +458,7 @@ describe("as gravações do controle", () => {
     );
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "A gravação falhou. (ID",
+      /^A gravação falhou\.$/,
     );
     expect(
       within(dialog).getByRole("radio", { name: "Automático" }),
@@ -628,7 +628,7 @@ describe("Nunca responde e a saída dele", () => {
       name: "Contexto da conversa",
     });
     expect(await within(sheet).findByRole("alert")).toHaveTextContent(
-      "A gravação falhou. (ID",
+      /^A gravação falhou\.$/,
     );
     expect(setCategory).toHaveBeenCalledTimes(1);
     expect(setIgnored).not.toHaveBeenCalled();
@@ -849,14 +849,16 @@ describe("a seção Nesta conversa", () => {
     ).toBeDisabled();
   });
 
-  test("Criar agendamento é o link da agenda", async () => {
+  // Abria sem ninguém escolhido, e a profissional procurava de novo a pessoa
+  // com quem estava falando (revisão de 2026-12-25).
+  test("Criar agendamento leva a cliente da conversa", async () => {
     await renderThread(conversationFixture());
     const user = userEvent.setup();
     const dialog = await openSheetByName(user);
 
     expect(
       within(dialog).getByRole("link", { name: "Criar agendamento" }),
-    ).toHaveAttribute("href", "/agenda/novo");
+    ).toHaveAttribute("href", "/agenda/novo?customerId=cust-1");
   });
 
   test("Marcar como resolvida chama resolve e fecha a folha", async () => {

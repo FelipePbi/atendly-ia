@@ -1,4 +1,4 @@
-import { BffHttpError, type Conversation } from "@/data";
+import { BffHttpError, type Conversation, type Message } from "@/data";
 import { extractPhoneDigits, formatBrazilianPhone } from "@/shared/phone";
 
 import { handoffReasonCopy, handoffReasonLabel } from "./conversationState";
@@ -151,18 +151,15 @@ export function formatTimelineDay(
   return `${weekday} ${day}/${month}`;
 }
 
-export function formatMessageTime(value: string): string {
-  return new Intl.DateTimeFormat("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
 /** Data completa de `contentExpiredThrough`, sem hora: é um corte de dias de retenção, não um instante. */
-export function formatExpiredThroughDate(value: string): string {
+export function formatExpiredThroughDate(
+  value: string,
+  timezone: string,
+): string {
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",
+    timeZone: timezone,
     year: "numeric",
   }).format(new Date(value));
 }
@@ -189,8 +186,8 @@ export function formatEventDayMonth(date: string): string {
 
 /**
  * Hora de um instante ISO no fuso do negócio (D-045), nunca no fuso do
- * navegador ou do processo — usada só para instantes reais (`occurredAt`,
- * `holdExpiresAt`), nunca para `date`/`startTime`, que já são wall-clock.
+ * navegador ou do processo — usada só para instantes reais (hora do balão,
+ * `occurredAt`, `holdExpiresAt`), nunca para `date`/`startTime`, que já são wall-clock.
  */
 export function formatBusinessTime(iso: string, timezone: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -200,10 +197,39 @@ export function formatBusinessTime(iso: string, timezone: string): string {
   }).format(new Date(iso));
 }
 
+/** A frase do servidor, já em português (`shownMessage`), sem identificador. */
 export function requestError(error: unknown, fallback: string): string {
-  if (error instanceof BffHttpError)
-    return `${error.message} (ID ${error.requestId})`;
-  return fallback;
+  return error instanceof BffHttpError ? error.message : fallback;
+}
+
+/** O envio recusado porque o WhatsApp do negócio está fora do ar. */
+export function isWhatsappDisconnected(error: unknown): boolean {
+  return (
+    error instanceof BffHttpError && error.code === "WHATSAPP_DISCONNECTED"
+  );
+}
+
+/**
+ * O que a linha da lista mostra da última mensagem. Mídia sem legenda diz o que
+ * é: a linha de quem acabara de mandar um áudio dizia "Sem mensagens" (revisão
+ * de 2026-12-25).
+ */
+const mediaPreview: Partial<Record<NonNullable<Message["kind"]>, string>> = {
+  AUDIO: "Áudio",
+  DOCUMENT: "Documento",
+  IMAGE: "Foto",
+  STICKER: "Figurinha",
+  UNKNOWN: "Mensagem que não abre aqui",
+  VIDEO: "Vídeo",
+};
+
+export function messagePreview(message: Message | null | undefined): string {
+  if (!message) return "Sem mensagens";
+  return (
+    message.body.trim() ||
+    (message.kind && mediaPreview[message.kind]) ||
+    "Sem mensagens"
+  );
 }
 
 /**

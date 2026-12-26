@@ -8614,3 +8614,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Aberto:** o aviso de conflito diz "(em confirmação)" também para atendimento confirmado, como no quadro A7 (D-133), e o vault usa a mesma expressão para a reserva de 5 minutos. Fica para o dono.
 
 **Prova:** `goal016-appointment-create.test.tsx`, `goal093-detalhe-cancelar-remarcar.test.tsx`, `seletor-de-hora.test.tsx`, `appointment-lifecycle.test.ts` e `appointment-notifiable-version.test.ts`.
+
+## D-224 — Conversas mostra sempre o mais recente e quem espera, e toda resposta da IA fica gravada
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop.
+
+**Contexto:** a resposta da IA a áudio não entendido, foto, documento e vídeo saía no WhatsApp sem ser gravada: não aparecia no chat, e o eco dela entrava como mensagem da profissional e pausava a IA. A lista parava em 50 conversas e podia esconder quem esperava; a conversa com mais de 500 mensagens mostrava as mais antigas. Com a IA desligada, a conversa seguia dizendo "IA atendendo".
+
+**Decisão:**
+
+1. Toda resposta fixa da IA é gravada antes de sair, com id da plataforma, então o eco dela é reconhecido.
+2. A lista vem de 50 em 50, com "Mostrar mais" até 500. A conversa abre nas 200 mensagens mais novas, com "Ver anteriores".
+3. Quem aguarda a profissional é devolvido pelo servidor mesmo fora do limite, sobe e conta em Comercial e em Não classificadas.
+4. Cliente cadastrada não cai em Não classificadas: fica em Comercial, salvo assunto pessoal reconhecido ou decisão manual.
+5. Marcar como pessoal ou ignorar encerra a espera que ninguém assumiu.
+6. `Retomar IA` vale a partir da próxima mensagem do cliente, e a janela avisa quando a última ficou sem resposta. Responder a pendente sairia sem o que a profissional acabou de combinar, às vezes horas depois.
+7. Com teclado físico, Enter envia; no celular, quebra linha. O texto não enviado fica guardado por conversa.
+8. Sem WhatsApp, o envio é recusado com `409 WHATSAPP_DISCONNECTED` e a tela oferece reconectar. Antes de recusar, o estado é conferido ao vivo.
+
+**Prova:** `message-graph-media.test.ts`, `inbox-list.routes.test.ts`, `conversas-revisao.test.tsx` e `conversation-paging-and-disconnected.test.ts`. O eco com WhatsApp real continua sem prova.

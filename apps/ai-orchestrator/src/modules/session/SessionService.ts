@@ -216,6 +216,7 @@ export class SessionService implements GraphSessionPort, CategorySuggestionPort 
     const effective = resolveEffectiveCategory({
       override: contact.categoryOverride,
       suggestion: null,
+      registeredCustomer: Boolean(contact.customerId),
     });
     // Duas mensagens do mesmo contato podem chegar juntas e tentar abrir a
     // sessão ao mesmo tempo. O índice único parcial em SQL (uma sessão aberta
@@ -324,7 +325,10 @@ export class SessionService implements GraphSessionPort, CategorySuggestionPort 
         },
         data: {
           humanHandling: true,
-          humanHandlingSince: now,
+          // A hora em que ela assumiu, nao a da ultima mensagem: a linha "Voce
+          // assumiu a conversa" andava a cada envio (revisao de 2026-12-25).
+          humanHandlingSince:
+            (current.humanHandling && current.humanHandlingSince) || now,
           humanHandlingSource: input.source,
           humanHandlingBy: input.actor ?? null,
         },
@@ -818,6 +822,7 @@ export class SessionService implements GraphSessionPort, CategorySuggestionPort 
         sessionOverride,
         override: contact.categoryOverride,
         suggestion: change.suggestion?.category ?? session.suggestedCategory,
+        registeredCustomer: Boolean(contact.customerId),
       });
       const unchanged =
         change.sessionOverride === undefined &&

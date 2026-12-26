@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { AiOrchestratorClient } from "../../clients/ai-orchestrator/index.js";
+import { EvolutionClient } from "../../clients/evolution/index.js";
 import { AppError } from "../../lib/errors.js";
 import {
   dataResponse,
@@ -16,6 +17,7 @@ import {
 import { internalContext } from "../tenant/context.js";
 import { replyContactPhoto } from "../whatsapp/contact-photo.js";
 import { findLinkedInstance } from "../whatsapp/instance-link.js";
+import { confirmConnected } from "../whatsapp/live-connection.js";
 
 const idSchema = z.object({ id: z.string().trim().min(1).max(128) });
 const mediaParamsSchema = z.object({
@@ -30,9 +32,15 @@ const querySchema = z.object({
   handling: z.enum(["AI", "HUMAN"]).optional(),
   ignored: z.enum(["true", "false"]).optional(),
   search: z.string().trim().max(160).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  // "Mostrar mais" pede a lista de novo com um limite maior.
+  limit: z.coerce.number().int().min(1).max(500).default(50),
   // Conversas de uma pessoa do Scheduling (Goal075), pelo perfil do cliente.
   customerId: z.string().trim().min(1).max(128).optional(),
+});
+// As mensagens mais novas, ou as anteriores a `before` ("Ver anteriores").
+const messagesQuerySchema = z.object({
+  before: z.string().trim().min(1).max(128).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 const messageSchema = z.object({ text: z.string().trim().min(1).max(4_000) });
 // D-195: ate onde a tela mostrou (instante da mensagem mais nova). Corpo
@@ -69,6 +77,7 @@ export async function registerV1ConversationRoutes(
   app: FastifyInstance,
 ): Promise<void> {
   const ai = new AiOrchestratorClient();
+  const evolution = new EvolutionClient();
 
   app.get(
     "/v1/conversations",
@@ -143,7 +152,11 @@ export async function registerV1ConversationRoutes(
       const { id } = parseParams(idSchema, request.params);
       return dataResponse(
         request,
-        await ai.listMessages(internalContext(request), id),
+        await ai.listMessages(
+          internalContext(request),
+          id,
+          parseQuery(messagesQuerySchema, request.query),
+        ),
       );
     },
   );
@@ -220,8 +233,15 @@ export async function registerV1ConversationRoutes(
       // O vínculo é resolvido pelo tenant autenticado, e a credencial não sai
       // daqui: quem envia é a IA, com a projeção que ela já guarda cifrada.
       const instance = await findLinkedInstance(tenant);
-      if (!instance || instance.status !== "CONNECTED") {
-        throw new AppError("CONFLICT", "WhatsApp is not connected.", 409);
+      if (
+        !instance ||
+        !(await confirmConnected(instance, evolution, request.id))
+      ) {
+        throw new AppError(
+          "WHATSAPP_DISCONNECTED",
+          "O WhatsApp está desconectado. Reconecte para responder.",
+          409,
+        );
       }
       const { message, status } = await ai.sendMessage(
         internalContext(request),

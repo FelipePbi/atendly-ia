@@ -39,6 +39,7 @@ import { WhatsAppConnectedSettings } from "@/features/settings/WhatsAppConnected
 import type { WhatsAppConnectedContext } from "@/features/whatsapp/WhatsAppConnectionPanel";
 
 import { expectNoA11yViolations } from "./support/a11y";
+import { readLightStylesheet } from "./support/stylesheet";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -484,6 +485,11 @@ describe("Goal140 Remover", () => {
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.getByRole("alert").closest("li")).toBe(
       screen.getByRole("button", { name: "Remover Mãe" }).closest("li"),
+    );
+    // Reteste de 2026-12-26: herdava o recuo do aviso do cartão e ficava torto
+    // debaixo do nome.
+    expect(readLightStylesheet("src/shared/styles/avenly-settings.css")).toMatch(
+      /\.wa-ignored-row \.wa-ignored-hint \{\s*padding: 0;/u,
     );
   });
 

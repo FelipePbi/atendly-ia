@@ -335,6 +335,10 @@ describe("configurações/negocio: BusinessSettings dentro de ProductSettingsScr
     expect(addressField("Número", group).closest(".field")).toHaveClass(
       "field-error",
     );
+    // O erro do Estado fica fora da caixa: dentro dela, a seta descia junto.
+    const estado = addressField("Estado", group);
+    expect(estado).toHaveAccessibleDescription("Escolha o estado.");
+    expect(estado.parentElement).not.toHaveTextContent("Escolha o estado.");
     expect(updateBusiness).not.toHaveBeenCalled();
   });
 

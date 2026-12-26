@@ -70,3 +70,25 @@ test("salvou e ficou na tela: a entrada repetida do histórico sai", async () =>
   await user.click(screen.getByRole("link", { name: "Agenda" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test("recarregou com mudança e mudou de novo: não empilha outra entrada", async () => {
+  // Reteste de 2026-12-26: a entrada repetida da carga anterior continuava lá,
+  // outra entrava por cima e "Sair sem salvar" parava no próprio formulário.
+  const user = userEvent.setup();
+  const first = render(<Settings />);
+  const pushState = vi.spyOn(window.history, "pushState");
+  await user.click(screen.getByRole("button", { name: "Mudar" }));
+  expect(pushState).toHaveBeenCalledTimes(1);
+
+  // Recarregar monta a tela de novo na mesma entrada do histórico.
+  first.unmount();
+  render(<Settings />);
+  await user.click(screen.getByRole("button", { name: "Mudar" }));
+  expect(pushState).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByRole("link", { name: "Agenda" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Sair sem salvar?" }),
+  ).toBeVisible();
+  pushState.mockRestore();
+});

@@ -24,6 +24,14 @@ import { Dialog } from "@/shared/ui/Dialog";
  * a tela salva e continua aberta, basta `active` virar falso: a entrada
  * repetida sai junto, e o próximo voltar já volta de verdade.
  */
+const HELD = "avenlyLeaveGuard";
+
+/** A entrada atual do histórico é a repetida, posta por este gancho? */
+function isHeldEntry(): boolean {
+  const state = window.history.state as Record<string, unknown> | null;
+  return state?.[HELD] === true;
+}
+
 export function useLeaveGuard(
   active: boolean,
   fallbackHref: string,
@@ -67,8 +75,17 @@ export function useLeaveGuard(
       return;
     }
     function hold() {
-      // O mesmo estado e o mesmo endereço: para o Next, nada mudou.
-      window.history.pushState(window.history.state, "", window.location.href);
+      // O mesmo estado e o mesmo endereço: para o Next, nada mudou. A marca
+      // sobrevive a recarregar a página: sem ela, uma segunda entrada repetida
+      // entrava e "Sair sem salvar" parava no próprio formulário (reteste de
+      // 2026-12-26).
+      if (!isHeldEntry()) {
+        window.history.pushState(
+          { ...(window.history.state as object | null), [HELD]: true },
+          "",
+          window.location.href,
+        );
+      }
       holding.current = true;
     }
     if (!holding.current && !leaving.current) hold();

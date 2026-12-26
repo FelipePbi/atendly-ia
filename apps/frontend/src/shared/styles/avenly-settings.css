@@ -4101,6 +4101,10 @@ button.account-danger-card {
 .wa-ignored-card .wa-ignored-hint {
   padding: 12px 14px;
 }
+/* Na linha do contato, o aviso acompanha o nome. */
+.wa-ignored-row .wa-ignored-hint {
+  padding: 0;
+}
 .wa-ignored-hint.is-error {
   color: var(--at-color-danger-ink);
 }

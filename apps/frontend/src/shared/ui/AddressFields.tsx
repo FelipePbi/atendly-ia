@@ -317,7 +317,8 @@ export function AddressFields({
         <label className="label" htmlFor={`${id}-state`}>
           Estado
         </label>
-        <span className="input-wrap">
+        {/* O erro entra depois da caixa: dentro dela, a seta descia junto. */}
+        <span className="input-wrap" data-error-anchor="">
           <select
             autoComplete="address-level1"
             className="select"

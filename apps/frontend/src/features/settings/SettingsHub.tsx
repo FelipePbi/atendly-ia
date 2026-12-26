@@ -120,6 +120,17 @@ function useHubReadings(): HubReadings {
   return readings;
 }
 
+/**
+ * Pausada pela pessoa: volta com um toque. "Desligada" fica para quem nunca
+ * ligou, que precisa do teste real (`pausedAt` só existe na pausa).
+ */
+function isPausedByOwner(
+  status: UseSystemStatusResult,
+  ai: SettingsState["ai"],
+): boolean {
+  return status.aiView === "off" && !ai.enabled && Boolean(ai.pausedAt);
+}
+
 function aiDetail(
   status: UseSystemStatusResult,
   ai: SettingsState["ai"],
@@ -136,7 +147,9 @@ function aiDetail(
       : status.aiView === "pending"
         ? "Em ativação"
         : status.aiView === "off"
-          ? "Desligada"
+          ? isPausedByOwner(status, ai)
+            ? "Pausada"
+            : "Desligada"
           : null;
   if (!state) return null;
   return tone ? `${state} · estilo ${toneLabel(tone)}` : state;
@@ -264,7 +277,11 @@ function HubIdentity({
 }) {
   const business = settings.business;
   if (!business) return null;
-  const pill = aiCardView(status.aiView, status.whatsappView);
+  const card = aiCardView(status.aiView, status.whatsappView);
+  const pill =
+    status.whatsappView !== "off" && isPausedByOwner(status, settings.ai)
+      ? { title: "IA pausada", tone: "warning" }
+      : card;
   const subtitle = [business.category, business.address]
     .filter((part): part is string => Boolean(part))
     .join(" · ");

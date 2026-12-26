@@ -101,6 +101,7 @@ export function openHrefForPath(pathname: string): string {
   if (section === "conversas") return "/configuracoes/conversas";
   if (section === "conta") return "/configuracoes/conta";
   if (section === "atividade") return "/configuracoes/atividade";
+  if (section === "aparencia") return "/configuracoes/aparencia";
   return "/configuracoes/negocio";
 }
 
@@ -143,8 +144,11 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
       );
     }
     // Na captura, antes do `onClick` do `<Link>`: ele respeita `defaultPrevented`.
-    document.addEventListener("click", handleClick, true);
-    return () => document.removeEventListener("click", handleClick, true);
+    // No `<html>`, e não no `document`, para o "Sair sem salvar?" da seção
+    // aberta (`useLeaveGuard`, no `document`) ouvir o clique antes.
+    const root = document.documentElement;
+    root.addEventListener("click", handleClick, true);
+    return () => root.removeEventListener("click", handleClick, true);
   }, [pathname, router, split]);
 
   return (

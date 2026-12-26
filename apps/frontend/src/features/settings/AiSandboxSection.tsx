@@ -79,6 +79,9 @@ export function AiSandboxSection() {
     success: string,
     failure: string,
   ): Promise<boolean> {
+    // Os controles não são desabilitados durante a gravação, para o teclado
+    // não perder o lugar; um segundo toque é ignorado aqui.
+    if (busy) return false;
     setBusy(true);
     setMessage(null);
     try {
@@ -193,7 +196,6 @@ export function AiSandboxSection() {
           aria-describedby={descriptionId}
           aria-labelledby={headingId}
           className="ai-sandbox-switch"
-          disabled={busy}
           role="switch"
           type="button"
           onClick={() => void toggle()}
@@ -244,7 +246,7 @@ export function AiSandboxSection() {
                 aria-invalid={phoneError ? true : undefined}
                 autoComplete="tel"
                 className="input"
-                disabled={busy}
+                readOnly={busy}
                 id={inputId}
                 inputMode="tel"
                 maxLength={32}
@@ -257,7 +259,7 @@ export function AiSandboxSection() {
                   setPhoneError(null);
                 }}
               />
-              <button className="btn btn-secondary" disabled={busy} type="submit">
+              <button className="btn btn-secondary" type="submit">
                 Adicionar
               </button>
             </div>

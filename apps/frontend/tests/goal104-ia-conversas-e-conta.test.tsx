@@ -453,7 +453,10 @@ describe("Goal104 prova 1: IA1 em /configuracoes/ia", () => {
     expect(updateAi).toHaveBeenCalledWith({ enabled: false, tone: "CASUAL" });
   });
 
-  test("enquanto grava, as opções ficam desabilitadas", async () => {
+  // Antes as opções eram desabilitadas durante a gravação. O navegador tira o
+  // foco de um rádio desabilitado, e a seta seguinte do teclado não fazia nada
+  // (revisão de 2026-12-25). A regra que fica: uma gravação por vez.
+  test("enquanto grava, ignora outra escolha sem desabilitar as opções nem perder o foco", async () => {
     let finish: (state: SettingsState) => void = () => undefined;
     updateAi.mockReturnValue(
       new Promise<SettingsState>((resolve) => {
@@ -465,13 +468,15 @@ describe("Goal104 prova 1: IA1 em /configuracoes/ia", () => {
 
     await user.click(within(toneGroup()).getByRole("radio", { name: /^Descontraída/ }));
 
-    await waitFor(() =>
-      expect(within(toneGroup()).getByRole("radio", { name: /^Profissional/ })).toBeDisabled(),
-    );
+    await waitFor(() => expect(toneGroup()).toHaveAttribute("aria-busy", "true"));
+    const chosen = within(toneGroup()).getByRole("radio", { name: /^Descontraída/ });
+    expect(chosen).toBeEnabled();
+    expect(chosen).toHaveFocus();
+    await user.click(within(toneGroup()).getByRole("radio", { name: /^Profissional/ }));
+    expect(updateAi).toHaveBeenCalledTimes(1);
+    expect(chosen).toBeChecked();
     finish(settingsFixture({ enabled: true, tone: "CASUAL" }));
-    await waitFor(() =>
-      expect(within(toneGroup()).getByRole("radio", { name: /^Profissional/ })).toBeEnabled(),
-    );
+    await waitFor(() => expect(toneGroup()).toHaveAttribute("aria-busy", "false"));
   });
 
   test("a falha volta ao tom gravado e mostra o erro em role=status", async () => {
@@ -508,6 +513,11 @@ describe("Goal104 prova 1: IA1 em /configuracoes/ia", () => {
       aiAppointmentCreated: true,
     });
     await waitFor(() => expect(toggle).toBeChecked());
+    // Ligado, o texto não pode seguir dizendo "Desligado" (revisão de 2026-12-25).
+    expect(screen.queryByText(/^Desligado por padrão/)).toBeNull();
+    expect(
+      screen.getByText("Você recebe um aviso a cada horário que a IA marcar."),
+    ).toBeVisible();
   });
 
   test("o interruptor reflete a preferência ligada e a falha de gravação mostra erro", async () => {

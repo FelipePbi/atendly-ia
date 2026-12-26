@@ -153,8 +153,8 @@ export function AiSettings({
 
   /**
    * O ligado só muda por "Pausar" e "Retomar". Salvar o estilo leva o ligado
-   * **lido**, nunca um valor de formulário, e por isso não liga nem desliga
-   * a IA.
+   * **gravado** (`enabledSetting`), nunca um valor de formulário nem o da tela,
+   * que é `false` com o WhatsApp caído: por isso não liga nem desliga a IA.
    */
   async function write(nextEnabled: boolean, nextTone: AiTone) {
     const state = await getProductServices().settings.updateAi({
@@ -162,6 +162,8 @@ export function AiSettings({
       tone: nextTone,
     });
     onSaved(state);
+    // A lista e a casca leem `GET /v1/status`: relê agora, sem esperar 45 s.
+    if (nextEnabled !== enabledSetting) status?.refresh();
     return state;
   }
 
@@ -180,12 +182,12 @@ export function AiSettings({
   }
 
   async function chooseTone(next: AiTone) {
-    if (next === tone) return;
+    if (busy || next === tone) return;
     setTone(next);
     setBusy(true);
     setMessage(null);
     try {
-      await write(enabled, next);
+      await write(enabledSetting, next);
       showToast("Estilo da IA salvo.");
     } catch (error) {
       setTone(savedTone);
@@ -202,7 +204,7 @@ export function AiSettings({
    * trocar o envio nunca liga, desliga nem muda o estilo da IA.
    */
   async function chooseDelivery(next: AiMessageDelivery) {
-    if (next === delivery) return;
+    if (busy || next === delivery) return;
     setDelivery(next);
     setBusy(true);
     setDeliveryMessage(null);
@@ -280,6 +282,7 @@ export function AiSettings({
     if (run.state !== "SUCCEEDED") return;
     try {
       onSaved(await getProductServices().settings.get());
+      status?.refresh();
     } catch {
       setActivationMessage(
         "O teste deu certo, mas não conseguimos ler o estado da IA agora.",
@@ -444,13 +447,13 @@ export function AiSettings({
             Jeito de falar
           </span>
           <div
+            aria-busy={busy}
             aria-labelledby="ai-tone-label"
             className="ai-tone-options"
             role="radiogroup"
           >
             {TONE_OPTIONS.map((option) => (
               <ToneOption
-                busy={busy}
                 checked={tone === option.value}
                 example={examples[option.value]}
                 key={option.value}
@@ -512,14 +515,15 @@ export function AiSettings({
         </div>
       </div>
       <Dialog
-        eyebrow="Impacto operacional"
         onClose={() => setPauseConfirmationOpen(false)}
         open={pauseConfirmationOpen}
         title="Pausar atendimento automático?"
       >
         <p className="settings-modal-copy">
-          A Avenly deixará de responder novas mensagens. Conversas em
-          atendimento humano continuam disponíveis.
+          Enquanto estiver pausada, a IA não responde ninguém, e os lembretes e
+          avisos de alteração desse período não são enviados, nem depois de
+          retomar. As mensagens continuam chegando, e você pode responder pelo
+          app.
         </p>
         <div className="modal-actions">
           <button
@@ -556,7 +560,7 @@ function activationCopy(
     return "Não foi possível ler o estado do teste real.";
   }
   if (hasProof) {
-    return "O atendimento automático está pausado. Seu teste real continua valendo: você pode retomar quando quiser.";
+    return "O atendimento automático está pausado: a IA não responde, e lembretes e avisos de alteração não são enviados. Seu teste real continua valendo: você pode retomar quando quiser.";
   }
   if (read.phase === "loaded" && !read.whatsappConnected) {
     return "A IA só liga depois do teste real, e o teste precisa do seu WhatsApp conectado.";
@@ -584,15 +588,18 @@ const TONE_OPTIONS: Array<{
   { label: "Descontraída", value: "CASUAL" },
 ];
 
+/**
+ * Não desabilita durante a gravação: o navegador tira o foco de um rádio
+ * desabilitado, e a seta seguinte do teclado se perdia. Quem escolhe ignora a
+ * troca enquanto grava.
+ */
 function ToneOption({
-  busy,
   checked,
   example,
   label,
   name = "ai-tone",
   onChoose,
 }: {
-  busy: boolean;
   checked: boolean;
   example: string;
   label: string;
@@ -604,7 +611,6 @@ function ToneOption({
       <input
         checked={checked}
         className="ai-tone-input"
-        disabled={busy}
         name={name}
         type="radio"
         onChange={onChoose}
@@ -705,6 +711,7 @@ function DeliverySection({
         Como a IA envia as mensagens
       </span>
       <div
+        aria-busy={busy}
         aria-describedby={helpId}
         aria-labelledby={labelId}
         className="ai-tone-options"
@@ -712,7 +719,6 @@ function DeliverySection({
       >
         {DELIVERY_OPTIONS.map((option) => (
           <ToneOption
-            busy={busy}
             checked={delivery === option.value}
             example={option.description}
             key={option.value}
@@ -771,6 +777,7 @@ function AppointmentNoticeRow() {
   }, []);
 
   async function toggle(next: boolean) {
+    if (busy) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -804,7 +811,6 @@ function AppointmentNoticeRow() {
           aria-describedby={descriptionId}
           checked={enabled}
           className="ai-notice-input"
-          disabled={busy}
           type="checkbox"
           onChange={(event) => void toggle(event.target.checked)}
         />
@@ -813,8 +819,9 @@ function AppointmentNoticeRow() {
             Avisar quando a IA marcar um horário
           </span>
           <span className="ai-notice-help" id={descriptionId}>
-            Desligado por padrão: você só recebe aviso quando algo precisa de
-            você.
+            {enabled
+              ? "Você recebe um aviso a cada horário que a IA marcar."
+              : "Desligado por padrão: você só recebe aviso quando algo precisa de você."}
           </span>
         </span>
       </label>

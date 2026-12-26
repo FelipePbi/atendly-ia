@@ -460,6 +460,47 @@ describe("WhatsApp desconectado pausa a IA na tela (pedido de 2026-10-16)", () =
     expect(testSection()).toBeNull();
   });
 
+  // Revisão de 2026-12-25: com o WhatsApp caído, trocar só o estilo gravava
+  // `enabled: false`. Ao reconectar, a IA seguia desligada e pedia o teste real.
+  test("trocar o estilo com o WhatsApp desconectado não desliga a IA", async () => {
+    const user = userEvent.setup();
+    statusGet.mockResolvedValue(statusWith("DISCONNECTED"));
+    updateAi.mockResolvedValue(
+      settingsFixture({ enabled: true, tone: "PROFESSIONAL" }),
+    );
+    renderWithStatus(settingsFixture({ enabled: true, tone: "CASUAL" }));
+    await screen.findByRole("heading", { name: "IA pausada" });
+
+    await user.click(screen.getByRole("radio", { name: /^Profissional/ }));
+
+    await waitFor(() =>
+      expect(updateAi).toHaveBeenCalledWith({
+        enabled: true,
+        tone: "PROFESSIONAL",
+      }),
+    );
+  });
+
+  // Revisão de 2026-12-25: depois de pausar, a lista e a barra lateral seguiam
+  // com "IA ativa" por até 45 s, ao lado de "IA pausada".
+  test("pausar relê o estado do sistema na hora e avisa que lembretes também param", async () => {
+    const user = userEvent.setup();
+    statusGet.mockResolvedValue(statusWith("CONNECTED"));
+    updateAi.mockResolvedValue(
+      settingsFixture({ enabled: false, tone: "CASUAL" }),
+    );
+    renderWithStatus(settingsFixture({ enabled: true, tone: "CASUAL" }));
+    await waitFor(() => expect(statusGet).toHaveBeenCalledTimes(1));
+
+    await user.click(screen.getByRole("button", { name: "Pausar" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      /lembretes e avisos de alteração desse período não são enviados, nem depois de retomar/,
+    );
+    await user.click(screen.getByRole("button", { name: "Pausar atendimento" }));
+
+    await waitFor(() => expect(statusGet).toHaveBeenCalledTimes(2));
+  });
+
   test("com o WhatsApp conectado, a mesma IA ligada aparece ativa", async () => {
     statusGet.mockResolvedValue(statusWith("CONNECTED"));
     renderWithStatus(settingsFixture({ enabled: true, tone: "CASUAL" }));

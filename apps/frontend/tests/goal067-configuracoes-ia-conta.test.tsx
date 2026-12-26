@@ -321,7 +321,7 @@ describe("liga/desliga com título e descrição separados no nome acessível (G
     });
     expect(checkbox).toBeVisible();
     expect(
-      screen.getByText(/Desligada por padrão: avise quando a IA confirmar/),
+      screen.getByText(/Avise quando a IA marcar um horário sozinha/),
     ).toBeVisible();
   });
 

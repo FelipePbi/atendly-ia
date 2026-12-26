@@ -10,7 +10,7 @@
  * View Transition `settings-swap`, também com movimento reduzido (D-173).
  */
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -20,7 +20,7 @@ import {
   type SettingsState,
 } from "@/data";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
-import { SettingsWorkspace } from "@/features/settings/SettingsWorkspace";
+import { openHrefForPath, SettingsWorkspace } from "@/features/settings/SettingsWorkspace";
 import type { SettingsScenario } from "@/features/settings/types";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 import type * as SystemStatusModule from "@/shared/runtime/systemStatus";
@@ -206,6 +206,49 @@ describe("com a lista ao lado (1024 px ou mais)", () => {
     ).toBeVisible();
     expect(retentionGet).toHaveBeenCalledTimes(2);
     expect(settingsGet).toHaveBeenCalledTimes(1);
+  });
+
+  // Revisão de 2026-12-25: em Aparência, a linha marcada era "Negócio".
+  test("cada seção marca a própria linha na lista", () => {
+    for (const href of [
+      "/configuracoes/ia",
+      "/configuracoes/whatsapp",
+      "/configuracoes/negocio",
+      "/configuracoes/agenda",
+      "/importacao",
+      "/configuracoes/conversas",
+      "/configuracoes/atividade",
+      "/configuracoes/aparencia",
+      "/configuracoes/conta",
+    ]) {
+      expect(openHrefForPath(href)).toBe(href);
+    }
+  });
+
+  // Revisão de 2026-12-25: a lista ao lado navega pelo mesmo clique que o
+  // "Sair sem salvar?" precisa segurar; a pergunta vem antes.
+  test("com um prazo não salvo, clicar noutra seção pergunta em vez de trocar", async () => {
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (update: () => Promise<void> | void) => {
+        void update();
+        return { finished: Promise.resolve() };
+      },
+    });
+    render(route("/configuracoes/conversas", "conversations"));
+    const user = userEvent.setup();
+    await user.click(
+      within(
+        await screen.findByRole("radiogroup", { name: "Conversas comerciais" }),
+      ).getByRole("radio", { name: "180 dias" }),
+    );
+
+    await user.click(await screen.findByRole("link", { name: /^Agenda/ }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Sair sem salvar?" }),
+    ).toBeVisible();
+    expect(routerPush).not.toHaveBeenCalled();
   });
 
   test("clicar numa seção troca o painel com crossfade, também com movimento reduzido", async () => {

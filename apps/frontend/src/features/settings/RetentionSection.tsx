@@ -6,6 +6,7 @@ import type { RetentionDays, RetentionSettings } from "@/data";
 import { ChatSheetShell } from "@/features/conversations/ConversationActionsSheet";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { Skeleton } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
@@ -55,7 +56,20 @@ export function RetentionSection() {
   >({});
   const [confirming, setConfirming] = useState(false);
   const sheetTitleId = useId();
+  const unsaved =
+    settings !== null &&
+    Object.entries(draft).some(
+      ([category, days]) => settings[category as RetentionCategory] !== days,
+    );
+  // Sair com o prazo mudado e não salvo avisa (vault, pergunta 838).
+  const { dialog: leaveDialog } = useLeaveGuard(
+    unsaved,
+    "/configuracoes",
+    "O prazo que você mudou não foi salvo e vai ser perdido.",
+  );
 
+  // Leitura: na montagem e no "Tentar novamente" (`attempt` muda).
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     getProductServices()
@@ -66,7 +80,7 @@ export function RetentionSection() {
         setError(true);
       });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   if (!settings && !error) {
     return (
@@ -85,6 +99,16 @@ export function RetentionSection() {
             <p>Não foi possível carregar o prazo de retenção agora.</p>
           </div>
         </div>
+        <button
+          className="btn btn-secondary"
+          type="button"
+          onClick={() => {
+            setError(false);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Tentar novamente
+        </button>
       </section>
     );
   }
@@ -93,9 +117,6 @@ export function RetentionSection() {
   const commercial =
     draft.commercialRetentionDays ?? saved.commercialRetentionDays;
   const personal = draft.personalRetentionDays ?? saved.personalRetentionDays;
-  const dirty =
-    commercial !== saved.commercialRetentionDays ||
-    personal !== saved.personalRetentionDays;
   const reductions = (
     [
       ["commercialRetentionDays", commercial],
@@ -127,8 +148,15 @@ export function RetentionSection() {
     }
   }
 
+  function choose(category: RetentionCategory, days: RetentionDays) {
+    // "Salvo." não pode ficar ao lado de uma mudança ainda por salvar.
+    setMessage(null);
+    setFailed(false);
+    setDraft((current) => ({ ...current, [category]: days }));
+  }
+
   function save() {
-    if (!dirty || busy) return;
+    if (!unsaved || busy) return;
     if (reductions.length > 0) {
       setConfirming(true);
       return;
@@ -164,6 +192,7 @@ export function RetentionSection() {
 
   return (
     <div className="rules-screen retention-screen">
+      {leaveDialog}
       <div className="rules-fields retention-fields">
         <div className="retention-intro">
           <h2>Por quanto tempo guardar as mensagens</h2>
@@ -178,12 +207,7 @@ export function RetentionSection() {
           label="Conversas comerciais"
           options={saved.retentionDaysOptions}
           value={commercial}
-          onChange={(days) =>
-            setDraft((current) => ({
-              ...current,
-              commercialRetentionDays: days,
-            }))
-          }
+          onChange={(days) => choose("commercialRetentionDays", days)}
         />
         <RetentionGroup
           busy={busy}
@@ -191,9 +215,7 @@ export function RetentionSection() {
           label="Conversas pessoais"
           options={saved.retentionDaysOptions}
           value={personal}
-          onChange={(days) =>
-            setDraft((current) => ({ ...current, personalRetentionDays: days }))
-          }
+          onChange={(days) => choose("personalRetentionDays", days)}
         />
         <section
           aria-label="O que não é afetado"
@@ -229,7 +251,7 @@ export function RetentionSection() {
         </p>
         <button
           className="rules-save-button"
-          disabled={!dirty || busy}
+          disabled={!unsaved || busy}
           type="button"
           onClick={save}
         >

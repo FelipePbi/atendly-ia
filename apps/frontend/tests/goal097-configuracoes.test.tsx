@@ -526,6 +526,27 @@ describe("Goal097 prova 1: hub M1", () => {
     );
   });
 
+  // Revisão de 2026-12-25: a tela da IA dizia "IA pausada" e a lista,
+  // "Desligada". Desligada é quem nunca ligou e precisa do teste real.
+  test("a IA pausada pela pessoa aparece como pausada na linha e na pílula", async () => {
+    statusGet.mockResolvedValue(statusFixture("OFF", CONNECTED));
+    renderHub(
+      settingsFixture({
+        ai: {
+          enabled: false,
+          pausedAt: "2026-12-25T15:22:33.019Z",
+          tone: "PROFESSIONAL",
+        },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(row(/^IA/)).toHaveTextContent("Pausada · estilo Profissional"),
+    );
+    expect(screen.getByText("IA pausada")).toBeVisible();
+    expect(screen.queryByText("IA desligada")).toBeNull();
+  });
+
   test("com cada leitura falhando, a linha fica sem segunda linha e sem valor inventado", async () => {
     serviceCatalogList.mockRejectedValue(new Error("falhou"));
     migrationGetImportState.mockRejectedValue(new Error("falhou"));
@@ -601,7 +622,7 @@ describe("Goal097 prova 2: AG1 — /configuracoes/agenda", () => {
       ],
       [
         "Cancelamento e remarcação",
-        "/configuracoes/agenda/regras",
+        "/configuracoes/agenda/regras#cancelamento",
         "Até 24 h antes",
       ],
       [
@@ -772,7 +793,7 @@ describe("Goal097 prova 3: AG3 — /configuracoes/agenda/regras", () => {
       within(ruleGroup(LEAD_GROUP))
         .getAllByRole("radio")
         .map((radio) => radio.closest("label")?.textContent?.trim()),
-    ).toEqual(["1 h", "2 h", "4 h", "1 dia"]);
+    ).toEqual(["1 h", "2 h", "4 h", "1 dia", "Sem antecedência mínima"]);
   });
 
   test("valor fora da lista ganha uma opção extra já selecionada, inclusive antecedência 0", async () => {
@@ -807,11 +828,11 @@ describe("Goal097 prova 3: AG3 — /configuracoes/agenda/regras", () => {
     expect(checkedLabel(ruleGroup(POLICY_GROUP))).toBe("Sem restrição");
   });
 
-  test("um único Salvar envia um só PATCH com os quatro campos, o timezone lido e as rules lidas", async () => {
+  test("um único Salvar envia um só PATCH com os quatro campos e o timezone lido, sem os dias e horários", async () => {
     updateAvailability.mockImplementation(
       async (input: AvailabilitySettingsInput) => ({
         ...input,
-        rules: input.rules.map((entry, index) => ({
+        rules: (input.rules ?? []).map((entry, index) => ({
           ...entry,
           id: `n${index}`,
         })),
@@ -843,15 +864,6 @@ describe("Goal097 prova 3: AG3 — /configuracoes/agenda/regras", () => {
       granularityMinutes: 15,
       maxLeadDays: 90,
       minLeadMinutes: 240,
-      rules: [
-        { active: true, dayOfWeek: 1, endTime: "18:00", startTime: "09:00" },
-        { active: true, dayOfWeek: 2, endTime: "18:00", startTime: "09:00" },
-        { active: true, dayOfWeek: 3, endTime: "18:00", startTime: "09:00" },
-        { active: true, dayOfWeek: 4, endTime: "18:00", startTime: "09:00" },
-        { active: true, dayOfWeek: 5, endTime: "18:00", startTime: "09:00" },
-        { active: true, dayOfWeek: 6, endTime: "14:00", startTime: "09:00" },
-        { active: false, dayOfWeek: 0, endTime: "12:00", startTime: "08:00" },
-      ],
       timezone: "America/Fortaleza",
     });
     expect(await screen.findByText("Regras da Agenda salvas.", { ignore: "script, style, .toast-stack *" })).toBeVisible();

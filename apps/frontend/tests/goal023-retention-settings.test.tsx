@@ -39,6 +39,9 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
   }),
 }));
 
+const router = { push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 function retentionFixture(
   overrides: Partial<RetentionSettings> = {},
 ): RetentionSettings {
@@ -252,5 +255,63 @@ describe("nunca inventa estado próprio", () => {
       ).toBeVisible(),
     );
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  // Revisão de 2026-12-25: a falha de leitura não tinha ação nenhuma.
+  test("erro ao carregar: Tentar novamente lê de novo e mostra os prazos", async () => {
+    const user = userEvent.setup();
+    get.mockRejectedValueOnce(new Error("falhou"));
+    get.mockResolvedValueOnce(retentionFixture());
+    render(<RetentionSection />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Tentar novamente" }),
+    );
+
+    await waitFor(() => expect(radio(COMMERCIAL, "90 dias")).toBeChecked());
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Revisão de 2026-12-25: mudar o prazo e sair perdia a escolha em silêncio, e
+// "Prazo de retenção salvo." continuava ao lado de uma mudança por salvar.
+describe("mudança ainda não salva", () => {
+  test("tocar num link com o prazo mudado pergunta antes de sair", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(retentionFixture());
+    render(
+      <>
+        <a href="/configuracoes">Voltar</a>
+        <RetentionSection />
+      </>,
+    );
+    await waitFor(() => expect(radio(COMMERCIAL, "90 dias")).toBeChecked());
+    await user.click(radio(COMMERCIAL, "180 dias"));
+    await user.click(screen.getByRole("link", { name: "Voltar" }));
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Sair sem salvar?",
+    });
+    expect(dialog).toHaveTextContent("O prazo que você mudou não foi salvo");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Continuar editando" }),
+    );
+    expect(radio(COMMERCIAL, "180 dias")).toBeChecked();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  test("depois de salvar, mudar de novo tira o 'salvo' da tela", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(retentionFixture());
+    update.mockResolvedValue(retentionFixture({ commercialRetentionDays: 180 }));
+    render(<RetentionSection />);
+    await waitFor(() => expect(radio(COMMERCIAL, "90 dias")).toBeChecked());
+    await user.click(radio(COMMERCIAL, "180 dias"));
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Prazo de retenção salvo.")).toBeVisible();
+
+    await user.click(radio(COMMERCIAL, "1 ano"));
+
+    expect(screen.queryByText("Prazo de retenção salvo.")).toBeNull();
   });
 });

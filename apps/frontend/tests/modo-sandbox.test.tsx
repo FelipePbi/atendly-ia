@@ -166,6 +166,29 @@ describe("Configurações › IA: modo sandbox", () => {
     ).toBeVisible();
   });
 
+  // Revisão de 2026-12-25: o controle era desabilitado enquanto gravava, e o
+  // navegador tirava o foco dele: quem usa o teclado perdia o lugar na tela.
+  test("enquanto grava, o interruptor continua com o foco e ignora o segundo toque", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    updateAiSandbox.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve(sandbox({ enabled: true }));
+      }),
+    );
+    renderSection();
+    const toggle = await sandboxSwitch();
+
+    await user.click(toggle);
+    await user.keyboard(" ");
+
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveFocus();
+    expect(updateAiSandbox).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+  });
+
   test("adicionar número: valida DDD, recusa repetido e grava a lista canônica", async () => {
     const user = userEvent.setup();
     getAiSandbox.mockResolvedValue(

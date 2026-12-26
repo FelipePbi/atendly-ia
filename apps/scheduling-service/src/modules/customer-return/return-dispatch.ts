@@ -28,6 +28,7 @@ import {
 import {
   completeIfDrained,
   CustomerReturnService,
+  openAppointmentWhere,
   parseSlots,
   RETURN_FAIL_REASONS,
   RETURN_SKIP_REASONS,
@@ -341,8 +342,9 @@ function dateOnly(value: Date | null): string | null {
 
 /**
  * Revalidacao contra o estado do momento: desativada, sem telefone, com
- * agendamento futuro, bloqueada, chamada ha pouco por outra rodada ou com o
- * prazo vencido sai sem mensagem, com motivo.
+ * agendamento futuro, bloqueada, com o servico do convite desativado, chamada
+ * ha pouco por outra rodada ou com o prazo vencido sai sem mensagem, com
+ * motivo.
  */
 async function refusalFor(
   transaction: Prisma.TransactionClient,
@@ -377,11 +379,17 @@ async function refusalFor(
     where: {
       tenantId: target.tenantId,
       customerId: target.customerId,
-      status: "CONFIRMED",
-      startAt: { gt: now },
+      ...openAppointmentWhere(now),
     },
   });
   if (future > 0) return "HAS_APPOINTMENT";
+  if (kind === "RENEWAL" && target.serviceId) {
+    const service = await transaction.service.findFirst({
+      where: { tenantId: target.tenantId, id: target.serviceId },
+      select: { active: true },
+    });
+    if (!service?.active) return "SERVICE_INACTIVE";
+  }
   if (leaseKind === "FOLLOW_UP") return null;
 
   const sendBy = dateOnly(target.sendBy);
@@ -692,6 +700,17 @@ export async function settleReturnTarget(
         where: { id: target.campaignId },
         data: { nextSendNotBefore: new Date(now.getTime() + minutes * 60_000) },
       });
+    // Falha sem resposta clara do transporte costuma ser o canal, nao a
+    // cliente: esperar como no adiamento, em vez de queimar uma por varredura
+    // (revisao de 2026-12-25).
+    const paceAfterSend = async () => {
+      if (input.outcome === "SKIPPED") return;
+      await pace(
+        input.outcome === "FAILED" && input.reason !== "TRANSPORT_FAILED"
+          ? DEFER_MINUTES
+          : randomSendGapMinutes(random),
+      );
+    };
 
     if (input.outcome === "DEFERRED") {
       await transaction.returnCampaignTarget.update({
@@ -708,7 +727,7 @@ export async function settleReturnTarget(
           ...RELEASED,
         },
       });
-      if (input.outcome === "SENT") await pace(randomSendGapMinutes(random));
+      await paceAfterSend();
     } else {
       await transaction.returnCampaignTarget.update({
         where: { id: target.id },
@@ -723,7 +742,7 @@ export async function settleReturnTarget(
           ...RELEASED,
         },
       });
-      if (input.outcome === "SENT") await pace(randomSendGapMinutes(random));
+      await paceAfterSend();
       await completeIfDrained(
         transaction,
         input.tenantId,

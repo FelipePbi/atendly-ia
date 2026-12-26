@@ -16,6 +16,10 @@ import type {
   ReturnCandidateList,
   ReturnSettings,
 } from "@/data";
+import {
+  clearCallDraft,
+  readCallDraft,
+} from "@/features/customer-return/callDraft";
 import { CustomerReturnMessages } from "@/features/customer-return/CustomerReturnMessages";
 import {
   candidatesPerPage,
@@ -228,6 +232,7 @@ function detail(
 }
 
 beforeEach(() => {
+  clearCallDraft();
   for (const mock of [
     candidates,
     settingsRead,
@@ -520,6 +525,65 @@ describe("Retorno de clientes › Renovação", () => {
     );
   });
 
+  // Revisão de 2026-12-25: "Ajustar" devolvia a lista toda marcada, e quem ela
+  // tinha desmarcado podia ser aprovada sem querer.
+  test("ajustar o ritmo e voltar mantém a etapa e quem foi desmarcada", async () => {
+    const user = userEvent.setup();
+    const first = renderScreen();
+    await openClients(user);
+    await user.click(screen.getByRole("checkbox", { name: /^Bia/u }));
+    await next(user);
+    await next(user);
+    await user.click(screen.getByRole("link", { name: "Ajustar" }));
+    first.unmount();
+
+    renderScreen();
+    expect(
+      await screen.findByRole("button", { name: "Aprovar 1 cliente" }),
+    ).toBeEnabled();
+    // Vale para uma volta só: a próxima visita começa do zero.
+    expect(readCallDraft()).toBeNull();
+  });
+
+  // Revisão de 2026-12-25: a tela culpava o limite do dia e não dava saída.
+  test("sem dia de envio antes da data, o aviso diz isso e leva ao ajuste", async () => {
+    const user = userEvent.setup();
+    plan.mockResolvedValue({
+      dailyLimit: 10,
+      total: 2,
+      notFitting: ["adri", "bia"],
+      minimumDailyLimit: null,
+      lastPlannedDate: "2026-10-27",
+    });
+    renderScreen();
+    await openReview(user);
+    await user.click(
+      screen.getByRole("button", { name: "Aprovar 2 clientes" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        "2 clientes não cabem antes da data delas: não há dia e horário de envio suficientes até lá. As mensagens saem seg a sáb, das 9h às 19h.",
+      ),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("link", { name: "Ajustar dias e horário" }),
+    ).toHaveAttribute("href", "/retorno/configuracoes");
+  });
+
+  // Revisão de 2026-12-25: sem a configuração, a prévia mostrava o texto padrão
+  // no lugar do texto dela e "Editar mensagem" não fazia nada.
+  test("sem a configuração, a lista não segue adiante", async () => {
+    const user = userEvent.setup();
+    settingsRead.mockRejectedValueOnce(new Error("offline"));
+    renderScreen();
+    await next(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Tentar novamente" }),
+    );
+    expect(await screen.findByText("Adriana Souza")).toBeVisible();
+  });
+
   test("lista vazia e erro com tentar de novo", async () => {
     const user = userEvent.setup();
     candidates.mockRejectedValueOnce(new Error("offline"));
@@ -629,6 +693,18 @@ describe("Retorno de clientes › lista paginada (D-212)", () => {
 });
 
 describe("Retorno de clientes › Resgate", () => {
+  // Revisão de 2026-12-25: com um número próprio, nenhum botão ficava marcado.
+  test("os dias próprios da configuração aparecem entre as opções", async () => {
+    const user = userEvent.setup();
+    settingsRead.mockResolvedValue({ ...SETTINGS, winbackDays: 40 });
+    renderScreen();
+    await user.click(await screen.findByRole("radio", { name: /Resgate/u }));
+    const own = await screen.findByRole("button", { name: "40 dias" });
+    expect(own).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "90 dias" }));
+    expect(own).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("pede pelos dias da configuração e mostra o incentivo na mensagem", async () => {
     const user = userEvent.setup();
     renderScreen();
@@ -656,6 +732,26 @@ describe("Retorno de clientes › Resgate", () => {
 });
 
 describe("Perfil › mensagens de retorno", () => {
+  // Revisão de 2026-12-25: com erro, o cartão sumia sem dizer nada.
+  test("falha na leitura aparece e dá para tentar de novo", async () => {
+    const user = userEvent.setup();
+    customerStatus.mockRejectedValueOnce(new Error("500")).mockResolvedValue({
+      blocked: false,
+      blockedUntil: null,
+      customerId: "c1",
+      lastMessageAt: null,
+      reason: null,
+    });
+    render(<CustomerReturnMessages customerId="c1" />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Tentar de novo" }),
+    );
+    expect(
+      await screen.findByText("Pode receber convites de retorno."),
+    ).toBeVisible();
+  });
+
   test("quem pediu para parar só volta a receber quando a profissional libera", async () => {
     const user = userEvent.setup();
     customerStatus.mockResolvedValue({

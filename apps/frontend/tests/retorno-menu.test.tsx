@@ -310,6 +310,37 @@ describe("D-210: a situação de cada cliente", () => {
     ).toBe("Sai no próximo horário de envio");
   });
 
+  // Revisão de 2026-12-25: a última mensagem encerra a aprovação, e o lembrete
+  // saía três dias depois sem a tela ter avisado.
+  test("aprovação concluída ainda avisa o lembrete; pausada, não", () => {
+    const sent = target({
+      outcome: "AWAITING",
+      state: "SENT",
+      sentAt: `${TODAY}T15:00:00.000Z`,
+    });
+    const reminder = `lembrete em ${plus(3).slice(8, 10)}/${plus(3).slice(5, 7)} se não responder`;
+    expect(timelineLabel(sent, "DONE", TODAY)).toContain(reminder);
+    expect(timelineLabel(sent, "PAUSED", TODAY)).not.toContain("lembrete");
+  });
+
+  // Revisão de 2026-12-25: "depois cancelou · R$ 80,00" parecia valor ganho.
+  test("horário cancelado conta o que houve, sem valor", () => {
+    const label = timelineLabel(
+      target({
+        outcome: "REPLIED",
+        state: "BOOKED",
+        appointment: {
+          startAt: `${plus(3)}T18:00:00.000Z`,
+          status: "CANCELLED",
+          value: 80,
+        },
+      }),
+      "DONE",
+      TODAY,
+    );
+    expect(label).toMatch(/^Marcou para .* · depois cancelou$/u);
+  });
+
   test("quem não respondeu nem ao lembrete, quem recusou e quem nem recebeu", () => {
     expect(
       timelineLabel(

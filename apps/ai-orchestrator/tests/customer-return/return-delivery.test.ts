@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AppError } from "../../src/lib/errors.js";
-import {
-  returnDestinationDigits,
-  ReturnDeliveryService,
-} from "../../src/modules/customer-return/ReturnDeliveryService.js";
-import { reconcileReturnReplies } from "../../src/modules/customer-return/ReturnDeliveryWorker.js";
 import type {
   ClaimedReturnTarget,
   ReturnFacts,
   SettleReturnTargetInput,
 } from "../../src/modules/customer-return/return-types.js";
+import {
+  ReturnDeliveryService,
+  returnDestinationDigits,
+} from "../../src/modules/customer-return/ReturnDeliveryService.js";
+import { reconcileReturnReplies } from "../../src/modules/customer-return/ReturnDeliveryWorker.js";
 import type { SessionSnapshot } from "../../src/modules/session/SessionService.js";
 
 /**
@@ -89,6 +89,8 @@ interface HarnessOptions {
   existingConversations?: string[];
   seedMessages?: StoredMessage[];
   replyAllowList?: string;
+  /** O que o provedor diz da sessao do WhatsApp; ausente, nao e perguntado. */
+  loggedIn?: boolean | null;
   /** Como as mensagens saem (D-208). Nesta suite, uma so, salvo pedido. */
   messageDelivery?: "PARTS" | "SINGLE";
   send?: (input: {
@@ -262,6 +264,9 @@ function harness(options: HarnessOptions = {}) {
     providerFactory: ({ sandbox }) => ({
       sendText: async (input) =>
         (await sandbox.intercept(input)) ?? ((await sendText(input)) as never),
+      ...(options.loggedIn === undefined
+        ? {}
+        : { isLoggedIn: async () => options.loggedIn ?? null }),
     }),
     replyAllowList: options.replyAllowList ?? "",
     progress: {
@@ -346,6 +351,21 @@ describe("entrega da mensagem de retorno", () => {
       expect(world.messages).toHaveLength(0);
       expect(world.settled[0]).toMatchObject({ outcome: "DEFERRED" });
     }
+  });
+
+  // Revisão de 2026-12-25: com o WhatsApp desconectado o vínculo segue ACTIVE,
+  // e cada minuto uma cliente virava "A mensagem não saiu", sem nova tentativa.
+  it("WhatsApp sem sessão (ou sem resposta de estado): volta para a fila, sem gravar saída", async () => {
+    for (const loggedIn of [false, null]) {
+      const world = harness({ loggedIn });
+      const outcome = await world.service.deliver(target());
+      expect(outcome).toMatchObject({ outcome: "DEFERRED", reason: null });
+      expect(world.sendText).not.toHaveBeenCalled();
+      expect(world.messages).toHaveLength(0);
+      expect(world.settled[0]).toMatchObject({ outcome: "DEFERRED" });
+    }
+    const online = harness({ loggedIn: true });
+    expect((await online.service.deliver(target())).outcome).toBe("SENT");
   });
 
   it("contato ignorado, conversa pessoal e número fora da lista local: pula com motivo", async () => {

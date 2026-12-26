@@ -563,4 +563,192 @@ describeWithDatabase("customer return against PostgreSQL", () => {
     });
     expect(conflict.statusCode).toBe(409);
   });
+
+  // --- Revisão da área logada de 2026-12-25 ---------------------------------
+
+  async function call(
+    method: "GET" | "POST" | "PATCH",
+    path: string,
+    payload?: object,
+  ) {
+    const response = await app.inject({
+      method,
+      url: `/internal/customer-return${path}`,
+      headers: headers(),
+      ...(payload ? { payload } : {}),
+    });
+    expect(response.statusCode, response.body).toBeLessThan(300);
+    return response.json().data;
+  }
+
+  /** Janela o dia todo e uma aprovação com todas as clientes. */
+  async function approve(customerIds: string[]) {
+    await call("PATCH", "/settings", {
+      windowDays: [0, 1, 2, 3, 4, 5, 6],
+      windowStart: "00:00",
+      windowEnd: "24:00",
+    });
+    return call("POST", "/campaigns", {
+      kind: "RENEWAL",
+      week: "next",
+      customerIds,
+    });
+  }
+
+  async function sendNext(outcome: "SENT" | "FAILED" = "SENT") {
+    const [target] = (await claimDueReturnTargets(prisma, {})).claimed;
+    await settleReturnTarget(prisma, {
+      tenantId: tenant,
+      targetId: target.id,
+      leaseToken: target.leaseToken,
+      outcome,
+      reason: outcome === "FAILED" ? "TRANSPORT_UNKNOWN" : null,
+      messageBody: outcome === "SENT" ? "Oi!" : null,
+    });
+  }
+
+  async function book(
+    customerId: string,
+    serviceId: string,
+    startAt: Date,
+    price = 120,
+  ): Promise<string> {
+    return prisma.$transaction(async (transaction) => {
+      const appointment = await transaction.appointment.create({
+        data: {
+          tenantId: tenant,
+          customerId,
+          source: "USER",
+          startAt,
+          endAt: new Date(startAt.getTime() + 60 * 60_000),
+          status: "CONFIRMED",
+          statusRaw: "CONFIRMED",
+          createdBy: "owner-1",
+          // Marcado depois da mensagem com folga: `sentAt` vem do relógio do
+          // banco, que pode estar um milissegundo à frente do Node.
+          createdAt: new Date(Date.now() + 1_000),
+        },
+      });
+      await transaction.appointmentItem.create({
+        data: {
+          tenantId: tenant,
+          appointmentId: appointment.id,
+          serviceId,
+          serviceNameSnapshot: "Manutenção 5D",
+          durationMinutesSnapshot: 60,
+          priceTypeSnapshot: "FIXED",
+          priceSnapshot: price,
+        },
+      });
+      return appointment.id;
+    });
+  }
+
+  it("horário cancelado não é cliente que voltou, e o remarcado entra no valor", async () => {
+    const { serviceId } = await seed();
+    const ana = await customerWithVisit("Ana", serviceId);
+    await approve([ana]);
+    await sendNext();
+    const first = await book(
+      ana,
+      serviceId,
+      localDateTimeToInstant(addDays(today(), 1), "10:00", timeZone),
+    );
+    expect(await call("GET", "/overview")).toMatchObject({
+      customersBack: 1,
+      totals: { booked: 1, expectedRevenue: 120 },
+    });
+
+    await prisma.appointment.update({
+      where: { id: first },
+      data: { status: "CANCELLED" },
+    });
+    expect(await call("GET", "/overview")).toMatchObject({
+      customersBack: 0,
+      totals: { booked: 0, expectedRevenue: 0 },
+    });
+
+    await book(
+      ana,
+      serviceId,
+      localDateTimeToInstant(addDays(today(), 2), "15:00", timeZone),
+      150,
+    );
+    expect(await call("GET", "/overview")).toMatchObject({
+      customersBack: 1,
+      totals: { booked: 1, expectedRevenue: 150 },
+    });
+  });
+
+  it("quem está sendo atendida agora não entra na lista nem recebe", async () => {
+    const { serviceId } = await seed();
+    const ana = await customerWithVisit("Ana", serviceId);
+    await approve([ana]);
+    await book(ana, serviceId, new Date(Date.now() - 20 * 60_000));
+
+    const list = await call("GET", "/candidates?kind=RENEWAL&week=next");
+    expect(list.candidates).toHaveLength(0);
+    expect(list.excluded.futureAppointment).toBe(1);
+    expect(await claimDueReturnTargets(prisma, {})).toMatchObject({
+      claimed: [],
+      skipped: 1,
+    });
+  });
+
+  it("serviço desativado não chama ninguém, nem quem já estava na fila", async () => {
+    const { serviceId } = await seed();
+    const ana = await customerWithVisit("Ana", serviceId);
+    const campaign = await approve([ana]);
+    await prisma.service.update({
+      where: { id: serviceId },
+      data: { active: false },
+    });
+
+    expect((await claimDueReturnTargets(prisma, {})).claimed).toHaveLength(0);
+    const detail = await call("GET", `/campaigns/${campaign.id}`);
+    expect(detail.targets[0]).toMatchObject({
+      outcome: "NOT_SENT",
+      reason: "SERVICE_INACTIVE",
+    });
+    const list = await call("GET", "/candidates?kind=RENEWAL&week=next");
+    expect(list.candidates).toHaveLength(0);
+  });
+
+  it("aprovação esvaziada enquanto pausada termina, sem soltar o lembrete pausado", async () => {
+    const { serviceId } = await seed();
+    const ana = await customerWithVisit("Ana", serviceId);
+    const bia = await customerWithVisit("Bia", serviceId);
+    const campaign = await approve([ana, bia]);
+    await sendNext();
+    await call("POST", `/campaigns/${campaign.id}/pause`, {});
+    const queued = (
+      await call("GET", `/campaigns/${campaign.id}`)
+    ).targets.find((item: { outcome: string }) => item.outcome === "QUEUED");
+
+    // Ainda há um lembrete a segurar: continua pausada até ela retomar.
+    const emptied = await call(
+      "POST",
+      `/campaigns/${campaign.id}/targets/${queued.id}/skip`,
+      {},
+    );
+    expect(emptied.state).toBe("PAUSED");
+    const resumed = await call("POST", `/campaigns/${campaign.id}/resume`, {});
+    expect(resumed.state).toBe("DONE");
+  });
+
+  it("falha sem resposta clara do canal segura a fila por 30 minutos", async () => {
+    const { serviceId } = await seed();
+    const ana = await customerWithVisit("Ana", serviceId);
+    const bia = await customerWithVisit("Bia", serviceId);
+    const campaign = await approve([ana, bia]);
+    await sendNext("FAILED");
+
+    expect((await claimDueReturnTargets(prisma, {})).claimed).toHaveLength(0);
+    const row = await prisma.returnCampaign.findUnique({
+      where: { id: campaign.id },
+    });
+    expect(row?.nextSendNotBefore?.getTime()).toBeGreaterThan(
+      Date.now() + 25 * 60_000,
+    );
+  });
 });

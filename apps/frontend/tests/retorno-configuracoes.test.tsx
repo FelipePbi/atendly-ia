@@ -97,6 +97,90 @@ describe("Retorno › Configurações", () => {
     expect(showToast).toHaveBeenCalledWith("Retorno de clientes salvo.");
   });
 
+  // --- Revisão da área logada de 2026-12-25 -------------------------------
+
+  // Apagar o 10 e digitar 5 virava 15, no limite que protege o número.
+  test("o limite aceita ser apagado e digitado de novo", async () => {
+    const user = userEvent.setup();
+    render(<ReturnSettingsSection tone="BALANCED" />);
+    const limit = await screen.findByLabelText("Mensagens por dia");
+    await user.clear(limit);
+    await user.type(limit, "5");
+    expect(limit).toHaveValue(5);
+    await user.clear(limit);
+    await user.type(limit, "99");
+    await user.tab();
+    expect(limit).toHaveValue(30);
+  });
+
+  // Salvar o texto recarregava o formulário inteiro por cima do que ela mudou.
+  test("salvar o texto da mensagem não apaga o que ainda não foi salvo", async () => {
+    const user = userEvent.setup();
+    render(<ReturnSettingsSection tone="BALANCED" />);
+    await screen.findByLabelText("Mensagens por dia");
+    await user.click(
+      screen.getByRole("button", { name: "Uma mensagem a mais por dia" }),
+    );
+    await user.type(screen.getByLabelText("Incentivo do Resgate"), "brinde");
+    await user.click(
+      screen.getByRole("button", { name: "Mensagem do Resgate" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByLabelText("Incentivo para quem volta"),
+    ).toHaveValue("brinde");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Mensagens por dia")).toHaveValue(11);
+    expect(screen.getByLabelText("Incentivo do Resgate")).toHaveValue("brinde");
+  });
+
+  // Aceito, {horarios} no Resgate fazia o envio usar o texto padrão, calado.
+  test("o Resgate recusa {horarios} e diz por quê", async () => {
+    const user = userEvent.setup();
+    render(<ReturnSettingsSection tone="BALANCED" />);
+    await screen.findByLabelText("Mensagens por dia");
+    await user.click(
+      screen.getByRole("button", { name: "Mensagem do Resgate" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const field = within(dialog).getByLabelText("Texto-base");
+    await user.clear(field);
+    await user.type(field, "Oi {{nome}! Tenho {{horarios}");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "O Resgate não leva {horarios}",
+    );
+    expect(
+      within(dialog).getByRole("button", { name: "Salvar" }),
+    ).toBeDisabled();
+  });
+
+  test("sair com mudança não salva avisa antes (vault, 838)", async () => {
+    const user = userEvent.setup();
+    render(<ReturnSettingsSection tone="BALANCED" />);
+    await screen.findByLabelText("Mensagens por dia");
+    await user.click(
+      screen.getByRole("button", { name: "Uma mensagem a mais por dia" }),
+    );
+    await user.click(screen.getByRole("link", { name: "Chamar clientes" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Sair sem salvar?" }),
+    ).toBeVisible();
+  });
+
+  test("erro ao carregar tem tentar novamente", async () => {
+    const user = userEvent.setup();
+    settingsRead.mockRejectedValueOnce(new Error("offline"));
+    render(<ReturnSettingsSection tone="BALANCED" />);
+    await user.click(
+      await screen.findByRole("button", { name: "Tentar novamente" }),
+    );
+    expect(await screen.findByLabelText("Mensagens por dia")).toHaveValue(10);
+  });
+
   test("sem dia de envio, não salva e diz o porquê", async () => {
     const user = userEvent.setup();
     settingsRead.mockResolvedValue({ ...SETTINGS, windowDays: [1] });

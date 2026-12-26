@@ -40,6 +40,7 @@ import { Dialog } from "@/shared/ui/Dialog";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
+import { clearCallDraft, readCallDraft, saveCallDraft } from "./callDraft";
 import {
   candidateDetail,
   countLabel,
@@ -169,15 +170,18 @@ function measuredPageSize(
  */
 export function ReturnCallScreen() {
   const router = useRouter();
-  const [step, setStep] = useState<Step>(1);
+  // De volta das configurações, a tela continua de onde ela parou.
+  const [draft] = useState(readCallDraft);
+  const restoredUnchecked = useRef(draft?.unchecked ?? null);
+  const [step, setStep] = useState<Step>(draft?.step ?? 1);
   const [tone, setTone] = useState<AiTone>("BALANCED");
   // Como a IA envia (D-208) e o nome do negócio, para a prévia e o celular.
   const [delivery, setDelivery] = useState<AiMessageDelivery>("PARTS");
   const [businessName, setBusinessName] = useState<string | null>(null);
   const [phoneFor, setPhoneFor] = useState<ReturnCandidate | null>(null);
-  const [kind, setKind] = useState<ReturnKind>("RENEWAL");
-  const [week, setWeek] = useState<Week>("this");
-  const [days, setDays] = useState<number | null>(null);
+  const [kind, setKind] = useState<ReturnKind>(draft?.kind ?? "RENEWAL");
+  const [week, setWeek] = useState<Week>(draft?.week ?? "this");
+  const [days, setDays] = useState<number | null>(draft?.days ?? null);
   const [settings, setSettings] = useState<ReturnSettings | null>(null);
   // Lista e erro guardados com o filtro a que pertencem: trocar de tipo ou
   // de período não mostra a lista anterior enquanto a nova não chega.
@@ -204,6 +208,8 @@ export function ReturnCallScreen() {
     passes: number;
   } | null>(null);
   const closeEditor = useCallback(() => setEditing(false), []);
+
+  useEffect(() => clearCallDraft(), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -244,7 +250,8 @@ export function ReturnCallScreen() {
         ? null
         : String(winbackDays);
   const listKey = `${kind}:${filter}:${reload}`;
-  const list = loaded?.key === listKey ? loaded.list : null;
+  // Sem a configuração não há prévia certa nem ritmo para revisar.
+  const list = settings && loaded?.key === listKey ? loaded.list : null;
   const error =
     (loaded?.key === listKey ? loaded.error : null) ?? settingsError;
   // A lista é lida já na primeira etapa: ao continuar, ela costuma estar
@@ -262,11 +269,14 @@ export function ReturnCallScreen() {
       )
       .then((value) => {
         setLoaded({ key, list: value, error: null });
-        setUnchecked(new Set());
+        setUnchecked(new Set(restoredUnchecked.current ?? []));
+        restoredUnchecked.current = null;
         setPage(0);
       })
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
+        // O erro e o "Tentar novamente" ficam na etapa da lista.
+        setStep((current) => (current > 2 ? 2 : current));
         setLoaded({
           key,
           list: null,
@@ -461,6 +471,9 @@ export function ReturnCallScreen() {
   );
   const closePhone = useCallback(() => setPhoneFor(null), []);
   const current = STEPS[step - 1];
+  // O ritmo se ajusta em outra tela: guarda o que já foi escolhido.
+  const keepDraft = () =>
+    saveCallDraft({ days, kind, step, unchecked: [...unchecked], week });
   const canContinue =
     step === 1 ? true : step === 2 ? selected.length > 0 : true;
 
@@ -518,6 +531,7 @@ export function ReturnCallScreen() {
 
         {step === 1 && (
           <KindStep
+            configuredDays={settings?.winbackDays ?? null}
             days={winbackDays}
             kind={kind}
             onDays={setDays}
@@ -685,6 +699,7 @@ export function ReturnCallScreen() {
                     <Link
                       className="return-inline-link"
                       href="/retorno/configuracoes"
+                      onClick={keepDraft}
                     >
                       Ajustar
                     </Link>
@@ -786,6 +801,7 @@ export function ReturnCallScreen() {
         {plan && (
           <NotFittingChoice
             busy={busy}
+            onAdjust={keepDraft}
             onCancel={() => setPlan(null)}
             onLeaveOut={() =>
               void approve(
@@ -802,6 +818,15 @@ export function ReturnCallScreen() {
               )
             }
             plan={plan}
+            window={
+              settings
+                ? windowLabel(
+                    settings.windowDays,
+                    settings.windowStart,
+                    settings.windowEnd,
+                  )
+                : null
+            }
           />
         )}
       </Dialog>
@@ -815,6 +840,7 @@ export function ReturnCallScreen() {
  * lista.
  */
 function KindStep({
+  configuredDays,
   days,
   kind,
   onDays,
@@ -822,6 +848,7 @@ function KindStep({
   onWeek,
   week,
 }: {
+  configuredDays: number | null;
   days: number | null;
   kind: ReturnKind;
   onDays: (value: number) => void;
@@ -831,6 +858,14 @@ function KindStep({
 }) {
   const name = useId();
   const explanationId = useId();
+  // O número próprio da configuração também é uma escolha: sem ele, nenhum
+  // botão ficava marcado e não havia como voltar a ele.
+  const dayOptions = [
+    ...new Set<number>([
+      ...RETURN_WINBACK_DAY_OPTIONS,
+      ...[configuredDays, days].filter((value) => value !== null),
+    ]),
+  ].sort((left, right) => left - right);
   return (
     <>
       <fieldset className="return-kinds">
@@ -947,7 +982,7 @@ function KindStep({
             Sem vir há
           </span>
           <div className="return-chips">
-            {RETURN_WINBACK_DAY_OPTIONS.map((value) => (
+            {dayOptions.map((value) => (
               <button
                 aria-pressed={days === value}
                 className={clsx("return-chip", days === value && "is-active")}
@@ -1062,26 +1097,41 @@ function CandidateRow({
 
 function NotFittingChoice({
   busy,
+  onAdjust,
   onCancel,
   onLeaveOut,
   onRaise,
   plan,
+  window,
 }: {
   busy: boolean;
+  onAdjust: () => void;
   onCancel: () => void;
   onLeaveOut: () => void;
   onRaise: (limit: number) => void;
   plan: ReturnPlan;
+  /** "seg a sáb, das 9h às 19h". */
+  window: string | null;
 }) {
   const count = plan.notFitting.length;
+  const raisable = plan.minimumDailyLimit !== null;
+  const who = countLabel(count, "cliente não cabe", "clientes não cabem");
   return (
     <div className="return-fit">
-      <p>
-        {countLabel(count, "cliente não cabe", "clientes não cabem")} no limite
-        de {plan.dailyLimit} por dia antes da data{" "}
-        {count === 1 ? "dela" : "delas"}. Ninguém recebe no próprio dia do
-        vencimento.
-      </p>
+      {raisable ? (
+        <p>
+          {who} no limite de {plan.dailyLimit} por dia antes da data{" "}
+          {count === 1 ? "dela" : "delas"}. Ninguém recebe no próprio dia do
+          vencimento.
+        </p>
+      ) : (
+        // Nem o maior limite resolve: o que falta é dia ou horário de envio.
+        <p>
+          {who} antes da data {count === 1 ? "dela" : "delas"}: não há dia e
+          horário de envio suficientes até lá
+          {window ? `. As mensagens saem ${window}` : ""}.
+        </p>
+      )}
       <div className="return-fit-actions">
         {plan.minimumDailyLimit !== null && (
           <button
@@ -1092,6 +1142,15 @@ function NotFittingChoice({
           >
             Aumentar para {plan.minimumDailyLimit} por dia
           </button>
+        )}
+        {!raisable && (
+          <Link
+            className="btn btn-primary"
+            href="/retorno/configuracoes"
+            onClick={onAdjust}
+          >
+            Ajustar dias e horário
+          </Link>
         )}
         {count < plan.total && (
           <button

@@ -8652,3 +8652,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Aberto:** quando a IA está ligada e não confirma, a faixa diz "IA indisponível" e o cartão, "IA em ativação". A proposta é "IA com instabilidade" nos dois; fica para o dono.
 
 **Prova:** `notificacoes-revisao.test.tsx`, `notificacoes-textos.test.ts`, `whatsapp-live-connection.test.ts`, `awaiting-human.routes.test.ts` e `goal022-notification-rules.test.ts`.
+
+## D-226 — Retorno de clientes: o que segura o envio e o que conta como volta
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Complementa a D-206 e a D-210.
+
+**Contexto:** com o WhatsApp fora do ar, o envio marcava uma cliente por minuto como falha definitiva até esvaziar a lista. Horário cancelado contava como "voltou", e quem trocava de dia sumia do valor trazido. A Renovação chamava para serviço desativado, e quem estava sendo atendida naquele momento era chamada de volta.
+
+**Decisão:**
+
+1. Antes de gravar a saída, o provedor é perguntado se a sessão está de pé. Sem sessão ou sem resposta, a cliente volta para a fila e o negócio espera 30 minutos. Erro sem resposta clara no envio também segura a fila por 30 minutos, e a cliente que falhou não é reenviada.
+2. Horário confirmado que não terminou há mais de um dia conta como marcado.
+3. Serviço desativado não motiva convite; quem já estava na fila sai com `SERVICE_INACTIVE`.
+4. Horário cancelado não conta como volta: vale o próximo não cancelado; sem nenhum, a situação é `REPLIED`.
+5. Aprovação pausada e sem fila só encerra sozinha se não houver lembrete a segurar.
+6. `{horarios}` é recusado no texto do Resgate, que não tem horários a oferecer.
+
+**Aberto, para o dono:** parar os lembretes de uma aprovação já concluída; se falta conta como volta (hoje conta); se o mesmo horário pode ser oferecido a mais de uma cliente (hoje pode); e se quem veio há dois dias por outro serviço aparece como vencida no antigo (hoje aparece).
+
+**Prova:** `customer-return.integration.test.ts`, `customer-return-rules.test.ts`, `customer-return-outcome.test.ts`, `return-delivery.test.ts` e as suítes `retorno-*`.

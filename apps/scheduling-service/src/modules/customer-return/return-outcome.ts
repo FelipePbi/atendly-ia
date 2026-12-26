@@ -31,6 +31,8 @@ const FOLLOW_UP_AFTER_DONE_DAYS = 14;
 
 export interface OutcomeTarget {
   state: string;
+  /** Situacao do atendimento ligado ao envio; ausente sem atendimento. */
+  appointmentStatus?: string | null;
   reason: string | null;
   sentAt: Date | null;
   followUpState: string | null;
@@ -94,7 +96,9 @@ export function returnOutcome(
     case "REPLIED":
       return "REPLIED";
     case "BOOKED":
-      return "BOOKED";
+      // Horario desfeito nao e volta: ela respondeu, mas nada ficou de pe na
+      // agenda (revisao de 2026-12-25).
+      return target.appointmentStatus === "CANCELLED" ? "REPLIED" : "BOOKED";
     case "DECLINED":
       return target.reason === "STOPPED" ? "STOPPED" : "DECLINED";
     case "SKIPPED":

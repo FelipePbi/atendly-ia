@@ -43,7 +43,9 @@ import type {
  *
  * - IA desligada ou canal fora do ar: **adiada** (volta para a fila; o
  *   negocio tenta de novo em 30 minutos). Mensagem de retorno sem a IA para
- *   conduzir a resposta e pior do que mensagem nenhuma;
+ *   conduzir a resposta e pior do que mensagem nenhuma. O vinculo continua
+ *   `ACTIVE` quando o WhatsApp cai, entao a sessao e perguntada ao provedor
+ *   antes de gravar a saida (revisao de 2026-12-25);
  * - numero fora da lista de validacao local (`AI_REPLY_ONLY_PHONES`),
  *   contato ignorado ou conversa pessoal: **pulada**, com motivo;
  * - lembrete unico depois de a cliente ja ter respondido: **pulado**;
@@ -58,6 +60,13 @@ import type {
 
 const EVOLUTION_PROVIDER = "EVOLUTION_GO" as const;
 const MIN_CONTACT_DIGITS = 10;
+
+/** O provedor do negocio, que tambem sabe dizer se a sessao esta de pe. */
+export type ReturnProviderFactory = (
+  input: Parameters<NotificationProviderFactory>[0],
+) => ReturnType<NotificationProviderFactory> & {
+  isLoggedIn?(): Promise<boolean | null>;
+};
 
 export interface ReturnSettlementPort {
   settleReturnTarget(input: SettleReturnTargetInput): Promise<void>;
@@ -83,7 +92,7 @@ export interface ReturnDeliveryDeps {
   progress?: MessagePartProgressPort;
   /** Espera entre partes; trocavel so em teste. */
   sleep?: (ms: number) => Promise<void>;
-  providerFactory?: NotificationProviderFactory;
+  providerFactory?: ReturnProviderFactory;
   logger?: DiagnosticLogger;
   /** Lista de validacao local; so o teste troca. */
   replyAllowList?: string;
@@ -109,7 +118,7 @@ export function returnDestinationDigits(phone: string): string {
   return digits;
 }
 
-const defaultProviderFactory: NotificationProviderFactory = (input) =>
+const defaultProviderFactory: ReturnProviderFactory = (input) =>
   new EvolutionProvider(
     input.logger,
     input.credential,
@@ -128,7 +137,7 @@ export class ReturnDeliveryService {
   private readonly outbox: Pick<OutboxStore, "markSent" | "markUndelivered">;
   private readonly progress?: MessagePartProgressPort;
   private readonly sleep?: (ms: number) => Promise<void>;
-  private readonly providerFactory: NotificationProviderFactory;
+  private readonly providerFactory: ReturnProviderFactory;
   private readonly logger: DiagnosticLogger;
   private readonly replyAllowList?: string;
 
@@ -254,6 +263,23 @@ export class ReturnDeliveryService {
       };
     }
 
+    const provider = this.providerFactory({
+      credential: channel.credential,
+      externalInstanceId: channel.externalInstanceId,
+      logger: this.logger,
+      // Sandbox do negocio (D-199): suprimida, a saida conta como enviada.
+      sandbox: tenantSandboxGate({
+        prisma: this.prisma,
+        tenantId: target.tenantId,
+        logger: this.logger,
+      }),
+    });
+    // Sem sessao, ou sem conseguir saber, nada foi gravado nem enviado: a
+    // cliente volta para a fila em vez de virar falha definitiva.
+    if (provider.isLoggedIn && (await provider.isLoggedIn()) !== true) {
+      return { ...base, outcome: "DEFERRED", reason: null };
+    }
+
     // Em partes ou numa mensagem so, conforme o negocio (D-208).
     const delivery = aiSettings.messageDelivery ?? "PARTS";
     const layout = composedMessageLayout(delivery);
@@ -305,17 +331,6 @@ export class ReturnDeliveryService {
     }
 
     try {
-      const provider = this.providerFactory({
-        credential: channel.credential,
-        externalInstanceId: channel.externalInstanceId,
-        logger: this.logger,
-        // Sandbox do negocio (D-199): suprimida, a saida conta como enviada.
-        sandbox: tenantSandboxGate({
-          prisma: this.prisma,
-          tenantId: target.tenantId,
-          logger: this.logger,
-        }),
-      });
       // Cada parte passa pelo sandbox e sai com `<correlationId>-p<n>`; o
       // convite e a liquidacao acontecem uma vez, depois da ultima parte.
       const sent = await dispatchMessage(

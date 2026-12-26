@@ -29,8 +29,9 @@ Nos dois casos a profissional escolhe para quem a mensagem vai e aprova. A parti
   - O prazo de volta é o `recurrenceIntervalDays` do serviço, a "Recorrência" que o editor de serviço já tem.
   - Sem prazo no serviço, vale a média da cliente (`averageIntervalDays`), se ela tiver pelo menos dois atendimentos concluídos.
   - Sem nenhum dos dois, a cliente não entra.
+  - Serviço desativado conta como sem prazo e nunca é o serviço do convite.
 - A data esperada cai **nesta semana**, de segunda a domingo, contada a partir de hoje. A tela também deixa escolher "próxima semana". Quem venceu de segunda até ontem aparece como "venceu há N dias".
-- A cliente **não tem nenhum agendamento futuro** (confirmado ou aguardando).
+- A cliente **não tem nenhum agendamento futuro** (confirmado ou aguardando), nem está sendo atendida agora.
 
 ### Quem nunca entra
 
@@ -65,7 +66,8 @@ Uma rodada é uma fila com regras de ritmo:
 
 - **Ordem:** quem vence antes recebe antes.
 - **Não cabe no prazo:** se a cliente não couber até 2 dias antes da data dela (por exemplo, vence na segunda e a rodada só chega nela na segunda), a tela avisa já na aprovação ("3 clientes não cabem no limite de 10 por dia antes da data delas") e oferece aumentar o limite do dia ou deixar essas de fora. Ninguém recebe no próprio dia do vencimento nem depois dele, a não ser que a data já tenha passado (ou seja hoje) quando a rodada foi aprovada. Aprovada depois do prazo de 2 dias, vale o último dia antes da data.
-- **Antes de cada envio** as regras são conferidas de novo. Se a cliente marcou nesse meio-tempo, foi desativada ou pediu para não receber, ela sai da rodada sem mensagem.
+- **Antes de cada envio** as regras são conferidas de novo. Se a cliente marcou nesse meio-tempo, foi desativada ou pediu para não receber, ou se o serviço do convite foi desativado, ela sai da rodada sem mensagem.
+- **WhatsApp ou IA fora do ar:** ninguém sai da fila; a Avenly tenta de novo em 30 minutos.
 - A profissional acompanha a rodada (enviadas, na fila, respondidas, agendadas) e pode pausar ou cancelar o que falta.
 
 ### Mensagem
@@ -129,7 +131,7 @@ Vale para as duas rotinas e para toda vez que a IA oferece horário a uma client
 
 ## 5. Medição
 
-Situação de cada cliente na aprovação ([[../../migration/DECISIONS#D-210|D-210]]), decidida pelo servidor: na fila, aguardando resposta, respondeu, agendou, **sem resposta** (3 dias depois do lembrete; sem lembrete possível, 3 dias depois do envio; com lembrete pendente, no máximo 7), recusou, pediu para parar, não enviada (com o motivo) ou falhou. As situações não se sobrepõem.
+Situação de cada cliente na aprovação ([[../../migration/DECISIONS#D-210|D-210]]), decidida pelo servidor: na fila, aguardando resposta, respondeu, agendou, **sem resposta** (3 dias depois do lembrete; sem lembrete possível, 3 dias depois do envio; com lembrete pendente, no máximo 7), recusou, pediu para parar, não enviada (com o motivo) ou falhou. As situações não se sobrepõem. Horário cancelado não conta como "agendou": vale o próximo que ela marcar; sem nenhum, ela fica em "respondeu", com "depois cancelou".
 
 Cada envio registra:
 - quando foi enviado;

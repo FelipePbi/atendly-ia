@@ -188,7 +188,7 @@ export function slotsPhrase(
   return `${phrases.slice(0, -1).join(", ")} ou ${phrases.at(-1)}`;
 }
 
-function firstName(name: string | null): string | null {
+export function firstName(name: string | null): string | null {
   const first = name?.trim().split(/\s+/u)[0];
   return first && first.length > 0 ? first : null;
 }

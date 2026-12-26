@@ -69,6 +69,7 @@ export const RETURN_SKIP_REASONS = [
   "NOT_ALLOWED_LOCALLY",
   "INVALID_PHONE",
   "REPLIED",
+  "SERVICE_INACTIVE",
 ] as const;
 export type ReturnSkipReason = (typeof RETURN_SKIP_REASONS)[number];
 export const RETURN_FAIL_REASONS = [
@@ -349,6 +350,18 @@ export interface CustomerReturnStatus {
   lastMessageAt: string | null;
 }
 
+/**
+ * Horario que ainda segura a cliente: confirmado e por vir, em andamento ou
+ * terminado ha pouco sem conclusao. So "comeca depois de agora" chamava de
+ * volta quem estava sendo atendida naquele momento (revisao de 2026-12-25).
+ */
+export function openAppointmentWhere(now: Date) {
+  return {
+    status: "CONFIRMED",
+    endAt: { gt: new Date(now.getTime() - 86_400_000) },
+  };
+}
+
 const LIVE_CAMPAIGN_STATES = ["ACTIVE", "PAUSED"] as const;
 const PENDING_TARGET_STATES = ["QUEUED", "CLAIMED"] as const;
 
@@ -513,11 +526,7 @@ export class CustomerReturnService {
           orderBy: { startAt: "asc" },
         }),
         database.appointment.findMany({
-          where: {
-            tenantId: this.tenantId,
-            status: "CONFIRMED",
-            startAt: { gt: now },
-          },
+          where: { tenantId: this.tenantId, ...openAppointmentWhere(now) },
           select: { customerId: true },
         }),
         database.returnCampaignTarget.groupBy({
@@ -535,7 +544,12 @@ export class CustomerReturnService {
         }),
         database.service.findMany({
           where: { tenantId: this.tenantId },
-          select: { id: true, name: true, recurrenceIntervalDays: true },
+          select: {
+            id: true,
+            name: true,
+            recurrenceIntervalDays: true,
+            active: true,
+          },
         }),
       ]);
 
@@ -800,21 +814,40 @@ export class CustomerReturnService {
    * depois do envio (e para depois dele), em ate 30 dias, liga o envio ao
    * agendamento. Lido aqui,
    * e nao no caminho de escrita da agenda, para que nenhuma mutacao de
-   * atendimento dependa do retorno.
+   * atendimento dependa do retorno. Ligado a um horario que foi cancelado, o
+   * envio passa para o proximo nao cancelado: sem isso, quem trocava de dia
+   * sumia do valor que o retorno trouxe (revisao de 2026-12-25).
    */
   async reconcileBookings(database: Database = this.prisma): Promise<number> {
     const now = await databaseNow(database);
-    const open = await database.returnCampaignTarget.findMany({
+    const recent = await database.returnCampaignTarget.findMany({
       where: {
         tenantId: this.tenantId,
-        state: { in: ["SENT", "REPLIED"] },
-        appointmentId: null,
+        state: { in: ["SENT", "REPLIED", "BOOKED"] },
         sentAt: { gte: new Date(now.getTime() - 30 * 86_400_000) },
       },
-      select: { id: true, customerId: true, sentAt: true },
+      select: {
+        id: true,
+        customerId: true,
+        sentAt: true,
+        appointmentId: true,
+      },
     });
+    const undone = new Set(
+      (
+        await database.appointment.findMany({
+          where: {
+            tenantId: this.tenantId,
+            id: { in: recent.flatMap((target) => target.appointmentId ?? []) },
+            status: "CANCELLED",
+          },
+          select: { id: true },
+        })
+      ).map((appointment) => appointment.id),
+    );
     let linked = 0;
-    for (const target of open) {
+    for (const target of recent) {
+      if (target.appointmentId && !undone.has(target.appointmentId)) continue;
       const appointment = await database.appointment.findFirst({
         where: {
           tenantId: this.tenantId,
@@ -833,7 +866,8 @@ export class CustomerReturnService {
         where: {
           tenantId: this.tenantId,
           id: target.id,
-          state: { in: ["SENT", "REPLIED"] },
+          appointmentId: target.appointmentId,
+          state: { in: ["SENT", "REPLIED", "BOOKED"] },
         },
         data: {
           state: "BOOKED",
@@ -902,7 +936,16 @@ export class CustomerReturnService {
         followUpSentAt: iso(target.followUpSentAt),
         offeredSlots: parseSlots(target.offeredSlots),
         messageBody: target.messageBody,
-        outcome: returnOutcome(target, campaign, now),
+        outcome: returnOutcome(
+          {
+            ...target,
+            appointmentStatus: target.appointmentId
+              ? appointments.get(target.appointmentId)?.status
+              : null,
+          },
+          campaign,
+          now,
+        ),
         appointment: appointmentView(
           target.appointmentId ? appointments.get(target.appointmentId) : null,
         ),
@@ -1057,7 +1100,14 @@ export class CustomerReturnService {
     for (const row of rows) {
       const campaign = byId.get(row.campaignId);
       if (!campaign) continue;
-      const outcome = returnOutcome(row, campaign, now);
+      const appointment = row.appointmentId
+        ? appointments.get(row.appointmentId)
+        : undefined;
+      const outcome = returnOutcome(
+        { ...row, appointmentStatus: appointment?.status },
+        campaign,
+        now,
+      );
       targets.push({
         id: row.id,
         campaignId: row.campaignId,
@@ -1079,9 +1129,6 @@ export class CustomerReturnService {
       if (outcome === "FAILED") item.failed += 1;
       if (outcome === "AWAITING") item.awaiting += 1;
       if (outcome === "NO_REPLY") item.noReply += 1;
-      const appointment = row.appointmentId
-        ? appointments.get(row.appointmentId)
-        : undefined;
       if (appointment?.status === "COMPLETED") {
         item.revenue += (appointment.valueCents ?? 0) / 100;
       } else if (
@@ -1169,6 +1216,9 @@ export class CustomerReturnService {
           where: { id },
           data: { state: "ACTIVE", pausedAt: null },
         });
+        // Esvaziada enquanto pausada: retomar encerra, em vez de ficar
+        // "enviando" para sempre (revisao de 2026-12-25).
+        await completeIfDrained(transaction, this.tenantId, id, now);
       } else {
         await transaction.returnCampaign.update({
           where: { id },
@@ -1518,7 +1568,11 @@ export function parseSlots(
   );
 }
 
-/** Rodada ativa sem ninguem na fila vira `DONE`. */
+/**
+ * Rodada sem ninguem na fila vira `DONE`. Pausada, so quando tambem nao ha
+ * lembrete a segurar: encerrada, ela voltaria a mandar o lembrete que a
+ * profissional pausou.
+ */
 export async function completeIfDrained(
   database: Database,
   tenantId: string,
@@ -1533,8 +1587,21 @@ export async function completeIfDrained(
     },
   });
   if (pending > 0) return;
+  const reminders = await database.returnCampaignTarget.count({
+    where: {
+      tenantId,
+      campaignId,
+      state: "SENT",
+      repliedAt: null,
+      followUpState: null,
+    },
+  });
   await database.returnCampaign.updateMany({
-    where: { tenantId, id: campaignId, state: "ACTIVE" },
+    where: {
+      tenantId,
+      id: campaignId,
+      state: { in: reminders > 0 ? ["ACTIVE"] : ["ACTIVE", "PAUSED"] },
+    },
     data: { state: "DONE", completedAt: now },
   });
 }

@@ -131,8 +131,10 @@ describe("frases da lista", () => {
         ignored: 0,
         personal: 1,
       }),
+      // Inclui quem a própria profissional bloqueou, que não pediu nada
+      // (revisão de 2026-12-25).
     ).toBe(
-      "Ficaram de fora: 1 já tem horário marcado, 2 pediram para não receber, 1 é conversa pessoal.",
+      "Ficaram de fora: 1 já tem horário marcado, 2 não recebem convites, 1 é conversa pessoal.",
     );
     expect(windowLabel([1, 2, 3, 4, 5, 6], "09:00", "19:00")).toBe(
       "seg a sáb, das 9h às 19h",

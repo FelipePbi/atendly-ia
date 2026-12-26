@@ -147,6 +147,8 @@ export interface ReturnServiceInfo {
   id: string;
   name: string;
   recurrenceIntervalDays: number | null;
+  /** Servico desativado nao motiva convite (revisao de 2026-12-25). */
+  active: boolean;
 }
 
 export type ReturnExclusion =
@@ -253,6 +255,7 @@ export function averageIntervalDays(visits: CompletedVisit[]): number | null {
  * data mais cedo entre as que caem na janela pedida. So quando nenhum servico
  * do historico tem prazo vale a media da propria cliente (dois ou mais
  * concluidos), a partir do ultimo atendimento. Sem nenhum dos dois, `null`.
+ * Servico desativado conta como sem prazo, e nunca e o servico do convite.
  */
 export function expectedReturn(
   visits: CompletedVisit[],
@@ -278,15 +281,16 @@ export function expectedReturn(
   let hasServiceInterval = false;
   let best: ReturnType<typeof expectedReturn> = null;
   for (const [serviceId, last] of lastByService) {
-    const interval = services.get(serviceId)?.recurrenceIntervalDays ?? null;
-    if (!interval || interval <= 0) continue;
+    const service = services.get(serviceId);
+    const interval = service?.recurrenceIntervalDays ?? null;
+    if (!service?.active || !interval || interval <= 0) continue;
     hasServiceInterval = true;
     const expectedDate = addDays(last.date, interval);
     if (expectedDate < window.start || expectedDate > window.end) continue;
     if (!best || expectedDate < (best.expectedDate as string)) {
       best = {
         serviceId,
-        serviceName: services.get(serviceId)?.name ?? last.name,
+        serviceName: service.name ?? last.name,
         expectedDate,
         intervalDays: interval,
         intervalSource: "SERVICE",
@@ -301,7 +305,8 @@ export function expectedReturn(
   const last = sorted[sorted.length - 1];
   const expectedDate = addDays(last.date, intervalDays);
   if (expectedDate < window.start || expectedDate > window.end) return null;
-  const main = last.services[0] ?? null;
+  const main =
+    last.services.find((item) => services.get(item.id)?.active) ?? null;
   return {
     serviceId: main?.id ?? null,
     serviceName: main ? (services.get(main.id)?.name ?? main.name) : null,
@@ -311,7 +316,7 @@ export function expectedReturn(
   };
 }
 
-/** O servico mais feito (empate: o mais recente), para o Resgate. */
+/** O servico ativo mais feito (empate: o mais recente), para o Resgate. */
 export function mostFrequentService(
   visits: CompletedVisit[],
   services: Map<string, ReturnServiceInfo>,
@@ -322,6 +327,7 @@ export function mostFrequentService(
   >();
   for (const visit of [...visits].sort(compareVisit)) {
     for (const item of visit.services) {
+      if (!services.get(item.id)?.active) continue;
       const current = counts.get(item.id);
       counts.set(item.id, {
         count: (current?.count ?? 0) + 1,

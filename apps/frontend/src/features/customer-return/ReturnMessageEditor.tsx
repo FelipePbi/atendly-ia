@@ -18,16 +18,23 @@ import { showToast } from "@/shared/ui/toastBus";
 
 import { defaultReturnTemplate } from "./returnMessage";
 
-export function returnMessageIssueCopy(issue: ReturnMessageIssue): string {
+export function returnMessageIssueCopy(
+  issue: ReturnMessageIssue,
+  kind: ReturnKind,
+): string {
   switch (issue.id) {
     case "TOO_LONG":
       return `O texto pode ter até ${RETURN_MESSAGE_MAX_LENGTH} caracteres.`;
     case "UNKNOWN_FIELD":
-      return `{${issue.field}} não é um campo conhecido. Use {nome}, {servico}, {quando}, {horarios} ou {incentivo}.`;
+      return `{${issue.field}} não é um campo conhecido. Use {nome}, {servico}, {quando}${kind === "RENEWAL" ? ", {horarios}" : ""} ou {incentivo}.`;
+    case "SLOTS_IN_WINBACK":
+      return "O Resgate não leva {horarios}: a IA oferece os horários quando a cliente responder.";
     case "WRITTEN_DATE":
       return "Escreva {quando} no lugar da data: cada cliente recebe a dela.";
     case "WRITTEN_TIME":
-      return "Escreva {horarios} no lugar do horário: os horários saem da sua agenda no envio.";
+      return kind === "RENEWAL"
+        ? "Escreva {horarios} no lugar do horário: os horários saem da sua agenda no envio."
+        : "Tire o horário do texto: a IA oferece os horários quando a cliente responder.";
   }
 }
 
@@ -72,7 +79,7 @@ export function ReturnMessageEditor({
 
   const trimmed = text.trim();
   const issue =
-    trimmed && trimmed !== fallback ? returnMessageIssue(trimmed) : null;
+    trimmed && trimmed !== fallback ? returnMessageIssue(trimmed, kind) : null;
 
   async function save() {
     if (issue) return;
@@ -161,7 +168,7 @@ export function ReturnMessageEditor({
           </small>
           {issue && (
             <small className="return-editor-issue" id={issueId} role="alert">
-              {returnMessageIssueCopy(issue)}
+              {returnMessageIssueCopy(issue, kind)}
             </small>
           )}
         </div>

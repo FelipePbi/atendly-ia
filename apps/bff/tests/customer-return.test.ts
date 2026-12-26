@@ -383,6 +383,21 @@ describe("D-206: aprovação e configuração", () => {
     expect(upstream).toHaveLength(0);
   });
 
+  // Revisão de 2026-12-25: aceito, o envio trocava o texto dela pelo padrão.
+  it("{horarios} no texto do Resgate é recusado; na Renovação, não", async () => {
+    const patch = (payload: object) =>
+      app.inject({
+        method: "PATCH",
+        url: "/v1/customer-return/settings",
+        payload,
+      });
+    const winback = await patch({ winbackMessage: "Oi {nome}! {horarios}" });
+    expect(winback.statusCode).toBe(400);
+    expect(upstream).toHaveLength(0);
+    await patch({ renewalMessage: "Oi {nome}! {horarios}" });
+    expect(upstream).toHaveLength(1);
+  });
+
   it("limite diário acima de 30 é recusado", async () => {
     const response = await app.inject({
       method: "PATCH",

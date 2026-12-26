@@ -14,8 +14,9 @@ import {
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { TimeField } from "@/shared/ui/pickers/PickerFields";
-import { Skeleton } from "@/shared/ui/States";
+import { Skeleton, StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
 import { windowLabel } from "./returnCopy";
@@ -34,6 +35,11 @@ const WEEKDAY_NAMES = [
 ];
 const LEAD_OPTIONS = [1, 2, 3, 4, 5];
 
+/** O seletor de hora vai até 23:59; o fim do dia gravado é 24:00. */
+function shownEnd(value: string): string {
+  return value === "24:00" ? "23:59" : value;
+}
+
 /**
  * Configuração do retorno de clientes (D-206, D-210): o ritmo dos envios (quantas
  * mensagens por dia, em que dias e horários), o prazo da Renovação, quantos
@@ -42,11 +48,17 @@ const LEAD_OPTIONS = [1, 2, 3, 4, 5];
  * regras do dia em que foi aprovada.
  */
 export function ReturnSettingsSection({
+  backHref = "/retorno",
   delivery = "PARTS",
+  onDirtyChange,
   tone,
 }: {
+  /** Para onde o aviso de "sair sem salvar" volta sem tela anterior. */
+  backHref?: string;
   /** Como a IA envia (D-208): o texto-base inicial e o aviso do editor. */
   delivery?: AiMessageDelivery;
+  /** Com mudança pendente, a tela desliga o voltar por arrasto. */
+  onDirtyChange?: (dirty: boolean) => void;
   tone: AiTone;
 }) {
   const limitId = useId();
@@ -59,7 +71,11 @@ export function ReturnSettingsSection({
   const incentiveId = useId();
   const [settings, setSettings] = useState<ReturnSettings | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [dailyLimit, setDailyLimit] = useState(10);
+  // O que está sendo digitado: corrigir a cada tecla fazia apagar o 10 e
+  // digitar 5 virar 15 (revisão de 2026-12-25).
+  const [limitText, setLimitText] = useState<string | null>(null);
   const [windowDays, setWindowDays] = useState<number[]>([]);
   const [windowStart, setWindowStart] = useState("09:00");
   const [windowEnd, setWindowEnd] = useState("19:00");
@@ -78,7 +94,7 @@ export function ReturnSettingsSection({
     setDailyLimit(value.dailyLimit);
     setWindowDays(value.windowDays);
     setWindowStart(value.windowStart);
-    setWindowEnd(value.windowEnd === "24:00" ? "23:59" : value.windowEnd);
+    setWindowEnd(shownEnd(value.windowEnd));
     setLeadDays(value.leadDays);
     setWinbackDays(value.winbackDays);
     setOtherDays(
@@ -99,7 +115,23 @@ export function ReturnSettingsSection({
         setFailed(true);
       });
     return () => controller.abort();
-  }, []);
+  }, [reload]);
+
+  const dirty =
+    settings !== null &&
+    (dailyLimit !== settings.dailyLimit ||
+      windowDays.join() !== settings.windowDays.join() ||
+      windowStart !== settings.windowStart ||
+      windowEnd !== shownEnd(settings.windowEnd) ||
+      leadDays !== settings.leadDays ||
+      winbackDays !== settings.winbackDays ||
+      incentive.trim() !== (settings.winbackIncentive ?? ""));
+  const { dialog: leaveDialog } = useLeaveGuard(
+    dirty,
+    backHref,
+    "O que você mudou no retorno vai ser perdido.",
+  );
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   if (!settings && !failed) {
     return (
@@ -111,10 +143,17 @@ export function ReturnSettingsSection({
   }
   if (!settings) {
     return (
-      <p className="settings-error" role="alert">
-        Não foi possível carregar o retorno de clientes. Tente de novo em
-        instantes.
-      </p>
+      <StatePanel
+        actionLabel="Tentar novamente"
+        description="Não foi possível carregar o retorno de clientes."
+        icon="alert"
+        onAction={() => {
+          setFailed(false);
+          setReload((value) => value + 1);
+        }}
+        title="Configurações indisponíveis"
+        tone="error"
+      />
     );
   }
 
@@ -175,7 +214,10 @@ export function ReturnSettingsSection({
               aria-label="Uma mensagem a menos por dia"
               className="return-stepper-button"
               disabled={dailyLimit <= 1}
-              onClick={() => setDailyLimit((value) => Math.max(1, value - 1))}
+              onClick={() => {
+                setLimitText(null);
+                setDailyLimit((value) => Math.max(1, value - 1));
+              }}
               type="button"
             >
               −
@@ -186,9 +228,11 @@ export function ReturnSettingsSection({
               inputMode="numeric"
               max={RETURN_DAILY_LIMIT_MAX}
               min={1}
+              onBlur={() => setLimitText(null)}
               onChange={(event) => {
                 const value = Number(event.target.value);
-                if (Number.isFinite(value)) {
+                setLimitText(event.target.value);
+                if (event.target.value && Number.isFinite(value)) {
                   setDailyLimit(
                     Math.min(
                       RETURN_DAILY_LIMIT_MAX,
@@ -198,17 +242,18 @@ export function ReturnSettingsSection({
                 }
               }}
               type="number"
-              value={dailyLimit}
+              value={limitText ?? dailyLimit}
             />
             <button
               aria-label="Uma mensagem a mais por dia"
               className="return-stepper-button"
               disabled={dailyLimit >= RETURN_DAILY_LIMIT_MAX}
-              onClick={() =>
+              onClick={() => {
+                setLimitText(null);
                 setDailyLimit((value) =>
                   Math.min(RETURN_DAILY_LIMIT_MAX, value + 1),
-                )
-              }
+                );
+              }}
               type="button"
             >
               +
@@ -365,7 +410,7 @@ export function ReturnSettingsSection({
                 min={14}
                 onChange={(event) => setWinbackDays(Number(event.target.value))}
                 type="number"
-                value={Number.isFinite(winbackDays) ? winbackDays : ""}
+                value={winbackDays || ""}
               />
             </div>
           )}
@@ -429,15 +474,24 @@ export function ReturnSettingsSection({
           kind={editing}
           onClose={closeEditor}
           onSaved={(saved) => {
-            apply(saved);
+            // Só o que o editor gravou: reaplicar tudo apagava o que ela tinha
+            // mudado aqui e ainda não salvo (revisão de 2026-12-25).
+            setSettings(saved);
+            if (editing === "WINBACK") {
+              setIncentive(saved.winbackIncentive ?? "");
+            }
             setEditing(null);
           }}
           open
           delivery={delivery}
-          settings={settings}
+          settings={{
+            ...settings,
+            winbackIncentive: incentive.trim() || null,
+          }}
           tone={tone}
         />
       )}
+      {leaveDialog}
     </div>
   );
 }

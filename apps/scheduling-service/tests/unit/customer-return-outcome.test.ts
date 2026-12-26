@@ -46,6 +46,18 @@ describe("returnOutcome", () => {
     );
   });
 
+  // Revisão de 2026-12-25: quem marcou e cancelou seguia como "Agendou" e
+  // contava em "clientes voltaram".
+  it("horário cancelado deixa de contar como agendou", () => {
+    const booked = target({ state: "BOOKED" });
+    expect(
+      returnOutcome({ ...booked, appointmentStatus: "CANCELLED" }, ACTIVE, NOW),
+    ).toBe("REPLIED");
+    expect(
+      returnOutcome({ ...booked, appointmentStatus: "CONFIRMED" }, ACTIVE, NOW),
+    ).toBe("BOOKED");
+  });
+
   it("separa a recusa do pedido para parar", () => {
     expect(
       returnOutcome(

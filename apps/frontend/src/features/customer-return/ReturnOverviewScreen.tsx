@@ -11,6 +11,7 @@ import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { BrandLoader } from "@/shared/ui/Brand";
 import { StatePanel } from "@/shared/ui/States";
 
+import { clearCallDraft } from "./callDraft";
 import { countLabel, moneyLabel, windowLabel } from "./returnCopy";
 import {
   bookedRate,
@@ -35,6 +36,9 @@ export function ReturnOverviewScreen() {
   const [dueThisWeek, setDueThisWeek] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+
+  // Daqui, Chamar clientes sempre começa do zero.
+  useEffect(() => clearCallDraft(), []);
 
   useEffect(() => {
     const controller = new AbortController();

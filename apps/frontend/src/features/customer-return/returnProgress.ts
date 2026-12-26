@@ -223,7 +223,7 @@ const SKIP_REASONS: Record<string, string> = {
   DEACTIVATED: "cliente desativada",
   NO_PHONE: "sem telefone",
   HAS_APPOINTMENT: "marcou antes da mensagem",
-  OPTED_OUT: "pediu para não receber",
+  OPTED_OUT: "não recebe mais convites",
   RECENTLY_CONTACTED: "recebeu outro convite há pouco",
   DEADLINE_PASSED: "passou do prazo antes da data dela",
   OWNER_SKIPPED: "você tirou da fila",
@@ -233,6 +233,7 @@ const SKIP_REASONS: Record<string, string> = {
   NOT_ALLOWED_LOCALLY: "número fora da lista de teste",
   INVALID_PHONE: "telefone inválido",
   REPLIED: "falou com você antes do envio",
+  SERVICE_INACTIVE: "serviço desativado",
 };
 
 const FOLLOW_UP_AFTER_DAYS = 3;
@@ -269,7 +270,9 @@ export function timelineLabel(
       if (
         target.followUpState === null &&
         target.sentAt &&
-        isLive(campaignState)
+        // Concluída ainda manda o lembrete de quem não respondeu; pausada e
+        // cancelada, não (revisão de 2026-12-25).
+        (campaignState === "ACTIVE" || campaignState === "DONE")
       ) {
         const reminder = addDays(
           localToday(new Date(target.sentAt)),
@@ -280,6 +283,7 @@ export function timelineLabel(
       return sent;
     }
     case "REPLIED":
+      if (target.appointment?.status === "CANCELLED") return bookedLabel(target);
       return target.repliedAt
         ? `Respondeu ${momentLabel(target.repliedAt)} · a IA está conversando com ela`
         : "Respondeu · a IA está conversando com ela";
@@ -316,7 +320,9 @@ function bookedLabel(target: ReturnTarget): string {
   if (appointment.status === "COMPLETED") parts.push("atendida");
   if (appointment.status === "CANCELLED") parts.push("depois cancelou");
   if (appointment.status === "NO_SHOW") parts.push("faltou");
-  if (appointment.value !== null && appointment.value > 0) {
+  // Horário desfeito ou falta não é valor que o retorno trouxe.
+  const lost = ["CANCELLED", "NO_SHOW"].includes(appointment.status);
+  if (!lost && appointment.value !== null && appointment.value > 0) {
     parts.push(moneyLabel(appointment.value));
   }
   return parts.join(" · ");

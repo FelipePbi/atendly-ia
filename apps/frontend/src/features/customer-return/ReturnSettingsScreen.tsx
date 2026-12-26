@@ -8,6 +8,7 @@ import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { resolveMessageDelivery } from "@/shared/messages/messageParts";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 
+import { readCallDraft } from "./callDraft";
 import { ReturnSettingsSection } from "./ReturnSettingsSection";
 
 /**
@@ -19,6 +20,10 @@ import { ReturnSettingsSection } from "./ReturnSettingsSection";
 export function ReturnSettingsScreen() {
   const [tone, setTone] = useState<AiTone>("BALANCED");
   const [delivery, setDelivery] = useState<AiMessageDelivery>("PARTS");
+  const [dirty, setDirty] = useState(false);
+  // Veio de "Ajustar", na revisão de Chamar clientes: volta para lá.
+  const [calling] = useState(() => readCallDraft() !== null);
+  const backHref = calling ? "/retorno/chamar" : "/retorno";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,12 +47,20 @@ export function ReturnSettingsScreen() {
   return (
     <div className="return-page">
       <PushedBar
-        backHref="/retorno"
-        backLabel="Voltar para o retorno"
+        backHref={backHref}
+        backLabel={
+          calling ? "Voltar para Chamar clientes" : "Voltar para o retorno"
+        }
+        swipeBack={!dirty}
         title="Configurações"
       />
       <div className="return-content">
-        <ReturnSettingsSection delivery={delivery} tone={tone} />
+        <ReturnSettingsSection
+          backHref={backHref}
+          delivery={delivery}
+          onDirtyChange={setDirty}
+          tone={tone}
+        />
       </div>
     </div>
   );

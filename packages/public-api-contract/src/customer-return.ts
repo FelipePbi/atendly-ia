@@ -26,6 +26,7 @@ export const RETURN_MESSAGE_FIELDS = [
 export type ReturnMessageIssue =
   | { id: "TOO_LONG" }
   | { id: "UNKNOWN_FIELD"; field: string }
+  | { id: "SLOTS_IN_WINBACK" }
   | { id: "WRITTEN_DATE" }
   | { id: "WRITTEN_TIME" };
 
@@ -35,14 +36,24 @@ const FIELD = /\{([^{}]*)\}/g;
 const WRITTEN_DATE = /(^|[^\d])\d{1,2}\/\d{1,2}(?!\d)/;
 const WRITTEN_TIME = /(^|[^\d])\d{1,2}(?::\d{2}|h\d{0,2})(?![\p{L}\d])/iu;
 
-/** O primeiro problema do texto-base, ou `null` quando ele pode ser gravado. */
-export function returnMessageIssue(text: string): ReturnMessageIssue | null {
+/**
+ * O primeiro problema do texto-base, ou `null` quando ele pode ser gravado. O
+ * Resgate nunca leva horário na primeira mensagem: `{horarios}` ali fazia o
+ * envio trocar o texto inteiro pelo padrão, sem avisar (revisão de 2026-12-25).
+ */
+export function returnMessageIssue(
+  text: string,
+  kind: "RENEWAL" | "WINBACK",
+): ReturnMessageIssue | null {
   const trimmed = text.trim();
   if (trimmed.length > RETURN_MESSAGE_MAX_LENGTH) return { id: "TOO_LONG" };
   for (const match of trimmed.matchAll(FIELD)) {
     const field = match[1];
     if (!(RETURN_MESSAGE_FIELDS as readonly string[]).includes(field)) {
       return { id: "UNKNOWN_FIELD", field };
+    }
+    if (kind === "WINBACK" && field === "horarios") {
+      return { id: "SLOTS_IN_WINBACK" };
     }
   }
   const withoutFields = trimmed.replace(FIELD, " ");
@@ -52,19 +63,20 @@ export function returnMessageIssue(text: string): ReturnMessageIssue | null {
 }
 
 /** Texto-base no corpo: ausente mantém, `null` ou vazio volta ao padrão. */
-export const returnMessageInputSchema = z
-  .string()
-  .nullable()
-  .superRefine((value, context) => {
-    if (value === null) return;
-    const issue = returnMessageIssue(value);
-    if (issue) {
-      context.addIssue({
-        code: "custom",
-        message: `Return message is invalid (${issue.id}).`,
-      });
-    }
-  });
+const returnMessageInputSchema = (kind: "RENEWAL" | "WINBACK") =>
+  z
+    .string()
+    .nullable()
+    .superRefine((value, context) => {
+      if (value === null) return;
+      const issue = returnMessageIssue(value, kind);
+      if (issue) {
+        context.addIssue({
+          code: "custom",
+          message: `Return message is invalid (${issue.id}).`,
+        });
+      }
+    });
 
 export const returnKindSchema = z.enum(["RENEWAL", "WINBACK"]);
 
@@ -100,8 +112,8 @@ export const returnSettingsInputSchema = z
       .max(RETURN_INCENTIVE_MAX_LENGTH)
       .nullable()
       .optional(),
-    renewalMessage: returnMessageInputSchema.optional(),
-    winbackMessage: returnMessageInputSchema.optional(),
+    renewalMessage: returnMessageInputSchema("RENEWAL").optional(),
+    winbackMessage: returnMessageInputSchema("WINBACK").optional(),
   })
   .strict();
 

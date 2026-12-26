@@ -28,11 +28,13 @@ const MAINTENANCE: ReturnServiceInfo = {
   id: "svc-maint",
   name: "Manutenção 5D",
   recurrenceIntervalDays: 15,
+  active: true,
 };
 const BROW: ReturnServiceInfo = {
   id: "svc-brow",
   name: "Design de sobrancelha",
   recurrenceIntervalDays: null,
+  active: true,
 };
 const services = new Map([MAINTENANCE, BROW].map((s) => [s.id, s]));
 
@@ -100,6 +102,26 @@ describe("data esperada de volta", () => {
       expectedDate: "2026-10-20",
       intervalDays: 12,
       intervalSource: "AVERAGE",
+    });
+  });
+
+  // Revisão de 2026-12-25: a cliente recebia "Seu horário de Pé e mão vence na
+  // terça" de um serviço que a profissional já tinha desativado.
+  it("serviço desativado conta como sem prazo e não vira o serviço do convite", () => {
+    const off = new Map([
+      [MAINTENANCE.id, { ...MAINTENANCE, active: false }],
+      [BROW.id, BROW],
+    ]);
+    const once = [visit("2026-10-07", "17:00", MAINTENANCE)];
+    expect(expectedReturn(once, off, week)).toBeNull();
+
+    // Com dois atendimentos vale a média dela, sem citar o serviço desativado.
+    const twice = [visit("2026-09-22", "17:00", MAINTENANCE), ...once];
+    expect(expectedReturn(twice, off, week)).toMatchObject({
+      serviceId: null,
+      serviceName: null,
+      intervalSource: "AVERAGE",
+      expectedDate: "2026-10-22",
     });
   });
 

@@ -105,14 +105,15 @@ const EXCLUSION_LABELS: Array<[keyof ReturnExclusionCounts, string, string]> = [
     "já está na fila de outra aprovação",
     "já estão na fila de outra aprovação",
   ],
-  ["blocked", "pediu para não receber", "pediram para não receber"],
+  // Ela pediu, recusou ou a profissional bloqueou: o servidor não separa.
+  ["blocked", "não recebe convites", "não recebem convites"],
   ["ignored", "está nos contatos ignorados", "estão nos contatos ignorados"],
   ["personal", "é conversa pessoal", "são conversas pessoais"],
   ["noPhone", "não tem telefone", "não têm telefone"],
   ["deactivated", "está desativada", "estão desativadas"],
 ];
 
-/** "Ficaram de fora: 2 já têm horário marcado, 1 pediu para não receber." */
+/** "Ficaram de fora: 2 já têm horário marcado, 1 não recebe convites." */
 export function exclusionSummary(
   excluded: ReturnExclusionCounts,
 ): string | null {

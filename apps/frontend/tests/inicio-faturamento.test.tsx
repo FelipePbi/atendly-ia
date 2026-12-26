@@ -781,6 +781,44 @@ describe("revisão da área logada de 2026-12-25", () => {
     expect(text(region)).not.toContain("R$ 5.470 · +12%");
   });
 
+  test("quem está sendo atendida agora continua na lista, com ou sem pendência", async () => {
+    // Reteste de 2026-12-26, 18h: "2 confirmados a entrar" ao lado de "Nenhum
+    // atendimento restante hoje". Agora são 13:40.
+    const base = withAttention([waiting()], 1);
+    if (base.scheduling.status !== "ok") throw new Error("fixture");
+    dashboardGet.mockResolvedValue({
+      ...base,
+      scheduling: {
+        ...base.scheduling,
+        data: {
+          ...base.scheduling.data,
+          todayAppointments: [
+            appointment(
+              "cedo",
+              "Rita Terminou",
+              "12:00",
+              "12:40",
+              "CONFIRMED",
+              80,
+            ),
+            appointment(
+              "agora",
+              "Bia Em Atendimento",
+              "13:15",
+              "14:00",
+              "CONFIRMED",
+              80,
+            ),
+          ],
+        },
+      },
+    });
+    home();
+    expect(await screen.findByText("Bia Em Atendimento")).toBeVisible();
+    expect(screen.queryByText("Rita Terminou")).toBeNull();
+    expect(screen.queryByText("Nenhum atendimento restante hoje.")).toBeNull();
+  });
+
   test("quem faltou aparece sem valor na agenda que fatura", async () => {
     const base = dashboard();
     if (base.scheduling.status !== "ok") throw new Error("fixture");

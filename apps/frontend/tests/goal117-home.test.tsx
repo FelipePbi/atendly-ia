@@ -392,7 +392,8 @@ describe("Goal117: Hoje com e sem pendências", () => {
       .map((node) => node.textContent);
   }
 
-  test("com pendências, '· n restantes' lista só o que ainda não começou, sem 'agora'", async () => {
+  // Reteste de 2026-12-26: quem está sendo atendida agora também é "restante".
+  test("com pendências, '· n restantes' lista quem está em atendimento e quem ainda vem, sem 'agora'", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-10-05T16:45:00.000Z"));
     dashboardGet.mockResolvedValue(
@@ -410,10 +411,13 @@ describe("Goal117: Hoje com e sem pendências", () => {
       name: "Precisa da sua atenção",
     });
 
-    expect(screen.getByText("· 2 restantes")).toBeVisible();
-    expect(names(container)).toEqual(["Ana Paula", "Juliana Mendes"]);
+    expect(screen.getByText("· 3 restantes")).toBeVisible();
+    expect(names(container)).toEqual([
+      "Caio Souza",
+      "Ana Paula",
+      "Juliana Mendes",
+    ]);
     expect(screen.queryByText("Bia Castro")).toBeNull();
-    expect(screen.queryByText("Caio Souza")).toBeNull();
     expect(screen.queryByText("agora")).toBeNull();
     expect(container.querySelector(".agenda-now-marker")).toBeNull();
     expect(screen.getByText("Escova + Hidratação · 45 min")).toBeVisible();

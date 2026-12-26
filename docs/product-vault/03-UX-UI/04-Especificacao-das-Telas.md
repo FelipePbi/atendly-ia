@@ -106,7 +106,7 @@ Regras das duas direções:
 - o mês mostra só o que já entrou e o que está confirmado pela frente ("R$ X a entrar até o fim do mês · faltam N dias"; no desktop do painel, também o dia da semana mais forte). **Sem meta mensal e sem projeção**: o app não guarda meta e projeção seria valor estimado;
 - a variação só aparece quando já houve faturamento e há com o que comparar;
 - no desktop, com a IA ativa, a faixa da IA sai do conteúdo (ela já vive na sidebar) e a saudação carrega "N conversas hoje, M aguardam você"; qualquer outro estado da faixa continua no conteúdo. No tablet, "M aguardam você" entra na linha da IA ativa;
-- "Precisa da sua atenção" e o checklist "Ative sua IA" continuam logo abaixo da faixa; com pendências, a agenda lista só o que ainda não começou;
+- "Precisa da sua atenção" e o checklist "Ative sua IA" continuam logo abaixo da faixa; com pendências, a agenda lista só quem está sendo atendida agora e quem ainda vem;
 - "Precisa da sua atenção" lista só quem ainda espera, a mais antiga primeiro, com o motivo em português e o tempo contado desde que a IA passou a conversa. Mostra até 5 e, com mais gente esperando, "Ver todas as N conversas que aguardam você". Conversa já assumida não aparece nem entra em "N aguardam você";
 - a variação fica sempre ao lado do faturado, que é o que ela compara, nunca do total com o a entrar;
 - a leitura é a mesma do Faturamento (hoje, semana e mês) e fica lembrada na aba; a que falhar tira da tela só o que dependia dela — a agenda continua.

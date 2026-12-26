@@ -1191,8 +1191,14 @@ function RealDashboard({
   ];
   const hasPendencies =
     pendencyConversations.length + servicesToReview.length > 0;
+  // Quem está sendo atendida agora ainda conta: fora daqui, a tela dizia "2
+  // confirmados a entrar" ao lado de "Nenhum atendimento restante hoje"
+  // (reteste de 2026-12-26).
   const remainingAppointments = todayAppointments.filter(
-    (appointment) => appointment.startTime > nowLabel,
+    (appointment) =>
+      appointment.startTime > nowLabel ||
+      (appointment.endTime > nowLabel &&
+        appointment.status.toUpperCase() === "CONFIRMED"),
   );
   const listedAppointments = hasPendencies
     ? remainingAppointments

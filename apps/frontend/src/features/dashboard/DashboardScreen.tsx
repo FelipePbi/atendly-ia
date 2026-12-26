@@ -47,6 +47,7 @@ import {
   useNotificationsDrawer,
   useNotificationsDrawerViewport,
 } from "@/features/notifications/NotificationsDrawer";
+import { unreadNotificationsLabel } from "@/features/notifications/notificationViews";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
@@ -817,7 +818,9 @@ function HomeBell({ unreadCount }: { unreadCount: number }) {
   const drawer = useNotificationsDrawer();
   const wide = useNotificationsDrawerViewport();
   const label =
-    unreadCount > 0 ? `Notificações, ${unreadCount} não lidas` : "Notificações";
+    unreadCount > 0
+      ? `Notificações, ${unreadNotificationsLabel(unreadCount)}`
+      : "Notificações";
   const content = (
     <>
       <Icon name="bell" />

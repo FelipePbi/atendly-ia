@@ -186,6 +186,29 @@ describe("falha de lembrete", () => {
     expect(JSON.stringify(draft?.payload)).not.toContain("connection reset");
   });
 
+  it("leva de quem é a falha e, no aviso de mudança, se foi cancelamento", () => {
+    // Revisão de 2026-12-25: o cancelamento que não chegou à cliente aparecia
+    // como "Lembrete não enviado", sem nome nem horário.
+    const about = {
+      cancelled: true,
+      customerName: "Karina Lopes",
+      date: "2027-01-06",
+      service: "Manicure",
+      startTime: "17:30",
+    };
+    const [notice, reminder] = planReminderFailed(
+      [
+        { ...failed, about, kind: "CHANGE_NOTICE" },
+        { ...failed, about: { ...about, customerName: null } },
+      ],
+      { seededAt: SEEDED_AT },
+    );
+    expect(notice?.payload).toMatchObject(about);
+    expect(reminder?.payload).toMatchObject({ date: about.date, startTime: about.startTime });
+    expect(reminder?.payload).not.toHaveProperty("customerName");
+    expect(reminder?.payload).not.toHaveProperty("cancelled");
+  });
+
   it("falha anterior à primeira reconciliação não vira notificação retroativa", () => {
     const old = { ...failed, settledAt: "2026-09-15T11:00:00.000Z" };
     expect(planReminderFailed([old], { seededAt: SEEDED_AT })).toEqual([]);

@@ -26,8 +26,16 @@
 .notifications-page.is-pushed > .notifications-days {
   margin-top: 8px;
 }
-.notifications-page.is-pushed.has-unread .pushed-bar-spacer {
+.notifications-page.is-pushed:has(> .notifications-panel-header)
+  .pushed-bar-spacer {
   width: 88px;
+}
+/* A preferência não encosta na última notificação nem nas bordas. */
+.notifications-page.is-pushed > .settings-panel {
+  margin: 24px var(--notif-px) 0;
+}
+.notifications-page > .settings-panel {
+  scroll-margin-top: var(--s5);
 }
 .notifications-page.is-pushed > .notifications-panel-header {
   position: absolute;
@@ -110,6 +118,12 @@
 }
 .notifications-day + .notifications-day .notifications-day-title {
   padding-top: 16px;
+}
+
+.notifications-older {
+  min-height: 44px;
+  margin: 16px var(--notif-px) 8px;
+  align-self: center;
 }
 
 .notifications-list {

@@ -423,7 +423,8 @@ describe("Goal096 prova 1: o C5 e a regra de /conversas sem WhatsApp", () => {
     await waitFor(() => expect(conversationsList).toHaveBeenCalled());
     for (const [query] of conversationsList.mock.calls) {
       expect(query).not.toStrictEqual({ limit: 1 });
-      expect(query).toHaveProperty("category", "COMMERCIAL");
+      // A aba e o contador de quem espera em Não classificadas.
+      expect(query).toHaveProperty("category");
     }
   });
 
@@ -537,6 +538,11 @@ describe("Goal096 prova 2: o NT1 é tela empurrada abaixo de 1024 px", () => {
     notificationsList.mockResolvedValue(
       listOf([notificationFixture({ readAt: READ_AT })]),
     );
+    notificationsSummary.mockResolvedValue({
+      byLevel: { ATTENTION: 0, CRITICAL: 0, INFO: 0 },
+      openConditionsCount: 0,
+      unreadCount: 0,
+    });
     renderNotificacoes();
 
     await screen.findByRole("listitem", { name: /^Atenção: / });

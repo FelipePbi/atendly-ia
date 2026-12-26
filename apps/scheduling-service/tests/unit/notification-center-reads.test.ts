@@ -27,6 +27,7 @@ function pushIntent(
     appointmentId: string;
     state: string;
     dueAt: Date;
+    facts: Record<string, unknown> | null;
   }>,
 ) {
   database.tables.appointmentNotificationIntent.rows.push({
@@ -40,7 +41,10 @@ function pushIntent(
     reason: "ATTEMPTS_EXHAUSTED",
     detail: null,
     dueAt: overrides.dueAt ?? new Date("2026-09-15T10:00:00.000Z"),
-    facts: { customerPhone: "+5511999990000" },
+    facts:
+      overrides.facts === undefined
+        ? { customerPhone: "+5511999990000" }
+        : overrides.facts,
     attemptCount: 3,
     lastAttemptAt: null,
     leaseOwner: null,
@@ -80,6 +84,42 @@ describe("listFailedNotificationIntents (Goal022, WU-01)", () => {
 
     expect(result.items[0]).not.toHaveProperty("facts");
     expect(result.items[0]).not.toHaveProperty("leaseToken");
+  });
+
+  it("diz de quem e de qual horário é a falha, sem o telefone", async () => {
+    // Revisão de 2026-12-25: duas falhas viravam duas linhas iguais na central,
+    // e o cancelamento que a cliente não soube parecia um lembrete comum.
+    const database = createDatabaseDouble();
+    pushIntent(database, {
+      id: "cancelamento",
+      facts: {
+        appointmentStatus: "CANCELLED",
+        customerName: "Karina Lopes",
+        customerPhone: "+5511999990000",
+        date: "2027-01-06",
+        services: ["Manicure", "Pé e mão"],
+        time: "17:30",
+        title: null,
+      },
+    });
+    pushIntent(database, { id: "expirada", facts: null });
+
+    const { items } = await listFailedNotificationIntents(
+      database.client as never,
+      tenantA,
+    );
+
+    expect(items.map((item) => item.about)).toEqual([
+      {
+        cancelled: true,
+        customerName: "Karina Lopes",
+        date: "2027-01-06",
+        service: "Manicure + Pé e mão",
+        startTime: "17:30",
+      },
+      null,
+    ]);
+    expect(JSON.stringify(items)).not.toContain("99999");
   });
 
   it("é escopada por tenant e não vaza a intenção de outro negócio", async () => {

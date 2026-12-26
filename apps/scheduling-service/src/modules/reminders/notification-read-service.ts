@@ -73,7 +73,23 @@ export const FAILED_NOTIFICATION_INTENTS_MAX_LIMIT = 200;
  * atravessa todos os atendimentos do negócio. Nunca `facts` nem `leaseToken`
  * — o primeiro carrega telefone e conteúdo formatado do cliente, o segundo é
  * credencial de reivindicação; nenhum dos dois é assunto da central.
+ *
+ * `about` é o recorte fechado de `facts` que diz de quem e de qual horário é a
+ * falha, sem telefone: sem ele, duas falhas viravam duas linhas iguais na
+ * central (revisão de 2026-12-25). Nulo quando a intenção esgotou antes de ser
+ * composta ou quando o conteúdo já expirou.
  */
+export interface FailedNotificationAbout {
+  customerName: string | null;
+  /** Serviços do atendimento, ou o título do atendimento sem serviço. */
+  service: string | null;
+  /** Data e hora locais do negócio (`AAAA-MM-DD`, `HH:MM`). */
+  date: string;
+  startTime: string;
+  /** No aviso de alteração: a mudança que a cliente não soube é o cancelamento. */
+  cancelled: boolean;
+}
+
 export interface FailedNotificationIntentRecord {
   id: string;
   appointmentId: string;
@@ -85,6 +101,7 @@ export interface FailedNotificationIntentRecord {
   attemptCount: number;
   dueAt: string;
   settledAt: string | null;
+  about: FailedNotificationAbout | null;
 }
 
 export interface ListFailedNotificationIntentsInput {
@@ -98,6 +115,28 @@ export interface ListFailedNotificationIntentsResult {
   items: FailedNotificationIntentRecord[];
   /** Presente somente quando a página veio cheia — pode haver mais. */
   nextCursor: string | null;
+}
+
+/** Só os campos nomeados saem de `facts`: o que não for reconhecível é nulo. */
+function failedNotificationAbout(
+  value: unknown,
+): FailedNotificationAbout | null {
+  if (typeof value !== "object" || value === null) return null;
+  const facts = value as Record<string, unknown>;
+  if (typeof facts.date !== "string" || typeof facts.time !== "string")
+    return null;
+  const text = (field: unknown): string | null =>
+    typeof field === "string" && field.trim() ? field.trim() : null;
+  const services = Array.isArray(facts.services)
+    ? facts.services.filter((name): name is string => typeof name === "string")
+    : [];
+  return {
+    customerName: text(facts.customerName),
+    service: text(services.join(" + ")) ?? text(facts.title),
+    date: facts.date,
+    startTime: facts.time,
+    cancelled: facts.appointmentStatus === "CANCELLED",
+  };
 }
 
 interface FailedNotificationCursor {
@@ -195,6 +234,7 @@ export async function listFailedNotificationIntents(
     attemptCount: row.attemptCount,
     dueAt: row.dueAt.toISOString(),
     settledAt: row.settledAt ? row.settledAt.toISOString() : null,
+    about: failedNotificationAbout(row.facts),
   }));
 
   const last = rows.at(-1);

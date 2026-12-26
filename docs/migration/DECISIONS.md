@@ -8633,3 +8633,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 8. Sem WhatsApp, o envio é recusado com `409 WHATSAPP_DISCONNECTED` e a tela oferece reconectar. Antes de recusar, o estado é conferido ao vivo.
 
 **Prova:** `message-graph-media.test.ts`, `inbox-list.routes.test.ts`, `conversas-revisao.test.tsx` e `conversation-paging-and-disconnected.test.ts`. O eco com WhatsApp real continua sem prova.
+
+## D-225 — A central de notificações só afirma o que a condição prova
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop. Revê a D-038 e a D-093.
+
+**Contexto:** a central dizia "A IA voltou a atender" com a IA pausada e "a conversa foi atendida" sem ninguém ter respondido. O aviso de cancelamento que não chegou à cliente aparecia como "Lembrete não enviado". O WhatsApp voltava e o envio seguia recusado. Sem internet no celular, a faixa afirmava que a IA estava fora do ar. Com mais de 20 avisos, os outros não podiam ser vistos nem limpos.
+
+**Decisão:**
+
+1. WhatsApp resolvido diz "WhatsApp reconectado.", sem citar a IA; aberto, cita a IA só quando ela está ligada.
+2. Espera resolvida diz "não está mais aguardando você.", e acaba quando a profissional responde ou assume (mesma regra da lista de Conversas).
+3. `REMINDER_FAILED` guarda nome, serviço, data e hora, nunca telefone; o aviso de mudança que não chegou tem título próprio e diz o que fazer.
+4. Com a central aberta, a lista é relida a cada resumo, que é pedido depois do status; "Ver mais antigas" traz o resto.
+5. `/v1/status` e `/v1/dashboard` gravam o estado do WhatsApp lido ao vivo quando ele diverge do guardado.
+6. Sem conexão com o servidor, a faixa fala da internet, nunca da IA.
+
+**Aberto:** quando a IA está ligada e não confirma, a faixa diz "IA indisponível" e o cartão, "IA em ativação". A proposta é "IA com instabilidade" nos dois; fica para o dono.
+
+**Prova:** `notificacoes-revisao.test.tsx`, `notificacoes-textos.test.ts`, `whatsapp-live-connection.test.ts`, `awaiting-human.routes.test.ts` e `goal022-notification-rules.test.ts`.

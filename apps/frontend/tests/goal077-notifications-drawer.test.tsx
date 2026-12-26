@@ -209,7 +209,7 @@ describe("§6.9 tablet e desktop: a gaveta", () => {
     const user = userEvent.setup();
     const { container } = await renderHomeInShell();
 
-    const bell = await screen.findByRole("button", { name: /^Notificações, 1 não lidas$/ });
+    const bell = await screen.findByRole("button", { name: /^Notificações, 1 não lida$/ });
     await user.click(bell);
 
     const drawer = await screen.findByRole("dialog", { name: "Notificações" });
@@ -218,7 +218,7 @@ describe("§6.9 tablet e desktop: a gaveta", () => {
     expect(within(drawer).getByRole("button", { name: "Marcar lidas" })).toBeVisible();
     expect(
       within(drawer).getByRole("link", { name: "Preferências de notificação" }),
-    ).toHaveAttribute("href", "/notificacoes");
+    ).toHaveAttribute("href", "/notificacoes#preferencias");
     // A preferência em si fica só na página /notificacoes.
     expect(within(drawer).queryByRole("checkbox")).toBeNull();
     expect(getPreferences).not.toHaveBeenCalled();
@@ -242,7 +242,7 @@ describe("§6.9 tablet e desktop: a gaveta", () => {
     const user = userEvent.setup();
     await renderHomeInShell();
 
-    const bell = await screen.findByRole("button", { name: /^Notificações, 1 não lidas$/ });
+    const bell = await screen.findByRole("button", { name: /^Notificações, 1 não lida$/ });
     await user.click(bell);
     const drawer = await screen.findByRole("dialog", { name: "Notificações" });
     await user.click(within(drawer).getByRole("button", { name: "Fechar" }));
@@ -279,9 +279,9 @@ describe("§6.9 celular: a central em tela própria", () => {
     stubViewport(390);
     await renderHomeInShell();
 
-    const bell = await screen.findByRole("link", { name: /^Notificações, 1 não lidas$/ });
+    const bell = await screen.findByRole("link", { name: /^Notificações, 1 não lida$/ });
     expect(bell).toHaveAttribute("href", "/notificacoes");
-    expect(screen.queryByRole("button", { name: /^Notificações, 1 não lidas$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Notificações, 1 não lida$/ })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

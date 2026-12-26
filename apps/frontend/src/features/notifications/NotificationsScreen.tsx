@@ -16,6 +16,7 @@ import { useWideLayout } from "@/shared/layout/useWideLayout";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useSystemStatus } from "@/shared/runtime/systemStatus";
 import { Skeleton, StatePanel } from "@/shared/ui/States";
+import { showToast } from "@/shared/ui/toastBus";
 
 import { NotificationPreferenceSection } from "./NotificationPreferenceSection";
 import {
@@ -31,24 +32,64 @@ const PAGE_SIZE = 20;
 type NotificationListState = {
   error: boolean;
   items: Notification[] | null;
-  total: number;
+  loadingOlder: boolean;
+  loadOlder: () => Promise<void>;
+  /** Tira o destaque de nova de uma linha, ou de todas, sem reler a lista. */
+  markShownAsRead: (id?: string) => void;
   reload: () => Promise<void>;
+  total: number;
 };
+
+/**
+ * Junta a primeira página relida ao que já está na tela: o que veio de "Ver
+ * mais antigas" continua, e a linha que chegou nova mantém o destaque — abrir a
+ * central já a marcou como lida no servidor. A condição que reabriu
+ * (`occurredAt` novo) vem como o servidor diz.
+ */
+function mergeFirstPage(
+  current: Notification[],
+  page: Notification[],
+): Notification[] {
+  const shown = new Map(current.map((item) => [item.id, item]));
+  const fresh = page.map((item) => {
+    const before = shown.get(item.id);
+    return before?.readAt === null && before.occurredAt === item.occurredAt
+      ? { ...item, readAt: null }
+      : item;
+  });
+  const last = page.at(-1);
+  if (!last || page.length < PAGE_SIZE) return fresh;
+  const ids = new Set(page.map((item) => item.id));
+  return [
+    ...fresh,
+    ...current.filter(
+      (item) => !ids.has(item.id) && item.occurredAt <= last.occurredAt,
+    ),
+  ];
+}
 
 /**
  * A leitura de `GET /v1/notifications` que a página e a gaveta compartilham
  * (Goal077 §3): a mesma lista, com a mesma página e o mesmo recarregamento.
+ *
+ * Com a central aberta, a lista é relida a cada resumo novo da casca: antes o
+ * contador subia e a lista ficava parada (revisão de 2026-12-25).
  */
 function useNotificationList(): NotificationListState {
+  const { notificationsSummary } = useSystemStatus();
   const [items, setItems] = useState<Notification[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   const load = useCallback((signal?: AbortSignal) => {
     return getProductServices()
       .notifications.list({ limit: PAGE_SIZE, offset: 0 }, signal)
       .then((result) => {
-        setItems(result.items);
+        if (signal?.aborted) return;
+        setItems((current) =>
+          current ? mergeFirstPage(current, result.items) : result.items,
+        );
         setTotal(result.total);
         setError(false);
       })
@@ -64,15 +105,68 @@ function useNotificationList(): NotificationListState {
     return () => controller.abort();
   }, [load]);
 
-  return { error, items, reload: () => load(), total };
+  const seenSummary = useRef(notificationsSummary);
+  useEffect(() => {
+    if (seenSummary.current === notificationsSummary) return;
+    seenSummary.current = notificationsSummary;
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load, notificationsSummary]);
+
+  async function loadOlder() {
+    if (!items || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const result = await getProductServices().notifications.list({
+        limit: PAGE_SIZE,
+        offset: items.length,
+      });
+      setItems((current) => {
+        const ids = new Set(current?.map((item) => item.id));
+        return [
+          ...(current ?? []),
+          ...result.items.filter((item) => !ids.has(item.id)),
+        ];
+      });
+      setTotal(result.total);
+    } catch {
+      showToast("Não foi possível carregar as mais antigas.", "danger");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  const markShownAsRead = useCallback((id?: string) => {
+    const readAt = new Date().toISOString();
+    setItems(
+      (current) =>
+        current?.map((item) =>
+          item.readAt === null && (id === undefined || item.id === id)
+            ? { ...item, readAt }
+            : item,
+        ) ?? null,
+    );
+  }, []);
+
+  return {
+    // Uma releitura que falha não apaga a lista que já está na tela.
+    error: error && !items,
+    items,
+    loadingOlder,
+    loadOlder,
+    markShownAsRead,
+    reload: () => load(),
+    total,
+  };
 }
 
 /**
  * Ver é ler (pedido de 2026-10-12): assim que a lista aparece, cada não lida
  * visível é marcada como lida pelo próprio `id` — nunca `{ all: true }`, que
  * levaria junto o que chegou depois da leitura ou ficou além da primeira
- * página. A lista não é recarregada: o destaque de não lida continua enquanto
- * a pessoa olha, para ela ver o que é novo.
+ * página. O destaque de não lida continua enquanto a pessoa olha, para ela ver
+ * o que é novo.
  *
  * O contador da casca (badge da sidebar, ponto do sino da Home) muda quando a
  * gaveta fecha ou a página é deixada: depois que as marcações terminam, o
@@ -91,15 +185,19 @@ function useMarkVisibleAsRead(items: Notification[] | null) {
   useEffect(() => {
     if (!items) return;
     const state = marking.current;
-    const ids = items
-      .filter((item) => item.readAt === null && !state.requested.has(item.id))
-      .map((item) => item.id);
-    if (ids.length === 0) return;
+    // A condição que reabre é a mesma linha com `occurredAt` novo.
+    const unread = items.filter(
+      (item) =>
+        item.readAt === null &&
+        !state.requested.has(`${item.id}@${item.occurredAt}`),
+    );
+    if (unread.length === 0) return;
     const notifications = getProductServices().notifications;
-    for (const id of ids) state.requested.add(id);
+    for (const item of unread)
+      state.requested.add(`${item.id}@${item.occurredAt}`);
     state.pending = Promise.allSettled([
       state.pending,
-      ...ids.map((id) => notifications.markRead({ id })),
+      ...unread.map(({ id }) => notifications.markRead({ id })),
     ]);
   }, [items]);
 
@@ -117,9 +215,8 @@ function useMarkVisibleAsRead(items: Notification[] | null) {
  * não lida destacada, marcar uma/todas como lidas, condição resolvida dizendo
  * como foi resolvida (nunca some da lista), histórico agrupado por dia e a
  * preferência de agendamento criado pela IA — esta última só aqui, nunca na
- * gaveta. Toda mutação pedida pela pessoa recarrega a lista do zero — nunca
- * soma contagem local — para que o que a tela mostra seja sempre o que a rota
- * devolveu. Abrir já marca as não lidas visíveis (`useMarkVisibleAsRead`).
+ * gaveta. O contador vem sempre do resumo do BFF, nunca de soma local. Abrir já
+ * marca as não lidas visíveis (`useMarkVisibleAsRead`).
  */
 export function NotificationsScreen() {
   const list = useNotificationList();
@@ -152,10 +249,9 @@ export function NotificationsScreen() {
 
   return (
     <Page
-      hasUnread={list.items.some((item) => item.readAt === null)}
       pushed={!wide}
     >
-      <NotificationHistory items={list.items} reload={list.reload} />
+      <NotificationHistory items={list.items} list={list} />
       <NotificationPreferenceSection />
     </Page>
   );
@@ -181,10 +277,10 @@ export function NotificationsDrawerContent({
       ) : list.error || !list.items ? (
         <NotificationsUnavailable onRetry={() => void list.reload()} />
       ) : (
-        <NotificationHistory items={list.items} reload={list.reload} />
+        <NotificationHistory items={list.items} list={list} />
       )}
       <footer className="notifications-drawer-footer">
-        <Link href="/notificacoes" onClick={onNavigate}>
+        <Link href="/notificacoes#preferencias" onClick={onNavigate}>
           Preferências de notificação
         </Link>
       </footer>
@@ -217,11 +313,12 @@ function NotificationsUnavailable({ onRetry }: { onRetry: () => void }) {
 
 function NotificationHistory({
   items,
-  reload,
+  list,
 }: {
   items: Notification[];
-  reload: () => Promise<void>;
+  list: NotificationListState;
 }) {
+  const { ai, notificationsSummary, refresh } = useSystemStatus();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
 
@@ -229,7 +326,10 @@ function NotificationHistory({
     setBusyId(id);
     try {
       await getProductServices().notifications.markRead({ id });
-      await reload();
+      list.markShownAsRead(id);
+      refresh();
+    } catch {
+      showToast("Não foi possível marcar como lida. Tente de novo.", "danger");
     } finally {
       setBusyId(null);
     }
@@ -239,13 +339,20 @@ function NotificationHistory({
     setMarkingAll(true);
     try {
       await getProductServices().notifications.markRead({ all: true });
-      await reload();
+      list.markShownAsRead();
+      refresh();
+    } catch {
+      showToast("Não foi possível marcar como lidas. Tente de novo.", "danger");
     } finally {
       setMarkingAll(false);
     }
   }
 
-  const hasUnread = items.some((item) => item.readAt === null);
+  // Também quando as não lidas ficaram além das linhas da tela: sem o botão, o
+  // contador travava em "9+" para sempre (revisão de 2026-12-25).
+  const hasUnread =
+    items.some((item) => item.readAt === null) ||
+    (items.length > 0 && (notificationsSummary?.unreadCount ?? 0) > 0);
 
   return (
     <>
@@ -272,6 +379,7 @@ function NotificationHistory({
               <ul className="notifications-list">
                 {group.items.map((item) => (
                   <NotificationRow
+                    aiOn={ai?.desiredEnabled === true}
                     busy={busyId === item.id}
                     key={item.id}
                     notification={item}
@@ -281,6 +389,17 @@ function NotificationHistory({
               </ul>
             </section>
           ))}
+          {list.total > items.length && (
+            <button
+              aria-busy={list.loadingOlder || undefined}
+              className="btn btn-secondary notifications-older"
+              disabled={list.loadingOlder}
+              onClick={() => void list.loadOlder()}
+              type="button"
+            >
+              {list.loadingOlder ? "Carregando…" : "Ver mais antigas"}
+            </button>
+          )}
         </div>
       )}
     </>
@@ -334,16 +453,19 @@ function NotificationsEmpty() {
 }
 
 function NotificationRow({
+  aiOn,
   busy,
   notification,
   onMarkRead,
 }: {
+  /** A IA está ligada: só assim a linha pode dizer que ela volta a responder. */
+  aiOn: boolean;
   busy: boolean;
   notification: Notification;
   onMarkRead: () => void;
 }) {
   const level = notificationLevelView(notification.level);
-  const copy = notificationCopy(notification);
+  const copy = notificationCopy(notification, { aiOn });
   const unread = notification.readAt === null;
   const resolved = isResolvedCondition(notification);
 
@@ -446,16 +568,14 @@ function NotificationMarker({
 
 function Page({
   children,
-  hasUnread = false,
   pushed,
 }: {
   children: ReactNode;
-  hasUnread?: boolean;
   pushed: boolean;
 }) {
   return (
     <section
-      className={`notifications-page${pushed ? " is-pushed" : ""}${hasUnread ? " has-unread" : ""}`}
+      className={`notifications-page${pushed ? " is-pushed" : ""}`}
     >
       {pushed ? (
         <PushedBar

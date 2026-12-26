@@ -104,13 +104,16 @@ Novo agendamento pela IA pode gerar notificação conforme configuração do usu
 
 Abrir a central (gaveta ou tela) marca como lidas as notificações não lidas que ela mostra. Enquanto a central está aberta, elas mantêm o destaque de novas. Ao fechá-la ou sair da tela, o contador de não lidas já reflete a leitura. Ler não resolve uma condição: um problema ainda aberto, como o WhatsApp desconectado, continua avisado.
 
+Com a central aberta, a lista acompanha o contador: o aviso novo aparece sem recarregar. O histórico além da primeira página abre em "Ver mais antigas". A falha de envio diz de quem é e de qual horário; o aviso de mudança ou cancelamento que não chegou tem título próprio, porque o cliente ainda pode aparecer.
+
 ## Alertas persistentes
 
 Problemas que impedem a operação podem gerar banner persistente, como:
 
 - WhatsApp desconectado;
 - IA indisponível;
-- configuração essencial incompleta.
+- configuração essencial incompleta;
+- sem conexão com a Avenly: fala da internet, nunca da IA, enquanto o app não consegue ler o servidor.
 
 ## Handoff
 

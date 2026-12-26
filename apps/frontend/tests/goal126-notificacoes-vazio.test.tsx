@@ -161,7 +161,7 @@ describe("o vazio na gaveta", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(
       screen.getByRole("link", { name: "Preferências de notificação" }),
-    ).toHaveAttribute("href", "/notificacoes");
+    ).toHaveAttribute("href", "/notificacoes#preferencias");
   });
 
   test("com uma notificação, a gaveta mostra a lista e nada do NT2", async () => {

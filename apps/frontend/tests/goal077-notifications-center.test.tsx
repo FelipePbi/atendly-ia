@@ -130,7 +130,7 @@ describe("§6.7 condição resolvida diz como foi resolvida", () => {
       level: "CRITICAL",
       payload: {},
       open: /Reconecte o WhatsApp/,
-      outcome: "reconectado. A IA voltou a atender.",
+      outcome: "WhatsApp reconectado.",
     },
     {
       kind: "AI_UNAVAILABLE",
@@ -144,7 +144,7 @@ describe("§6.7 condição resolvida diz como foi resolvida", () => {
       level: "ATTENTION",
       payload: { contactName: "Marina" },
       open: /Marina está esperando atendimento humano/,
-      outcome: "a conversa foi atendida.",
+      outcome: "não está mais aguardando você.",
     },
     {
       kind: "SETUP_INCOMPLETE",

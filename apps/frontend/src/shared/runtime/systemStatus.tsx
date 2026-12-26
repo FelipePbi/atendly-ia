@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import type {
@@ -153,6 +154,11 @@ export type UseSystemStatusResult = {
   ai: SystemStatus["ai"] | null;
   aiView: StatusView;
   phase: StatusFetchPhase;
+  /**
+   * O app não consegue falar com o servidor: o aparelho está sem internet ou as
+   * leituras de status pararam de responder. Não diz nada sobre a IA.
+   */
+  connectionLost: boolean;
   /** Refaz `GET /v1/status` fora do intervalo de 45s, sem inventar estado. */
   refresh: () => void;
   whatsapp: SystemStatus["whatsapp"] | null;
@@ -166,7 +172,9 @@ export type UseSystemStatusResult = {
  * (`GET /v1/notifications/summary`, Goal022/WU-06) sob o mesmo tick — uma
  * montagem, um intervalo, um listener de foco. O resumo tem fase própria:
  * uma falha nele nunca deve aparentar que WhatsApp ou IA caíram, e
- * vice-versa.
+ * vice-versa. Ele é pedido depois do status, que é quem grava na central a
+ * queda e a volta do WhatsApp e da IA: pedidos juntos, a faixa avisava e o
+ * contador só acompanhava 45 s depois (revisão de 2026-12-25).
  */
 function useSystemStatusPolling(): UseSystemStatusResult {
   const [phase, setPhase] = useState<StatusFetchPhase>("loading");
@@ -175,6 +183,7 @@ function useSystemStatusPolling(): UseSystemStatusResult {
     useState<StatusFetchPhase>("loading");
   const [notificationsSummary, setNotificationsSummary] =
     useState<NotificationSummary | null>(null);
+  const online = useOnline();
   const [reloadToken, setReloadToken] = useState(0);
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
 
@@ -186,7 +195,7 @@ function useSystemStatusPolling(): UseSystemStatusResult {
     function load() {
       const services = getProductServices();
 
-      services.status
+      void services.status
         .get(controller.signal)
         .then((result) => {
           if (cancelled) return;
@@ -202,9 +211,12 @@ function useSystemStatusPolling(): UseSystemStatusResult {
               ? current
               : "error",
           );
-        });
+        })
+        .then(() => (cancelled ? undefined : loadSummary(services)));
+    }
 
-      services.notifications
+    function loadSummary(services: ReturnType<typeof getProductServices>) {
+      return services.notifications
         .summary(controller.signal)
         .then((result) => {
           if (cancelled) return;
@@ -220,11 +232,13 @@ function useSystemStatusPolling(): UseSystemStatusResult {
     load();
     const interval = window.setInterval(load, REVALIDATE_MS);
     window.addEventListener("focus", load);
+    window.addEventListener("online", load);
     return () => {
       cancelled = true;
       controller.abort();
       window.clearInterval(interval);
       window.removeEventListener("focus", load);
+      window.removeEventListener("online", load);
     };
     // `reloadToken` existe só para permitir que `refresh()` force uma nova
     // passada (ex.: depois de pedir/cancelar a exclusão de conta) sem esperar
@@ -236,6 +250,7 @@ function useSystemStatusPolling(): UseSystemStatusResult {
     accountDeletion: data?.accountDeletion ?? null,
     ai: data?.ai ?? null,
     aiView: aiStatusView(phase, data?.ai.state),
+    connectionLost: !online || phase === "error",
     phase,
     refresh,
     whatsapp: data?.whatsapp ?? null,
@@ -243,6 +258,24 @@ function useSystemStatusPolling(): UseSystemStatusResult {
     notificationsPhase,
     notificationsSummary,
   };
+}
+
+function subscribeOnline(onChange: () => void): () => void {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+/** O aparelho tem rede? `true` no servidor e em navegador que não informa. */
+function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine !== false,
+    () => true,
+  );
 }
 
 const SystemStatusContext = createContext<UseSystemStatusResult | null>(null);

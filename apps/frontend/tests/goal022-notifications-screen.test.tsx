@@ -134,15 +134,11 @@ describe("três níveis distintos e não lida destacada", () => {
 });
 
 describe("marcar como lida reflete o que a rota devolveu", () => {
-  test("marcar uma chama a rota com o id e recarrega a lista do zero", async () => {
+  test("marcar uma chama a rota com o id, tira o destaque só dela e relê o resumo", async () => {
     const user = userEvent.setup();
-    const unread = notificationFixture({ id: "notif-1", readAt: null });
-    const read = notificationFixture({
-      id: "notif-1",
-      readAt: "2026-09-15T13:05:00.000Z",
-    });
-    list.mockResolvedValueOnce(listResult([unread]));
-    list.mockResolvedValueOnce(listResult([read]));
+    list.mockResolvedValue(
+      listResult([notificationFixture({ id: "notif-1", readAt: null })]),
+    );
     markRead.mockResolvedValue({ updated: 1 });
     renderScreen();
 
@@ -150,9 +146,9 @@ describe("marcar como lida reflete o que a rota devolveu", () => {
     await user.click(screen.getByRole("button", { name: "Marcar como lida" }));
 
     await waitFor(() => expect(markRead).toHaveBeenCalledWith({ id: "notif-1" }));
-    // Recarrega do zero — não soma contagem local: a tela reflete a segunda
-    // resposta de `list`, que já não tem o controle "Marcar como lida".
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    // Não soma contagem local: o contador vem do resumo relido, e a lista o
+    // acompanha. Reler a lista aqui tirava o destaque das outras linhas.
+    await waitFor(() => expect(refreshStatus).toHaveBeenCalled());
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { name: "Marcar como lida" }),
@@ -160,7 +156,7 @@ describe("marcar como lida reflete o que a rota devolveu", () => {
     );
   });
 
-  test("marcar todas chama a rota com { all: true } e recarrega a lista", async () => {
+  test("marcar todas chama a rota com { all: true } e relê o resumo", async () => {
     const user = userEvent.setup();
     const unreadOne = notificationFixture({ id: "notif-1", readAt: null });
     const unreadTwo = notificationFixture({
@@ -172,12 +168,7 @@ describe("marcar como lida reflete o que a rota devolveu", () => {
       shape: "EVENT",
       subjectId: "session-1",
     });
-    const bothRead = [
-      { ...unreadOne, readAt: "2026-09-15T13:10:00.000Z" },
-      { ...unreadTwo, readAt: "2026-09-15T13:10:00.000Z" },
-    ];
-    list.mockResolvedValueOnce(listResult([unreadOne, unreadTwo]));
-    list.mockResolvedValueOnce(listResult(bothRead));
+    list.mockResolvedValue(listResult([unreadOne, unreadTwo]));
     markRead.mockResolvedValue({ updated: 2 });
     renderScreen();
 
@@ -187,7 +178,7 @@ describe("marcar como lida reflete o que a rota devolveu", () => {
     );
 
     await waitFor(() => expect(markRead).toHaveBeenCalledWith({ all: true }));
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(refreshStatus).toHaveBeenCalled());
     await waitFor(() =>
       expect(
         screen.queryByRole("button", { name: "Marcar como lida" }),
@@ -196,6 +187,27 @@ describe("marcar como lida reflete o que a rota devolveu", () => {
     expect(
       screen.queryByRole("button", { name: "Marcar lidas" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("preferência (revisão de 2026-12-25)", () => {
+  test("título e explicação em linhas separadas, não 'pela IADesligada por padrão'", async () => {
+    list.mockResolvedValue(listResult([]));
+    renderScreen();
+    const title = await screen.findByText("Agendamento criado pela IA");
+    expect(title.closest(".switch-copy")).toHaveTextContent(/Avise quando a IA marcar um horário sozinha/);
+    expect(title.nextElementSibling?.tagName).toBe("SPAN");
+  });
+
+  test("o link do diálogo (#preferencias) rola até ela", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    window.location.hash = "#preferencias";
+    list.mockResolvedValue(listResult([]));
+    renderScreen();
+    await screen.findByText("Agendamento criado pela IA");
+    expect(scrollIntoView).toHaveBeenCalled();
+    window.location.hash = "";
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Skeleton } from "@/shared/ui/States";
@@ -29,6 +29,11 @@ export function NotificationPreferenceSection() {
         setError(true);
       });
     return () => controller.abort();
+  }, []);
+
+  // O link do diálogo pede `#preferencias`; a seção só existe depois da leitura.
+  const showIfAsked = useCallback((section: HTMLElement | null) => {
+    if (window.location.hash === "#preferencias") section?.scrollIntoView();
   }, []);
 
   async function toggle(next: boolean) {
@@ -64,7 +69,7 @@ export function NotificationPreferenceSection() {
   if (error || enabled === null) return null;
 
   return (
-    <section className="settings-panel">
+    <section className="settings-panel" id="preferencias" ref={showIfAsked}>
       <div className="settings-panel-header">
         <div>
           <h2>Preferências</h2>
@@ -72,12 +77,11 @@ export function NotificationPreferenceSection() {
         </div>
       </div>
       <label className="switch-row">
-        <span>
+        <span className="switch-copy">
           <strong>Agendamento criado pela IA</strong>
-          <small id={descriptionId}>
-            Desligada por padrão: avise quando a IA confirmar um horário
-            sozinha, sem intervenção sua.
-          </small>
+          <span id={descriptionId}>
+            Avise quando a IA marcar um horário sozinha. Vem desligado.
+          </span>
         </span>
         <input
           aria-describedby={descriptionId}

@@ -7,10 +7,24 @@
  */
 
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type SystemScenario, SystemScreen } from "@/features/system/SystemScreen";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
+
+const push = vi.fn();
+const statusGet = vi.fn();
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  useRouter: () => ({ push }),
+}));
+vi.mock("@/shared/runtime/ProductRuntime", () => ({
+  getProductServices: () => ({ status: { get: statusGet } }),
+}));
+
+beforeEach(() => vi.clearAllMocks());
 
 function renderScenario(scenario: SystemScenario) {
   return render(
@@ -25,7 +39,6 @@ describe("cenários sobreviventes de SystemScreen", () => {
     renderScenario("offline");
 
     expect(screen.getByRole("heading", { name: "Você está sem conexão" })).toBeVisible();
-    expect(screen.getByText("Avenly está offline")).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Voltar para Início" }),
     ).toHaveAttribute("href", "/inicio");
@@ -37,7 +50,6 @@ describe("cenários sobreviventes de SystemScreen", () => {
     expect(
       screen.getByRole("heading", { name: "Algo não saiu como esperado" }),
     ).toBeVisible();
-    expect(screen.getByText("A última ação não foi concluída")).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Voltar para Início" }),
     ).toHaveAttribute("href", "/inicio");
@@ -52,6 +64,28 @@ describe("cenários sobreviventes de SystemScreen", () => {
     expect(
       screen.getByRole("link", { name: "Entrar novamente" }),
     ).toHaveAttribute("href", "/login");
+  });
+});
+
+describe("'Tentar novamente' tenta de verdade (revisão de 2026-12-25)", () => {
+  // O botão respondia "Nova tentativa concluída no exemplo" sem pedir nada.
+  test("o servidor respondeu: volta ao Início", async () => {
+    statusGet.mockResolvedValue({});
+    renderScenario("offline");
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(statusGet).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith("/inicio");
+  });
+
+  test("não respondeu: diz isso e fica na tela, sem texto de demonstração", async () => {
+    statusGet.mockRejectedValue(new Error("sem rede"));
+    const { container } = renderScenario("error");
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Ainda não foi possível falar com a Avenly.",
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(container).not.toHaveTextContent(/exemplo|demonstrativo|persistência|remota/);
   });
 });
 

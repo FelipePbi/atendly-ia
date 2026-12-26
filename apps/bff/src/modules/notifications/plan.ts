@@ -136,6 +136,13 @@ export interface FailedIntentEntry {
   reason: string | null;
   dueAt: string;
   settledAt: string | null;
+  about?: {
+    customerName: string | null;
+    service: string | null;
+    date: string;
+    startTime: string;
+    cancelled: boolean;
+  } | null;
 }
 
 /**
@@ -145,6 +152,10 @@ export interface FailedIntentEntry {
  *
  * `detail` não entra no `payload`: ele é diagnóstico livre e nunca vai para a
  * tela como está. O motivo exibido vem do vocabulário fechado de `reason`.
+ *
+ * Nome, serviço e horário entram porque a linha precisa dizer de quem é a
+ * falha; `cancelled` só no aviso de alteração, onde a cliente que não soube do
+ * cancelamento ainda pode aparecer (revisão de 2026-12-25). Telefone, nunca.
  */
 export function planReminderFailed(
   entries: FailedIntentEntry[],
@@ -161,9 +172,22 @@ export function planReminderFailed(
         kind: entry.kind,
         slot: entry.slot,
         reason: entry.reason,
+        ...failedIntentSubject(entry),
       },
     }))
     .filter((draft) => isAfterSeed(draft.occurredAt, options.seededAt));
+}
+
+function failedIntentSubject(entry: FailedIntentEntry): Record<string, unknown> {
+  if (!entry.about) return {};
+  const { cancelled, customerName, date, service, startTime } = entry.about;
+  return {
+    ...(customerName ? { customerName } : {}),
+    ...(service ? { service } : {}),
+    date,
+    startTime,
+    ...(entry.kind === "CHANGE_NOTICE" ? { cancelled } : {}),
+  };
 }
 
 export interface ImportHistoryEntry {

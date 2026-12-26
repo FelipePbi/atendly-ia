@@ -261,7 +261,7 @@ describe("estilo do aviso e do cartão da sidebar", () => {
       /@media \(max-width: 767px\) \{[^@]*?\n {2}\.shell-status-banner \{[^}]*padding: 10px 12px;/,
     );
     expect(mobile).toMatch(
-      /\.shell-status-banner \.alert-text \{\s*display: none;/,
+      /\.shell-status-banner\.is-hideable \.alert-text \{\s*display: none;/,
     );
     expect(mobile).toMatch(
       /\.shell-status-banner \.shell-status-link \{[^}]*width: auto;[^}]*background: none;/,

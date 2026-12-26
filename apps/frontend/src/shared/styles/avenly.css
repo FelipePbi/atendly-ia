@@ -6812,7 +6812,8 @@ button.ignored-row:focus-visible,
     font-size: 13px;
     line-height: 18px;
   }
-  .shell-status-banner .alert-text {
+  /* O que não se oculta mostra o texto: é onde está o prazo da exclusão. */
+  .shell-status-banner.is-hideable .alert-text {
     display: none;
   }
   .shell-status-actions {

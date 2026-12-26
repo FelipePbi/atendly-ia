@@ -120,6 +120,9 @@ describe("aviso persistente de exclusão agendada", () => {
     expect(banner).toHaveTextContent(
       "Faltam 7 dias para os dados serem apagados.",
     );
+    // No celular o CSS só esconde o texto do aviso que se oculta: aqui sumia o
+    // prazo, a única informação com data-limite (revisão de 2026-12-25).
+    expect(banner).not.toHaveClass("is-hideable");
     expect(
       within(banner).getByRole("link", { name: "Ver exclusão da conta" }),
     ).toHaveAttribute("href", "/configuracoes/conta");

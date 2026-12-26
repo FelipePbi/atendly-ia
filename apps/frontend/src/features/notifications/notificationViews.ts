@@ -24,23 +24,23 @@ export function notificationLevelView(
 
 /**
  * Mesmo vocabulário fechado de `AppointmentNotificationReason` que
- * `LifecycleActions.tsx` traduz para o detalhe do agendamento — aqui em versão
- * curta para o cartão da central. `detail` nunca chega até aqui.
+ * `LifecycleActions.tsx` traduz para o detalhe do agendamento — aqui em frases
+ * inteiras, para o cartão da central. `detail` nunca chega até aqui.
  */
 const REMINDER_REASON_LABELS: Record<string, string> = {
-  LEAD_ALREADY_PASSED: "a antecedência configurada já tinha passado",
-  APPOINTMENT_VERSION_SUPERSEDED: "o agendamento mudou antes do envio",
-  APPOINTMENT_NOT_CONFIRMED: "o agendamento não estava confirmado",
-  APPOINTMENT_CANCELLED: "o agendamento foi cancelado",
-  APPOINTMENT_ALREADY_STARTED: "o atendimento já tinha começado",
-  REMINDER_CONFIGURATION_CHANGED: "a configuração de lembretes mudou",
-  CUSTOMER_WITHOUT_PHONE: "o cliente não tem telefone",
-  CONTACT_IGNORED: "o contato está ignorado na IA",
-  AI_NOT_ENABLED: "a IA não está habilitada",
-  CHANNEL_NOT_CONNECTED: "o canal não está conectado",
-  TRANSPORT_FAILED: "o canal recusou o envio",
-  TRANSPORT_UNKNOWN: "não foi possível confirmar o envio",
-  ATTEMPTS_EXHAUSTED: "as tentativas se esgotaram",
+  LEAD_ALREADY_PASSED: "A antecedência do lembrete já tinha passado.",
+  APPOINTMENT_VERSION_SUPERSEDED: "O agendamento mudou antes do envio.",
+  APPOINTMENT_NOT_CONFIRMED: "O agendamento não estava confirmado.",
+  APPOINTMENT_CANCELLED: "O agendamento foi cancelado.",
+  APPOINTMENT_ALREADY_STARTED: "O atendimento já tinha começado.",
+  REMINDER_CONFIGURATION_CHANGED: "A configuração de lembretes mudou.",
+  CUSTOMER_WITHOUT_PHONE: "O cliente não tem telefone.",
+  CONTACT_IGNORED: "O contato está na lista que a IA não responde.",
+  AI_NOT_ENABLED: "A IA não estava ligada.",
+  CHANNEL_NOT_CONNECTED: "O WhatsApp estava desconectado.",
+  TRANSPORT_FAILED: "O WhatsApp recusou o envio.",
+  TRANSPORT_UNKNOWN: "Não deu para confirmar se a mensagem chegou.",
+  ATTEMPTS_EXHAUSTED: "Tentamos mais de uma vez e não deu certo.",
 };
 
 /** Vocabulário fechado de `onboardingIssues` (BFF), lido aqui só para copy. */
@@ -52,6 +52,17 @@ const SETUP_ISSUE_LABELS: Record<string, string> = {
   AI_TONE_NOT_SELECTED: "estilo da IA não escolhido",
   ACTIVE_SERVICE_REQUIRED: "nenhum serviço ativo cadastrado",
   AVAILABILITY_REQUIRED: "disponibilidade não configurada",
+};
+
+/** Onde cada pendência se resolve: o toque leva a ela, não à lista. */
+const SETUP_ISSUE_HREFS: Record<string, string> = {
+  BUSINESS_PROFILE_INCOMPLETE: "/configuracoes/negocio",
+  BUSINESS_MODALITY_NOT_SELECTED: "/configuracoes/negocio",
+  BUSINESS_ADDRESS_REQUIRED: "/configuracoes/negocio",
+  CALENDAR_NOT_SELECTED: "/configuracoes/agenda",
+  AI_TONE_NOT_SELECTED: "/configuracoes/ia",
+  ACTIVE_SERVICE_REQUIRED: "/servicos",
+  AVAILABILITY_REQUIRED: "/configuracoes/disponibilidade",
 };
 
 const KIND_TITLES: Record<NotificationKind, string> = {
@@ -67,12 +78,14 @@ const KIND_TITLES: Record<NotificationKind, string> = {
 
 /**
  * Desfecho da condição resolvida (Goal077 §2): a descrição diz como foi
- * resolvida, em vez de repetir a instrução do problema aberto.
+ * resolvida, em vez de repetir a instrução do problema aberto. Só afirma o que
+ * a condição prova: o WhatsApp volta também com a IA pausada, e a espera acaba
+ * também sem ninguém ter respondido (revisão de 2026-12-25).
  */
 const RESOLVED_OUTCOMES: Partial<Record<NotificationKind, string>> = {
-  WHATSAPP_DISCONNECTED: "reconectado. A IA voltou a atender.",
+  WHATSAPP_DISCONNECTED: "WhatsApp reconectado.",
   AI_UNAVAILABLE: "a IA voltou a responder.",
-  CUSTOMER_WAITING_HUMAN: "a conversa foi atendida.",
+  CUSTOMER_WAITING_HUMAN: "não está mais aguardando você.",
   SETUP_INCOMPLETE: "a configuração foi concluída.",
 };
 
@@ -108,13 +121,16 @@ export type NotificationCopy = {
  * campo ausente ou de forma inesperada nunca quebra a tela — só empobrece a
  * frase para a versão genérica da espécie.
  */
-export function notificationCopy(notification: Notification): NotificationCopy {
-  const copy = openCopy(notification);
+export function notificationCopy(
+  notification: Notification,
+  { aiOn = false, now = new Date() }: { aiOn?: boolean; now?: Date } = {},
+): NotificationCopy {
+  const copy = openCopy(notification, aiOn);
   const outcome = RESOLVED_OUTCOMES[notification.kind];
   if (isResolvedCondition(notification) && outcome && notification.resolvedAt) {
     return {
       ...copy,
-      description: `Resolvido às ${formatClock(notification.resolvedAt)} · ${outcome}`,
+      description: `${resolvedWhen(notification.occurredAt, notification.resolvedAt, now)} · ${outcome}`,
     };
   }
   return copy;
@@ -125,7 +141,51 @@ export function isResolvedCondition(notification: Notification): boolean {
   return notification.shape === "CONDITION" && notification.resolvedAt !== null;
 }
 
-function openCopy(notification: Notification): NotificationCopy {
+/** "Resolvido às 09:00", com o dia quando não é o mesmo em que aconteceu. */
+function resolvedWhen(occurredAt: string, resolvedAt: string, now: Date): string {
+  const clock = formatClock(resolvedAt);
+  const resolved = new Date(resolvedAt);
+  if (localDayKey(resolved) === localDayKey(new Date(occurredAt)))
+    return `Resolvido às ${clock}`;
+  const day = dayLabel(resolved, now);
+  return day === "Hoje" || day === "Ontem"
+    ? `Resolvido ${day.toLowerCase()} às ${clock}`
+    : `Resolvido em ${day} às ${clock}`;
+}
+
+/** "Manicure, 02/01 às 18:00"; vazio na linha antiga, sem esses dados. */
+function appointmentLabel(payload: Record<string, unknown>): string | null {
+  const date = str(payload.date);
+  const startTime = str(payload.startTime);
+  if (!date || !startTime) return null;
+  const when = `${formatShortDate(date)} às ${startTime}`;
+  const service = str(payload.service);
+  return service ? `${service}, ${when}` : when;
+}
+
+/**
+ * O aviso de mudança que falhou tem título próprio (revisão de 2026-12-25): o
+ * cancelamento que não chegou aparecia como "Lembrete não enviado", e a cliente
+ * podia aparecer num horário que já não era dela.
+ */
+function changeNoticeCopy(
+  payload: Record<string, unknown>,
+): Pick<NotificationCopy, "description" | "title"> {
+  const name = str(payload.customerName) ?? "O cliente";
+  const label = appointmentLabel(payload);
+  if (payload.cancelled === true) {
+    return {
+      description: `${name} pode não saber que o horário foi cancelado${label ? `: ${label}` : ""}. Avise por mensagem.`,
+      title: "Cancelamento não avisado",
+    };
+  }
+  return {
+    description: `${name} pode não saber da mudança no agendamento${label ? `: ${label}` : ""}. Avise por mensagem.`,
+    title: "Mudança não avisada",
+  };
+}
+
+function openCopy(notification: Notification, aiOn: boolean): NotificationCopy {
   const payload = record(notification.payload);
   const title = KIND_TITLES[notification.kind];
   switch (notification.kind) {
@@ -140,18 +200,24 @@ function openCopy(notification: Notification): NotificationCopy {
       };
     }
     case "REMINDER_FAILED": {
-      const reason = str(payload.reason);
-      const reasonLabel = reason
-        ? (REMINDER_REASON_LABELS[reason] ?? null)
+      const href = notification.subjectId
+        ? `/agenda/agendamento?id=${notification.subjectId}`
         : null;
+      if (payload.kind === "CHANGE_NOTICE")
+        return { ...changeNoticeCopy(payload), href };
+      const reason = str(payload.reason);
+      const who = [str(payload.customerName), appointmentLabel(payload)]
+        .filter(Boolean)
+        .join(" · ");
+      const why =
+        (reason ? REMINDER_REASON_LABELS[reason] : undefined) ??
+        "Não foi possível enviar o lembrete.";
       return {
-        description: reasonLabel
-          ? `Não foi possível enviar: ${reasonLabel}.`
-          : "Não foi possível enviar o lembrete.",
-        href: notification.subjectId
-          ? `/agenda/agendamento?id=${notification.subjectId}`
-          : null,
-        title,
+        description: who ? `${who}. ${why}` : why,
+        href,
+        // O envio incerto não é afirmado como falha.
+        title:
+          reason === "TRANSPORT_UNKNOWN" ? "Lembrete sem confirmação" : title,
       };
     }
     case "IMPORT_COMPLETED": {
@@ -181,7 +247,7 @@ function openCopy(notification: Notification): NotificationCopy {
     }
     case "WHATSAPP_DISCONNECTED":
       return {
-        description: "Reconecte o WhatsApp para a IA voltar a responder.",
+        description: whatsappDownCopy(aiOn),
         href: "/configuracoes/whatsapp",
         title,
       };
@@ -201,12 +267,14 @@ function openCopy(notification: Notification): NotificationCopy {
       const labels = issues
         .map((issue) => SETUP_ISSUE_LABELS[issue])
         .filter((value): value is string => Boolean(value));
+      const hrefs = new Set(issues.map((issue) => SETUP_ISSUE_HREFS[issue]));
+      const [only] = hrefs;
       return {
         description:
           labels.length > 0
             ? `Pendente: ${labels.join(", ")}.`
             : "Há uma configuração essencial pendente.",
-        href: "/configuracoes",
+        href: hrefs.size === 1 && only ? only : "/configuracoes",
         title,
       };
     }
@@ -221,12 +289,34 @@ function openCopy(notification: Notification): NotificationCopy {
   }
 }
 
+/**
+ * O que fazer com o WhatsApp fora, na central e na faixa da casca. Com a IA
+ * pausada, reconectar não a faz voltar a responder: só cita a IA ligada.
+ */
+export function whatsappDownCopy(aiOn: boolean): string {
+  return aiOn
+    ? "Reconecte o WhatsApp para a IA voltar a responder."
+    : "Reconecte o WhatsApp para voltar a receber e enviar mensagens por aqui.";
+}
+
 /** Hora "HH:MM" no fuso do navegador, como o resto da central. */
 export function formatClock(value: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value));
+}
+
+/** O contador do sino como se ouve: "1 não lida", "3 não lidas". */
+export function unreadNotificationsLabel(count: number): string {
+  return count === 1 ? "1 não lida" : `${count} não lidas`;
+}
+
+/** O mesmo contador ao lado do item do menu, onde o número sozinho não diz. */
+export function unreadNotificationsSpoken(count: number): string {
+  return count === 1
+    ? "1 notificação não lida"
+    : `${count} notificações não lidas`;
 }
 
 export type NotificationDayGroup = {
@@ -241,6 +331,18 @@ function localDayKey(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+function dayLabel(date: Date, now: Date): string {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const key = localDayKey(date);
+  if (key === localDayKey(now)) return "Hoje";
+  if (key === localDayKey(yesterday)) return "Ontem";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+  }).format(date);
+}
+
 /**
  * Histórico agrupado pelo dia de `occurredAt` no fuso do navegador: "Hoje",
  * "Ontem" e, antes disso, a data curta ("15/09"). A ordem das linhas é a que
@@ -250,10 +352,6 @@ export function groupNotificationsByDay(
   items: Notification[],
   now: Date = new Date(),
 ): NotificationDayGroup[] {
-  const today = localDayKey(now);
-  const yesterdayDate = new Date(now);
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterday = localDayKey(yesterdayDate);
   const groups: NotificationDayGroup[] = [];
   for (const item of items) {
     const occurred = new Date(item.occurredAt);
@@ -263,16 +361,7 @@ export function groupNotificationsByDay(
       last.items.push(item);
       continue;
     }
-    const label =
-      key === today
-        ? "Hoje"
-        : key === yesterday
-          ? "Ontem"
-          : new Intl.DateTimeFormat("pt-BR", {
-              day: "2-digit",
-              month: "2-digit",
-            }).format(occurred);
-    groups.push({ key, label, items: [item] });
+    groups.push({ key, label: dayLabel(occurred, now), items: [item] });
   }
   return groups;
 }

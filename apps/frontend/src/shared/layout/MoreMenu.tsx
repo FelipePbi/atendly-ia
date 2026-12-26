@@ -27,6 +27,7 @@ export function MoreMenu({
   conversationsBadgeSpoken = null,
   isCurrent,
   notificationsBadge,
+  notificationsBadgeSpoken = null,
   onLogout,
   onNavigate,
   shortcuts = bottomNavOverflow(MOBILE_TAB_SECTIONS.length),
@@ -36,6 +37,8 @@ export function MoreMenu({
   conversationsBadgeSpoken?: string | null;
   isCurrent: (href: string) => boolean;
   notificationsBadge: string | null;
+  /** O número dito por extenso ao leitor de tela ("1 não lida"). */
+  notificationsBadgeSpoken?: string | null;
   onLogout: () => void;
   onNavigate?: () => void;
   shortcuts?: NavDestination[];
@@ -57,7 +60,12 @@ export function MoreMenu({
               </span>
               <span className="more-tile-label">{item.label}</span>
               {item.section === "notificacoes" && notificationsBadge && (
-                <span className="badge-count">{notificationsBadge}</span>
+                <>
+                  <span aria-hidden="true" className="badge-count">
+                    {notificationsBadge}
+                  </span>
+                  <span className="sr-only">, {notificationsBadgeSpoken}</span>
+                </>
               )}
               {item.section === "conversas" && conversationsBadge && (
                 <>

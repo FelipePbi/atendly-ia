@@ -17,6 +17,10 @@ import {
   NotificationsDrawerProvider,
   useNotificationsDrawer,
 } from "@/features/notifications/NotificationsDrawer";
+import {
+  unreadNotificationsSpoken,
+  whatsappDownCopy,
+} from "@/features/notifications/notificationViews";
 import { Icon } from "@/shared/icons/Icon";
 import {
   anchorOf,
@@ -165,13 +169,21 @@ function AppShellChrome({
   const notificationsBadge = notificationsBadgeLabel(
     status.notificationsSummary?.unreadCount ?? 0,
   );
+  const notificationsBadgeSpoken = unreadNotificationsSpoken(
+    status.notificationsSummary?.unreadCount ?? 0,
+  );
   const unreadConversations =
     useConversationAlerts()?.unreadConversations ?? 0;
   const conversationsBadge = notificationsBadgeLabel(unreadConversations);
   const conversationsBadgeSpoken = unreadConversationsLabel(unreadConversations);
   const whatsappDisconnected = status.whatsappView === "off";
+  // Sem falar com o servidor não se afirma nada da IA: a faixa é a da conexão
+  // (revisão de 2026-12-25: sem internet no celular, dizia "IA indisponível").
+  const connectionLost = status.connectionLost;
   const aiUnavailable =
-    status.aiView === "pending" || status.aiView === "unknown";
+    !connectionLost &&
+    (status.aiView === "pending" || status.aiView === "unknown");
+  const aiOn = status.ai?.desiredEnabled === true;
   // Goal025 §7: o aviso persistente do prazo de exclusão. Vem do mesmo
   // `GET /v1/status` que os outros dois banners, e não de um segundo estado
   // inventado no cliente — `dueAt` é o vencimento que o servidor devolve.
@@ -188,6 +200,7 @@ function AppShellChrome({
     useStatusBannerSnooze("ai-unavailable");
   const showWhatsappBanner =
     !deletionDueAt &&
+    !connectionLost &&
     whatsappDisconnected &&
     !whatsappInBand &&
     !whatsappBannerHidden;
@@ -200,7 +213,13 @@ function AppShellChrome({
   useShellStatusHeight(
     frameRef,
     statusLayerRef,
-    Boolean(deletionDueAt || showWhatsappBanner || showAiBanner || sandboxOn),
+    Boolean(
+      deletionDueAt ||
+        connectionLost ||
+        showWhatsappBanner ||
+        showAiBanner ||
+        sandboxOn,
+    ),
   );
   // O aviso ocultado sai da árvore: o foco não pode ficar num botão que sumiu.
   const hideBanner = (hide: () => void) => () => {
@@ -322,7 +341,12 @@ function AppShellChrome({
               <Icon name={NOTIFICATIONS_DESTINATION.icon} />
               <span>{NOTIFICATIONS_DESTINATION.label}</span>
               {notificationsBadge && (
-                <span className="badge-count">{notificationsBadge}</span>
+                <>
+                  <span aria-hidden="true" className="badge-count">
+                    {notificationsBadge}
+                  </span>
+                  <span className="sr-only">, {notificationsBadgeSpoken}</span>
+                </>
               )}
             </Link>
           </nav>
@@ -392,7 +416,11 @@ function AppShellChrome({
               flutuando por cima (2026-10-12), tapavam botões do topo das
               telas (bug de 2026-10-16). A altura da camada vai para
               `--shell-status-h`, que as telas de altura cheia descontam. */}
-          {(deletionDueAt || showWhatsappBanner || showAiBanner || sandboxOn) && (
+          {(deletionDueAt ||
+            connectionLost ||
+            showWhatsappBanner ||
+            showAiBanner ||
+            sandboxOn) && (
             <div className="shell-status-layer" ref={statusLayerRef}>
               {sandboxOn && (
                 <Link
@@ -416,10 +444,22 @@ function AppShellChrome({
                   linkLabel="Ver exclusão da conta"
                 />
               )}
+              {connectionLost && (
+                <PersistentStatusBanner
+                  text="Confira sua internet. A tela mostra a última informação que chegou."
+                  title="Sem conexão com a Avenly"
+                  actionLabel="Tentar de novo"
+                  onAction={status.refresh}
+                />
+              )}
               {showWhatsappBanner && (
                 <PersistentStatusBanner
-                  text="Reconecte o WhatsApp para a IA voltar a responder."
-                  title="Atendimento automático parado"
+                  text={whatsappDownCopy(aiOn)}
+                  title={
+                    aiOn
+                      ? "Atendimento automático parado"
+                      : "WhatsApp desconectado"
+                  }
                   href="/configuracoes/whatsapp"
                   linkLabel="Reconectar WhatsApp"
                   onHide={hideBanner(hideWhatsappBanner)}
@@ -470,7 +510,14 @@ function AppShellChrome({
                 <Icon name={item.icon} />
                 <span>{item.label}</span>
                 {item.section === "notificacoes" && notificationsBadge && (
-                  <span className="badge-count">{notificationsBadge}</span>
+                  <>
+                    <span aria-hidden="true" className="badge-count">
+                      {notificationsBadge}
+                    </span>
+                    <span className="sr-only">
+                      , {notificationsBadgeSpoken}
+                    </span>
+                  </>
                 )}
                 {item.section === "conversas" && conversationsBadge && (
                   <>
@@ -504,6 +551,7 @@ function AppShellChrome({
           conversationsBadgeSpoken={conversationsBadgeSpoken}
           isCurrent={isCurrent}
           notificationsBadge={notificationsBadge}
+          notificationsBadgeSpoken={notificationsBadgeSpoken}
           onLogout={() => void logout()}
           onNavigate={closeMore}
           shortcuts={bottomNavOverflow(bottomTabCount)}
@@ -620,19 +668,22 @@ function useShellStatusHeight(
  * / etc.
  */
 function PersistentStatusBanner({
-  href,
-  linkLabel,
   onHide,
   text,
   title,
+  ...action
 }: {
-  href: string;
-  linkLabel: string;
-  /** Sem `onHide`, o aviso não se oculta (exclusão de conta agendada). */
+  /**
+   * Sem `onHide`, o aviso não se oculta (exclusão de conta agendada, sem
+   * conexão) e o texto fica à vista também no celular: é onde está o prazo.
+   */
   onHide?: () => void;
   text: string;
   title: string;
-}) {
+} & (
+  | { href: string; linkLabel: string }
+  | { actionLabel: string; onAction: () => void }
+)) {
   return (
     <div
       className={clsx(
@@ -647,9 +698,22 @@ function PersistentStatusBanner({
         <p className="alert-text">{text}</p>
       </div>
       <div className="shell-status-actions">
-        <Link className="btn btn-secondary shell-status-link" href={href}>
-          {linkLabel}
-        </Link>
+        {"href" in action ? (
+          <Link
+            className="btn btn-secondary shell-status-link"
+            href={action.href}
+          >
+            {action.linkLabel}
+          </Link>
+        ) : (
+          <button
+            className="btn btn-secondary shell-status-link"
+            onClick={action.onAction}
+            type="button"
+          >
+            {action.actionLabel}
+          </button>
+        )}
         {onHide && (
           <button className="shell-status-hide" onClick={onHide} type="button">
             Ocultar por 1h

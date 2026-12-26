@@ -26,6 +26,7 @@ import {
   findLinkedInstance,
   resolveInstanceCredential,
 } from "../whatsapp/instance-link.js";
+import { recordObservedConnection } from "../whatsapp/live-connection.js";
 
 export async function registerV1DashboardRoutes(
   app: FastifyInstance,
@@ -151,6 +152,7 @@ export async function whatsappSummary(
   if (!instance) return null;
   const credential = await resolveInstanceCredential(instance);
   const status = await evolution.getStatus(credential, requestId);
+  await recordObservedConnection(instance, status.connected);
   return {
     status: status.connected ? "CONNECTED" : "DISCONNECTED",
     phoneNumber:

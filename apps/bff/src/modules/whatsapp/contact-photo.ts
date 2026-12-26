@@ -146,6 +146,15 @@ function cache(request: FastifyRequest): ContactPhotoCache {
 }
 
 /**
+ * Limite proprio das rotas de foto. A lista pede uma por linha: rolar a
+ * carteira gastava o limite geral de 300 por minuto, e a tela seguinte abria
+ * com "Nao foi possivel verificar seu acesso" (reteste de 2026-12-26).
+ */
+export const CONTACT_PHOTO_RATE_LIMIT = {
+  rateLimit: { max: 1_200, timeWindow: "1 minute" },
+} as const;
+
+/**
  * Responde a rota de foto de uma cliente pelo telefone ou JID do contato.
  * Sem foto — telefone ausente, número sem WhatsApp conectado, foto escondida
  * ou erro na consulta — é `204`, e a tela fica com as iniciais.

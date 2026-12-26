@@ -15,7 +15,10 @@ import {
   requireTenantContext,
 } from "../../lib/tenant-context.js";
 import { internalContext } from "../tenant/context.js";
-import { replyContactPhoto } from "../whatsapp/contact-photo.js";
+import {
+  CONTACT_PHOTO_RATE_LIMIT,
+  replyContactPhoto,
+} from "../whatsapp/contact-photo.js";
 import { findLinkedInstance } from "../whatsapp/instance-link.js";
 import { confirmConnected } from "../whatsapp/live-connection.js";
 
@@ -214,7 +217,7 @@ export async function registerV1ConversationRoutes(
    */
   app.get(
     "/v1/conversations/:id/avatar",
-    { preHandler: requireTenantContext },
+    { preHandler: requireTenantContext, config: CONTACT_PHOTO_RATE_LIMIT },
     async (request, reply) => {
       const { id } = parseParams(idSchema, request.params);
       const conversation = await ai.getConversation(

@@ -37,6 +37,12 @@ describe("fluxo de agendamento", () => {
     ).toContain("position: sticky");
   });
 
+  test("o horário do detalhe não parte em duas linhas por causa do estado", () => {
+    // "Concluído automaticamente" quebrava "13:15 – 14:45" em 390 px (2026-12-26).
+    expect(rule(agenda, ".agenda-appt-hero")).toContain("white-space: nowrap");
+    expect(rule(agenda, ".agenda-appt-when-row")).toContain("flex-wrap: wrap");
+  });
+
   test("dia sem atendimento é legível, e o motivo não dá zoom no iPhone", () => {
     // `ink-faint` dava 3,3:1; `ink-muted` passa de 4,5:1 nos dois temas.
     expect(rule(pickers, ".date-picker-day[data-muted]")).toContain(

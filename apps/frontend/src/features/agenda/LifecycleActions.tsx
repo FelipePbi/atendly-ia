@@ -356,21 +356,25 @@ export function useLifecycleMenu({
           className="agenda-lifecycle-form agenda-appt-lifecycle-form"
           onSubmit={(event) => void submitFinalValue(event)}
         >
-          <label className="field">
-            <span>Valor efetivamente cobrado (R$)</span>
-            {/* O mesmo leitor do preço dos serviços: "1.200" é mil e
-                duzentos. Lido como decimal, gravava R$ 1,20. */}
-            <CurrencyInput
-              autoFocus
-              onValueChange={setFinalValueCents}
-              placeholder="0,00"
-              required
-            />
-          </label>
-          <p aria-live="polite" className="field-help">
-            {finalValueCents !== null &&
-              `Vai ser registrado: ${formatMoney(finalValueCents / 100)}`}
-          </p>
+          {/* O `field` de fora dá o respiro da dica: colada no campo, o anel
+              de foco passava por cima dela. */}
+          <div className="field">
+            <label className="field">
+              <span>Valor efetivamente cobrado (R$)</span>
+              {/* O mesmo leitor do preço dos serviços: "1.200" é mil e
+                  duzentos. Lido como decimal, gravava R$ 1,20. */}
+              <CurrencyInput
+                autoFocus
+                onValueChange={setFinalValueCents}
+                placeholder="0,00"
+                required
+              />
+            </label>
+            <p aria-live="polite" className="field-help">
+              {finalValueCents !== null &&
+                `Vai ser registrado: ${formatMoney(finalValueCents / 100)}`}
+            </p>
+          </div>
           <div className="agenda-form-footer">
             <Button
               onClick={() => setOpen(null)}

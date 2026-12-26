@@ -972,10 +972,12 @@ describe("revisão de 2026-12-25", () => {
     getAppointment.mockResolvedValue(
       appointmentFixture({ date: PAST_DATE, status: "COMPLETED" }),
     );
-    renderIn(<CancelFlow appointmentId="apt-1" />);
+    const { container } = renderIn(<CancelFlow appointmentId="apt-1" />);
     expect(
       await screen.findByText(/Este atendimento já foi concluído/),
     ).toBeVisible();
+    // Sem a folha por cima, o cartão de fundo aparecia vazio (2026-12-26).
+    expect(container.querySelector(".agenda-cancel-card")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Cancelar agendamento" }),
     ).not.toBeInTheDocument();

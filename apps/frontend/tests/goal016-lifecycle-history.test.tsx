@@ -328,7 +328,10 @@ describe("eixos distintos do ciclo de vida", () => {
       typed,
     );
     // O valor lido aparece antes de salvar.
-    expect(screen.getByText(`Vai ser registrado: ${shown}`)).toBeVisible();
+    const hint = screen.getByText(`Vai ser registrado: ${shown}`);
+    expect(hint).toBeVisible();
+    // Reteste de 2026-12-26: fora do `field`, a dica ficava sob o anel de foco.
+    expect(hint.closest(".field")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Salvar valor final" }));
     await waitFor(() =>
       expect(setAppointmentFinalValue).toHaveBeenCalledWith("apt-1", { amount }),

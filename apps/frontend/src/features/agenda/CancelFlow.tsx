@@ -236,7 +236,7 @@ export function CancelFlow({
                         <span> – {appointment.endTime}</span>
                       </span>
                     </div>
-                    <div className="agenda-cancel-card" />
+                    {!closed && <div className="agenda-cancel-card" />}
                   </>
                 )}
               </>

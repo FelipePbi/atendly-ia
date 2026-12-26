@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -307,5 +310,50 @@ describe("POST /v1/appointments/:id/comments", () => {
     });
     expect(response.statusCode).toBe(400);
     expect(upstream).toHaveLength(0);
+  });
+});
+
+// Reteste de 2026-12-26: o tipo novo `COMMENTS_CHANGED` faltava na lista do
+// cliente do BFF, e editar a observacao derrubava o historico com 502.
+describe("GET /v1/appointments/:id/events", () => {
+  const schemaPath = fileURLToPath(
+    new URL("../../scheduling-service/prisma/schema.prisma", import.meta.url),
+  );
+  const recorded = (
+    /enum AppointmentEventType \{([^}]*)\}/u.exec(
+      readFileSync(schemaPath, "utf8"),
+    )?.[1] ?? ""
+  )
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => /^[A-Z_]+$/u.test(line));
+
+  it("devolve todo tipo de evento que o Scheduling grava", async () => {
+    expect(recorded).toContain("COMMENTS_CHANGED");
+    upstreamResponse = {
+      status: 200,
+      body: {
+        data: recorded.map((type, index) => ({
+          id: `evt-${index}`,
+          type,
+          source: "USER",
+          actor: "user-1",
+          reason: null,
+          before: null,
+          after: null,
+          occurredAt: "2026-12-26T12:00:00.000Z",
+          sequence: String(index),
+        })),
+        requestId: "up",
+      },
+    };
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/appointments/apt-1/events",
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(
+      response.json().data.map((event: { type: string }) => event.type),
+    ).toEqual(recorded);
   });
 });

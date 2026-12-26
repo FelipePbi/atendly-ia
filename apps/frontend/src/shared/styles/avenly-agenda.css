@@ -2177,6 +2177,10 @@ button.week-bar:focus-visible,
   border-radius: var(--r-input);
   background: var(--surface-secondary);
 }
+/* A leitura do valor não encosta no anel de foco do campo. */
+.agenda-lifecycle-form .field-help {
+  margin-top: 8px;
+}
 .agenda-danger-zone {
   margin-top: 20px;
   padding-top: 20px;
@@ -2925,6 +2929,10 @@ button.week-bar:focus-visible,
 .agenda-new-footer .form-error,
 .agenda-rs-footer .form-error {
   margin: 0 0 8px;
+  color: var(--at-color-danger-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .agenda-rs-footer {
   flex-wrap: wrap;
@@ -3899,11 +3907,15 @@ button.agenda-new-hint:focus-visible {
 }
 .agenda-appt-when-row {
   display: flex;
+  /* "Concluído automaticamente" partia o horário em duas linhas no celular
+     (reteste de 2026-12-26): quem desce é o estado. */
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
 }
 .agenda-appt-hero {
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: 34px;
   font-weight: 500;

@@ -1,4 +1,5 @@
 import {
+  appointmentEventSchema as publicAppointmentEventSchema,
   type RevenueAppointmentKind,
   revenueAppointmentListSchema,
   type RevenuePeriod,
@@ -213,18 +214,9 @@ const appointmentLifecycleSchema = z.object({
 
 const appointmentEventSchema = z.object({
   id: z.string(),
-  type: z.enum([
-    "CREATED",
-    "RESCHEDULED",
-    "CANCELLED",
-    "COMPLETED",
-    "NO_SHOW",
-    "FINAL_VALUE_SET",
-    "PRESENCE_CONFIRMED",
-    "HOLD_CONSUMED",
-    "OVERLAP_OVERRIDE",
-    "DURATION_CHANGED",
-  ]),
+  // A lista do contrato publico, nao uma copia: um tipo novo faltava aqui e o
+  // historico inteiro do atendimento virava 502 (2026-12-26).
+  type: publicAppointmentEventSchema.shape.type,
   source: z.enum(["AI", "USER", "SYSTEM", "INTEGRATION"]),
   actor: z.string().nullable(),
   reason: z.string().nullable(),

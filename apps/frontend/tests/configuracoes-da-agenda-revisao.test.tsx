@@ -230,6 +230,20 @@ describe("Disponibilidade", () => {
     expect(await screen.findByText(new RegExp(copy))).toBeVisible();
   });
 
+  test("editar de novo tira o 'salva' do rodapé", async () => {
+    // Reteste de 2026-12-26: "Disponibilidade salva." ficava ao lado de uma
+    // mudança que ainda não tinha sido salva.
+    updateAvailability.mockResolvedValue(settingsWith().availability);
+    const user = userEvent.setup();
+    show();
+    await user.click(save("Salvar alterações"));
+    const note = await screen.findByText("Disponibilidade salva.", {
+      ignore: "script, style, .toast-stack *",
+    });
+    await user.click(screen.getByRole("checkbox", { name: "Domingo" }));
+    expect(note).toBeEmptyDOMElement();
+  });
+
   test("horário em branco pede o horário, sem falar em sobreposição nem chamar a API", async () => {
     const user = userEvent.setup();
     show();

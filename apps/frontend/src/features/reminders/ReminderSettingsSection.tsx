@@ -30,6 +30,7 @@ const LEAD_PRESETS_MINUTES = [2_880, 1_440, 720, 120];
 const DEFAULT_LEAD_MINUTES = 1_440;
 const DEFAULT_SECOND_LEAD_MINUTES = 120;
 const MAX_LEAD_MINUTES = 43_200;
+const SAVED_MESSAGE = "Lembretes salvos.";
 
 function presetLabel(minutes: number): string {
   return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
@@ -244,8 +245,8 @@ export function ReminderSettingsSection({
       setPricePolicy(saved.pricePolicy);
       setMessageExample(saved.messageExample ?? null);
       setEditingExample(false);
-      setMessage("Lembretes salvos.");
-      showToast("Lembretes salvos.");
+      setMessage(SAVED_MESSAGE);
+      showToast(SAVED_MESSAGE);
     } catch {
       setFailed(true);
       setMessage("Não foi possível salvar os lembretes.");
@@ -463,7 +464,7 @@ export function ReminderSettingsSection({
           className={`rules-save-note${failed ? " is-error" : ""}`}
           role={failed ? "alert" : "status"}
         >
-          {message}
+          {dirty && message === SAVED_MESSAGE ? null : message}
         </p>
         <button
           className="rules-save-button"

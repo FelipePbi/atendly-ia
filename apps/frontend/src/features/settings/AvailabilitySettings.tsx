@@ -347,6 +347,8 @@ export function AvailabilitySettings({
       return false;
     }
     setWeek(next);
+    // "Disponibilidade salva." não fica ao lado de uma mudança não salva.
+    setMessage(null);
     return true;
   }
 

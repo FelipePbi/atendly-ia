@@ -273,6 +273,7 @@ export function OfferRulesSettings({
   function edit(field: keyof OfferRules) {
     return (value: number) => {
       setEdited(true);
+      setMessage(null);
       setDraft((current) => ({ ...current, [field]: value }));
     };
   }

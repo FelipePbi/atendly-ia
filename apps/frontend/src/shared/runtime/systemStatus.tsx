@@ -73,7 +73,12 @@ export type AiCardView = {
  * do banner da casca. WhatsApp `unknown` ou `loading` não muda o cartão: só a
  * desconexão confirmada muda.
  */
-export function aiCardView(ai: StatusView, whatsapp: StatusView): AiCardView {
+export function aiCardView(
+  ai: StatusView,
+  whatsapp: StatusView,
+  /** Desligada por escolha da pessoa, e não por falta de configuração. */
+  paused = false,
+): AiCardView {
   if (whatsapp === "off") {
     return {
       action: { href: "/configuracoes/whatsapp", label: "Reconectar" },
@@ -115,8 +120,8 @@ export function aiCardView(ai: StatusView, whatsapp: StatusView): AiCardView {
       return {
         action: null,
         support: null,
-        title: "IA desligada",
-        tone: "danger",
+        title: paused ? "IA pausada" : "IA desligada",
+        tone: paused ? "warning" : "danger",
       };
   }
 }

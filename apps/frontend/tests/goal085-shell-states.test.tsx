@@ -203,6 +203,17 @@ describe("Goal085 prova 1: a tabela do cartão da IA", () => {
     );
   });
 
+  test("pausada pela pessoa é 'IA pausada', nunca 'IA desligada'", () => {
+    // Reteste de 2026-12-26: a barra lateral dizia "IA desligada" ao lado de
+    // uma tela que dizia "IA pausada".
+    expect(aiCardView("off", "active", true)).toMatchObject({
+      title: "IA pausada",
+      tone: "warning",
+    });
+    expect(aiCardView("off", "off", true).title).toBe("WhatsApp desconectado");
+    expect(aiCardView("active", "active", true).title).toBe("IA ativa");
+  });
+
   test("'WhatsApp desconectado' e 'Pausar' nunca aparecem juntos, e cada um só na sua condição", () => {
     for (const [ai, whatsapp] of combinations) {
       const card = aiCardView(ai, whatsapp);

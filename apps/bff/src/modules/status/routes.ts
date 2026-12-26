@@ -103,6 +103,11 @@ export async function registerV1StatusRoutes(
           aiConfigResult.status === "ok"
             ? (aiConfigResult.data?.sandboxEnabled ?? false)
             : null,
+        // A casca dizia "IA desligada" com a IA só pausada, ao lado de uma tela
+        // que dizia "IA pausada" (reteste de 2026-12-26).
+        pausedAt: desiredEnabled
+          ? null
+          : (aiSettings?.pausedAt?.toISOString() ?? null),
       };
 
       // Goal022 §6: as condições de canal da central reconciliam **aqui**,

@@ -207,6 +207,7 @@ describe.skipIf(!RUN_INTEGRATION)("Goal014: GET /v1/status", () => {
       // Nada divergia: a reconciliação do Goal019 não teve o que convergir.
       // Modo sandbox (D-199): `null` só quando a IA não respondeu.
       sandboxEnabled: false,
+      pausedAt: null,
       reconciled: "NOOP",
     });
     expect(body.degraded).toBe(false);
@@ -290,6 +291,7 @@ describe.skipIf(!RUN_INTEGRATION)("Goal014: GET /v1/status", () => {
       // lido continua sendo o real: `OFF` porque o desejado manda, e o efetivo
       // continua sendo o que a IA respondeu nesta requisição.
       sandboxEnabled: false,
+      pausedAt: null,
       reconciled: "CONVERGED",
     });
   });
@@ -314,6 +316,7 @@ describe.skipIf(!RUN_INTEGRATION)("Goal014: GET /v1/status", () => {
       state: "PENDING",
       // Tenant nunca projetado: projetar o desejado é convergir, não inventar.
       sandboxEnabled: false,
+      pausedAt: null,
       reconciled: "CONVERGED",
     });
   });
@@ -339,6 +342,7 @@ describe.skipIf(!RUN_INTEGRATION)("Goal014: GET /v1/status", () => {
       // A convergência foi tentada; o dublê é estático e continua relatando
       // desligado, então `PENDING` é o estado honesto — não `ACTIVE`.
       sandboxEnabled: false,
+      pausedAt: null,
       reconciled: "CONVERGED",
     });
   });
@@ -363,6 +367,7 @@ describe.skipIf(!RUN_INTEGRATION)("Goal014: GET /v1/status", () => {
       // A IA está fora do ar: a tentativa de convergir não deu certo, e isso
       // é dito em vez de escondido. A leitura continua respondendo 200.
       sandboxEnabled: null,
+      pausedAt: null,
       reconciled: "FAILED",
     });
     expect(body.degraded).toBe(true);
@@ -401,6 +406,7 @@ describe.skipIf(!RUN_INTEGRATION)("Goal014: GET /v1/status", () => {
       effectiveEnabled: false,
       state: "OFF",
       sandboxEnabled: false,
+      pausedAt: null,
       reconciled: "NOOP",
     });
   });

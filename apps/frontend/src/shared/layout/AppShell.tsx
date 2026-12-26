@@ -351,7 +351,11 @@ function AppShellChrome({
             </Link>
           </nav>
           <div className="sidebar-bottom">
-            <IaCard aiView={status.aiView} whatsappView={status.whatsappView} />
+            <IaCard
+              aiView={status.aiView}
+              paused={Boolean(status.ai?.pausedAt)}
+              whatsappView={status.whatsappView}
+            />
             <div
               className="dropdown sidebar-account-menu"
               ref={accountMenuRef}
@@ -718,12 +722,14 @@ function PersistentStatusBanner({
 
 function IaCard({
   aiView,
+  paused,
   whatsappView,
 }: {
   aiView: StatusView;
+  paused: boolean;
   whatsappView: StatusView;
 }) {
-  const card = aiCardView(aiView, whatsappView);
+  const card = aiCardView(aiView, whatsappView, paused);
   const disconnected = whatsappView === "off";
   const action = card.action && (
     <Link className="ia-card-action" href={card.action.href}>

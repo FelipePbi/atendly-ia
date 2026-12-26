@@ -1442,6 +1442,9 @@ export const systemStatusSchema = z.object({
     // Modo sandbox (D-199), para o aviso da casca. `null`: a IA nao respondeu
     // e nao da para afirmar; ausente numa resposta antiga vale desligado.
     sandboxEnabled: z.boolean().nullable().optional(),
+    // Quando a pessoa pausou a IA; nulo com ela ligada ou nunca ligada. Separa
+    // "IA pausada" de "IA desligada" na casca.
+    pausedAt: isoDateTimeSchema.nullable().optional(),
   }),
   accountDeletion: accountDeletionStateSchema,
   degraded: z.boolean(),

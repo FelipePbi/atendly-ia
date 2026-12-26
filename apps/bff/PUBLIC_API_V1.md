@@ -1128,7 +1128,7 @@ Query, toda opcional:
 | `actor` | `AI` ou `USER` |
 | `area` | lista separada por vírgula de `AGENDA`, `CUSTOMERS`, `SERVICES`, `SETTINGS`, `IMPORT`, `CONVERSATIONS` |
 | `kind` | lista separada por vírgula de `CREATED`, `CHANGED`, `REMOVED`; cada `action` cai em um tipo só (catálogo em `apps/bff/src/modules/activity/catalog.ts`) |
-| `q` | busca no rótulo da entidade (nome do cliente, do serviço, do contato), sem diferenciar maiúsculas |
+| `q` | busca no rótulo da entidade (nome do cliente, do serviço, do contato), sem diferenciar maiúsculas nem acento; `%` e `_` são texto |
 | `cursor` | `nextCursor` da página anterior; cursor adulterado responde `400` |
 | `limit` | 1–50, default 30 |
 

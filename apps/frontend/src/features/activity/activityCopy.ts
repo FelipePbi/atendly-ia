@@ -1,4 +1,8 @@
 import type { ActivityChange, ActivityEntry } from "@/data";
+import {
+  handoffReasonCopy,
+  handoffReasonLabel,
+} from "@/features/conversations/conversationState";
 import { extractPhoneDigits, formatBrazilianPhone } from "@/shared/phone";
 import {
   isHexColor,
@@ -285,6 +289,14 @@ const MINUTE_FIELDS = new Set([
   "customerChangeMinNoticeMinutes",
 ]);
 
+/** Zero minuto de intervalo é "sem intervalo", não "0 min". */
+function isNoBuffer(field: string, value: RawValue): boolean {
+  return (
+    value === 0 &&
+    (field === "bufferBeforeMinutes" || field === "bufferAfterMinutes")
+  );
+}
+
 const DAY_FIELDS = new Set([
   "maxLeadDays",
   "recurrenceIntervalDays",
@@ -346,7 +358,7 @@ export function formatChangeValue(
   if (field === "windowDays" && typeof value === "string") {
     return plain(weekdayList(value));
   }
-  if (value === null || value === "") {
+  if (value === null || value === "" || isNoBuffer(field, value)) {
     return { text: EMPTY_TEXT[field] ?? "—", muted: true };
   }
   if (field === "exceptionPhones" && typeof value === "string") {
@@ -537,7 +549,8 @@ export function changeLines(entry: ActivityEntry): ChangeLine[] {
     }
     const label = fieldLabel(entry, change.field);
     if (ADDED_ACTIONS.has(entry.action) && isEmpty(change.before)) {
-      if (isEmpty(change.after)) continue;
+      if (isEmpty(change.after) || isNoBuffer(change.field, change.after))
+        continue;
       lines.push({
         field: change.field,
         label,
@@ -889,7 +902,7 @@ export function activityNote(entry: ActivityEntry): string | null {
       return reason ? `Motivo: ${reason}` : null;
     }
     case "conversation.handoff_requested":
-      return text(details.summary) ?? text(details.reason);
+      return text(details.summary) ?? handoffNote(text(details.reason));
     case "import.completed": {
       const counts = (details.counts ?? {}) as Record<string, unknown>;
       const imported = count(counts.imported);
@@ -927,6 +940,18 @@ export function activityNote(entry: ActivityEntry): string | null {
   }
 }
 
+/**
+ * Por que a IA passou a conversa. O registro guarda o código do motivo
+ * (`human_requested`), que nunca aparece cru (revisão de 2026-12-25).
+ */
+function handoffNote(reason: string | null): string | null {
+  const copy = handoffReasonCopy(reason);
+  // A frase da linha já diz que a IA passou a conversa: aqui fica só o motivo.
+  if (!copy?.startsWith("A IA passou a conversa para você")) return copy;
+  const label = handoffReasonLabel(reason);
+  return label && `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+}
+
 const RETURN_TO = `voltar=${encodeURIComponent("/configuracoes/atividade")}`;
 
 /** Para onde a linha leva, quando a entidade tem tela própria. */
@@ -943,7 +968,7 @@ export function activityHref(entry: ActivityEntry): string | null {
     return `/agenda/agendamento?id=${encodeURIComponent(id)}&${RETURN_TO}`;
   }
   if (entry.entity.type === "conversation") {
-    return `/conversas/${encodeURIComponent(id)}`;
+    return `/conversas/${encodeURIComponent(id)}?${RETURN_TO}`;
   }
   if (entry.entity.type === "return_campaign") {
     return `/retorno/aprovacoes/detalhes?id=${encodeURIComponent(id)}`;

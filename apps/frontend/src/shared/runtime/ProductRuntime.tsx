@@ -29,6 +29,7 @@ import { BrandLoader, BrandMark } from "@/shared/ui/Brand";
 
 import { dropEarlyReads, readEarly } from "./earlyRead";
 import { claimSessionMemory } from "./sessionMemory";
+import { clearReturn, rememberReturn, returnPathFor } from "./sessionReturn";
 import { mayBeSignedIn, rememberSignedIn } from "./signedInHint";
 
 type RuntimePhase =
@@ -60,6 +61,11 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [phase, setPhase] = useState<RuntimePhase>("checking");
   const [session, setSession] = useState<Session | null>(null);
+  // Quem estava usando e se a sessão acabou sozinha, para o login explicar e
+  // devolver a pessoa à tela de antes (`sessionReturn`).
+  const lastUserId = useRef<string | null>(null);
+  const endedByItself = useRef(false);
+  const leftByChoice = useRef(false);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -67,6 +73,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
       // Outra pessoa ou outro negócio nunca vê o que a sessão anterior leu (D-167).
       claimSessionMemory(`${nextSession.user.id}:${nextSession.tenant.id}`);
       rememberSignedIn(true);
+      lastUserId.current = nextSession.user.id;
       // A mesma sessão de antes não troca de objeto: a tela não re-renderiza
       // inteira só porque a sessão foi conferida.
       setSession((current) =>
@@ -80,6 +87,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
       return nextSession;
     } catch (error: unknown) {
       if (error instanceof BffHttpError && error.status === 401) {
+        endedByItself.current = lastUserId.current !== null || mayBeSignedIn();
         claimSessionMemory(null);
         rememberSignedIn(false);
         dropEarlyReads();
@@ -94,6 +102,10 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setUnauthenticated = useCallback(() => {
+    // "Sair" é escolha da pessoa: nada fica guardado para quem entrar depois.
+    lastUserId.current = null;
+    leftByChoice.current = true;
+    clearReturn();
     claimSessionMemory(null);
     rememberSignedIn(false);
     dropEarlyReads();
@@ -148,9 +160,25 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
       return;
 
     if (isAuthPath(pathname)) {
-      if (phase === "authenticated") router.replace("/inicio");
+      if (phase === "authenticated") {
+        router.replace(session ? returnPathFor(session.user.id) : "/inicio");
+      }
       if (phase === "onboarding") router.replace("/onboarding");
       return;
+    }
+
+    if (phase === "unauthenticated") {
+      if (!leftByChoice.current && !isOnboardingPath(pathname)) {
+        rememberReturn({
+          ended: endedByItself.current,
+          path: `${pathname}${window.location.search}${window.location.hash}`,
+          userId: lastUserId.current,
+        });
+      }
+    } else {
+      // Chegou aonde ia: o caminho guardado já cumpriu o papel.
+      leftByChoice.current = false;
+      clearReturn();
     }
 
     if (isOnboardingPath(pathname)) {
@@ -161,7 +189,7 @@ export function ProductRuntimeProvider({ children }: { children: ReactNode }) {
 
     if (phase === "unauthenticated") router.replace("/login");
     if (phase === "onboarding") router.replace("/onboarding");
-  }, [pathname, phase, router]);
+  }, [pathname, phase, router, session]);
 
   const value = useMemo<ProductRuntimeValue>(
     () => ({ phase, refreshSession, session, setUnauthenticated }),

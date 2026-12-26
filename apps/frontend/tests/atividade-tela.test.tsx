@@ -149,6 +149,59 @@ describe("tela de atividade", () => {
     await expectNoA11yViolations(container);
   });
 
+  // Revisão de 2026-12-25: abria dizendo "30 registros" num dia de 66.
+  test("o dia que continua na próxima leva não mostra contagem parcial", async () => {
+    activityList
+      .mockResolvedValueOnce({ items: [row(1), row(2)], nextCursor: "c1" })
+      .mockResolvedValueOnce({ items: [row(3)], nextCursor: null });
+    renderScreen();
+    await screen.findByRole("heading", { name: "Hoje" });
+    expect(screen.queryByText(/registros?$/)).toBeNull();
+
+    act(() => FakeObserver.reachEnd());
+    expect(await screen.findByText("3 registros")).toBeVisible();
+  });
+
+  // Revisão de 2026-12-25: abrir uma linha e voltar apagava busca e filtros.
+  test("voltar do detalhe traz a busca e os filtros; entrar de novo, não", async () => {
+    activityList.mockResolvedValue({ items: [EDITED], nextCursor: null });
+    const user = userEvent.setup();
+    const first = renderScreen();
+    await screen.findByText("Você alterou o cadastro de Ana Souza");
+    await user.type(screen.getByLabelText("Buscar"), "ana");
+    await user.click(screen.getByRole("button", { name: "Filtros" }));
+    await user.click(screen.getByRole("radio", { name: "Só você" }));
+    await user.click(screen.getByRole("button", { name: "Aplicar" }));
+    const link = await screen.findByRole("link", { name: /Ana Souza/ });
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    first.unmount();
+
+    const back = renderScreen();
+    expect(screen.getByLabelText("Buscar")).toHaveValue("ana");
+    expect(
+      screen.getByRole("button", { name: "Remover filtro: Só você" }),
+    ).toBeVisible();
+    expect(activityList).toHaveBeenLastCalledWith(
+      { actor: "USER", limit: 30, q: "ana" },
+      expect.any(AbortSignal),
+    );
+    back.unmount();
+
+    renderScreen();
+    expect(screen.getByLabelText("Buscar")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: /^Remover filtro/ })).toBeNull();
+  });
+
+  test("busca sem resultado não culpa filtros que não estão ligados", async () => {
+    activityList.mockResolvedValue({ items: [], nextCursor: null });
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByText("Ainda não há atividade");
+    await user.type(screen.getByLabelText("Buscar"), "zzz");
+    expect(await screen.findByText(/Nada encontrado para “zzz”/)).toBeVisible();
+  });
+
   test("os filtros ficam no menu Filtros e só valem ao aplicar", async () => {
     activityList.mockResolvedValue({ items: [EDITED], nextCursor: null });
     const user = userEvent.setup();

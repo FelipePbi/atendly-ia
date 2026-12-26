@@ -86,6 +86,9 @@ vi.mock("@/shared/runtime/systemStatus", async (importOriginal) => ({
 // A tela só lê o fuso do negócio; o resto do estado não entra no pedido.
 const settings = { business: { timezone: "America/Sao_Paulo" } } as SettingsState;
 
+// Dentro do prazo pelo relógio real: vencida, a tela não oferece cancelar.
+const OPEN_DUE_AT = new Date(Date.now() + 5 * 86_400_000).toISOString();
+
 beforeEach(() => {
   vi.clearAllMocks();
   useSystemStatus.mockReturnValue({
@@ -219,7 +222,7 @@ test("com exclusão agendada, os dias restantes vêm do vencimento devolvido pel
 test("cancelar diz que WhatsApp e IA não voltam sozinhos e que operar de novo exige reconectar e retestar", async () => {
   const user = userEvent.setup();
   useSystemStatus.mockReturnValue({
-    accountDeletion: { status: "SCHEDULED", dueAt: "2026-09-23T12:00:00.000Z" },
+    accountDeletion: { status: "SCHEDULED", dueAt: OPEN_DUE_AT },
     phase: "loaded",
     refresh: refreshStatus,
   });
@@ -253,7 +256,7 @@ test("cancelar diz que WhatsApp e IA não voltam sozinhos e que operar de novo e
 test("falha ao cancelar não fecha o diálogo nem afirma sucesso", async () => {
   const user = userEvent.setup();
   useSystemStatus.mockReturnValue({
-    accountDeletion: { status: "SCHEDULED", dueAt: "2026-09-23T12:00:00.000Z" },
+    accountDeletion: { status: "SCHEDULED", dueAt: OPEN_DUE_AT },
     phase: "loaded",
     refresh: refreshStatus,
   });

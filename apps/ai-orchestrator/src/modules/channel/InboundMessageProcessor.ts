@@ -162,6 +162,7 @@ export interface HandoffPort {
     phone: string,
     reason: string,
     summary?: string,
+    options?: { byOwner?: boolean },
   ): Promise<void>;
   getBotPauseContext?(phone: string): Promise<BotPauseContext | null>;
   resumeBot(phone: string): Promise<void>;

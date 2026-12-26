@@ -8731,3 +8731,19 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Aberto, para o dono:** depois de trocar de número, quem desliga a IA sem teste é a próxima leitura de `/v1/status`. Com o app fechado, ela pode atender até alguém abrir. Desligar já na conexão muda a regra de ativação.
 
 **Prova:** `ignored-contacts.routes.test.ts`, `human-control-across-sessions.test.ts`, `goal140-contatos-ignorados.test.tsx`, `goal106-whatsapp.test.tsx` e `goal071-whatsapp-consent-qr.integration.test.ts`.
+
+## D-230 — A sessão que acaba devolve a pessoa à tela em que ela estava
+
+**Status:** ACCEPTED em 2026-12-25, na revisão da área logada pedida pelo usuário. Fora do IA Loop.
+
+**Contexto:** quando a sessão terminava no meio do uso, a pessoa caía no login sem explicação e, depois de entrar, ia sempre para o Início. A conversa que a IA passava para a profissional não aparecia em Atividade. O prazo para desistir da exclusão da conta dizia "hoje é o último dia" só depois de vencido.
+
+**Decisão:**
+
+1. Quando a sessão acaba no meio do uso, ou um link é aberto sem sessão, o caminho interno fica guardado só na aba, com o id da pessoa quando conhecido. O login explica que a sessão terminou e devolve a mesma pessoa à tela de antes; outra pessoa vai para o Início. "Sair" não guarda nada, e quem está no onboarding segue para o onboarding.
+2. A Atividade registra toda conversa que a IA passa para a profissional, com o motivo em português, e a busca ignora acento.
+3. O prazo da exclusão vem de uma função só (`accountDeletionDeadline`), usada pela tela de Conta e pela casca.
+
+**Aberto, para o dono:** durante o prazo da exclusão o app ainda convida a conectar o WhatsApp e aceita a conexão, mas a IA não liga. O que foi digitado num formulário ainda se perde quando a sessão acaba.
+
+**Prova:** `sessao-encerrada-volta.test.tsx`, `conta-revisao.test.tsx`, `handoff-requested.test.ts` e `goal025-account-deletion-shell-banner.test.tsx`.

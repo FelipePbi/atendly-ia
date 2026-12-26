@@ -22,6 +22,8 @@ import {
   InfrastructureError,
   toErrorMessage,
 } from "../../lib/errors.js";
+import { AI_ACTOR } from "../activity/activity-log.js";
+import { recordConversationActivity } from "../activity/orchestrator-activity.js";
 import type { ChannelInboundMessage } from "../channel/domain/ChannelMessage.js";
 import type { RecordedInboundText } from "../channel/InboundMessageProcessor.js";
 import { returnInvitationPromptItem } from "../customer-return/return-invitation.js";
@@ -3085,6 +3087,22 @@ export class AssistantService {
             status: "OPEN",
           },
         });
+        // Pedido de humano, desconto e reclamacao passam por aqui, sem a
+        // ferramenta: sem isto a conversa caia no colo da profissional e nao
+        // aparecia em Atividade (revisao de 2026-12-25). `internalNotes` e
+        // recado interno e fica fora do registro.
+        await recordConversationActivity(
+          this.prisma,
+          conversation.tenantId,
+          AI_ACTOR,
+          conversation,
+          "conversation.handoff_requested",
+          {
+            details: {
+              reason: input.decision.pauseReason ?? "manual_handoff",
+            },
+          },
+        );
       }
     }
   }

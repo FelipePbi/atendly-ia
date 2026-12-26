@@ -14,6 +14,7 @@ import { zonedDateTimeParts } from "@/features/agenda/occupancy";
 import { SettingsPage } from "@/features/settings/shared/SettingsPage";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
+import { forget, recall, remember } from "@/shared/runtime/sessionMemory";
 import { swatchProps } from "@/shared/serviceColor";
 import { BrandLoader } from "@/shared/ui/Brand";
 import { Button } from "@/shared/ui/Button";
@@ -128,6 +129,14 @@ function activeFilters(
   });
 }
 
+/**
+ * Busca e filtros guardados ao abrir uma linha: voltar do detalhe traz a mesma
+ * lista (revisão de 2026-12-25: voltava sem filtro). Entrar pelo menu começa
+ * do zero.
+ */
+const OPENED_FROM = "activity:opened-from";
+type ActivityView = { filters: Filters; search: string };
+
 const DAY_MS = 86_400_000;
 const SEARCH_DELAY_MS = 300;
 
@@ -190,12 +199,18 @@ function groupByDay(items: ActivityEntry[], timeZone: string): DayGroup[] {
  * removem com um toque. Scroll infinito como na lista de Clientes.
  */
 export function ActivityScreen({ timeZone }: { timeZone: string }) {
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [from, setFrom] = useState<string | undefined>(undefined);
+  const [opened] = useState(() => recall<ActivityView>(OPENED_FROM));
+  useEffect(() => forget(OPENED_FROM), []);
+  const [filters, setFilters] = useState<Filters>(
+    opened?.filters ?? NO_FILTERS,
+  );
+  const [from, setFrom] = useState<string | undefined>(() =>
+    periodStart(opened?.filters.period ?? "ALL", timeZone),
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const [search, setSearch] = useState(opened?.search ?? "");
+  const [q, setQ] = useState(search.trim());
 
   // A busca vai ao servidor depois de uma pausa na digitação.
   useEffect(() => {
@@ -299,7 +314,13 @@ export function ActivityScreen({ timeZone }: { timeZone: string }) {
             )}
           </ul>
         )}
-        <ActivityList filtered={filtered} pages={pages} timeZone={timeZone} />
+        <ActivityList
+          filtered={filtered}
+          onOpen={() => remember(OPENED_FROM, { filters, search })}
+          pages={pages}
+          search={chips.length === 0 ? q : ""}
+          timeZone={timeZone}
+        />
       </div>
       <Dialog onClose={closeMenu} open={menuOpen} title="Filtros">
         {menuOpen && (
@@ -386,11 +407,16 @@ function ActivityFiltersForm({
 
 function ActivityList({
   filtered,
+  onOpen,
   pages,
+  search,
   timeZone,
 }: {
   filtered: boolean;
+  onOpen: () => void;
   pages: ActivityPages;
+  /** A busca, quando é o único filtro ligado. */
+  search: string;
   timeZone: string;
 }) {
   // Sem esqueleto (D-168): a área fica vazia e o "A" animado só aparece se
@@ -437,7 +463,11 @@ function ActivityList({
   if (pages.items.length === 0) {
     return filtered ? (
       <StatePanel
-        description="Nada aconteceu com esses filtros. Tente outro período ou outra área."
+        description={
+          search
+            ? `Nada encontrado para “${search}”. Confira o nome ou tente outro.`
+            : "Nada aconteceu com esses filtros. Tente outro período ou outra área."
+        }
         icon="search"
         title="Nenhuma atividade encontrada"
       />
@@ -451,7 +481,7 @@ function ActivityList({
   }
   return (
     <div className={clsx("activity-days", arriving && "is-arriving")}>
-      {groups.map((group) => (
+      {groups.map((group, index) => (
         <section
           aria-labelledby={`activity-day-${group.date}`}
           className="activity-day"
@@ -464,15 +494,25 @@ function ActivityList({
             >
               {dayTitle(group.date, today, yesterday)}
             </h2>
-            <span className="activity-day-count">
-              {group.items.length === 1
-                ? "1 registro"
-                : `${group.items.length} registros`}
-            </span>
+            {/* O último dia pode continuar na próxima leva: contar o que já
+                chegou dizia "30 registros" num dia de 66 (revisão de
+                2026-12-25). */}
+            {(index < groups.length - 1 || !pages.hasMore) && (
+              <span className="activity-day-count">
+                {group.items.length === 1
+                  ? "1 registro"
+                  : `${group.items.length} registros`}
+              </span>
+            )}
           </div>
           <ol className="activity-list">
             {group.items.map((entry) => (
-              <ActivityRow entry={entry} key={entry.id} timeZone={timeZone} />
+              <ActivityRow
+                entry={entry}
+                key={entry.id}
+                onOpen={onOpen}
+                timeZone={timeZone}
+              />
             ))}
           </ol>
         </section>
@@ -484,9 +524,11 @@ function ActivityList({
 
 function ActivityRow({
   entry,
+  onOpen,
   timeZone,
 }: {
   entry: ActivityEntry;
+  onOpen: () => void;
   timeZone: string;
 }) {
   const lines = changeLines(entry);
@@ -507,7 +549,7 @@ function ActivityRow({
         <div className="activity-row-head">
           <p className="activity-sentence">
             {href ? (
-              <Link className="activity-link" href={href}>
+              <Link className="activity-link" href={href} onClick={onOpen}>
                 {sentence}
               </Link>
             ) : (

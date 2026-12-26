@@ -38,7 +38,7 @@ import {
   useProductRuntime,
 } from "@/shared/runtime/ProductRuntime";
 import {
-  accountDeletionDaysRemaining,
+  accountDeletionDeadline,
   aiCardView,
   type StatusView,
   SystemStatusProvider,
@@ -437,7 +437,8 @@ function AppShellChrome({
               {deletionDueAt && (
                 <PersistentStatusBanner
                   text={accountDeletionBannerCopy(
-                    accountDeletionDaysRemaining(deletionDueAt),
+                    deletionDueAt,
+                    session?.businessProfile?.timezone,
                   )}
                   title="Exclusão de conta agendada"
                   href="/configuracoes/conta"
@@ -612,19 +613,10 @@ function useSectionTransitions(
 /** Os atalhos em destaque no topo da folha "Mais" do celular. */
 
 
-/**
- * A frase do aviso de exclusão, separada porque o singular importa: "1 dia" e
- * "2 dias" não podem virar "1 dias". O dia zero não é "faltam 0 dias" — é o
- * último dia em que ainda dá para cancelar.
- */
-function accountDeletionBannerCopy(days: number): string {
-  if (days <= 0) {
-    return "Hoje é o último dia para cancelar. Depois disso os dados são apagados sem volta.";
-  }
-  if (days === 1) {
-    return "Falta 1 dia para os dados serem apagados. Cancele em Configurações → Conta enquanto o prazo corre.";
-  }
-  return `Faltam ${days} dias para os dados serem apagados. Cancele em Configurações → Conta enquanto o prazo corre.`;
+/** O prazo da Conta, com o caminho para cancelar enquanto ainda dá. */
+function accountDeletionBannerCopy(dueAt: string, timeZone?: string): string {
+  const { canCancel, copy } = accountDeletionDeadline(dueAt, timeZone);
+  return canCancel ? `${copy} Cancele em Configurações → Conta.` : copy;
 }
 
 /**

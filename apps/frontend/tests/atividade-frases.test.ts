@@ -207,7 +207,45 @@ describe("frases do registro de atividade", () => {
       "A IA passou a conversa com Carla para você",
     );
     expect(activityNote(handoff)).toBe("Quer negociar o valor");
-    expect(activityHref(handoff)).toBe("/conversas/conversation-1");
+    // O detalhe volta para Atividade, como o de cliente e o de atendimento.
+    expect(activityHref(handoff)).toBe(
+      "/conversas/conversation-1?voltar=%2Fconfiguracoes%2Fatividade",
+    );
+  });
+
+  // Revisão de 2026-12-25: sem resumo, a nota mostrava o código do motivo.
+  it.each([
+    ["human_requested", "Pediu para falar com você"],
+    ["discount", "Pediu desconto ou condição especial"],
+    ["image_received", "O cliente enviou algo que a IA não trata sozinha."],
+    ["codigo_que_nao_existe", null],
+  ])("motivo %s em português na nota", (reason, note) => {
+    expect(
+      activityNote(
+        entry({
+          actor: "AI",
+          area: "CONVERSATIONS",
+          action: "conversation.handoff_requested",
+          details: { reason },
+        }),
+      ),
+    ).toBe(note);
+  });
+
+  // Revisão de 2026-12-25: todo serviço criado trazia "Intervalo antes 0 min".
+  it("zero minuto de intervalo não vira linha na criação nem '0 min' na edição", () => {
+    const buffer = (action: string, before: number | null, after: number) =>
+      changeLines(
+        entry({
+          area: "SERVICES",
+          action,
+          changes: [{ field: "bufferAfterMinutes", before, after }],
+        }),
+      );
+    expect(buffer("service.created", null, 0)).toEqual([]);
+    expect(buffer("service.updated", 0, 15)).toMatchObject([
+      { before: { text: "Sem intervalo" }, after: { text: "15 min" } },
+    ]);
   });
 
   it("nenhuma ação conhecida usa tenant, sync, handoff, LLM ou provider", () => {

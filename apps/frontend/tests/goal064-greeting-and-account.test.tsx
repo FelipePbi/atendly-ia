@@ -251,7 +251,7 @@ describe("troca de senha em Configurações › Conta", () => {
       newPassword: "novaSenha123",
       confirmPassword: "novaSenha123",
     });
-    expect(await screen.findByText("Senha alterada.")).toBeVisible();
+    expect(await screen.findByText(/^Senha alterada\./)).toBeVisible();
   });
 
   test("recusa no cliente quando a confirmação não coincide com a nova senha", async () => {

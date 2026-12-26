@@ -628,6 +628,7 @@ export class MessageGraphWorkflow {
         message.customerPhone,
         "IA pausada por comando /ia_pause",
         "Comando enviado pelo WhatsApp conectado.",
+        { byOwner: true },
       );
       await this.setContactAiPaused(state, true, "command:/ia_pause");
       return {
@@ -647,6 +648,8 @@ export class MessageGraphWorkflow {
       await this.dependencies.handoff.pauseIndefinitely(
         message.customerPhone,
         "Bot pausado por comando /bot off",
+        undefined,
+        { byOwner: true },
       );
       await this.setContactAiPaused(state, true, "command:/bot off");
       return {

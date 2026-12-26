@@ -187,8 +187,34 @@ export interface ActivityRecord {
   details: unknown;
 }
 
+const ACCENTED = "ÁÀÂÃÄÅáàâãäåÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñÝýÿ";
+const PLAIN = "AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNnYyy";
+
+/**
+ * Rótulos que batem com a busca, sem acento e sem curinga: "cintia" não
+ * achava "Cíntia" e "%" achava o registro inteiro (revisão de 2026-12-25).
+ */
+async function matchingLabels(
+  prisma: Pick<PrismaClient, "$queryRaw">,
+  tenantId: string,
+  search: string,
+): Promise<string[]> {
+  const plain = search
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[\\%_]/gu, "\\$&");
+  const rows = await prisma.$queryRaw<Array<{ entityLabel: string }>>`
+    SELECT DISTINCT "entityLabel"
+    FROM "ActivityLog"
+    WHERE "tenantId" = ${tenantId}
+      AND lower(translate("entityLabel", ${ACCENTED}, ${PLAIN})) LIKE ${`%${plain}%`}
+  `;
+  return rows.map((row) => row.entityLabel);
+}
+
 export async function listActivity(
-  prisma: Pick<PrismaClient, "activityLog">,
+  prisma: Pick<PrismaClient, "activityLog" | "$queryRaw">,
   tenantId: string,
   query: ListActivityQuery,
 ): Promise<{ items: ActivityRecord[]; hasMore: boolean }> {
@@ -205,7 +231,9 @@ export async function listActivity(
   if (query.actions?.length) and.push({ action: { in: query.actions } });
   const search = query.q?.trim();
   if (search) {
-    and.push({ entityLabel: { contains: search, mode: "insensitive" } });
+    and.push({
+      entityLabel: { in: await matchingLabels(prisma, tenantId, search) },
+    });
   }
   const cut = query.before;
   if (cut) {

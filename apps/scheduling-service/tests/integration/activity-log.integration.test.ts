@@ -442,6 +442,14 @@ describeWithDatabase("activity log against PostgreSQL", () => {
     expect(
       (await readActivity(tenantA, "q=abi")).items.map((item) => item.entityLabel),
     ).toEqual(["Gabi", "Fabi"]);
+    // Revisão de 2026-12-25: sem acento não achava, e "%" achava tudo.
+    await post(tenantB, "/internal/customers", { name: "Cíntia Ramos" });
+    expect(
+      (await readActivity(tenantB, "q=cintia")).items.map((item) => item.entityLabel),
+    ).toEqual(["Cíntia Ramos"]);
+    expect((await readActivity(tenantB, "q=C%C3%8DNT")).items).toHaveLength(1);
+    expect((await readActivity(tenantB, "q=%25")).items).toEqual([]);
+    expect((await readActivity(tenantB, "q=_")).items).toEqual([]);
 
     const future = new Date(Date.now() + 86_400_000).toISOString();
     expect((await readActivity(tenantA, `from=${encodeURIComponent(future)}`)).items).toEqual([]);

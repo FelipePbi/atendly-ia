@@ -832,10 +832,11 @@ function resolveAvailabilityTimezone(
 }
 
 /** Campos do negócio no antes/depois da atividade (D-176). */
+// O fuso fica fora: quem registra a troca e o Scheduling, dono dele, e as duas
+// linhas iguais apareciam juntas em Atividade (revisao de 2026-12-25).
 const BUSINESS_ACTIVITY_FIELDS = [
   "name",
   "category",
-  "timezone",
   "modalities",
   "address",
 ] as const;

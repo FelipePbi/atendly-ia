@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import { CURRENT_LEGAL_VERSIONS } from "@/config/legal-versions";
@@ -17,6 +18,7 @@ import {
   getProductServices,
   useProductRuntime,
 } from "@/shared/runtime/ProductRuntime";
+import { returnPathFor, sessionJustEnded } from "@/shared/runtime/sessionReturn";
 import { Brand } from "@/shared/ui/Brand";
 
 export type AuthScenario =
@@ -351,6 +353,8 @@ const EMAIL_TAKEN_MESSAGE = "Já existe uma conta com este e-mail.";
 const TOO_MANY_ATTEMPTS_MESSAGE =
   "Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar de novo.";
 
+const neverChanges = () => () => undefined;
+
 export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
   const router = useRouter();
   const { refreshSession } = useProductRuntime();
@@ -358,6 +362,9 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [resetSucceeded, setResetSucceeded] = useState(false);
+  const sessionEnded =
+    useSyncExternalStore(neverChanges, sessionJustEnded, () => false) &&
+    scenario === "login";
 
   function clearErrorOf(target: EventTarget) {
     if (!(target instanceof HTMLInputElement)) return;
@@ -408,7 +415,11 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
           password: formString(data, "login-password"),
         });
         const session = await refreshSession();
-        router.push(session?.onboardingCompleted ? "/inicio" : "/onboarding");
+        router.push(
+          session?.onboardingCompleted
+            ? returnPathFor(session.user.id)
+            : "/onboarding",
+        );
       } else if (scenario === "forgot-password") {
         await auth.forgotPassword(formString(data, "email"));
         router.push("/solicitacao-enviada");
@@ -571,7 +582,9 @@ export function AuthScreen({ scenario }: { scenario: AuthScenario }) {
       ? "Ela substitui a anterior em todos os dispositivos conectados."
       : forgotPassword
         ? "Digite o e-mail da conta. Enviamos um link para você criar uma nova senha."
-        : "Boas-vindas de volta. Sua agenda continua de onde parou.";
+        : sessionEnded
+          ? "Sua sessão terminou. Entre de novo para voltar à tela em que você estava."
+          : "Boas-vindas de volta. Sua agenda continua de onde parou.";
   const submitLabel = signup
     ? "Criar conta"
     : newPassword

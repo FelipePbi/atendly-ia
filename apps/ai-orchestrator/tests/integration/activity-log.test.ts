@@ -186,6 +186,9 @@ describe.skipIf(!databaseUrl)("activity log against PostgreSQL", () => {
       (await activity(OTHER_TENANT)).items.map((i) => i.entityLabel),
     ).toEqual(["Bruna"]);
     expect((await activity(OTHER_TENANT, "q=Ana")).items).toEqual([]);
+    // Revisao de 2026-12-25: a busca exigia o acento e aceitava curinga.
+    expect((await activity(TENANT, "q=%C3%A2na")).items.length).toBeGreaterThan(0);
+    expect((await activity(TENANT, "q=%25")).items).toEqual([]);
     // Nem a conversa de outro negocio aceita o comando.
     const crossed = await app.inject({
       method: "POST",

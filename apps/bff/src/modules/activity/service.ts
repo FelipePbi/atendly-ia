@@ -124,6 +124,37 @@ function toEntry({ source, record }: Tagged): ActivityEntry {
   };
 }
 
+/**
+ * Preferência de cliente que nunca escreveu no WhatsApp chega da IA sem nome,
+ * e a tela dizia "uma preferência de um cliente" (revisão de 2026-12-25). O
+ * nome vem do cadastro na leitura, o que também alcança o registro antigo.
+ */
+export async function withCustomerNames(
+  page: InternalActivityPage,
+  readName: (customerId: string) => Promise<string | null>,
+): Promise<InternalActivityPage> {
+  const unnamed = (record: InternalActivityRecord) =>
+    record.entityType === "customer" && !record.entityLabel && record.entityId;
+  const ids = [
+    ...new Set(page.items.flatMap((record) => unnamed(record) || [])),
+  ];
+  if (ids.length === 0) return page;
+  const names = new Map(
+    await Promise.all(
+      ids.map(
+        async (id) => [id, await readName(id).catch(() => null)] as const,
+      ),
+    ),
+  );
+  return {
+    ...page,
+    items: page.items.map((record) => {
+      const id = unnamed(record);
+      return id ? { ...record, entityLabel: names.get(id) ?? null } : record;
+    }),
+  };
+}
+
 export async function readActivityPage(
   sources: readonly ActivitySource[],
   filters: ActivityFilters,

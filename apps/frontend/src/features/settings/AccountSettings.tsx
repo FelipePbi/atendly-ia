@@ -2,16 +2,22 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { PASSWORD_POLICY_RULES } from "@/data";
+import { BffHttpError, PASSWORD_POLICY_RULES } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import {
   getProductServices,
   useProductRuntime,
 } from "@/shared/runtime/ProductRuntime";
 import {
-  accountDeletionDaysRemaining,
+  accountDeletionDeadline,
   useSystemStatus,
 } from "@/shared/runtime/systemStatus";
 import { Dialog } from "@/shared/ui/Dialog";
@@ -20,10 +26,6 @@ import { showToast } from "@/shared/ui/toastBus";
 import { formString, Password, SaveActions } from "./shared/fields";
 import { SettingsPage } from "./shared/SettingsPage";
 
-/**
- * A contagem de dias é a de `systemStatus`, a mesma que o aviso persistente do
- * shell usa: o prazo mostrado aqui e o mostrado lá não podem divergir.
- */
 // Mesmo texto de regra do cadastro (AuthScreen), mesma regra do pacote
 // (U-10/Goal064 §7): a forma da tela não muda, só a recusa no cliente.
 const PASSWORD_RULE_LABELS: Record<string, string> = {
@@ -31,21 +33,31 @@ const PASSWORD_RULE_LABELS: Record<string, string> = {
   HAS_LETTER_AND_DIGIT: "letras e números",
 };
 
+const PASSWORD_MAX_LENGTH = 200;
+
+type PasswordErrors = Partial<
+  Record<"confirmPassword" | "currentPassword" | "newPassword", string>
+>;
+
 function passwordPolicyError(value: string): string | null {
+  if (value.length > PASSWORD_MAX_LENGTH) {
+    return `A nova senha pode ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`;
+  }
   const failed = PASSWORD_POLICY_RULES.filter((rule) => !rule.test(value));
   if (failed.length === 0) return null;
   const labels = failed.map((rule) => PASSWORD_RULE_LABELS[rule.id]);
   return `A nova senha precisa ter ${labels.join(" e ")}.`;
 }
 
-function daysRemainingCopy(days: number): string {
-  if (days <= 0) {
-    return "O prazo para cancelar termina hoje. Depois disso os dados são apagados e não é possível recuperar a conta.";
-  }
-  if (days === 1) {
-    return "Falta 1 dia para os dados serem apagados definitivamente.";
-  }
-  return `Faltam ${days} dias para os dados serem apagados definitivamente.`;
+/** Falha que não é culpa do que foi digitado: diz o que houve e o que fazer. */
+function requestFailure(failure: unknown, action: string): string {
+  return failure instanceof BffHttpError && failure.code === "NETWORK_ERROR"
+    ? `Sem conexão: não foi possível ${action}. Confira sua internet e tente de novo.`
+    : `Não foi possível ${action} agora. Tente de novo em instantes.`;
+}
+
+function isUnauthorized(failure: unknown): boolean {
+  return failure instanceof BffHttpError && failure.status === 401;
 }
 
 export function AccountSettings() {
@@ -58,6 +70,8 @@ export function AccountSettings() {
   } = useSystemStatus();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [passwordErrors, setPasswordErrors] = useState<PasswordErrors>({});
+  const passwordForm = useRef<HTMLFormElement>(null);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameMessage, setNameMessage] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"name" | "password" | null>(null);
@@ -71,11 +85,37 @@ export function AccountSettings() {
   const [cancellingDeletionError, setCancellingDeletionError] = useState<
     string | null
   >(null);
+  const [deletionCancelled, setDeletionCancelled] = useState(false);
+
+  // O foco vai para o campo errado, não fica no botão que acabou de falhar.
+  useEffect(() => {
+    passwordForm.current
+      ?.querySelector<HTMLInputElement>("[aria-invalid=true]")
+      ?.focus();
+  }, [passwordErrors]);
+
+  /**
+   * 401 nas rotas de `/v1/auth/*` pode ser senha errada ou sessão encerrada em
+   * outro aparelho. Quem decide é a sessão relida: se acabou, o runtime leva ao
+   * login. Antes a tela repetia "Revise os dados" e "Tente novamente" para
+   * sempre (revisão de 2026-12-25).
+   */
+  async function sessionEnded(failure: unknown): Promise<boolean> {
+    if (!isUnauthorized(failure)) return false;
+    try {
+      return (await refreshSession()) === null;
+    } catch {
+      return false;
+    }
+  }
 
   async function saveName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = formString(new FormData(event.currentTarget), "name").trim();
-    if (!name) return;
+    if (!name) {
+      setNameMessage("Digite seu nome.");
+      return;
+    }
     setNameBusy(true);
     setNameMessage(null);
     try {
@@ -85,8 +125,8 @@ export function AccountSettings() {
       setSavedMessage("Nome salvo.");
       showToast("Nome salvo.");
       setSheet(null);
-    } catch {
-      setNameMessage("Não foi possível salvar o nome.");
+    } catch (failure: unknown) {
+      setNameMessage(requestFailure(failure, "salvar o nome"));
     } finally {
       setNameBusy(false);
     }
@@ -96,31 +136,40 @@ export function AccountSettings() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    const currentPassword = formString(data, "currentPassword");
     const newPassword = formString(data, "newPassword");
     const confirmPassword = formString(data, "confirmPassword");
+    const errors: PasswordErrors = {};
     const policyError = passwordPolicyError(newPassword);
-    if (policyError) {
-      setMessage(policyError);
-      return;
+    if (policyError) errors.newPassword = policyError;
+    else if (newPassword === currentPassword) {
+      errors.newPassword = "Escolha uma senha diferente da atual.";
+    } else if (newPassword !== confirmPassword) {
+      errors.confirmPassword = "As senhas não coincidem.";
     }
-    if (newPassword !== confirmPassword) {
-      setMessage("As senhas não coincidem.");
-      return;
-    }
-    setBusy(true);
+    setPasswordErrors(errors);
     setMessage(null);
+    if (Object.keys(errors).length > 0) return;
+    setBusy(true);
     try {
       await getProductServices().auth.changePassword({
-        currentPassword: formString(data, "currentPassword"),
+        currentPassword,
         newPassword,
         confirmPassword,
       });
       form.reset();
       setMessage(null);
-      setSavedMessage("Senha alterada.");
+      setSavedMessage(
+        "Senha alterada. Nos outros aparelhos, será preciso entrar de novo.",
+      );
       setSheet(null);
-    } catch {
-      setMessage("Não foi possível alterar a senha. Revise os dados.");
+    } catch (failure: unknown) {
+      if (await sessionEnded(failure)) return;
+      if (isUnauthorized(failure)) {
+        setPasswordErrors({ currentPassword: "Senha atual incorreta." });
+      } else {
+        setMessage(requestFailure(failure, "alterar a senha"));
+      }
     } finally {
       setBusy(false);
     }
@@ -128,6 +177,7 @@ export function AccountSettings() {
   function openSheet(next: "name" | "password") {
     setNameMessage(null);
     setMessage(null);
+    setPasswordErrors({});
     setSavedMessage(null);
     setSheet(next);
   }
@@ -142,7 +192,8 @@ export function AccountSettings() {
     setLogoutAllError(null);
     try {
       await getProductServices().auth.logoutAllDevices();
-    } catch {
+    } catch (failure: unknown) {
+      if (await sessionEnded(failure)) return;
       setLoggingOutAll(false);
       setLogoutAllError(
         "Não foi possível encerrar o acesso nos outros aparelhos agora. Tente novamente.",
@@ -160,15 +211,21 @@ export function AccountSettings() {
     setCancellingDeletionError(null);
     try {
       await getProductServices().account.cancelDeletion();
-    } catch {
+    } catch (failure: unknown) {
       setCancellingDeletionBusy(false);
+      // 409: o prazo venceu com a tela aberta. Repetir não adianta.
+      const refused = failure instanceof BffHttpError && failure.status === 409;
       setCancellingDeletionError(
-        "Não foi possível cancelar agora. Tente novamente.",
+        refused
+          ? "Não dá mais para cancelar: o prazo acabou ou a exclusão já foi cancelada."
+          : "Não foi possível cancelar agora. Tente novamente.",
       );
+      if (refused) refreshStatus();
       return;
     }
     setCancellingDeletionBusy(false);
     setCancellingDeletion(false);
+    setDeletionCancelled(true);
     refreshStatus();
   }
 
@@ -243,8 +300,16 @@ export function AccountSettings() {
             accountDeletion={accountDeletion}
             onCancelOpen={() => setCancellingDeletion(true)}
             statusPhase={statusPhase}
+            timeZone={session?.businessProfile?.timezone}
           />
         </div>
+        {deletionCancelled && (
+          <p className="field-help" role="status">
+            Exclusão cancelada. Para a IA voltar a atender,{" "}
+            <Link href="/configuracoes/whatsapp">reconecte o WhatsApp</Link> e
+            refaça o teste.
+          </p>
+        )}
       </div>
       <Dialog onClose={closeSheet} open={sheet === "name"} title="Nome">
         <form
@@ -269,6 +334,7 @@ export function AccountSettings() {
           </label>
           <SaveActions
             busy={nameBusy}
+            failed={nameMessage !== null}
             message={nameMessage}
             label="Salvar nome"
           />
@@ -278,11 +344,33 @@ export function AccountSettings() {
         <form
           className="settings-form-grid"
           onSubmit={(event) => void changePassword(event)}
+          ref={passwordForm}
         >
-          <Password name="currentPassword" label="Senha atual" />
-          <Password name="newPassword" label="Nova senha" />
-          <Password name="confirmPassword" label="Repita a nova senha" />
-          <SaveActions busy={busy} message={message} label="Alterar senha" />
+          <Password
+            autoComplete="current-password"
+            error={passwordErrors.currentPassword}
+            label="Senha atual"
+            name="currentPassword"
+          />
+          <Password
+            autoComplete="new-password"
+            error={passwordErrors.newPassword}
+            hint="Pelo menos 8 caracteres, com letras e números."
+            label="Nova senha"
+            name="newPassword"
+          />
+          <Password
+            autoComplete="new-password"
+            error={passwordErrors.confirmPassword}
+            label="Repita a nova senha"
+            name="confirmPassword"
+          />
+          <SaveActions
+            busy={busy}
+            failed={message !== null}
+            message={message}
+            label="Alterar senha"
+          />
         </form>
       </Dialog>
       <Dialog
@@ -398,10 +486,12 @@ function AccountDeletionSection({
   accountDeletion,
   onCancelOpen,
   statusPhase,
+  timeZone,
 }: {
   accountDeletion: AccountDeletionSummary;
   onCancelOpen: () => void;
   statusPhase: "error" | "loading" | "loaded";
+  timeZone?: string;
 }) {
   if (!accountDeletion && statusPhase === "loading") {
     return (
@@ -431,7 +521,7 @@ function AccountDeletionSection({
   }
 
   if (accountDeletion.status === "SCHEDULED" && accountDeletion.dueAt) {
-    const days = accountDeletionDaysRemaining(accountDeletion.dueAt);
+    const deadline = accountDeletionDeadline(accountDeletion.dueAt, timeZone);
     return (
       <div className="business-row account-delete-row">
         <span className="account-delete-copy">
@@ -443,17 +533,19 @@ function AccountDeletionSection({
             id="account-delete-detail"
             role="status"
           >
-            {daysRemainingCopy(days)}
+            {deadline.copy}
           </span>
         </span>
-        <button
-          aria-describedby="account-delete-label account-delete-detail"
-          className="account-action"
-          type="button"
-          onClick={onCancelOpen}
-        >
-          Cancelar exclusão
-        </button>
+        {deadline.canCancel && (
+          <button
+            aria-describedby="account-delete-label account-delete-detail"
+            className="account-action"
+            type="button"
+            onClick={onCancelOpen}
+          >
+            Cancelar exclusão
+          </button>
+        )}
       </div>
     );
   }

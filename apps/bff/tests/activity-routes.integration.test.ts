@@ -137,6 +137,59 @@ describe.skipIf(!RUN_INTEGRATION)("GET /v1/activity", () => {
     expect(page.nextCursor).toBeNull();
   });
 
+  it("acha pela busca sem acento e não trata % como curinga", async () => {
+    const a = await registerBusiness(app, "activity-busca");
+    created.push(a);
+    await getPrisma().activityLog.create({
+      data: {
+        tenantId: a.tenantId,
+        occurredAt: new Date(),
+        actorType: "USER",
+        area: "SETTINGS",
+        action: "settings.business_updated",
+        entityType: "business",
+        entityLabel: "Estúdio Cíntia",
+        changes: [],
+      },
+    });
+    stubSources();
+    const own = (page: Awaited<ReturnType<typeof readActivity>>) =>
+      page.items.filter((item) => item.id.startsWith("bff:"));
+    expect(own(await readActivity(a, "q=estudio%20cintia"))).toHaveLength(1);
+    expect(own(await readActivity(a, "q=%25"))).toEqual([]);
+  });
+
+  // Revisão de 2026-12-25: a troca de fuso aparecia duas vezes, uma do
+  // Scheduling e outra como "alterou os dados do negócio".
+  it("troca só do fuso não vira também 'alterou os dados do negócio'", async () => {
+    const a = await registerBusiness(app, "activity-fuso");
+    created.push(a);
+    const before = await getPrisma().businessProfile.update({
+      where: { tenantId: a.tenantId },
+      data: { businessName: "Estúdio", category: "Beleza e estética" },
+    });
+    stubSources();
+    await app.inject({
+      method: "PATCH",
+      url: "/v1/settings/business",
+      headers: browserMutation(a),
+      payload: {
+        name: before.businessName,
+        category: before.category,
+        timezone: "America/Manaus",
+      },
+    });
+    const saved = await getPrisma().businessProfile.findUniqueOrThrow({
+      where: { tenantId: a.tenantId },
+    });
+    expect(saved.timezone).toBe("America/Manaus");
+    expect(
+      await getPrisma().activityLog.count({
+        where: { tenantId: a.tenantId, action: "settings.business_updated" },
+      }),
+    ).toBe(0);
+  });
+
   it("nunca mostra o registro de outro negócio, nem pedindo pela query", async () => {
     const a = await registerBusiness(app, "activity-iso-a");
     const b = await registerBusiness(app, "activity-iso-b");

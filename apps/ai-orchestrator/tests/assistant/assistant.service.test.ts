@@ -378,6 +378,34 @@ describe("AssistantService conversational decisions", () => {
     expect(reply.text).toBe("Claro, consigo te ajudar com isso.");
   });
 
+  // Revisao de 2026-12-25: pedido de humano, desconto e reclamacao abriam o
+  // encaminhamento sem passar pela ferramenta, e Atividade nao mostrava nada.
+  it("registra em Atividade a conversa que a IA passou sem usar a ferramenta", async () => {
+    const { prisma, store } = createPrismaMock();
+    const assistant = new AssistantService(prisma, undefined, {
+      invoke: vi.fn(),
+    } as never);
+    const turn = {
+      phone,
+      text: "quero falar com uma pessoa, por favor",
+      channelMessage: channelMessage(),
+      businessContext: configuredBusinessContext(),
+    };
+
+    await assistant.handleIncomingText(turn);
+
+    expect(store.handoffs).toHaveLength(1);
+    expect(store.activity).toEqual([
+      expect.objectContaining({
+        actorType: "AI",
+        area: "CONVERSATIONS",
+        action: "conversation.handoff_requested",
+        // Sem o recado interno ("detectado antes de chamar o modelo").
+        details: { reason: "human_requested" },
+      }),
+    ]);
+  });
+
   it("pauses the chat in silence when the model says the contact is a supplier", async () => {
     const { prisma, store } = createPrismaMock();
     const modelProvider = {
@@ -591,6 +619,7 @@ function createPrismaMock() {
     }>,
     attachments: [] as Array<Record<string, unknown>>,
     handoffs: [] as unknown[],
+    activity: [] as Array<Record<string, unknown>>,
   };
 
   let messageCounter = 0;
@@ -670,6 +699,13 @@ function createPrismaMock() {
       create: async (args: any) => {
         store.handoffs.push(args.data);
         return { id: `handoff-${store.handoffs.length}`, ...args.data };
+      },
+    },
+    contact: { findFirst: async () => null },
+    activityLog: {
+      create: async (args: any) => {
+        store.activity.push(args.data);
+        return args.data;
       },
     },
   } as unknown as PrismaClient;
@@ -1897,7 +1933,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: undefined,
           },
           {
-            at: "modules/graph/message-graph.ts:1377",
+            at: "modules/graph/message-graph.ts:1380",
             callerFunction: "sendResponse",
             category: "assistant_decision_text",
             origin: undefined,
@@ -6480,7 +6516,7 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(245);
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(246);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12171,7 +12207,7 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(245);
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(246);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);

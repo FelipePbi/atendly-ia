@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 
 import type { PrismaClient } from "../../generated/prisma/client.js";
+import { AI_ACTOR } from "../activity/activity-log.js";
+import {
+  clipActivityText,
+  recordConversationActivity,
+} from "../activity/orchestrator-activity.js";
 import { awaitingOwnerWhere } from "../conversations/inbox-list.js";
 import {
   messageCorrelationIdOf,
@@ -15,6 +20,8 @@ export interface HandoffPauseInput {
   reason: string;
   summary?: string;
   pauseUntil?: Date | null;
+  /** Comando da propria profissional: nao e a IA passando a conversa. */
+  byOwner?: boolean;
 }
 
 export interface BotPauseContext {
@@ -308,6 +315,10 @@ export class HandoffService {
       },
     });
 
+    const alreadyOpen = await this.prisma.handoff.findFirst({
+      where: { ...this.scope, conversationId: conversation.id, status: "OPEN" },
+      select: { id: true },
+    });
     await this.prisma.handoff.create({
       data: {
         ...this.scope,
@@ -318,18 +329,33 @@ export class HandoffService {
         status: "OPEN",
       },
     });
+    // Falha do turno e midia que a IA nao trata tambem passam a conversa: sem
+    // isto nao apareciam em Atividade (revisao de 2026-12-25). `summary` aqui e
+    // detalhe interno e fica fora do registro.
+    if (!input.byOwner && !alreadyOpen) {
+      await recordConversationActivity(
+        this.prisma,
+        this.scope.tenantId,
+        AI_ACTOR,
+        conversation,
+        "conversation.handoff_requested",
+        { details: { reason: clipActivityText(input.reason) } },
+      );
+    }
   }
 
   async pauseIndefinitely(
     phone: string,
     reason: string,
     summary?: string,
+    options: { byOwner?: boolean } = {},
   ): Promise<void> {
     await this.pauseForHuman({
       phone,
       reason,
       summary,
       pauseUntil: BOT_OFF_PAUSE_UNTIL,
+      byOwner: options.byOwner,
     });
   }
 

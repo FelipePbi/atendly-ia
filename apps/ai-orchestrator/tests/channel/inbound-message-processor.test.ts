@@ -196,6 +196,7 @@ describe("InboundMessageProcessor", () => {
       "5511999999999",
       "IA pausada por comando /ia_pause",
       "Comando enviado pelo WhatsApp conectado.",
+      { byOwner: true },
     );
     expect(subject.automation.recordManualOutboundText).not.toHaveBeenCalled();
     await expect(

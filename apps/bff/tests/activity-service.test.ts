@@ -10,6 +10,7 @@ import {
   type ActivitySourceName,
   decodeActivityCursor,
   readActivityPage,
+  withCustomerNames,
 } from "../src/modules/activity/service.js";
 
 /**
@@ -184,6 +185,36 @@ describe("readActivityPage", () => {
       ...ACTIVITY_ACTIONS_BY_KIND.REMOVED,
     ]);
     expect(schedulingCalls[0]?.area).toBe("AGENDA");
+  });
+
+  // Revisão de 2026-12-25: preferência de cliente que nunca escreveu no
+  // WhatsApp aparecia como "uma preferência de um cliente".
+  it("dá o nome do cadastro à preferência gravada sem nome", async () => {
+    const memory = { area: "CUSTOMERS", action: "customer.memory_added", entityType: "customer" } as const;
+    const asked: string[] = [];
+    const page = await withCustomerNames(
+      {
+        items: [
+          row(1, T1, { ...memory, entityId: "ana", entityLabel: null }),
+          row(2, T1, { ...memory, entityId: "ana", entityLabel: null }),
+          row(3, T1, { ...memory, entityId: "sumiu", entityLabel: null }),
+          row(4, T1, { ...memory, entityId: "bia", entityLabel: "Bia" }),
+        ],
+        hasMore: false,
+      },
+      async (id) => {
+        asked.push(id);
+        if (id === "sumiu") throw new Error("404");
+        return "Ana Souza";
+      },
+    );
+    expect(page.items.map((item) => item.entityLabel)).toEqual([
+      "Ana Souza",
+      "Ana Souza",
+      null,
+      "Bia",
+    ]);
+    expect(asked).toEqual(["ana", "sumiu"]);
   });
 
   it("recusa cursor adulterado", () => {

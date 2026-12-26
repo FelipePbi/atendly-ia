@@ -32,6 +32,15 @@ export function Dialog({
   const panelRef = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
+  // O último `onClose`, fora das dependências do efeito que põe o foco: quem
+  // passa uma função nova a cada renderização fazia o foco pular do campo para
+  // "Fechar" na releitura de status, e o que se digitava sumia (revisão de
+  // 2026-12-25).
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
     previousFocus.current =
@@ -42,7 +51,7 @@ export function Dialog({
     panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
     document.body.classList.add("has-overlay");
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") close.current();
       if (event.key !== "Tab" || !panel) return;
       cycleFocus(panel, event);
     }
@@ -52,7 +61,7 @@ export function Dialog({
       document.removeEventListener("keydown", handleKeyDown);
       previousFocus.current?.focus();
     };
-  }, [onClose, open]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
   // No `body`, fora da árvore da tela: dentro do conteúdo, uma animação ou

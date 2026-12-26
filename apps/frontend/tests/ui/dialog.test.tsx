@@ -98,6 +98,27 @@ describe("Dialog", () => {
     expect(trigger, "focus stranded on a node that no longer exists").toHaveFocus();
   });
 
+  // Revisão de 2026-12-25: a releitura de status renderizava a tela Conta, o
+  // foco pulava do campo de senha para "Fechar" e Enter apagava tudo.
+  test("a new onClose on re-render neither steals focus nor goes stale", async () => {
+    const latest = vi.fn();
+    const view = (onClose: () => void) => (
+      <Dialog open title="Senha" onClose={onClose}>
+        <input aria-label="Senha atual" />
+      </Dialog>
+    );
+    const { rerender } = render(view(vi.fn()));
+    const field = screen.getByLabelText("Senha atual");
+    await userEvent.type(field, "met");
+
+    rerender(view(latest));
+    expect(field).toHaveFocus();
+    await userEvent.keyboard("ade{Escape}");
+
+    expect(field).toHaveValue("metade");
+    expect(latest).toHaveBeenCalledTimes(1);
+  });
+
   test("a closed dialog renders nothing at all", () => {
     render(
       <Dialog open={false} title="Confirmar" onClose={vi.fn()}>

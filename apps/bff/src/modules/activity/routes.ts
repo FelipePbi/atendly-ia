@@ -13,7 +13,11 @@ import {
 } from "../../lib/tenant-context.js";
 import { internalContext } from "../tenant/context.js";
 import { listActivity } from "./activity-log.js";
-import { type ActivitySource, readActivityPage } from "./service.js";
+import {
+  type ActivitySource,
+  readActivityPage,
+  withCustomerNames,
+} from "./service.js";
 
 const ACTIVITY_PAGE_DEFAULT_LIMIT = 30;
 
@@ -84,7 +88,11 @@ export async function registerV1ActivityRoutes(
         {
           name: "ai",
           areas: ["CONVERSATIONS", "CUSTOMERS", "SERVICES", "SETTINGS"],
-          read: (sourceQuery) => ai.activity(context, sourceQuery),
+          read: async (sourceQuery) =>
+            withCustomerNames(
+              await ai.activity(context, sourceQuery),
+              async (id) => (await scheduling.getCustomer(context, id)).name,
+            ),
         },
         {
           name: "bff",

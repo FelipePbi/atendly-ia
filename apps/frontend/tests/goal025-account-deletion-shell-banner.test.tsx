@@ -118,7 +118,7 @@ describe("aviso persistente de exclusão agendada", () => {
       within(banner).getByText("Exclusão de conta agendada"),
     ).toBeVisible();
     expect(banner).toHaveTextContent(
-      "Faltam 7 dias para os dados serem apagados.",
+      "Faltam 7 dias para os dados serem apagados definitivamente.",
     );
     // No celular o CSS só esconde o texto do aviso que se oculta: aqui sumia o
     // prazo, a única informação com data-limite (revisão de 2026-12-25).
@@ -141,11 +141,12 @@ describe("aviso persistente de exclusão agendada", () => {
 
     const banner = await screen.findByRole("alert");
     expect(banner).toHaveTextContent(
-      "Faltam 2 dias para os dados serem apagados.",
+      "Faltam 2 dias para os dados serem apagados definitivamente.",
     );
   });
 
-  test("no último dia a frase não promete dias que não existem", async () => {
+  // Revisão de 2026-12-25: a seis horas do fim o aviso dizia "Falta 1 dia".
+  test("nas últimas 24 horas a frase diz a hora em que o prazo termina", async () => {
     statusGet.mockResolvedValue(
       statusFixture({
         accountDeletion: {
@@ -158,7 +159,7 @@ describe("aviso persistente de exclusão agendada", () => {
 
     const banner = await screen.findByRole("alert");
     expect(banner).toHaveTextContent(
-      "Falta 1 dia para os dados serem apagados.",
+      "O prazo para cancelar termina hoje, às 15:00.",
     );
   });
 

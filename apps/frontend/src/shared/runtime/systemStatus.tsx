@@ -124,20 +124,47 @@ export function aiCardView(ai: StatusView, whatsapp: StatusView): AiCardView {
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
- * Dias que faltam até a purga, a partir do vencimento que `GET /v1/status`
- * devolve — nunca contados no cliente a partir do instante do pedido.
+ * O prazo da exclusão em palavras, a partir do vencimento que `GET /v1/status`
+ * devolve — nunca contado no cliente a partir do instante do pedido.
  *
  * Mora aqui, junto das outras derivações de `/v1/status`, porque tem dois
  * consumidores: o aviso persistente do shell e a seção Conta. Duas cópias
- * poderiam arredondar diferente e mostrar prazos diferentes para a mesma
- * exclusão, na mesma tela.
+ * poderiam mostrar prazos diferentes para a mesma exclusão, na mesma tela.
+ *
+ * Nas últimas 24 horas vale a hora, não o dia: a três horas do fim a tela dizia
+ * "Falta 1 dia", e "termina hoje" só aparecia depois de vencido, com um
+ * cancelamento que o servidor recusava (revisão de 2026-12-25).
  */
-export function accountDeletionDaysRemaining(
+export function accountDeletionDeadline(
   dueAt: string,
+  timeZone = "America/Sao_Paulo",
   now: Date = new Date(),
-): number {
-  const diff = new Date(dueAt).getTime() - now.getTime();
-  return Math.max(0, Math.ceil(diff / MS_PER_DAY));
+): { canCancel: boolean; copy: string } {
+  const due = new Date(dueAt);
+  const remaining = due.getTime() - now.getTime();
+  if (remaining <= 0) {
+    return {
+      canCancel: false,
+      copy: "O prazo para cancelar acabou. Os dados desta conta estão sendo apagados.",
+    };
+  }
+  if (remaining <= MS_PER_DAY) {
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone });
+    const time = new Intl.DateTimeFormat("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }).format(due);
+    const when = day.format(due) === day.format(now) ? "hoje" : "amanhã";
+    return {
+      canCancel: true,
+      copy: `O prazo para cancelar termina ${when}, às ${time}. Depois disso os dados são apagados sem volta.`,
+    };
+  }
+  return {
+    canCancel: true,
+    copy: `Faltam ${Math.ceil(remaining / MS_PER_DAY)} dias para os dados serem apagados definitivamente.`,
+  };
 }
 
 const REVALIDATE_MS = 45_000;

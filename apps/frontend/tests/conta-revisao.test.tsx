@@ -5,6 +5,8 @@
  * pessoa num erro falso, e o prazo da exclusão diz a verdade no último dia.
  */
 
+import { readFileSync } from "node:fs";
+
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -77,6 +79,16 @@ async function submitPassword(current: string, next: string, repeat = next) {
 }
 
 describe("trocar a senha", () => {
+  // Revisão de 2026-12-26: em duas colunas o botão caía ao lado de "Repita a
+  // nova senha" no tablet e no computador. jsdom não mede; o contrato é a classe.
+  test("a folha é de uma coluna só", async () => {
+    const sheet = await submitPassword("a1b2c3d4", "curta");
+    expect(sheet.querySelector("form")).toHaveClass("is-single");
+    expect(
+      readFileSync("src/shared/styles/avenly-settings.css", "utf8"),
+    ).toMatch(/\.settings-form-grid\.is-single \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+  });
+
   test("senha atual errada: o erro sai no campo dela, com o foco", async () => {
     changePassword.mockRejectedValue(httpError(401, "UNAUTHORIZED"));
     const sheet = await submitPassword("errada123", "novaSenha123");
@@ -174,6 +186,28 @@ describe("prazo da exclusão", () => {
     expect(
       screen.queryByRole("button", { name: "Cancelar exclusão" }),
     ).not.toBeInTheDocument();
+  });
+
+  test("venceu com o diálogo aberto: diz isso e não oferece repetir", async () => {
+    accountDeletion = {
+      status: "SCHEDULED",
+      dueAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    };
+    cancelDeletion.mockRejectedValue(httpError(409, "CONFLICT"));
+    const user = userEvent.setup();
+    render(<AccountSettings />);
+    await user.click(screen.getByRole("button", { name: "Cancelar exclusão" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cancelar exclusão" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Não dá mais para cancelar",
+    );
+    expect(
+      within(dialog).queryByRole("button", { name: "Cancelar exclusão" }),
+    ).not.toBeInTheDocument();
+    expect(refreshStatus).toHaveBeenCalledTimes(1);
   });
 
   test("cancelada: confirma e leva ao passo seguinte", async () => {

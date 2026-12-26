@@ -85,6 +85,7 @@ export function AccountSettings() {
   const [cancellingDeletionError, setCancellingDeletionError] = useState<
     string | null
   >(null);
+  const [cancelRefused, setCancelRefused] = useState(false);
   const [deletionCancelled, setDeletionCancelled] = useState(false);
 
   // O foco vai para o campo errado, não fica no botão que acabou de falhar.
@@ -220,6 +221,7 @@ export function AccountSettings() {
           ? "Não dá mais para cancelar: o prazo acabou ou a exclusão já foi cancelada."
           : "Não foi possível cancelar agora. Tente novamente.",
       );
+      setCancelRefused(refused);
       if (refused) refreshStatus();
       return;
     }
@@ -298,7 +300,10 @@ export function AccountSettings() {
         <div className="business-group account-delete-group">
           <AccountDeletionSection
             accountDeletion={accountDeletion}
-            onCancelOpen={() => setCancellingDeletion(true)}
+            onCancelOpen={() => {
+              setCancelRefused(false);
+              setCancellingDeletion(true);
+            }}
             statusPhase={statusPhase}
             timeZone={session?.businessProfile?.timezone}
           />
@@ -313,7 +318,7 @@ export function AccountSettings() {
       </div>
       <Dialog onClose={closeSheet} open={sheet === "name"} title="Nome">
         <form
-          className="settings-form-grid"
+          className="settings-form-grid is-single"
           onSubmit={(event) => void saveName(event)}
         >
           <p className="settings-modal-copy">
@@ -342,7 +347,7 @@ export function AccountSettings() {
       </Dialog>
       <Dialog onClose={closeSheet} open={sheet === "password"} title="Senha">
         <form
-          className="settings-form-grid"
+          className="settings-form-grid is-single"
           onSubmit={(event) => void changePassword(event)}
           ref={passwordForm}
         >
@@ -387,7 +392,7 @@ export function AccountSettings() {
           este. Você precisará entrar de novo para continuar usando a conta.
         </p>
         {logoutAllError && (
-          <p className="field-help" role="alert">
+          <p className="deletion-error" role="alert">
             {logoutAllError}
           </p>
         )}
@@ -427,7 +432,7 @@ export function AccountSettings() {
           operar, reconecte o WhatsApp e refaça o teste real de ativação.
         </p>
         {cancellingDeletionError && (
-          <p className="field-help" role="alert">
+          <p className="deletion-error" role="alert">
             {cancellingDeletionError}
           </p>
         )}
@@ -443,14 +448,16 @@ export function AccountSettings() {
           >
             Voltar
           </button>
-          <button
-            className="btn btn-primary"
-            disabled={cancellingDeletionBusy}
-            type="button"
-            onClick={() => void cancelAccountDeletionRequest()}
-          >
-            {cancellingDeletionBusy ? "Cancelando..." : "Cancelar exclusão"}
-          </button>
+          {!cancelRefused && (
+            <button
+              className="btn btn-primary"
+              disabled={cancellingDeletionBusy}
+              type="button"
+              onClick={() => void cancelAccountDeletionRequest()}
+            >
+              {cancellingDeletionBusy ? "Cancelando..." : "Cancelar exclusão"}
+            </button>
+          )}
         </div>
       </Dialog>
     </SettingsPage>

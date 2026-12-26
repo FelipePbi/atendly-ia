@@ -211,6 +211,11 @@
 .settings-form-grid .is-wide {
   grid-column: 1 / -1;
 }
+/* Folha estreita (nome, senha): em duas colunas o botão caía ao lado do último
+   campo no tablet e no computador (revisão de 2026-12-26). */
+.settings-form-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
 .settings-form-actions {
   margin-top: 24px;
   padding-top: 20px;

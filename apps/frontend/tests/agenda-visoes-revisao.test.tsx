@@ -229,6 +229,18 @@ describe("a Agenda aberta se mantém em dia", () => {
 });
 
 describe("dia fechado em 'Bloquear horário'", () => {
+  beforeEach(() => {
+    // Terça, das 9h às 19h: há horas fora do expediente para a sombra aparecer.
+    getSettings.mockResolvedValue({
+      availability: {
+        rules: [
+          { active: true, dayOfWeek: 2, endTime: "19:00", startTime: "09:00" },
+          { active: true, dayOfWeek: 3, endTime: "19:00", startTime: "09:00" },
+        ],
+      },
+    });
+  });
+
   test("no Dia, diz 'Dia fechado' e o motivo, sem hora nem termo de sistema", async () => {
     calendar.listAvailabilityExceptions.mockResolvedValue([
       closedDay("2026-09-29", "Feriado"),
@@ -257,9 +269,12 @@ describe("dia fechado em 'Bloquear horário'", () => {
     expect(map.style.getPropertyValue("--hours")).toBe("12");
     const bar = within(map).getByRole("link", { name: /Ana Paula/ });
     expect(bar.style.getPropertyValue("--lanes")).toBe("1");
-    expect(within(map).getByText("Fechado")).toHaveTextContent(
-      "Fechado: Feriado",
-    );
+    const closed = within(map).getByText("Fechado");
+    expect(closed.parentElement).toHaveTextContent("Fechado: Feriado");
+    // A sombra de "fora do horário" cobria a palavra (reteste de 2026-12-26).
+    expect(
+      closed.closest(".week-map-column")?.querySelector(".week-map-off"),
+    ).toBeNull();
     expect(
       screen.getByRole("region", { name: "Resumo do dia" }),
     ).toHaveTextContent("Dia fechado: Feriado");

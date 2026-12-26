@@ -781,6 +781,9 @@
   .customer-panel-header {
     padding: 28px 28px 0;
   }
+  .customer-panel-view {
+    padding-inline: 28px;
+  }
   .customer-panel-searchbar.is-searching {
     padding: 28px 28px 0;
   }
@@ -1750,6 +1753,14 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* Sem a caixa, é o espaço que diz onde acaba uma observação e começa outra. */
+.customer-note + .customer-note {
+  margin-top: 14px;
+}
+/* "Editar dados" abre entre os botões e as abas, sem encostar nos botões. */
+.directory-detail-hero + .customer-form-card {
+  margin-top: 20px;
 }
 /* Registro para ler, não campo: com caixa e altura de campo, parecia editável
    e tocar nela não fazia nada (2026-12-25). */

@@ -965,8 +965,8 @@ button.week-bar:focus-visible,
   inset: 0;
   background: repeating-linear-gradient(
     135deg,
-    var(--at-color-surface-active) 0 4px,
-    transparent 4px 8px
+    var(--at-color-border-strong) 0 1px,
+    var(--at-color-surface-active) 1px 8px
   );
 }
 .week-map-closed {
@@ -975,11 +975,17 @@ button.week-bar:focus-visible,
   right: 0;
   left: 0;
   margin: 0;
-  color: var(--at-color-ink-soft);
+  color: var(--at-color-ink);
   font-size: 11px;
   font-weight: 600;
   line-height: 14px;
   text-align: center;
+}
+/* Fundo liso atrás da palavra: as linhas do hachurado passavam por ela. */
+.week-map-closed > span:first-child {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--at-color-surface-active);
 }
 .week-map-hidden {
   margin: 0 0 8px;
@@ -1111,6 +1117,12 @@ button.week-bar:focus-visible,
 @media (max-width: 599.98px) {
   a.week-bar {
     container-type: size;
+  }
+  .week-map-closed {
+    font-size: 10px;
+  }
+  .week-map-closed > span:first-child {
+    padding: 0 1px;
   }
   .week-bar-label {
     position: relative;
@@ -1287,6 +1299,7 @@ button.week-bar:focus-visible,
     margin-inline: -29px -19px;
   }
   .week-map-summary,
+  .week-map-hidden,
   .week-map-legend {
     margin-inline: -13px;
   }
@@ -5035,6 +5048,14 @@ button.agenda-new-hint:focus-visible {
    primeiro, para o motivo e o botão continuarem perto. */
 .agenda-conflict.block-flow-wide {
   padding: 16px;
+}
+.agenda-conflict.block-flow-wide > .muted {
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.agenda-conflict.block-flow-wide > .muted:last-child {
+  margin-bottom: 0;
 }
 .agenda-conflict h3 {
   margin: 0;

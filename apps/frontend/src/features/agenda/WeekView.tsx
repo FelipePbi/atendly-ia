@@ -251,7 +251,7 @@ export function WeekView({
                 >
                   {closure && (
                     <p className="week-map-closed">
-                      Fechado
+                      <span>Fechado</span>
                       {closure.exception?.reason && (
                         <span className="sr-only">
                           : {closure.exception.reason}
@@ -259,7 +259,9 @@ export function WeekView({
                       )}
                     </p>
                   )}
-                  {outside.map(([from, to]) => (
+                  {/* Fechado vale para a coluna toda: a sombra de "fora do
+                      horário" por cima apagava a palavra e o hachurado. */}
+                  {(closure ? [] : outside).map(([from, to]) => (
                     <span
                       aria-hidden="true"
                       className="week-map-off"

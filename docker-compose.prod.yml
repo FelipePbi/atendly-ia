@@ -94,6 +94,7 @@ services:
       DATABASE_URL: postgresql://ai_orchestrator:${AI_DB_PASSWORD}@postgres:5432/avenly_ai?sslmode=disable
       OPENAI_API_KEY: ${OPENAI_API_KEY:?}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
+      OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-none}
       # Reserva local: vazia em producao, porque a VM nao tem Ollama.
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}

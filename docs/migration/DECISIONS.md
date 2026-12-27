@@ -8464,11 +8464,14 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 1. **Conferência depois do modelo** (`reply-review.ts`, `business-calendar.ts`). Horário, dia, valor, efeito, serviço e assunto da resposta são comparados com o que as ferramentas devolveram no turno. O que não bate volta ao modelo com uma instrução, uma vez por tipo de erro; se ele insistir, sai um texto fixo do produto.
 2. **As ferramentas recusam o que a conversa não sustenta:** dia que a cliente não disse, hora que ela não escolheu, dia da semana que não combina com a data, confirmação ambígua, serviço diferente do pedido, agendamento novo no lugar de remarcação.
-3. **O "sim" já dado é cumprido.** Se a cliente aceitou o que estava preparado e o modelo pergunta de novo, o servidor confirma por ela.
+3. **O "sim" já dado é cumprido.** Se a cliente aceitou o que estava preparado e o modelo pergunta de novo, ou só afirma que marcou, o servidor confirma por ela. Vale para marcar, remarcar e cancelar (ampliado em 2026-12-27).
 4. **Antes do modelo:** pedido de humano, desconto, reclamação, saúde e "é robô?" têm resposta direta.
 5. **O texto livre do negócio vai inteiro no prompt.** O corte de semelhança da busca caiu de 0,65 para 0,3 (`KNOWLEDGE_SEARCH_MIN_SCORE`).
 6. **Conversa pausada continua pausada:** mensagem nova da cliente não devolve a conversa à IA. O aviso de que a profissional vai responder sai sempre.
 7. **Caractere nulo na resposta do modelo é corrigido** antes de gravar. Ele fazia a mensagem da cliente ser descartada sem resposta.
+8. **O servidor termina o que o modelo deixou no meio** (2026-12-27, bateria com o modelo local da D-232). Serviço e dia já ditos viram consulta à agenda, no dia que a cliente falou; se o modelo trava depois de preparar ou consultar, a resposta sai do rascunho ou da agenda lida, em vez de chamar a profissional.
+9. **Remarcar parte do dia do agendamento:** "passa pra sexta" é a sexta da semana em que ela está marcada.
+10. **Cancelar exige que a cliente tenha falado em cancelar.** Sem isso, a ferramenta recusa (`CANCEL_NOT_REQUESTED`): um "sim" sobre outro assunto já cancelou um horário confirmado na simulação.
 8. **Agenda com vários pedidos ao mesmo tempo** repete a gravação até 8 vezes (`CALENDAR_WRITE_MAX_ATTEMPTS`), com espera crescente; antes o conflito virava erro.
 
 **Alternativas:** só aumentar o prompt (rejeitado: a mesma regra escrita falhou em rodadas seguidas); um segundo modelo como revisor (rejeitado: dobra custo e espera, e erra do mesmo jeito); trocar de modelo (não avaliado aqui).
@@ -8784,3 +8787,19 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limites:** produção fica sem reserva, porque a VM não tem Ollama. A busca de conhecimento e a transcrição de áudio continuam só na OpenAI: sem crédito, a IA responde sem as perguntas frequentes e o áudio não é transcrito.
 
 **Prova:** `tests/model/fallback-model-provider.test.ts`.
+
+## D-233 — GPT-6 Luna pronto para teste, e áudio no gpt-transcribe
+
+**Status:** ACCEPTED em 2026-12-27, pedido do usuário. Fora do IA Loop.
+
+**Contexto:** o `gpt-6-luna` custa US$ 0,10 por milhão de tokens de entrada e US$ 0,50 de saída; o `gpt-5.4-mini`, US$ 0,75 e US$ 4,50. O `gpt-4o-mini-transcribe` será desligado pela OpenAI em 2027-02-26.
+
+**Decisão:**
+
+1. O modelo principal continua `gpt-5.4-mini`. A troca é `OPENAI_MODEL=gpt-6-luna`, e só acontece depois de rodar as 86 conversas com ele.
+2. O raciocínio vai desligado em todo pedido (`OPENAI_REASONING_EFFORT=none`). No Luna ele vem ligado e gastaria o teto de 600 tokens da resposta. O valor segue direto no pedido, porque o LangChain descarta a opção em modelo que não conhece.
+3. A transcrição usa `gpt-transcribe` por padrão (US$ 0,0045 por minuto), com o idioma em `languages[]`.
+
+**Limite:** nada disso foi chamado na OpenAI de verdade, por falta de crédito. Os testes conferem o pedido que sai.
+
+**Prova:** `tests/model/openai-request.test.ts`.

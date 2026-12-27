@@ -2763,7 +2763,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
       },
       {
         file: "ai-orchestrator/src/modules/media/openai-transcription-provider.ts",
-        line: 58,
+        line: 65,
         category: "env_var_OPENAI_BASE_URL",
       },
       {

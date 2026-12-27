@@ -61,6 +61,11 @@ export function createChatOpenAI(): ChatOpenAI {
     apiKey: env.OPENAI_API_KEY,
     model: env.OPENAI_MODEL,
     maxCompletionTokens: env.OPENAI_MAX_OUTPUT_TOKENS,
+    // Direto no pedido: a opcao `reasoning` do LangChain e descartada para
+    // modelo que ele nao conhece, como o gpt-6-luna.
+    ...(env.OPENAI_REASONING_EFFORT
+      ? { modelKwargs: { reasoning: { effort: env.OPENAI_REASONING_EFFORT } } }
+      : {}),
     maxRetries: 2,
     useResponsesApi: true,
     zdrEnabled: true,

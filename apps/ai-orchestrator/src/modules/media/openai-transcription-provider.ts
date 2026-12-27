@@ -43,7 +43,14 @@ export class OpenAiTranscriptionProvider implements TranscriptionProvider {
 
     const form = new FormData();
     form.append("model", this.model);
-    if (language) form.append("language", language);
+    // O gpt-transcribe recebe uma lista; os anteriores, um idioma so. A API
+    // recusa os dois campos juntos.
+    if (language) {
+      form.append(
+        this.model.startsWith("gpt-transcribe") ? "languages[]" : "language",
+        language,
+      );
+    }
     form.append("response_format", "json");
     form.append(
       "file",

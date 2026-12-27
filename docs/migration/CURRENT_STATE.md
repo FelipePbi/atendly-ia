@@ -1145,7 +1145,7 @@ inbox durável estão superados pelos fatos abaixo, verificados no
   por tamanho.
 - **FATO atual:** existe pipeline de transcrição em `modules/media/`, com porta
   `TranscriptionProvider`, implementação OpenAI por HTTP
-  (`OPENAI_TRANSCRIPTION_MODEL`, padrão `gpt-4o-mini-transcribe`, idioma `pt`) e
+  (`OPENAI_TRANSCRIPTION_MODEL`, padrão `gpt-transcribe`, idioma `pt`) e
   dublê em teste. O nó `transcribeAudio` do grafo fica **entre `recordInbound` e
   `sessionGate`**: áudio é transcrito também com a IA desligada, em pausa e em
   atendimento humano, porque a inbox mostra o texto de qualquer jeito, e é

@@ -50,6 +50,9 @@ const envSchema = z.object({
   OPENAI_MODEL: stringEnv("gpt-5.4-mini"),
   OPENAI_EMBEDDING_MODEL: stringEnv("text-embedding-3-small"),
   OPENAI_MAX_OUTPUT_TOKENS: intEnv(600),
+  // O GPT-6 raciocina por padrao, e o raciocinio gasta o teto acima: a resposta
+  // sairia cortada. Vazio nao manda nada e vale o padrao do modelo.
+  OPENAI_REASONING_EFFORT: stringEnv("none"),
   // Modelo local (Ollama) como reserva da OpenAI. Sem `OLLAMA_MODEL` e
   // `OLLAMA_BASE_URL` nao ha reserva. `AI_MODEL_PROVIDER=ollama` usa so ele.
   AI_MODEL_PROVIDER: stringEnv("openai"),
@@ -65,7 +68,7 @@ const envSchema = z.object({
   // Transcricao de audio (Goal013): mesma conta OpenAI ja configurada, sem
   // provider novo e sem SDK novo — a chamada e HTTP direta.
   OPENAI_BASE_URL: stringEnv("https://api.openai.com/v1"),
-  OPENAI_TRANSCRIPTION_MODEL: stringEnv("gpt-4o-mini-transcribe"),
+  OPENAI_TRANSCRIPTION_MODEL: stringEnv("gpt-transcribe"),
   // Idioma esperado do audio. Informar o idioma e o que evita a transcricao
   // "traduzir" sozinha um audio em portugues.
   OPENAI_TRANSCRIPTION_LANGUAGE: stringEnv("pt"),

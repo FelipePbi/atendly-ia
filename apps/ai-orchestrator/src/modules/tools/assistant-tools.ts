@@ -42,6 +42,7 @@ import {
   isStillDeciding,
   isThanksOnly,
   looksLikeCustomerRequest,
+  mayWantToCancel,
   mentionsPerson,
   mentionsTwoPeople,
   namedService,
@@ -2479,6 +2480,33 @@ export class AssistantToolRegistry {
     return false;
   }
 
+  /**
+   * Cancelar não tem volta: sem nenhuma mensagem da cliente que fale nisso, o
+   * modelo preparou por engano e um "sim" sobre outra coisa cancelaria o
+   * horário dela (G08, 2026-12-27).
+   */
+  private async cancelNotRequested(
+    context: ToolExecutionContext,
+  ): Promise<boolean> {
+    if (typeof this.prisma.message?.findMany !== "function") return false;
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+        direction: "INBOUND",
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { body: true },
+    });
+    return (
+      recent.length > 0 &&
+      // Sem texto (áudio não transcrito) não dá para dizer que ela não pediu.
+      recent.every((message) => message.body?.trim()) &&
+      !recent.some((message) => mayWantToCancel(message.body))
+    );
+  }
+
   private nextDateOn(weekday: number, context: ToolExecutionContext): string {
     const today = localDateOf(
       this.now().toISOString(),
@@ -2968,6 +2996,15 @@ export class AssistantToolRegistry {
         error:
           "A cliente quer mudar o horario, nao cancelar. Nao cancele nada. Use reschedule_appointment com action=prepare, com o appointmentId, a data e a hora novas; se ela ainda nao disse a hora, consulte get_availability no dia novo e pergunte.",
         details: { appointments: [this.presentAppointment(appointment)] },
+      };
+    }
+
+    if (await this.cancelNotRequested(context)) {
+      return {
+        ok: false as const,
+        code: "CANCEL_NOT_REQUESTED",
+        error:
+          "A cliente nao pediu para cancelar. Nao cancele nada. Releia a ultima mensagem dela e responda ao que ela pediu.",
       };
     }
 

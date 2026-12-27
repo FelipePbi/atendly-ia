@@ -353,6 +353,15 @@ const MONTHS = [
   "dezembro",
 ];
 
+/** "não essa quinta, a outra": o dia da semana, contado da próxima vez. */
+function weekdayAfterNext(text: string): number | null {
+  const [, name] =
+    /\bnao (?:e |seria )?n?ess[ae] (domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?,? (?:mas |e |so )?(?:n?[ao] )outr[ao]\b/u.exec(
+      text,
+    ) ?? [];
+  return name ? WEEKDAY_NAMES.indexOf(name) : null;
+}
+
 /** O único dia que a cliente disse, em AAAA-MM-DD, ou nulo na dúvida. */
 export function dateSaid(reply: string, today: string): string | null {
   const text = fold(reply);
@@ -377,11 +386,16 @@ export function dateSaid(reply: string, today: string): string | null {
     }
     return null;
   }
+  const skipped = weekdayAfterNext(text);
+  if (skipped !== null) {
+    const now = new Date(`${today}T00:00:00Z`).getUTCDay();
+    return plus(((skipped - now + 7) % 7) + 7);
+  }
   const weekday = weekdaySaid(reply);
   if (weekday !== null) {
+    const now = new Date(`${today}T00:00:00Z`).getUTCDay();
     // "sexta que vem" e "a outra quinta" têm mais de uma leitura.
     if (/\b(que vem|outra|proxima|seguinte)\b/u.test(text)) return null;
-    const now = new Date(`${today}T00:00:00Z`).getUTCDay();
     return plus((weekday - now + 7) % 7);
   }
   if (/\bdepois de amanha\b/u.test(text)) return plus(2);
@@ -931,6 +945,7 @@ export function asksAddress(reply: string): boolean {
 export function saysDay(reply: string): boolean {
   return (
     weekdaySaid(reply) !== null ||
+    weekdayAfterNext(fold(reply)) !== null ||
     dayOfMonthSaid(reply) !== null ||
     /\b(hoje|amanha)\b/u.test(fold(reply))
   );
@@ -1200,6 +1215,27 @@ export function asksToCancel(reply: string): boolean {
     !/\bnao (precisa |quero |vou )?(cancela|desmarca)/u.test(text) &&
     // "se eu cancelar em cima da hora tem multa?" é pergunta de regra.
     !/\bse (eu |a gente )?(cancela|desmarca)|\b(multa|taxa)\b/u.test(text)
+  );
+}
+
+/**
+ * A cliente avisa que não vem, com ou sem a palavra "cancelar". Larga de
+ * propósito: serve para recusar o cancelamento que ninguém pediu.
+ */
+export function mayWantToCancel(reply: string): boolean {
+  return /\b(cancel\w*|desmarc\w*|desist\w*|imprevisto|(tira|tirar|retira|retirar|apaga|apagar|exclui|excluir|libera|liberar)|nao (vou|posso|consigo|irei|da|vai|quero|preciso)|deixa pra la)\b/u.test(
+    fold(reply),
+  );
+}
+
+/** "Oi! Tudo bem? Como posso ajudar?": cumprimenta e não diz mais nada. */
+export function onlyGreets(reply: string): boolean {
+  const text = fold(reply)
+    .replace(/[^\p{L}\d ]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^(oi+e?|ola|opa|bom dia|boa (tarde|noite))( (?!tudo|como|que|em)\p{L}+)?( tudo (bem|bom|certo)( com (voce|vc))?)?( que bom te ver( de novo| por aqui)?)?( (como|em que) posso (te )?ajudar( voce)?( hoje)?)?$/u.test(
+    text,
   );
 }
 

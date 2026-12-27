@@ -149,6 +149,7 @@ import {
   offerFromAvailability,
   offersTimes,
   offersToCheck,
+  onlyGreets,
   periodSaid,
   plainYes,
   promisesHuman,
@@ -1400,6 +1401,23 @@ export class AssistantService {
     const talks = speaksToCustomer(decision);
     const names = talks ? await this.catalog(session) : [];
     const asked = namedService(customer, names);
+    // "parcela no cartão?" respondido com "Oi! Tudo bem?" (2026-12-27).
+    if (
+      talks &&
+      !done.has("greeting") &&
+      onlyGreets(text) &&
+      !onlyGreets(customer) &&
+      (asked !== null ||
+        customer.includes("?") ||
+        asksAgain(customer) ||
+        isRoutineRequest(customer))
+    ) {
+      return {
+        key: "greeting",
+        instruction:
+          "Voce so cumprimentou, e a cliente ja disse o que quer. Responda ao que ela escreveu: use as informacoes do negocio, ou chame a tool que falta e responda com o resultado.",
+      };
+    }
     if (talks && !done.has("unlisted")) {
       const foreign =
         names.length > 0 ? unlistedServices(text, [...names, ...facts]) : [];

@@ -11,10 +11,12 @@ import {
   asksWhichService,
   dateSaid,
   endsWithoutList,
+  mayWantToCancel,
   mentionsInternals,
   misplacedPrices,
   namedService,
   offerFromAvailability,
+  onlyGreets,
   plainYes,
   seeYouOnTheDay,
   servicesSaidBooked,
@@ -982,5 +984,80 @@ describe("sexta bateria: texto", () => {
       "É a partir de R$ 180.",
     );
     expect(withStartingPrice("Custa R$ 35.", servicos)).toBe("Custa R$ 35.");
+  });
+});
+
+describe("sétima bateria", () => {
+  it("G08 · 'sim' sobre outra coisa não cancela o horário marcado", async () => {
+    const bela = studioBela();
+    await manicureMarcada(
+      bela,
+      "2027-02-04",
+      "10:00",
+      "Posso marcar manicure na quinta (04/02) às 10h?",
+    );
+    await bela.diz("e a pedicure na sexta, dia 5, às 10h", {
+      passos: [
+        tool("cancel_appointment", {
+          action: "prepare",
+          appointmentId: "appointment-1",
+        }),
+      ],
+      insiste: "Quer marcar pedicure dia 5 de fevereiro às 10h?",
+    });
+    expect(bela.execucoes().map((item) => item.code)).toContain(
+      "CANCEL_NOT_REQUESTED",
+    );
+    await bela.diz("sim", {
+      passos: [tool("cancel_appointment", { action: "confirm" })],
+      insiste: "Certo!",
+    });
+    expect(bela.marcados()).toContain("manicure 2027-02-04 10:00");
+  });
+
+  it("quem não vem continua podendo cancelar", () => {
+    for (const frase of [
+      "cancela pra mim",
+      "não vou conseguir ir amanhã",
+      "tive um imprevisto",
+      "desisti, obrigada",
+      "pode desmarcar?",
+    ]) {
+      expect(mayWantToCancel(frase)).toBe(true);
+    }
+    expect(mayWantToCancel("sim, a pedicure também")).toBe(false);
+  });
+
+  it("F08 · pergunta respondida só com cumprimento volta para o modelo", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz("parcela no cartão?", {
+      passos: [responde("Oi!\n\nTudo bem? 😊 Como posso te ajudar hoje?")],
+      insiste: "Essa informação a profissional confirma pra você.",
+    });
+    expect(avisos(bela)).toContain("Voce so cumprimentou");
+    expect(texto).toContain("profissional confirma");
+  });
+
+  it("só cumprimento é só cumprimento", () => {
+    expect(onlyGreets("Oi Simone!\n\nTudo bem com você?")).toBe(true);
+    expect(onlyGreets("Olá, Renata!\n\nTudo bem? Como posso ajudar?")).toBe(
+      true,
+    );
+    expect(onlyGreets("Oi! Tudo bem? Que bom te ver de novo! 😊")).toBe(true);
+    expect(onlyGreets("Oi! Tenho às 9h.")).toBe(false);
+    expect(onlyGreets("Oi! Parcelamos em 2x.")).toBe(false);
+  });
+
+  it("G11 · 'não essa quinta, a outra' é a da semana seguinte", async () => {
+    const pedido =
+      "pensei em fazer o pé e a mão numa quinta depois do almoço, mas não essa quinta, a outra, porque nessa eu tenho dentista. Será que dá?";
+    expect(dateSaid(pedido, "2027-01-12")).toBe("2027-01-21");
+    expect(dateSaid("a outra quinta", "2027-01-12")).toBeNull();
+    const bela = studioBela();
+    const texto = await bela.diz(pedido, {
+      insiste:
+        "Entendi que você quer fazer o pé e a mão na quinta-feira da próxima semana, depois do almoço.",
+    });
+    expect(texto).toContain("21/01");
   });
 });

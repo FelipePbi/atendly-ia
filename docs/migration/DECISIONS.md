@@ -8816,7 +8816,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 2. Valor e duração de um serviço só saem se a cliente perguntar.
 3. A leitura do sim aceita letra esticada e respostas curtas inteiras. "Tá, e de tarde?" e "vamos deixar pra quarta" continuam não confirmando.
 4. Pergunta pura não confirma: marcar, remarcar, cancelar e confirmar série recusam com `CONFIRMATION_NOT_CLEAR` (o Luna marcou depois de "aceita pix?").
-5. "Não vou conseguir ir, pode ser outro dia?" é remarcação, e o dia da semana dito depois é o da semana do agendamento.
+5. "Não vou conseguir ir, pode ser outro dia?" é remarcação, e o dia da semana dito depois é o da semana do agendamento ou, sem nada marcado, do último dia oferecido.
 6. "Sim, mas troca pra pé e mão" mantém a hora combinada. "Não essa quinta, a outra" vale em toda consulta do turno.
 
 **Prova:** `tests/evals/conversa-real.eval.test.ts` e a seção do gpt-6-luna em `tests/evals/modelo-local.eval.test.ts`.

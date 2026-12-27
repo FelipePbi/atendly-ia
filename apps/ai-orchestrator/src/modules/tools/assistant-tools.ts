@@ -1274,7 +1274,14 @@ export class AssistantToolRegistry {
         schedulingContext(context),
         { includeDependents: true },
       );
-      from = appointments.length === 1 ? (appointments[0]?.date ?? null) : null;
+      // Sem nada marcado, ela muda o dia de que falavam: a quarta 20/01 virava a
+      // sexta 15/01 em vez de 22/01 (R04, 2026-12-27).
+      from =
+        appointments.length === 1
+          ? (appointments[0]?.date ?? null)
+          : appointments.length === 0
+            ? this.lastDateOffered(recent)
+            : null;
     }
     if (!from) return null;
     const near = addDays(from, weekday - weekdayIndexOf(from));
@@ -1283,6 +1290,22 @@ export class AssistantToolRegistry {
       context.businessContext.timezone,
     );
     return near >= today ? near : null;
+  }
+
+  /** O dia mais recente que a IA citou, em AAAA-MM-DD, ou nulo. */
+  private lastDateOffered(
+    recent: ReadonlyArray<{ body: string; direction: string }>,
+  ): string | null {
+    for (const message of recent) {
+      if (message.direction !== "OUTBOUND") continue;
+      const said = message.body.match(/\b(\d{2})\/(\d{2})\b/u);
+      if (!said) continue;
+      const [, day, month] = said;
+      const now = this.now().toISOString();
+      const passed = `${month}-${day}` < now.slice(5, 10);
+      return `${Number(now.slice(0, 4)) + (passed ? 1 : 0)}-${month}-${day}`;
+    }
+    return null;
   }
 
   /**
@@ -2245,11 +2268,16 @@ export class AssistantToolRegistry {
     ).map((service) => service.name);
     const requested = services.map((service) => service.name);
     const latest = recent.find((message) => message.direction !== "OUTBOUND");
-    if (requested.length > 1 && latest && saysTwoDays(latest.body)) {
+    // Vale para o pedido inteiro, nao so para a ultima mensagem: no "sim, pode
+    // marcar os dois" a manicure ja marcada entrava de novo no segundo dia.
+    if (
+      requested.length > 1 &&
+      recent.some((message) => saysTwoDays(message.body))
+    ) {
       return {
         ok: false as const,
         code: "SEPARATE_DAYS",
-        error: `A cliente quer ${requested.join(" e ")} em dias diferentes. Sao dois agendamentos: consulte e prepare so o primeiro, no dia que ela disse para ele, e diga que o outro voce marca logo em seguida.`,
+        error: `A cliente quer ${requested.join(" e ")} em dias diferentes. Sao dois agendamentos, um servico em cada: consulte e prepare so o que ainda nao foi marcado, comecando pelo primeiro, no dia que ela disse para ele. Se sobrar outro, diga que marca logo em seguida.`,
       };
     }
     // "sim, a pedicure também": o assunto agora e a pedicure.
@@ -3137,7 +3165,7 @@ export class AssistantToolRegistry {
         ok: false as const,
         code: "NO_FUTURE_APPOINTMENT",
         error:
-          "Agendamento nao encontrado para esse telefone: nao ha horario futuro neste numero. Diga isso e pergunte se ela marcou por outro numero ou em outro nome. Nao pergunte qual agendamento, porque nao ha nenhum.",
+          "Agendamento nao encontrado para esse telefone: nao ha horario futuro neste numero. Se ela esta escolhendo um horario que voce acabou de oferecer, nao ha o que remarcar: chame create_appointment com action=prepare para esse horario. Senao, diga isso e pergunte se ela marcou por outro numero ou em outro nome. Nao pergunte qual agendamento, porque nao ha nenhum.",
       };
     }
     return {

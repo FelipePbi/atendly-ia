@@ -124,6 +124,57 @@ describe("remarcar por imprevisto", () => {
     expect(lido).not.toContain('\\"date\\":\\"2027-01-15');
   });
 
+  it("R04 · sem nada marcado, vale a semana de que falavam", async () => {
+    const bela = studioBela();
+    await bela.diz("tem pedicure quarta dia 20?", {
+      passos: [
+        consulta({ serviceId: "pedicure", startDate: "2027-01-20", days: 1 }),
+      ],
+      insiste: "Na quarta (20/01) tenho às 9h ou 10h30. Qual fica melhor?",
+    });
+    await bela.diz(
+      "não vou conseguir ir quarta, minha filha tá doente. podemos marcar pra outro dia?",
+      { insiste: "Imagina, melhoras! Que dia fica melhor?" },
+    );
+    await bela.diz("sexta de manhã", {
+      passos: [
+        consulta({ serviceId: "pedicure", startDate: "2027-01-15", days: 1 }),
+      ],
+      insiste: "Na sexta (22/01) tenho às 9h ou 10h30. Qual fica melhor?",
+    });
+    const lido = JSON.stringify(
+      bela.model.calls.map((_, indice) => bela.model.chamada(indice)),
+    );
+    expect(lido).not.toContain('\\"date\\":\\"2027-01-15');
+  });
+
+  it("G08 · o segundo dia leva só o serviço que falta", async () => {
+    const bela = studioBela();
+    await bela.diz("quero manicure dia 21 às 10h e pedicure dia 22 às 10h", {
+      passos: [prepara("manicure", "2027-01-21", "10:00")],
+      insiste: "Posso marcar manicure na quinta (21/01) às 10h?",
+    });
+    await bela.diz("sim", {
+      passos: [tool("create_appointment", { action: "confirm" })],
+      insiste: "Marcado! Manicure na quinta (21/01) às 10h.",
+    });
+    await bela.diz("sim, pode marcar os dois", {
+      passos: [
+        tool("create_appointment", {
+          action: "prepare",
+          serviceIds: ["manicure", "pedicure"],
+          date: "2027-01-22",
+          startTime: "10:00",
+        }),
+      ],
+      insiste: "Posso marcar pedicure na sexta (22/01) às 10h?",
+    });
+    expect(bela.execucoes().map((item) => item.code)).toContain(
+      "SEPARATE_DAYS",
+    );
+    expect(bela.marcados()).toHaveLength(1);
+  });
+
   it("não confunde com cancelar", () => {
     expect(
       asksToReschedule("não consigo ir hoje, tem como ver outro dia?"),

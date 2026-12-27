@@ -11,7 +11,7 @@ conferências é a [D-216](../migration/DECISIONS.md).
 | Testes e evals sem rede | verdes; cobrem as 59 conversas da OpenAI e os erros do modelo local |
 | Bateria com o modelo local | 86 conversas (as 59 e 27 adversas) nos três estilos; ver abaixo |
 | Bateria com a OpenAI | `gpt-6-luna`: 250 de 258 em 27/12/2026 (84, 82 e 84), cerca de US$ 0,49; antes, `gpt-5.4-mini`: 176 de 177 |
-| Depois da [D-234](../migration/DECISIONS.md) | só amostras de 16 conversas; falta repetir as 86 nos três estilos |
+| Depois da [D-234](../migration/DECISIONS.md) | `gpt-6-luna`: 284 de 288 em 27/12/2026 (95, 95 e 94 de 96), cerca de US$ 0,61; nas 86 de antes, 257 de 258. As falhas foram corrigidas depois e têm eval |
 
 ### Modelo local (`qwen3.5:4b`, reserva da [D-232](../migration/DECISIONS.md))
 
@@ -61,8 +61,9 @@ estilos, ler as respostas e atualizar esta seção. Sem crédito, o modelo respo
 `429 credit_balance_exhausted`; quem responde é a reserva local, onde houver, ou
 a cliente recebe só "A profissional vai continuar seu atendimento por aqui, tá?".
 
-O `gpt-6-luna` ([D-233](../migration/DECISIONS.md)) já rodou as 86 conversas; a
-próxima rodada completa mede o efeito da D-234.
+O `gpt-6-luna` ([D-233](../migration/DECISIONS.md)) já rodou as 86 conversas
+antes e depois da D-234. Dez conversas no ritmo real entraram na bateria, que tem
+agora 96.
 
 ## Camada 1: testes e evals, sem rede e sem custo
 

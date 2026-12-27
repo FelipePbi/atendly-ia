@@ -2706,10 +2706,10 @@ function makeTempSourceTree(files: Record<string, string>): string {
 }
 
 describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zero (Goal041 / WU-04)", () => {
-  it("descobre os 13 sítios das duas árvores (o 10º é o download da foto de perfil da cliente, 2026-10-15; o 11º e o 12º, a consulta de CEP da D-215; o 13º, a sessão do número da Avenly, D-218), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
+  it("descobre os 14 sítios das duas árvores (o 14º é o modelo local pelo Ollama, 2026-12-27; o 10º é o download da foto de perfil da cliente, 2026-10-15; o 11º e o 12º, a consulta de CEP da D-215; o 13º, a sessão do número da Avenly, D-218), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     expect(discovery.excluded).toEqual([]);
-    expect(discovery.sites).toHaveLength(13);
+    expect(discovery.sites).toHaveLength(14);
     const proseSites = discovery.sites.filter(
       (site) => site.category === "product_prose_to_client_number",
     );
@@ -2722,7 +2722,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
     expect(proseSites[0].line).toBe(94);
   });
 
-  it("classifica cada um dos 13 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
+  it("classifica cada um dos 14 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     const sites = discovery.sites
       .map((site) => ({
@@ -2759,6 +2759,11 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         file: "ai-orchestrator/src/modules/media/openai-transcription-provider.ts",
         line: 58,
         category: "env_var_OPENAI_BASE_URL",
+      },
+      {
+        file: "ai-orchestrator/src/modules/model/ollama-model-provider.ts",
+        line: 30,
+        category: "env_var_OLLAMA_BASE_URL",
       },
       {
         file: "ai-orchestrator/src/modules/scheduling-service/client.ts",
@@ -6516,7 +6521,8 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(246);
+    // +2 em 2026-12-27: a reserva local em modules/model/ (fallback e Ollama).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(248);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12207,7 +12213,8 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(246);
+    // +2 em 2026-12-27: a reserva local em modules/model/ (fallback e Ollama).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(248);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);

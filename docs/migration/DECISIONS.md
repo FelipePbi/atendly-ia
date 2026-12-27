@@ -8765,3 +8765,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Migration:** `20261226230000_business_profile_details` (bff), aditiva.
 
 **Prova:** `goal071-whatsapp-consent-qr.integration.test.ts`, `pgvector-knowledge-store.test.ts`, `knowledge-service-scope.test.ts`, `goal018-business-block.test.tsx` e os testes de disponibilidade do Scheduling.
+
+## D-232 — Sem crédito na OpenAI, quem responde é um modelo local
+
+**Status:** ACCEPTED em 2026-12-27, pedido do usuário. Fora do IA Loop.
+
+**Contexto:** o crédito da OpenAI acabou em 2026-12-25 e a IA parou de atender. A conta é a mesma em produção.
+
+**Decisão:**
+
+1. A OpenAI continua sendo o modelo principal. Um erro de crédito (`insufficient_quota`, `credit_balance_exhausted`, `billing_hard_limit_reached`) leva a mesma mensagem ao modelo local, pelo Ollama.
+2. Só crédito aciona a reserva. Chave inválida, limite por minuto e queda seguem aparecendo como antes.
+3. Depois do erro, a OpenAI fica `OPENAI_CREDIT_RETRY_SECONDS` (300) sem ser tentada e volta sozinha quando houver crédito.
+4. A reserva existe quando `OLLAMA_MODEL` e `OLLAMA_BASE_URL` estão preenchidos. `AI_MODEL_PROVIDER=ollama` usa só o modelo local.
+5. `AiRun.provider` e `AiRun.model` dizem quem respondeu.
+6. As conferências da D-216 valem para os dois modelos.
+
+**Limites:** produção fica sem reserva, porque a VM não tem Ollama. A busca de conhecimento e a transcrição de áudio continuam só na OpenAI: sem crédito, a IA responde sem as perguntas frequentes e o áudio não é transcrito.
+
+**Prova:** `tests/model/fallback-model-provider.test.ts`.

@@ -93,7 +93,7 @@ import {
 } from "../memory/customer-memory.js";
 import { CustomerMemoryService } from "../memory/customer-memory-service.js";
 import { CustomerSummaryService } from "../memory/customer-summary-service.js";
-import { LangChainModelProvider } from "../model/model-provider.js";
+import { createModelProvider } from "../model/fallback-model-provider.js";
 import { classifySendFailure } from "../outbox/outbox-policy.js";
 import { OutboxStore } from "../outbox/OutboxStore.js";
 import {
@@ -488,7 +488,7 @@ export async function registerInternalRoutes(
       prisma,
       customerMemoryService,
       new SchedulingClient(),
-      new LangChainModelProvider(),
+      createModelProvider(app.log),
     );
   const suggestions =
     options.suggestions ??

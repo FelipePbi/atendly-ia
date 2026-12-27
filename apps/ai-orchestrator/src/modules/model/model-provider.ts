@@ -36,6 +36,8 @@ export interface ModelResponse {
   text: string;
   toolCalls: ModelToolCall[];
   continuation: unknown;
+  /** Quem respondeu, quando nao foi a OpenAI. Vai para o registro da IA. */
+  servedBy?: { provider: string; model: string };
 }
 
 export interface ModelTurn {

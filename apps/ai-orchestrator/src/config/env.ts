@@ -50,6 +50,18 @@ const envSchema = z.object({
   OPENAI_MODEL: stringEnv("gpt-5.4-mini"),
   OPENAI_EMBEDDING_MODEL: stringEnv("text-embedding-3-small"),
   OPENAI_MAX_OUTPUT_TOKENS: intEnv(600),
+  // Modelo local (Ollama) como reserva da OpenAI. Sem `OLLAMA_MODEL` e
+  // `OLLAMA_BASE_URL` nao ha reserva. `AI_MODEL_PROVIDER=ollama` usa so ele.
+  AI_MODEL_PROVIDER: stringEnv("openai"),
+  OLLAMA_MODEL: stringEnv(),
+  OLLAMA_BASE_URL: stringEnv(),
+  // Janela pedida em cada chamada: precisa caber o prompt inteiro.
+  OLLAMA_CONTEXT_TOKENS: intEnv(16_384),
+  OLLAMA_TEMPERATURE: numberEnv(0.3),
+  OLLAMA_KEEP_ALIVE: stringEnv("30m"),
+  OLLAMA_TIMEOUT_MS: intEnv(180_000),
+  // Tempo sem tentar a OpenAI depois de um erro de credito.
+  OPENAI_CREDIT_RETRY_SECONDS: intEnv(300),
   // Transcricao de audio (Goal013): mesma conta OpenAI ja configurada, sem
   // provider novo e sem SDK novo — a chamada e HTTP direta.
   OPENAI_BASE_URL: stringEnv("https://api.openai.com/v1"),

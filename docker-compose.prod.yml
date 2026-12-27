@@ -94,6 +94,9 @@ services:
       DATABASE_URL: postgresql://ai_orchestrator:${AI_DB_PASSWORD}@postgres:5432/avenly_ai?sslmode=disable
       OPENAI_API_KEY: ${OPENAI_API_KEY:?}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
+      # Reserva local: vazia em producao, porque a VM nao tem Ollama.
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       EVOLUTION_BASE_URL: http://evolution-go:8080
       EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_SECRET:?}

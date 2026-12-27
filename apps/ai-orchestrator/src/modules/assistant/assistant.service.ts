@@ -56,8 +56,8 @@ import type {
   CustomerMemoryPromptPort,
 } from "../memory/customer-memory-service.js";
 import type { TurnAppointmentEvidence } from "../memory/memory-inference.js";
+import { createModelProvider } from "../model/fallback-model-provider.js";
 import {
-  LangChainModelProvider,
   type ModelInputMessage,
   type ModelProvider,
   type ModelResponse,
@@ -640,7 +640,7 @@ export class AssistantService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly logger: DiagnosticLogger = noopDiagnosticLogger,
-    private readonly modelProvider: ModelProvider = new LangChainModelProvider(),
+    private readonly modelProvider: ModelProvider = createModelProvider(logger),
     private readonly tools = new AssistantToolRegistry(prisma),
     /**
      * Sugestao de categoria. A classificacao do agente sai daqui como
@@ -994,6 +994,7 @@ export class AssistantService {
       turns: session.turns,
       tools: this.tools.createDefinitions(toolContext),
     });
+    await this.recordServingModel(aiRunId, response);
     const unconfirmedTool =
       response.toolCalls.length === 0 && !session.claimNudged
         ? await this.toolOfUnconfirmedClaim(session, aiRunId, response.text)
@@ -2221,6 +2222,18 @@ export class AssistantService {
     });
   }
 
+  /** A execucao nasce como OpenAI; se a reserva respondeu, o registro diz. */
+  private async recordServingModel(
+    aiRunId: string,
+    response: ModelResponse,
+  ): Promise<void> {
+    if (!response.servedBy) return;
+    await this.prisma.aiRun.update({
+      where: { id: aiRunId },
+      data: response.servedBy,
+    });
+  }
+
   private createGraphAiRun(session: AssistantGraphSession) {
     return this.prisma.aiRun.create({
       data: {
@@ -2501,6 +2514,7 @@ export class AssistantService {
         turns,
         tools: this.tools.createReadOnlyDefinitions(input.toolContext),
       });
+      await this.recordServingModel(input.toolContext.aiRunId, response);
       if (response.toolCalls.length === 0) {
         return parseSuggestions(response.text);
       }

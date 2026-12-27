@@ -11,6 +11,12 @@ export default defineConfig({
     fileParallelism: !process.env.AI_TEST_DATABASE_URL,
     // Filtro de validacao local do `.env` (so alguns numeros recebem resposta
     // da IA) nao vale na suite: `dotenv` nao sobrescreve variavel ja definida.
-    env: { AI_REPLY_ONLY_PHONES: "" },
+    // A reserva local tambem: teste nenhum chama o Ollama da maquina.
+    env: {
+      AI_REPLY_ONLY_PHONES: "",
+      AI_MODEL_PROVIDER: "openai",
+      OLLAMA_MODEL: "",
+      OLLAMA_BASE_URL: "",
+    },
   },
 });

@@ -128,6 +128,7 @@ export class CustomerSummaryService {
         data: {
           status: "SUCCEEDED",
           outputText: summary,
+          ...response.servedBy,
           completedAt: new Date(),
         },
       });

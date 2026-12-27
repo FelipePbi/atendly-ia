@@ -68,6 +68,21 @@ export type ChannelInboundMessage = MappedChannelInboundMessage &
   ChannelExecutionContext;
 
 /**
+ * Conversa com uma pessoa: número (`@s.whatsapp.net`, `@c.us`) ou LID
+ * (`@lid`). Canal (`@newsletter`), status e lista de transmissão
+ * (`@broadcast`) não são: um canal seguido pelo celular da profissional abria
+ * uma "conversa" com um número de 18 dígitos que não existia no WhatsApp dela
+ * (2026-12-27). A lista é do que entra, para o próximo tipo de chat do WhatsApp
+ * não virar cliente.
+ */
+export function isPersonChat(chatId: string): boolean {
+  const [, server] = chatId.toLowerCase().split("@");
+  return (
+    server === undefined || ["s.whatsapp.net", "c.us", "lid"].includes(server)
+  );
+}
+
+/**
  * Predicado único de "isto é grupo": mapper e despacho de saída da IA usam
  * a mesma regra (AGENTS.md proíbe a IA de atender grupo). Uma segunda
  * definição divergindo é o jeito mais fácil de furar o guardrail sem notar.

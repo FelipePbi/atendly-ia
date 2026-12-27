@@ -39,6 +39,28 @@ describe("EvolutionInboundMapper", () => {
     });
   });
 
+  // Produção, 27/12/2026: um canal seguido pelo celular da profissional virou uma
+  // "conversa" com um número de 18 dígitos, que recebia figurinhas o dia todo e
+  // não existia no WhatsApp dela.
+  it.each([
+    ["canal", "120363000000001134@newsletter", "media", null],
+    ["status", "status@broadcast", "media", null],
+    ["lista de transmissão", "1700000000@broadcast", "text", null],
+    ["reação a mensagem antiga", "5511999999999@s.whatsapp.net", "reaction", null],
+    ["pessoa", "5511999999999@s.whatsapp.net", "text", "5511999999999"],
+    ["pessoa por LID", "123456789012345@lid", "text", "123456789012345"],
+  ])("só pessoa vira conversa: %s", (_name, chat, type, phone) => {
+    const message = mapEvolutionInbound({
+      event: "Message",
+      instanceId: "instance-1",
+      data: {
+        Info: { Chat: chat, Sender: chat, ID: "ABC", Type: type },
+        Message: { conversation: "oi" },
+      },
+    });
+    expect(message?.customerPhone ?? null).toBe(phone);
+  });
+
   it.each([
     ["audio", "audio"],
     ["image", "image"],

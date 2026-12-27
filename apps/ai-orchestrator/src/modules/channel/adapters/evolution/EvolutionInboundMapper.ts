@@ -4,7 +4,7 @@ import type {
   MappedChannelInboundMessage,
   MediaMetadata,
 } from "../../domain/ChannelMessage.js";
-import { isGroupJid } from "../../domain/ChannelMessage.js";
+import { isGroupJid, isPersonChat } from "../../domain/ChannelMessage.js";
 
 const messageEvents = new Set([
   "Message",
@@ -205,6 +205,10 @@ export function mapEvolutionInbound(
   const messageId = stringValue(info.ID);
   const chatId = stringValue(info.Chat);
   if (!instanceId || !messageId || !chatId) return null;
+  // Canal, status e transmissao: barrados na porta, antes da inbox.
+  if (!isPersonChat(chatId) && !chatId.endsWith("@g.us")) return null;
+  // Reacao a uma mensagem antiga nao e mensagem nova: abria conversa vazia.
+  if (isReaction(info)) return null;
 
   const mediaType = stringValue(info.MediaType);
   const infoType = stringValue(info.Type);
@@ -254,6 +258,10 @@ function resolveContactJid(
   return alternate && alternate.endsWith("@s.whatsapp.net") ? alternate : primary;
 }
 
+function isReaction(info: Record<string, unknown>): boolean {
+  return stringValue(info.Type)?.toLowerCase() === "reaction";
+}
+
 export function inspectEvolutionInboundPayload(
   payload: unknown,
 ): EvolutionInboundInspection {
@@ -291,6 +299,12 @@ export function inspectEvolutionInboundPayload(
   else if (!hasInstanceId) rejectionReason = "missing_instance_id";
   else if (!hasMessageId) rejectionReason = "missing_message_id";
   else if (!hasChatId) rejectionReason = "missing_chat_id";
+  else if (
+    !isPersonChat(String(info?.Chat)) &&
+    !String(info?.Chat).endsWith("@g.us")
+  )
+    rejectionReason = "not_a_person_chat";
+  else if (info && isReaction(info)) rejectionReason = "reaction";
 
   return {
     isObject: true,

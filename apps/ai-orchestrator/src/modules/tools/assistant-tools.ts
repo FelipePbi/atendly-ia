@@ -331,6 +331,9 @@ const ignoredDraftKeys = {
   holdIds: z.unknown().optional(),
   intervalDays: z.unknown().optional(),
 };
+// Vazio vale como ausente: `customerId: ""` derrubou sete confirmacoes seguidas
+// de um horario que a cliente ja tinha aceitado (bateria local de 2026-12-27).
+const optionalCustomerId = z.string().nullable().optional();
 const createAppointmentSchema = z
   .object({
     ...ignoredDraftKeys,
@@ -349,7 +352,7 @@ const createAppointmentSchema = z
     customerName: z.string().optional(),
     // Pessoa escolhida entre os candidatos do numero. O telefone do contato
     // nao prova de quem e o atendimento (D-005).
-    customerId: z.string().min(1).nullable().optional(),
+    customerId: optionalCustomerId,
   })
   .strict()
   .superRefine((args, context) => {
@@ -372,7 +375,7 @@ const prepareRecurringAppointmentsSchema = z
     intervalDays: z.number().int().positive().max(3_650).optional(),
     firstDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     firstStartTime: z.string().regex(/^\d{2}:\d{2}$/),
-    customerId: z.string().min(1).nullable().optional(),
+    customerId: optionalCustomerId,
   })
   .strict()
   .refine((args) => Boolean(args.serviceId || args.serviceIds?.length), {
@@ -385,7 +388,7 @@ const confirmRecurringAppointmentsSchema = z
     serviceIds: z.array(z.string().min(1)).min(1).max(10).optional(),
     intervalDays: z.number().int().positive().max(3_650),
     customerName: z.string().min(1).optional(),
-    customerId: z.string().min(1).nullable().optional(),
+    customerId: optionalCustomerId,
   })
   .strict()
   .refine((args) => Boolean(args.serviceId || args.serviceIds?.length), {
@@ -724,7 +727,7 @@ export class AssistantToolRegistry {
                 date: requireString(args.date, "date"),
                 startTime: requireString(args.startTime, "startTime"),
                 customerName: args.customerName,
-                customerId: args.customerId ?? null,
+                customerId: args.customerId || null,
               },
               context,
             ),
@@ -1558,7 +1561,7 @@ export class AssistantToolRegistry {
         intervalDays: args.intervalDays,
         firstDate: args.firstDate,
         firstStartTime: args.firstStartTime,
-        customerId: args.customerId ?? undefined,
+        customerId: args.customerId || undefined,
         contactRef: context.phone,
       },
       schedulingContext(context),
@@ -1575,7 +1578,7 @@ export class AssistantToolRegistry {
       holdIds,
       serviceIds: serviceResult.serviceIds,
       intervalDays: args.intervalDays,
-      customerId: args.customerId ?? null,
+      customerId: args.customerId || null,
       idempotencyKey: context.idempotencyKey,
       preparedInTurnId: context.turnId,
     });

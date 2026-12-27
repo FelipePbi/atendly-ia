@@ -1061,3 +1061,36 @@ describe("sétima bateria", () => {
     expect(texto).toContain("21/01");
   });
 });
+
+describe("oitava bateria (27/12/2026)", () => {
+  it("A14 · customerId vazio não impede preparar nem confirmar", async () => {
+    const bela = studioBela();
+    await bela.diz("quero pedicure sexta dia 22 às 10h", {
+      passos: [
+        tool("create_appointment", {
+          action: "prepare",
+          serviceId: "pedicure",
+          date: "2027-01-22",
+          startTime: "10:00",
+          customerId: "",
+        }),
+        responde("Posso marcar Pedicure sexta-feira (22/01) às 10h?"),
+      ],
+    });
+    const texto = await bela.diz("sim", {
+      passos: [
+        tool("create_appointment", {
+          action: "confirm",
+          serviceId: "pedicure",
+          date: "2027-01-22",
+          startTime: "10:00",
+          customerId: "",
+          customerName: "Márcia",
+        }),
+      ],
+      insiste: "Prontinho! Pedicure marcada para sexta-feira (22/01) às 10h.",
+    });
+    expect(bela.marcados()).toHaveLength(1);
+    expect(texto).toContain("22/01");
+  });
+});

@@ -21,10 +21,13 @@ afterEach(() => {
 const hasDom = typeof document !== "undefined";
 
 if (hasDom) {
-  const [{ cleanup }] = await Promise.all([
+  const [{ cleanup, configure }] = await Promise.all([
     import("@testing-library/react"),
     import("@testing-library/jest-dom/vitest"),
   ]);
+
+  // Espera por algo que vai aparecer: 1 s estourava no runner do CI.
+  configure({ asyncUtilTimeout: 4_000 });
 
   // Without this a component from one test is still mounted during the next,
   // and a query that should find one node finds two.

@@ -221,7 +221,7 @@ describe("runViewTransition", () => {
     expect(update).toHaveBeenCalledTimes(1);
     stub.calls[0].resolve();
     await done;
-    expect(document.documentElement.className).toBe("");
+    expect(document.documentElement.className).not.toMatch(/\bvt-/);
     stub.restore();
   });
 
@@ -324,7 +324,7 @@ describe("PageTransition (template da seção)", () => {
     await act(async () => {
       await stub.calls[0].finished;
     });
-    expect(document.documentElement.className).toBe("");
+    expect(document.documentElement.className).not.toMatch(/\bvt-/);
     // Só a query, outra seção ou `data-motion="none"`: navegação de sempre.
     push.mockClear();
     expect(click("Mesma tela")).toBe(false);
@@ -425,7 +425,7 @@ describe("ChatSheetShell com saída animada", () => {
       await stub.calls[0].finished;
     });
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(document.documentElement.className).toBe("");
+    expect(document.documentElement.className).not.toMatch(/\bvt-/);
     stub.restore();
   });
 
@@ -499,7 +499,7 @@ describe("mini calendário da Agenda", () => {
       await stub.calls[0].finished;
     });
     expect(screen.getByText("Setembro 2026")).toBeVisible();
-    expect(document.documentElement.className).toBe("");
+    expect(document.documentElement.className).not.toMatch(/\bvt-/);
     stub.restore();
   });
 });

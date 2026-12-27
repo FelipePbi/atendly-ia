@@ -232,6 +232,16 @@ describe("modelo local pelo Ollama", () => {
     ]);
   });
 
+  // "XML syntax error on line 6": chamada mal formada pelo modelo local, que
+  // derrubava o turno para a profissional (2026-12-27).
+  it("tenta de novo uma vez quando o Ollama devolve 500", async () => {
+    const { provider: local, received } = await ollama(500, {
+      error: "XML syntax error",
+    });
+    await expect(local.invoke(request)).rejects.toThrow("500");
+    expect(received).toHaveLength(2);
+  });
+
   // O modelo local chamava `send_message` como ferramenta, ouvia a recusa ate o
   // limite de voltas e a conversa caia na profissional (2026-12-27).
   it("resposta final chamada como ferramenta vira texto", async () => {

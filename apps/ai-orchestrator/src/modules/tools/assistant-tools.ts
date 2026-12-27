@@ -29,6 +29,7 @@ import {
 import {
   askedService,
   asksToReschedule,
+  confirmsWithChange,
   dayOfMonthSaid,
   factTopic,
   hoursText,
@@ -3021,6 +3022,14 @@ export class AssistantToolRegistry {
     // Trava de codigo, nao so de prompt (bateria de 2026-12-25): "ué, já
     // marcou ou não?" foi tratado como sim e criou o agendamento.
     const reply = await this.latestInboundText(context);
+    if (reply && confirmsWithChange(reply)) {
+      return {
+        ok: false,
+        code: CONFIRMATION_NOT_CLEAR,
+        error:
+          "A cliente aceitou com uma mudanca (sim, mas troca). Nada foi gravado. Prepare de novo com action=prepare, ja com o que ela pediu para mudar, e pergunte uma vez se pode marcar.",
+      };
+    }
     if (reply && isNotAConfirmation(reply)) {
       return {
         ok: false,

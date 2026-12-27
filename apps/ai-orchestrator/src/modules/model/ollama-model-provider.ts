@@ -27,9 +27,8 @@ interface OllamaMessage {
 export class OllamaModelProvider implements ModelProvider {
   async invoke(request: ModelRequest): Promise<ModelResponse> {
     requireEnv(["OLLAMA_MODEL", "OLLAMA_BASE_URL"]);
-    const response = await fetch(
-      `${env.OLLAMA_BASE_URL.replace(/\/+$/, "")}/api/chat`,
-      {
+    const ask = () =>
+      fetch(`${env.OLLAMA_BASE_URL.replace(/\/+$/, "")}/api/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -48,8 +47,11 @@ export class OllamaModelProvider implements ModelProvider {
           },
         }),
         signal: AbortSignal.timeout(env.OLLAMA_TIMEOUT_MS),
-      },
-    );
+      });
+    let response = await ask();
+    // Chamada de ferramenta mal formada pelo modelo ("XML syntax error"): o
+    // Ollama devolve 500, e sortear de novo costuma bastar.
+    if (response.status === 500) response = await ask();
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 300);
       throw new Error(`Ollama answered ${response.status}: ${detail}`);

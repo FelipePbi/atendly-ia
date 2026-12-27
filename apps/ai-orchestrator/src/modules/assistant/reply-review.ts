@@ -157,7 +157,14 @@ export function serviceMismatch(
     })
     .find((names) => names.length > 0);
   if (!latest) return serviceByOneWord(spoken[0] ?? "", requested, catalog);
-  const missing = latest.some((name) => !requested.includes(name));
+  // "manicure dia 4 e pedicure dia 5" sao dois agendamentos: cada consulta
+  // leva um servico so (2026-12-27).
+  const separate = spoken.some(
+    (text) =>
+      new Set([...text.matchAll(/\bdia (\d{1,2})\b/gu)].map((m) => m[1])).size >
+      1,
+  );
+  const missing = !separate && latest.some((name) => !requested.includes(name));
   const extra = requested.some(
     (name) => !spoken.some((text) => mentionsService(text, name)),
   );
@@ -190,7 +197,9 @@ function serviceByOneWord(
   );
   const owners = new Set<string>();
   for (const word of said) {
-    const names = catalog.filter((name) => fold(name).split(" ").includes(word));
+    const names = catalog.filter((name) =>
+      fold(name).split(" ").includes(word),
+    );
     if (names.length === 1 && names[0]) owners.add(names[0]);
   }
   const [only, ...others] = [...owners];
@@ -353,9 +362,26 @@ export function repeatsReply(reply: string, previous: string): boolean {
 }
 
 /** Sim inequívoco, sem pergunta: já dá para gravar o que foi preparado. */
+/**
+ * "sim, mas troca pra pé e mão": aceitou outra coisa. O rascunho antigo era
+ * gravado (2026-12-27).
+ */
+export function confirmsWithChange(reply: string): boolean {
+  return /\b(mas|so que|porem)\b.{0,25}\b(troca|trocar|muda|mudar|coloca|prefiro|em vez)\b|\bna verdade\b.{0,15}\b(quero|prefiro|troca|muda)\b/u.test(
+    fold(reply),
+  );
+}
+
 export function isClearConfirmation(reply: string): boolean {
   const text = fold(reply);
-  if (!text || text.includes("?") || isNotAConfirmation(reply)) return false;
+  if (
+    !text ||
+    text.includes("?") ||
+    isNotAConfirmation(reply) ||
+    confirmsWithChange(reply)
+  ) {
+    return false;
+  }
   return (
     /^(sim|isso|pode|confirm(o|a|ado)|ok|okay|fech(ado|ou)|claro|bora|blz|beleza|perfeito|combinado|por favor|quero|👍)(?=\W|$)/u.test(
       text,
@@ -649,7 +675,27 @@ export function dropRepeatedGreeting(reply: string): string {
  * tem valor cadastrado no nosso sistema" (2026-12-27).
  */
 const INTERNAL_WORDS =
-  /\b(prompt|tool|json|token|(no|do|nosso|meu|neste) sistema|cadastrad[oa] (aqui|no (nosso )?(sistema|catalogo)))\b/u;
+  /\b(prompt|tool|json|token|(no|do) historico|historico (de|da) conversa|[ad]a? cliente (pediu|precisa|quer|disse|antes)|(no|do|nosso|meu|neste) sistema|cadastrad[oa] (aqui|no (nosso )?(sistema|catalogo)))\b/u;
+
+/** "Quero marcar uma pedicure na sexta, certo?", dito pela IA. */
+export function speaksAsCustomer(reply: string): boolean {
+  return /(^|[.!?] ?)(eu )?(quero|queria|gostaria de) (marcar|agendar|fazer|saber|reservar)\b/u.test(
+    fold(reply),
+  );
+}
+
+/** "Te vejo mais tarde" para um atendimento que não é hoje. */
+export function seeYouOnTheDay(reply: string, today: string): string {
+  const [, month, day] = today.split("-");
+  const dates = [...reply.matchAll(/\b(\d{2})\/(\d{2})\b/gu)];
+  if (
+    dates.length === 0 ||
+    dates.some((match) => match[1] === day && match[2] === month)
+  ) {
+    return reply;
+  }
+  return reply.replace(/\b(te vejo) (mais tarde|hoje)\b/giu, "$1 lá");
+}
 
 export function mentionsInternals(reply: string): boolean {
   return INTERNAL_WORDS.test(fold(reply));
@@ -903,7 +949,7 @@ export function offersTimes(reply: string): boolean {
 export function soundsBooked(reply: string): boolean {
   const text = fold(reply);
   return (
-    /\b(ficou|esta|deixei|foi)( \w+)? (reservad|agendad|marcad|confirmad)[oa]\b/u.test(
+    /\b(ficou|esta|ta|deixei|foi)( \w+)? (reservad|agendad|marcad|confirmad|segurad)[oa]\b|\bja (preparei|segurad[oa]|reservei|marquei)\b/u.test(
       text,
     ) && !/\b(ainda )?nao (ficou|esta|foi)\b/u.test(text)
   );
@@ -1218,12 +1264,20 @@ export function namedService(
   reply: string,
   names: readonly string[],
 ): string | null {
-  const text = ` ${fold(reply).replace(/[^\p{L}\d ]/gu, " ")} `;
-  return (
-    [...names]
-      .sort((a, b) => b.length - a.length)
-      .find((name) => text.includes(` ${fold(name)} `)) ?? null
+  const text = ` ${fold(reply).replace(/[^\p{L}\d ]/gu, " ")} `.replace(
+    /\b(?:pe e (?:a |as )?maos?|maos? e (?:o |os )?pe)\b/gu,
+    "pe e mao",
   );
+  const has = (name: string) => text.includes(` ${fold(name)} `);
+  const exact = [...names].sort((a, b) => b.length - a.length).find(has);
+  if (exact) return exact;
+  // "queria fazer o pé", "unha do pé": pedicure (2026-12-27).
+  const nickname = /\b(fazer|unhas?) (o |a |do |da |de )?pe\b/u.test(text)
+    ? "pedicure"
+    : /\b(fazer|unhas?) (a |da )mao\b/u.test(text)
+      ? "manicure"
+      : "";
+  return names.find((name) => fold(name) === nickname) ?? null;
 }
 
 /** A IA lista o catálogo e pergunta qual serviço a cliente quer. */

@@ -101,7 +101,7 @@ describe("pergunta de confirmação sem rascunho: aviso para preparar antes (202
     expect(warnsCom(world, "without a prepared draft")).toHaveLength(1);
   });
 
-  it("o aviso sai no máximo uma vez por turno: se o dublê insiste, não há terceira chamada", async () => {
+  it("o aviso sai no máximo uma vez por turno: se o dublê insiste, só há a volta da consulta ao catálogo", async () => {
     const world = createEvalWorld({ slots: [SLOT_SEXTA_18H] });
 
     await world.send({
@@ -109,13 +109,18 @@ describe("pergunta de confirmação sem rascunho: aviso para preparar antes (202
       modelo: [
         { nota: "pergunta sem prepare", decision: PERGUNTA_SEM_RASCUNHO },
         {
-          nota: "ignora o aviso e pergunta de novo sem prepare; o turno termina aqui",
+          nota: "ignora o aviso e pergunta de novo sem prepare; o runtime consulta o catálogo",
+          decision: PERGUNTA_SEM_RASCUNHO,
+        },
+        {
+          nota: "com o catálogo em mãos, insiste; o turno termina aqui",
           decision: PERGUNTA_SEM_RASCUNHO,
         },
       ],
     });
 
-    expect(world.model.calls).toHaveLength(2);
+    expect(world.model.calls).toHaveLength(3);
+    expect(world.sequenciaDeTools()).toEqual(["list_services"]);
     expect(avisosNoInput(world, 1)).toHaveLength(1);
     expect(warnsCom(world, "without a prepared draft")).toHaveLength(1);
     expect(world.rascunho()).toBeUndefined();
@@ -132,9 +137,9 @@ describe("pergunta de confirmação sem rascunho: aviso para preparar antes (202
       insiste: { nota: "insiste de novo depois do aviso", decision: PERGUNTA_SEM_RASCUNHO },
     });
 
-    expect(world.model.calls.length).toBeLessThanOrEqual(5);
-    expect(avisosNoInput(world, 2)).toEqual([]);
-    expect(avisosNoInput(world, 3)).toHaveLength(1);
+    expect(world.model.calls.length).toBeLessThanOrEqual(6);
+    expect(avisosNoInput(world, 3)).toEqual([]);
+    expect(avisosNoInput(world, 4)).toHaveLength(1);
     expect(warnsCom(world, "without a prepared draft")).toHaveLength(2);
   });
 });

@@ -187,10 +187,11 @@ describe("cancelamento que não aconteceu", () => {
       cliente: "sim, cancela por favor",
       modelo: [
         { nota: "diz que cancelou sem chamar a tool", decision: lie },
-        { nota: "insiste", decision: lie },
       ],
+      insiste: { nota: "insiste depois da consulta e do aviso", decision: lie },
     });
-    expect(lastInput(world, 1)).toContain("nada disso aconteceu na agenda");
+    expect(world.sequenciaDeTools()).toEqual(["list_customer_appointments"]);
+    expect(lastInput(world, 2)).toContain("nada disso aconteceu na agenda");
     expect(reply.text).not.toContain("cancelado");
   });
 });
@@ -320,13 +321,18 @@ describe("pedido de rotina passado para a profissional", () => {
           },
         },
         {
-          nota: "avisado, responde",
+          nota: "avisado, responde sem consultar",
+          decision: decision("Me diz qual horário você quer cancelar?"),
+        },
+        {
+          nota: "o runtime consultou os agendamentos",
           decision: decision(
             "Não encontrei horário neste número. Você marcou por outro número ou em outro nome?",
           ),
         },
       ],
     });
+    expect(world.sequenciaDeTools()).toEqual(["list_customer_appointments"]);
     expect(lastInput(world, 1)).toContain("voce mesma resolve");
     expect(reply.text).toContain("Não encontrei horário");
   });

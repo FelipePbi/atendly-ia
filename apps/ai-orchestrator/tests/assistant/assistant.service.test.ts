@@ -1348,7 +1348,8 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
       fixed_text_reference: 8,
       // 0 desde 2026-12-27: JSON quebrado fica sem texto e volta ao modelo.
       dynamic_turn_value_with_fixed_text_fallback: 0,
-      style_greeting_builder: 1,
+      // 2 desde 2026-12-27: "sim" solto na primeira mensagem tambem cumprimenta.
+      style_greeting_builder: 2,
     });
   });
 
@@ -2763,7 +2764,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
       },
       {
         file: "ai-orchestrator/src/modules/model/ollama-model-provider.ts",
-        line: 30,
+        line: 31,
         category: "env_var_OLLAMA_BASE_URL",
       },
       {

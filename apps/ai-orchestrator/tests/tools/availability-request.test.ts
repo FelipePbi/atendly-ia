@@ -195,8 +195,21 @@ describe("dia sem horário", () => {
     ]);
   });
 
-  it("dia de atendimento sem horário livre é FULL", async () => {
+  it("nem o dia nem a semana seguinte têm horário: não é 'cheio'", async () => {
     const { call } = subject({ slots: () => [] });
+    const result = await call("get_availability", {
+      serviceId: "manicure",
+      startDate: "2027-12-23",
+      days: 1,
+    });
+    expect(result.data.dayStatus).toBe("NOT_OPEN");
+    expect(result.data.guidance).toContain("Nao diga que o dia esta cheio");
+  });
+
+  it("dia de atendimento sem horário livre é FULL", async () => {
+    const { call } = subject({
+      slots: (startDate) => (startDate === "2027-01-14" ? [] : THURSDAY),
+    });
     const result = await call("get_availability", {
       serviceId: "manicure",
       startDate: "2027-01-14",
@@ -480,8 +493,11 @@ describe("o que a cliente acabou de dizer vale mais que o palpite do modelo", ()
       "create_appointment",
       prepare("2027-01-22", "10:00"),
     );
-    expect(result.error.code).toBe("USE_RESCHEDULE");
-    expect(scheduling.createHold).not.toHaveBeenCalled();
+    expect(result.data).toMatchObject({
+      currentAppointment: { id: "appointment-1" },
+      newDate: "2027-01-22",
+    });
+    expect(scheduling.createHold).toHaveBeenCalledTimes(1);
   });
 
   it("dia que já passou não é tratado como cheio", async () => {
@@ -525,9 +541,7 @@ describe("o que a cliente acabou de dizer vale mais que o palpite do modelo", ()
   // Rodada 15: quem só queria pensar era passada para a profissional.
   it("'deixa eu ver com meu marido' não chama a profissional", async () => {
     const { call } = subject({
-      history: [
-        inbound("acho que sim, mas deixa eu ver com meu marido antes"),
-      ],
+      history: [inbound("acho que sim, mas deixa eu ver com meu marido antes")],
     });
     const result = await call("request_human_handoff", {
       reason: "human_requested",
@@ -680,9 +694,9 @@ describe("o que a cliente acabou de dizer vale mais que o palpite do modelo", ()
       history: [{ direction: "INBOUND", body: "tem mais tarde?" }, history[1]!],
       state,
     });
-    expect(
-      (await other.call("get_availability", args)).error?.code,
-    ).not.toBe("ALREADY_CONFIRMED_BY_CUSTOMER");
+    expect((await other.call("get_availability", args)).error?.code).not.toBe(
+      "ALREADY_CONFIRMED_BY_CUSTOMER",
+    );
   });
 });
 

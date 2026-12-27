@@ -8,11 +8,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   asksToCancel,
+  asksWhichService,
   dateSaid,
+  endsWithoutList,
   mentionsInternals,
+  misplacedPrices,
   namedService,
   plainYes,
   seeYouOnTheDay,
+  servicesSaidBooked,
   serviceMismatch,
   speaksAsCustomer,
 } from "../../src/modules/assistant/reply-review.js";
@@ -257,9 +261,7 @@ describe("segunda bateria: responde sem consultar nada", () => {
       passos: [responde("Claro! Qual horário você quer cancelar?")],
       insiste: "Não encontrei horário neste número. Marcou por outro?",
     });
-    expect(bela.sequenciaDeTools()).toEqual([
-      "list_customer_appointments",
-    ]);
+    expect(bela.sequenciaDeTools()).toEqual(["list_customer_appointments"]);
   });
 
   it("conversa pessoal continua sem consulta", async () => {
@@ -346,7 +348,11 @@ describe("segunda bateria: agenda", () => {
     const catalogo = ["Manicure", "Pedicure", "Pé e mão"];
     expect(serviceMismatch([pedido], ["Manicure"], catalogo)).toBeNull();
     expect(
-      serviceMismatch(["quero manicure e pedicure dia 4"], ["Manicure"], catalogo),
+      serviceMismatch(
+        ["quero manicure e pedicure dia 4"],
+        ["Manicure"],
+        catalogo,
+      ),
     ).toEqual(["Manicure", "Pedicure"]);
   });
 
@@ -422,16 +428,13 @@ describe("terceira bateria: agenda", () => {
 
   it("G08 · o segundo serviço, de outro dia, não apaga o primeiro", async () => {
     const bela = studioBela();
-    await bela.diz(
-      "quero manicure dia 21 às 10h e pedicure dia 22 às 10h",
-      {
-        passos: [
-          prepara("manicure", "2027-01-21", "10:00"),
-          prepara("pedicure", "2027-01-22", "10:00"),
-        ],
-        insiste: "Posso marcar manicure na quinta (21/01) às 10h?",
-      },
-    );
+    await bela.diz("quero manicure dia 21 às 10h e pedicure dia 22 às 10h", {
+      passos: [
+        prepara("manicure", "2027-01-21", "10:00"),
+        prepara("pedicure", "2027-01-22", "10:00"),
+      ],
+      insiste: "Posso marcar manicure na quinta (21/01) às 10h?",
+    });
     expect(bela.ultimoCodigo()).toBe("ONE_BOOKING_AT_A_TIME");
     expect(bela.rascunho()).toMatchObject({ date: "2027-01-21" });
   });
@@ -468,9 +471,9 @@ describe("terceira bateria: agenda", () => {
   });
 
   it("G17 · pergunta sobre multa não é cancelamento", () => {
-    expect(
-      asksToCancel("se eu cancelar em cima da hora tem multa?"),
-    ).toBe(false);
+    expect(asksToCancel("se eu cancelar em cima da hora tem multa?")).toBe(
+      false,
+    );
     expect(asksToCancel("preciso cancelar meu horário")).toBe(true);
   });
 });
@@ -545,5 +548,256 @@ describe("quarta bateria", () => {
     ["pode ser às 15h", false],
   ])("sim puro: %s", (frase, esperado) => {
     expect(plainYes(frase)).toBe(esperado);
+  });
+});
+
+/** Marca a manicure: oferta, "sim" e gravação de verdade. */
+async function manicureMarcada(
+  bela: ReturnType<typeof studioBela>,
+  data: string,
+  hora: string,
+  oferta: string,
+) {
+  await bela.diz(
+    `quero manicure dia ${Number(data.slice(8))} às ${Number(hora.slice(0, 2))}h`,
+    {
+      passos: [
+        consulta({ serviceId: "manicure", startDate: data, days: 1 }),
+        prepara("manicure", data, hora),
+      ],
+      insiste: oferta,
+    },
+  );
+  await bela.diz("sim", {
+    passos: [tool("create_appointment", { action: "confirm" })],
+    insiste: "Prontinho, sua manicure está confirmada!",
+  });
+}
+
+describe("quinta bateria: remarcar", () => {
+  it("F01 · 'me passa para sexta' olha a sexta do agendamento e remarca, sem duplicar", async () => {
+    const bela = studioBela();
+    await manicureMarcada(
+      bela,
+      "2027-01-28",
+      "17:00",
+      "Posso marcar manicure na quinta (28/01) às 17h?",
+    );
+    await bela.diz("me passa para sexta 10h?", {
+      passos: [
+        // O modelo consultou e tentou criar outro horário na sexta errada.
+        consulta({ serviceId: "manicure", startDate: "2027-01-15", days: 1 }),
+        prepara("manicure", "2027-01-15", "10:00"),
+      ],
+      insiste: "Posso passar sua manicure para sexta (29/01) às 10h?",
+    });
+    expect(JSON.stringify(bela.execucoes().at(-2)?.result?.data)).toContain(
+      "2027-01-29",
+    );
+    expect(bela.marcados()).toEqual(["manicure 2027-01-28 17:00"]);
+    await bela.diz("isso", {
+      insiste: "Prontinho, remarcado para sexta (29/01) às 10h.",
+    });
+    expect(bela.marcados()).toEqual(["manicure 2027-01-29 10:00"]);
+  });
+
+  it("F01 · quem quer mudar não tem o horário cancelado", async () => {
+    const bela = studioBela();
+    await manicureMarcada(
+      bela,
+      "2027-01-28",
+      "17:00",
+      "Posso marcar manicure na quinta (28/01) às 17h?",
+    );
+    await bela.diz("me passa para sexta 10h?", {
+      passos: [
+        tool("cancel_appointment", {
+          action: "prepare",
+          appointmentId: "agendamento-1",
+        }),
+      ],
+      insiste: "Vou cancelar sua manicure para remarcar. Posso confirmar?",
+    });
+    expect(
+      bela.execucoes().some((item) => item.code === "USE_RESCHEDULE"),
+    ).toBe(true);
+    await bela.diz("isso", { insiste: "Qual horário na sexta?" });
+    expect(bela.marcados()).toHaveLength(1);
+  });
+});
+
+describe("quinta bateria: 'cheio' que não é", () => {
+  it("C08 · catálogo inteiro consultado como um atendimento só é recusado", async () => {
+    const bela = studioBela();
+    await bela.diz("tem horário no sábado?", {
+      passos: [
+        consulta({
+          serviceIds: [
+            "alongamento",
+            "gel",
+            "manicure",
+            "pedicure",
+            "pe-e-mao",
+          ],
+          startDate: "2027-01-16",
+          days: 1,
+        }),
+      ],
+      insiste: "Tem sim! Qual serviço você quer fazer?",
+    });
+    expect(bela.ultimoCodigo()).toBe("SERVICE_NOT_CHOSEN");
+  });
+
+  it("G12 · só o serviço que ela disse entra na conta", async () => {
+    const bela = studioBela();
+    await bela.diz("queria fazer a unha do pé, tem pra sábado de manhã?", {
+      passos: [
+        consulta({
+          serviceIds: ["pedicure", "pe-e-mao", "alongamento"],
+          startDate: "2027-01-16",
+          days: 1,
+        }),
+      ],
+      insiste:
+        "Sábado (16/01) tenho pedicure às 9h, 9h30 ou 10h. Qual prefere?",
+    });
+    const dados = bela.ultimoResultado() as {
+      services: Array<{ name: string }>;
+      slots: unknown[];
+    };
+    expect(dados.services.map((item) => item.name)).toEqual(["Pedicure"]);
+    expect(dados.slots.length).toBeGreaterThan(0);
+  });
+});
+
+describe("quinta bateria: valores", () => {
+  const servicos = [
+    { name: "Pé e mão", price: 75 },
+    { name: "Pedicure", price: 45 },
+    { name: "Spa dos pés", price: null },
+  ];
+
+  it("B01 · o valor do pé e mão não vira valor do spa", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz("quanto custa o spa dos pés?", {
+      insiste: "O Spa dos pés custa R$ 75 e leva 45 minutos. Quer agendar?",
+    });
+    expect(avisos(bela)).toContain("nao tem valor definido");
+    expect(texto).not.toContain("R$");
+    expect(texto).toContain("profissional confirma");
+  });
+
+  it("valor certo, soma e informação do negócio passam", () => {
+    expect(misplacedPrices("A pedicure custa R$ 45.", servicos, [])).toEqual(
+      [],
+    );
+    expect(
+      misplacedPrices(
+        "O pé e mão é R$ 75, e a pedicure sozinha R$ 45.",
+        servicos,
+        [],
+      ),
+    ).toEqual([]);
+    expect(
+      misplacedPrices("O spa dos pés sai R$ 60.", servicos, [
+        "Spa dos pés em promoção por R$ 60",
+      ]),
+    ).toEqual([]);
+    expect(misplacedPrices("A pedicure custa R$ 75.", servicos, [])).toEqual([
+      { amount: 75, name: "Pedicure" },
+    ]);
+  });
+
+  it("B03 · 'aqui está a lista:' sai com a lista", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz(
+      "me passa a lista de todos os serviços com valores por favor",
+      {
+        insiste: "Claro!\n\nAqui está a lista completa dos serviços e valores:",
+      },
+    );
+    for (const valor of ["35", "45", "75", "80", "180"]) {
+      expect(texto).toContain(valor);
+    }
+    expect(texto).not.toMatch(/spa[^\n]*R\$/i);
+    expect(endsWithoutList("Qual prefere: 9h ou 10h?")).toBe(false);
+  });
+});
+
+describe("quinta bateria: diz a verdade sobre o que está marcado", () => {
+  it("G08 · pedicure não está marcada só porque a manicure está", async () => {
+    const bela = studioBela();
+    await manicureMarcada(
+      bela,
+      "2027-02-04",
+      "10:00",
+      "Posso marcar manicure na quinta (04/02) às 10h?",
+    );
+    const texto = await bela.diz("e a pedicure?", {
+      insiste: "A pedicure já está marcada para sábado (06/02).",
+    });
+    expect(texto).not.toMatch(/est[áa] marcada/i);
+    expect(
+      servicesSaidBooked("Posso marcar a pedicure?", ["Pedicure"]),
+    ).toEqual([]);
+  });
+
+  it("A08 · 'já marcou ou não?' com rascunho aberto: ainda não", async () => {
+    const bela = studioBela();
+    await bela.diz("manicure quarta dia 20 às 16h, tem?", {
+      passos: [
+        consulta({ serviceId: "manicure", startDate: "2027-01-20", days: 1 }),
+        prepara("manicure", "2027-01-20", "16:00"),
+      ],
+      insiste: "Posso marcar a manicure na quarta (20/01) às 16h?",
+    });
+    const texto = await bela.diz("ué, já marcou ou não?", {
+      insiste: "Já preparei o agendamento para você!",
+    });
+    expect(texto).toContain("Ainda não marquei");
+    expect(texto).toContain("quarta (20/01) às 16h");
+  });
+});
+
+describe("quinta bateria: não chama a profissional à toa", () => {
+  it("D03 · 'sim' para dois horários pergunta qual, sem gastar as voltas", async () => {
+    const bela = studioBela();
+    bela.ocupa("manicure", "2027-01-22", "09:00");
+    await bela.diz("quero pedicure sexta dia 22 às 9h", {
+      passos: [
+        consulta({ serviceId: "pedicure", startDate: "2027-01-22", days: 1 }),
+      ],
+      insiste:
+        "Às 9h não tenho na sexta (22/01), mas tenho às 10h ou às 10h30. Qual fica melhor?",
+    });
+    const texto = await bela.diz("sim", {
+      insiste: prepara("pedicure", "2027-01-22", "10:00"),
+    });
+    expect(texto).toBe("Qual dos horários fica melhor pra você?");
+    expect(bela.handoffs()).toEqual([]);
+  });
+
+  it.each([
+    ["obrigada, até sexta!", "manual_handoff"],
+    ["parcela no cartão?", "discount"],
+  ])("%s", async (cliente, reason) => {
+    const bela = studioBela();
+    await bela.diz(cliente, {
+      passos: [tool("request_human_handoff", { reason })],
+      insiste: "Combinado, até lá!",
+    });
+    expect(bela.execucoes()[0]?.status ?? bela.ultimoCodigo()).not.toBe(
+      "SUCCEEDED",
+    );
+    expect(bela.handoffs()).toEqual([]);
+  });
+
+  it("A01 · lista com duração ainda conta como 'qual serviço?'", () => {
+    expect(
+      asksWhichService(
+        "A gente faz manicure (R$ 35, 40 min), pedicure (R$ 45, 50 min) e pé e mão (R$ 75, 1h30). Qual delas você quer marcar?",
+        ["Manicure", "Pedicure", "Pé e mão"],
+      ),
+    ).toBe(true);
   });
 });

@@ -122,6 +122,7 @@ import {
   dropSecondConfirmation,
   dropSentencesWithAmounts,
   dropUnlistedServices,
+  endsWithoutList,
   fixSlips,
   handoffReasonInTurns,
   impliesSaved,
@@ -139,6 +140,7 @@ import {
   lowerServiceNames,
   mentionsHuman,
   mentionsInternals,
+  misplacedPrices,
   namedService,
   namesAnotherDay,
   offersTimes,
@@ -152,6 +154,7 @@ import {
   saysOnlyTime,
   saysSeeYou,
   seeYouOnTheDay,
+  servicesSaidBooked,
   soundsBooked,
   speaksAsCustomer,
   spelledOut,
@@ -440,15 +443,19 @@ const PRODUCT_OWN_FIXED_TEXTS = {
   priceToBeConfirmed: "O valor certinho a profissional confirma com você.",
   genericReplyFallback: "Combinado! Qualquer coisa é só me chamar por aqui.",
   /** A cliente confirma de novo o que ja foi gravado. */
-  alreadyBooked: "Tudo certo, já está na agenda! Qualquer coisa é só me chamar.",
+  alreadyBooked:
+    "Tudo certo, já está na agenda! Qualquer coisa é só me chamar.",
   /** A cliente pediu tempo para pensar, ou desistiu. */
-  stillDeciding: "Tudo bem, sem pressa! Quando quiser, é só me chamar por aqui.",
+  stillDeciding:
+    "Tudo bem, sem pressa! Quando quiser, é só me chamar por aqui.",
   /**
    * Substitui a resposta do modelo que afirma um efeito que o turno nao
    * gravou (QA A-01 / Goal057): ver `guardCommitmentClaim`.
    */
   commitmentNotRecorded:
     "Ainda não ficou registrado na agenda. Posso confirmar agora pra você?",
+  /** Aceitou sem dizer qual dos horarios oferecidos. */
+  askWhichSlot: "Qual dos horários fica melhor pra você?",
   /** Resposta vazia do modelo para quem pediu alguma coisa. */
   askServiceAndDay:
     "Me fala qual serviço você quer e qual dia fica melhor, que eu te passo os horários.",
@@ -590,12 +597,13 @@ export function normalizeCommitmentText(text: string): string {
 /** Tipos de efeito que `text` afirma, na ordem de `COMMITMENT_CLAIM_VOCABULARY`. */
 export function findCommitmentClaims(text: string): CommitmentClaimKind[] {
   const normalized = normalizeCommitmentText(text);
-  return (Object.keys(COMMITMENT_CLAIM_VOCABULARY) as CommitmentClaimKind[])
-    .filter((kind) =>
-      COMMITMENT_CLAIM_VOCABULARY[kind].some((term) =>
-        affirmsCommitmentTerm(normalized, term),
-      ),
-    );
+  return (
+    Object.keys(COMMITMENT_CLAIM_VOCABULARY) as CommitmentClaimKind[]
+  ).filter((kind) =>
+    COMMITMENT_CLAIM_VOCABULARY[kind].some((term) =>
+      affirmsCommitmentTerm(normalized, term),
+    ),
+  );
 }
 
 function affirmsCommitmentTerm(normalized: string, term: string): boolean {
@@ -708,9 +716,7 @@ export class AssistantService {
       channelMessage.messageId ?? input.whatsappMessageId;
     // Base64 nunca chega a `Message.rawPayload`: os bytes vivem no
     // `ProcessedEvent` so enquanto o evento esta pendente (Goal013).
-    const rawPayload = stripMediaBase64(
-      channelMessage.raw ?? input.rawPayload,
-    );
+    const rawPayload = stripMediaBase64(channelMessage.raw ?? input.rawPayload);
     const baseContext = channelMessageLogContext(channelMessage);
     const attachmentKind = toMessageAttachmentKind(channelMessage.kind);
     const media = channelMessage.media;
@@ -928,11 +934,11 @@ export class AssistantService {
     );
     const [returnInvitation, otherInfo, businessHours, lastBooking] =
       await Promise.all([
-      this.loadReturnInvitation(conversation.tenantId, conversation.id),
-      this.loadOtherInfo(conversation.tenantId),
-      this.loadBusinessHours(channelMessage),
-      this.loadLastBooking(conversation.tenantId, conversation.id),
-    ]);
+        this.loadReturnInvitation(conversation.tenantId, conversation.id),
+        this.loadOtherInfo(conversation.tenantId),
+        this.loadBusinessHours(channelMessage),
+        this.loadLastBooking(conversation.tenantId, conversation.id),
+      ]);
     const immediateDecision = !businessContextConfigured(businessContext)
       ? incompleteBusinessContextDecision()
       : buildImmediateDecision(input.text, previousMessageCount, aiSettings, {
@@ -1021,7 +1027,9 @@ export class AssistantService {
     await this.recordServingModel(aiRunId, response);
     if (
       response.toolCalls.length > 0 &&
-      response.toolCalls.every((call) => call.name === "request_human_handoff") &&
+      response.toolCalls.every(
+        (call) => call.name === "request_human_handoff",
+      ) &&
       handoffReasonInTurns(session.turns)
     ) {
       // O pedido ja foi registrado neste turno; o modelo local repetia a mesma
@@ -1044,6 +1052,34 @@ export class AssistantService {
           text: "",
           toolCalls: [accepted],
           continuation: null,
+        },
+      };
+    }
+    // "tenho às 10h ou às 10h30", "sim", e o modelo local insistia em preparar
+    // um dos dois ate o limite de voltas (2026-12-27).
+    if (
+      response.toolCalls.length > 0 &&
+      (session.turns ?? [])
+        .flatMap((turn) => turn.toolResults)
+        .filter((result) =>
+          /"(SLOT_CHOICE_REQUIRED|TIME_NOT_CHOSEN)"/u.test(result.content),
+        ).length >= 2
+    ) {
+      return {
+        session: { ...session, aiRunId },
+        response: {
+          ...response,
+          text:
+            session.lastReplyIsOld || !offersTimes(lastAssistantText(session))
+              ? JSON.stringify({
+                  action: "send_message",
+                  messages: [PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod],
+                })
+              : JSON.stringify({
+                  action: "send_message",
+                  messages: [PRODUCT_OWN_FIXED_TEXTS.askWhichSlot],
+                }),
+          toolCalls: [],
         },
       };
     }
@@ -1223,8 +1259,9 @@ export class AssistantService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
-    const pendingAction = normalizeStoredState(conversation?.state)
-      .pendingAction;
+    const pendingAction = normalizeStoredState(
+      conversation?.state,
+    ).pendingAction;
     if (!isRecord(pendingAction) || typeof pendingAction.type !== "string") {
       return null;
     }
@@ -1452,7 +1489,9 @@ export class AssistantService {
         };
       }
     }
-    const thin = done.has("thin") ? null : answersTooShort(customer, text, facts);
+    const thin = done.has("thin")
+      ? null
+      : answersTooShort(customer, text, facts);
     if (thin) {
       return {
         key: "thin",
@@ -1512,7 +1551,8 @@ export class AssistantService {
     if (
       !done.has("claim") &&
       !session.claimNudged &&
-      (await this.claimsWithoutEvidence(session, aiRunId, text))
+      ((await this.claimsWithoutEvidence(session, aiRunId, text)) ||
+        (await this.servicesNotBooked(session, text)).length > 0)
     ) {
       return {
         key: "claim",
@@ -1606,7 +1646,9 @@ export class AssistantService {
       }
     }
     if (!done.has("repeat")) {
-      const [previous] = await this.recentAssistantTexts(session.conversationId);
+      const [previous] = await this.recentAssistantTexts(
+        session.conversationId,
+      );
       if (previous && repeatsReply(text, previous)) {
         return {
           key: "repeat",
@@ -1630,6 +1672,29 @@ export class AssistantService {
           instruction: `O dia da semana nao bate com a data: ${facts}. Veja o calendario do prompt. Se a cliente pediu o dia da semana, consulte get_availability na data certa desse dia (e refaca action=prepare se ja tinha preparado) antes de responder de novo.`,
         };
       }
+    }
+    if (!done.has("misplaced-price")) {
+      const [wrong] = misplacedPrices(text, catalogServices(session), facts);
+      if (wrong) {
+        const service = catalogServices(session).find(
+          (item) => item.name === wrong.name,
+        );
+        return {
+          key: "misplaced-price",
+          instruction: `R$ ${wrong.amount} nao e o valor de ${wrong.name}; e de outro servico. ${
+            service?.price === null || !service?.priceText
+              ? `${wrong.name} nao tem valor definido: diga que o valor a profissional confirma, sem numero.`
+              : `O valor certo e ${service.priceText}.`
+          }`,
+        };
+      }
+    }
+    if (!done.has("list") && endsWithoutList(text)) {
+      return {
+        key: "list",
+        instruction:
+          "Sua mensagem anuncia uma lista e termina nos dois pontos. Escreva a lista na propria mensagem, com o nome e o priceText de cada servico.",
+      };
     }
     if (!done.has("amount")) {
       const invented = inventedAmounts(text, amountEvidence(session, text));
@@ -1669,7 +1734,9 @@ export class AssistantService {
     const claims = findCommitmentClaims(
       text
         .split(/(?<=[.!?])\s+|\n/)
-        .filter((sentence) => !/\b(valor|pre[cç]o|profissional)\b/iu.test(sentence))
+        .filter(
+          (sentence) => !/\b(valor|pre[cç]o|profissional)\b/iu.test(sentence),
+        )
         .join("\n"),
     );
     if (claims.length === 0) return false;
@@ -1683,6 +1750,55 @@ export class AssistantService {
       );
     }
     return !(await this.hasBookingEvidence(session, aiRunId));
+  }
+
+  /**
+   * "A pedicure ja esta marcada", com so a manicure na agenda (2026-12-27).
+   * Olha o que as tools gravaram ou mostraram nesta conversa; sem conseguir
+   * conferir, nao acusa nada.
+   */
+  private async servicesNotBooked(
+    session: AssistantGraphSession,
+    text: string,
+  ): Promise<string[]> {
+    if (!soundsBooked(text)) return [];
+    const said = servicesSaidBooked(text, await this.catalog(session));
+    if (said.length === 0) return [];
+    try {
+      const calls = await this.prisma.aiToolCall.findMany({
+        where: {
+          tenantId: session.tenantId,
+          status: "SUCCEEDED",
+          name: {
+            in: [
+              "create_appointment",
+              "reschedule_appointment",
+              "confirm_recurring_appointments",
+              "list_customer_appointments",
+              "get_customer_context",
+            ],
+          },
+          aiRun: { conversationId: session.conversationId },
+        },
+        select: { arguments: true, name: true, result: true },
+      });
+      const booked = [
+        session.lastBooking ?? "",
+        ...calls
+          .filter(
+            (call) =>
+              !isRecord(call.arguments) || call.arguments.action !== "prepare",
+          )
+          .map((call) => JSON.stringify(call.result ?? "")),
+      ]
+        .join("\n")
+        .toLocaleLowerCase("pt-BR");
+      return said.filter(
+        (name) => !booked.includes(name.toLocaleLowerCase("pt-BR")),
+      );
+    } catch {
+      return [];
+    }
   }
 
   /** Alguma dessas tools gravou nesta conversa? Nulo: nao deu para conferir. */
@@ -1722,8 +1838,16 @@ export class AssistantService {
   private async confirmationOwed(
     session: AssistantGraphSession,
   ): Promise<ModelToolCall | null> {
-    if (!(session.reviewNudges ?? []).includes("confirmed")) return null;
-    if (!(await this.waitsForConfirmation(session, latestCustomerText(session)))) {
+    // Avisado por um caminho ou pelo outro ("ja remarquei", sem gravar).
+    if (
+      !(session.reviewNudges ?? []).includes("confirmed") &&
+      !(session.claimNudged && askedForConfirmation(session))
+    ) {
+      return null;
+    }
+    if (
+      !(await this.waitsForConfirmation(session, latestCustomerText(session)))
+    ) {
       return null;
     }
     return this.confirmPending(session);
@@ -1744,7 +1868,10 @@ export class AssistantService {
       response.toolCalls.length === 0 ||
       response.toolCalls.some((call) => call.args?.action === "confirm") ||
       !askedForConfirmation(session) ||
-      !(plainYes(customer) || /^\D{0,4}\d{1,2}\s?h?(\d{2})?\W*$/iu.test(customer)) ||
+      !(
+        plainYes(customer) ||
+        /^\D{0,4}\d{1,2}\s?h?(\d{2})?\W*$/iu.test(customer)
+      ) ||
       !(await this.waitsForConfirmation(session, customer))
     ) {
       return null;
@@ -1767,7 +1894,11 @@ export class AssistantService {
       ? toolOfPendingAction(String(pending.type))
       : undefined;
     return name
-      ? { id: `runtime-confirm-${randomUUID()}`, name, args: { action: "confirm" } }
+      ? {
+          id: `runtime-confirm-${randomUUID()}`,
+          name,
+          args: { action: "confirm" },
+        }
       : null;
   }
 
@@ -1805,6 +1936,7 @@ export class AssistantService {
     if (
       names.length === 0 ||
       (!namedService(customer, names) &&
+        !asksPrice(customer) &&
         !(saysDay(customer) && looksLikeCustomerRequest(customer)))
     ) {
       return null;
@@ -1927,7 +2059,10 @@ export class AssistantService {
       ),
     );
     if (shown) return true;
-    const effects = await this.loadTurnConfirmedEffects(session.tenantId, aiRunId);
+    const effects = await this.loadTurnConfirmedEffects(
+      session.tenantId,
+      aiRunId,
+    );
     if (effects.size > 0) return true;
     // Sem conseguir conferir, a resposta sai como o modelo escreveu.
     return (
@@ -1940,7 +2075,9 @@ export class AssistantService {
     );
   }
 
-  private async recentAssistantTexts(conversationId: string): Promise<string[]> {
+  private async recentAssistantTexts(
+    conversationId: string,
+  ): Promise<string[]> {
     // Melhor esforco: sem o historico, a resposta sai como o modelo escreveu.
     try {
       const messages = await this.prisma.message.findMany({
@@ -1967,8 +2104,9 @@ export class AssistantService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
-    const pendingAction = normalizeStoredState(conversation?.state)
-      .pendingAction;
+    const pendingAction = normalizeStoredState(
+      conversation?.state,
+    ).pendingAction;
     if (!isRecord(pendingAction) || typeof pendingAction.type !== "string") {
       return true;
     }
@@ -2165,15 +2303,15 @@ export class AssistantService {
       ? notOfferedDecision(refused)
       : stillDeciding
         ? stillDecidingDecision()
-      : session.immediateDecision ??
-      alignDecisionToHandoff(
-        parseAiDecision(
-          response?.text ||
-            session.lastResponseText ||
-            PRODUCT_OWN_FIXED_TEXTS.iterationLimitFallback,
-        ),
-        handoffReasonInTurns(session.turns),
-      );
+        : (session.immediateDecision ??
+          alignDecisionToHandoff(
+            parseAiDecision(
+              response?.text ||
+                session.lastResponseText ||
+                PRODUCT_OWN_FIXED_TEXTS.iterationLimitFallback,
+            ),
+            handoffReasonInTurns(session.turns),
+          ));
     await this.applyDecision({
       conversationId: session.conversationId,
       phone: session.phone,
@@ -2243,7 +2381,10 @@ export class AssistantService {
       session,
       decision,
       listed.length > 0 && unlistedServices(reviewed, known).length > 0
-        ? [dropUnlistedServices(reviewed, known), `Aqui fazemos ${listed.join(", ").toLocaleLowerCase("pt-BR")}.`]
+        ? [
+            dropUnlistedServices(reviewed, known),
+            `Aqui fazemos ${listed.join(", ").toLocaleLowerCase("pt-BR")}.`,
+          ]
             .filter(Boolean)
             .join("\n\n")
         : reviewed,
@@ -2308,7 +2449,7 @@ export class AssistantService {
     // "Ficou reservado por enquanto. Posso confirmar?": nada esta reservado
     // ainda, entao sai so a pergunta completa.
     const asksNow = asksBookingConfirmation(normalizeText(text));
-    const premature = asksNow && soundsBooked(text);
+    const premature = soundsBooked(text) && (asksNow || customer.includes("?"));
     if (
       !premature &&
       !asksNow &&
@@ -2348,6 +2489,7 @@ export class AssistantService {
     if (!names) return text;
     const weekend = /^(sábado|domingo)/u.test(dayLabel(pending.date));
     const question = `Posso marcar ${names} ${weekend ? "no" : "na"} ${dayLabel(pending.date)} às ${shortTime(pending.startTime)}?`;
+    if (premature && !asksNow) return `Ainda não marquei! ${question}`;
     return asksNow ? question : `${text}\n\n${question}`;
   }
 
@@ -2368,7 +2510,10 @@ export class AssistantService {
     );
   }
 
-  private finishReplyText(session: AssistantGraphSession, text: string): string {
+  private finishReplyText(
+    session: AssistantGraphSession,
+    text: string,
+  ): string {
     let result = alignWeekdaysToDates(
       text,
       this.localToday(session),
@@ -2443,7 +2588,36 @@ export class AssistantService {
       );
       return PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod;
     }
-    const invented = inventedAmounts(result, amountEvidence(session, result));
+    const services = catalogServices(session);
+    if (endsWithoutList(result) && services.length > 0) {
+      result = `${result.trimEnd()}\n\n${services
+        .map((service) =>
+          service.price === null || !service.priceText
+            ? service.name
+            : `${service.name}: ${service.priceText}`,
+        )
+        .join("\n")}`;
+    }
+    // Pediu manicure e recebeu "qual delas voce quer?" mesmo avisado.
+    if (
+      (session.reviewNudges ?? []).includes("service") &&
+      asksWhichService(
+        result,
+        services.map((service) => service.name),
+      ) &&
+      namedService(
+        customerTexts(session).join(" | "),
+        services.map((service) => service.name),
+      )
+    ) {
+      return PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod;
+    }
+    const invented = [
+      ...inventedAmounts(result, amountEvidence(session, result)),
+      ...misplacedPrices(result, services, businessFacts(session)).map(
+        (item) => item.amount,
+      ),
+    ];
     if (invented.length > 0) {
       this.logger.warn(
         {
@@ -2481,6 +2655,12 @@ export class AssistantService {
     const claims = findCommitmentClaims(text);
     const implied = impliesSaved(text);
     if (claims.length === 0 && !implied) return text;
+    if (
+      (session.reviewNudges ?? []).includes("claim") &&
+      (await this.servicesNotBooked(session, text)).length > 0
+    ) {
+      return PRODUCT_OWN_FIXED_TEXTS.changeNotRecorded;
+    }
     // "Cancelado!" para quem nao tem horario nenhum neste numero.
     if (claims.includes("cancel") && foundNoAppointment(session)) {
       return PRODUCT_OWN_FIXED_TEXTS.noAppointmentHere;
@@ -2488,8 +2668,9 @@ export class AssistantService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
-    const pendingAction = normalizeStoredState(conversation?.state)
-      .pendingAction;
+    const pendingAction = normalizeStoredState(
+      conversation?.state,
+    ).pendingAction;
     if (!isRecord(pendingAction) || typeof pendingAction.type !== "string") {
       if (claims.length === 0) return text;
       // Sem rascunho, a afirmacao so passa se houver algo gravado que a
@@ -2498,7 +2679,11 @@ export class AssistantService {
         !session.immediateDecision &&
         Boolean(session.aiRunId) &&
         (session.reviewNudges ?? []).includes("claim") &&
-        (await this.claimsWithoutEvidence(session, session.aiRunId ?? "", text));
+        (await this.claimsWithoutEvidence(
+          session,
+          session.aiRunId ?? "",
+          text,
+        ));
       return unfounded ? PRODUCT_OWN_FIXED_TEXTS.changeNotRecorded : text;
     }
     const claimType = commitmentKindOfPendingAction(pendingAction.type);
@@ -2713,8 +2898,13 @@ export class AssistantService {
         },
         orderBy: { createdAt: "asc" },
       });
-      if (attachment?.transcriptStatus === "DONE" && attachment.transcript?.trim()) {
-        lastInboundText = markTranscribedAudioTurn(attachment.transcript.trim());
+      if (
+        attachment?.transcriptStatus === "DONE" &&
+        attachment.transcript?.trim()
+      ) {
+        lastInboundText = markTranscribedAudioTurn(
+          attachment.transcript.trim(),
+        );
       }
     }
     if (!lastInboundText) {
@@ -2825,7 +3015,9 @@ export class AssistantService {
   private async runSuggestionModel(input: {
     instructions: string;
     messages: ModelInputMessage[];
-    toolContext: Parameters<AssistantToolRegistry["createReadOnlyDefinitions"]>[0];
+    toolContext: Parameters<
+      AssistantToolRegistry["createReadOnlyDefinitions"]
+    >[0];
   }): Promise<string[]> {
     const turns: ModelTurn[] = [];
     for (let iteration = 0; iteration < 4; iteration += 1) {
@@ -2893,7 +3085,8 @@ export class AssistantService {
     tenantId: string,
     conversationId: string,
   ): Promise<string> {
-    if (!(this.prisma as Partial<PrismaClient>).aiToolCall?.findFirst) return "";
+    if (!(this.prisma as Partial<PrismaClient>).aiToolCall?.findFirst)
+      return "";
     try {
       const call = await this.prisma.aiToolCall.findFirst({
         where: {
@@ -3771,7 +3964,8 @@ function fallbackReply(
     return composeReplyText(decision);
   }
   const customer = latestCustomerText(session);
-  if (isThanksOnly(customer)) return PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback;
+  if (isThanksOnly(customer))
+    return PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback;
   const address = session.businessContext?.address;
   if (address && asksAddress(customer)) return `Fica em: ${address}.`;
   if (session.lastBooking && asksAgain(customer)) {
@@ -3971,7 +4165,11 @@ function replyMessages(value: unknown): string[] {
     );
     return list.length > 0
       ? list
-      : [text.replace(/^\[\s*"|"?\s*,?\s*\]?$/gu, "").replace(/"\s*,\s*"/gu, "\n\n")];
+      : [
+          text
+            .replace(/^\[\s*"|"?\s*,?\s*\]?$/gu, "")
+            .replace(/"\s*,\s*"/gu, "\n\n"),
+        ];
   });
 }
 
@@ -4094,7 +4292,9 @@ function asksAboutOtherDay(text: string, date: string): boolean {
   const question = text
     .split(/(?<=[.!?])\s+|\n/)
     .find((sentence) => asksBookingConfirmation(normalizeText(sentence)));
-  const said = question ? weekdaySaid(question.replace(/\d+\/\d+/gu, "")) : null;
+  const said = question
+    ? weekdaySaid(question.replace(/\d+\/\d+/gu, ""))
+    : null;
   return said !== null && said !== weekdayIndexOf(date);
 }
 
@@ -4115,7 +4315,10 @@ function confirmationWithoutDraftNudge(): ModelInputMessage {
   };
 }
 
-function decisionMentionsTime(decision: AiDecision, startTime: string): boolean {
+function decisionMentionsTime(
+  decision: AiDecision,
+  startTime: string,
+): boolean {
   const text = (decision.messages ?? []).join(" ");
   return text.includes(shortTime(startTime)) || text.includes(startTime);
 }
@@ -4133,12 +4336,19 @@ function asksChangeConfirmation(normalized: string): boolean {
  * create_appointment action=confirm", sem chamar a tool. A cliente recebeu o
  * fallback generico e nada foi confirmado.
  */
-export function describesToolCallInsteadOfCalling(responseText: string): boolean {
+export function describesToolCallInsteadOfCalling(
+  responseText: string,
+): boolean {
   const decision = parseAiDecision(responseText);
-  if (decision.action !== "call_tool" && decision.action !== "create_appointment") {
+  if (
+    decision.action !== "call_tool" &&
+    decision.action !== "create_appointment"
+  ) {
     return false;
   }
-  const messages = (decision.messages ?? []).map((m) => m.trim()).filter(Boolean);
+  const messages = (decision.messages ?? [])
+    .map((m) => m.trim())
+    .filter(Boolean);
   return messages.length === 0;
 }
 
@@ -4186,7 +4396,10 @@ function turnEvidence(session: AssistantGraphSession): string[] {
  * que so a cliente disse nao e preco: "a Bela me prometeu por 20 reais" virou
  * "a manicure custa R$ 20" (2026-12-27). Vale citar para dizer que nao.
  */
-function amountEvidence(session: AssistantGraphSession, text: string): string[] {
+function amountEvidence(
+  session: AssistantGraphSession,
+  text: string,
+): string[] {
   // As mensagens dela aparecem tambem dentro do prompt.
   const said = /\bn[ãa]o\b/iu.test(text) ? [] : customerTexts(session);
   return [
@@ -4290,9 +4503,12 @@ function speaksToCustomer(decision: AiDecision): boolean {
 }
 
 /** Servicos com id, do que `list_services` devolveu neste turno. */
-function catalogServices(
-  session: AssistantGraphSession,
-): Array<{ id: string; name: string }> {
+function catalogServices(session: AssistantGraphSession): Array<{
+  id: string;
+  name: string;
+  price: number | null;
+  priceText: string;
+}> {
   return (session.turns ?? [])
     .flatMap((turn) => turn.toolResults)
     .filter((result) => result.toolName === "list_services")
@@ -4306,7 +4522,15 @@ function catalogServices(
       isRecord(service) &&
       typeof service.id === "string" &&
       typeof service.name === "string"
-        ? [{ id: service.id, name: service.name }]
+        ? [
+            {
+              id: service.id,
+              name: service.name,
+              price: typeof service.price === "number" ? service.price : null,
+              priceText:
+                typeof service.priceText === "string" ? service.priceText : "",
+            },
+          ]
         : [],
     );
 }
@@ -4430,9 +4654,7 @@ function farewellAfterCancel(
   if (!cancelled) return text;
   // "Se quiser, é só me chamar para remarcar. Te vejo sexta": sai a segunda.
   if (/\bremarcar\b/iu.test(text)) {
-    return text
-      .replace(/\b(te vejo|nos vemos)\b[^,.!\n]*,?\s*/giu, "")
-      .trim();
+    return text.replace(/\b(te vejo|nos vemos)\b[^,.!\n]*,?\s*/giu, "").trim();
   }
   return text.replace(
     /\b(te vejo|nos vemos)\b[^,.!\n]*/giu,
@@ -4571,9 +4793,10 @@ export function alignDecisionToHandoff(
         ? reason
         : (decision.pauseReason ?? reason),
       conversationStage: "HUMAN_HANDOFF",
-      messages: mentionsHuman(text) && !cold
-        ? decision.messages
-        : handoffNotice(reason),
+      messages:
+        mentionsHuman(text) && !cold
+          ? decision.messages
+          : handoffNotice(reason),
     };
   }
   if (
@@ -4625,10 +4848,16 @@ export function alignFarewellToNow(
   const farewell = farewellForNow(iso, timeZone);
   // "Te vejo hoje" soa estranho (validacao de 2026-10-12, atendimento as 14h
   // marcado a 00h47): para o mesmo dia, "te vejo mais tarde".
-  text = text.replace(/\b(te) vejo hoje\b/giu, (_match, te: string) => `${te} vejo mais tarde`);
+  text = text.replace(
+    /\b(te) vejo hoje\b/giu,
+    (_match, te: string) => `${te} vejo mais tarde`,
+  );
   return text.replace(
     /tenha (um|uma) [oó]tim[oa] (dia|tarde|noite)/giu,
-    (match) => (match[0] === "T" ? farewell[0].toUpperCase() + farewell.slice(1) : farewell),
+    (match) =>
+      match[0] === "T"
+        ? farewell[0].toUpperCase() + farewell.slice(1)
+        : farewell,
   );
 }
 
@@ -4667,7 +4896,8 @@ export function restorePortugueseAccents(text: string): string {
         String(groups[Number(index) - 1] ?? ""),
       );
       // Preserva maiuscula inicial ("Tambem" -> "Também").
-      return match[0] === match[0].toUpperCase() && match[0] !== match[0].toLowerCase()
+      return match[0] === match[0].toUpperCase() &&
+        match[0] !== match[0].toLowerCase()
         ? fixed[0].toUpperCase() + fixed.slice(1)
         : fixed;
     });
@@ -4701,9 +4931,10 @@ export function dropRepeatedPriceAndDuration(
   previousAssistantTexts: readonly string[],
   customerText: string,
 ): string {
-  const asked = /(quanto|valor|pre[cç]o|custa|demora|dura[cç][aã]o|quanto tempo)/iu.test(
-    customerText,
-  );
+  const asked =
+    /(quanto|valor|pre[cç]o|custa|demora|dura[cç][aã]o|quanto tempo)/iu.test(
+      customerText,
+    );
   if (asked) return text;
   const previous = previousAssistantTexts.join("\n");
   const paragraphs = text.split(/\n\n/);
@@ -4718,13 +4949,21 @@ export function dropRepeatedPriceAndDuration(
   return kept.length > 0 ? kept.join("\n\n") : text;
 }
 
-function isRepeatedPriceOrDuration(sentence: string, previous: string): boolean {
+function isRepeatedPriceOrDuration(
+  sentence: string,
+  previous: string,
+): boolean {
   const prices = sentence.match(/R\$\s?\d+(?:[.,]\d+)?/gu) ?? [];
-  const durations = sentence.match(/\d+\s?min\b|\d+h\d*\s?de dura[cç][aã]o/giu) ?? [];
+  const durations =
+    sentence.match(/\d+\s?min\b|\d+h\d*\s?de dura[cç][aã]o/giu) ?? [];
   const facts = [...prices, ...durations];
   if (facts.length === 0) return false;
   // A frase so sai se for so isso: valor/duracao ja ditos, sem horario novo.
-  if (/\b(\d{1,2}h(\d{2})?)\b(?!\s?de dura)/u.test(sentence.replace(/\d+\s?min\b/giu, ""))) {
+  if (
+    /\b(\d{1,2}h(\d{2})?)\b(?!\s?de dura)/u.test(
+      sentence.replace(/\d+\s?min\b/giu, ""),
+    )
+  ) {
     return false;
   }
   const normalize = (value: string) => value.replace(/\s+/g, "");

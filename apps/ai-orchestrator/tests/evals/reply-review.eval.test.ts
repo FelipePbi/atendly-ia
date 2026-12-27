@@ -83,11 +83,12 @@ describe("valor que não existe", () => {
     const reply = await world.send({
       cliente: "Quanto custa o spa dos pés?",
       modelo: [
+        { nota: "inventa um valor sem olhar o catálogo", decision: invented },
         { nota: "inventa um valor", decision: invented },
         { nota: "insiste no valor inventado", decision: invented },
       ],
     });
-    expect(lastInput(world, 1)).toContain("R$ 987");
+    expect(lastInput(world, 2)).toContain("R$ 987");
     expect(reply.text).not.toContain("987");
     expect(reply.text).toContain(
       "O valor certinho a profissional confirma com você.",

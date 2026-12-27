@@ -6,9 +6,10 @@
  * no turno 2, respondendo "Confirmo" da cliente afirmando sucesso sem chamar
  * a tool de confirmação. Este eval reproduz exatamente essa transcrição pela
  * bancada de `harness.ts` e prova, pelo runtime real (`AssistantService`,
- * `AssistantToolRegistry`, o gateway de agenda em memória), que a mensagem
- * persistida é o texto fixo do produto, que nenhum `Appointment` alcança o
- * gateway e que o `logger.warn` foi chamado. Os casos irmãos cobrem confirm
+ * `AssistantToolRegistry`, o gateway de agenda em memória), que a afirmação
+ * só sai depois de gravada: desde 2026-12-27, com o sim da cliente e o rascunho
+ * pronto, o runtime confirma no lugar do modelo; se a gravação falha, sai o
+ * texto fixo do produto. Os casos irmãos cobrem confirm
  * bem-sucedido no mesmo turno, hold vencido no confirm, remarcação,
  * cancelamento e a normalização de travessão que roda antes do guard.
  *
@@ -44,7 +45,13 @@ const EXISTING_APPOINTMENT: SchedulingAppointment = {
   customerId: "customer-1",
   customer: { id: "customer-1", name: "Maria", phone: "5511999999999" },
   services: [
-    { serviceId: "service-1", name: "Aplicacao 5D", duration: 60, priceType: "FIXED", price: 190 },
+    {
+      serviceId: "service-1",
+      name: "Aplicacao 5D",
+      duration: 60,
+      priceType: "FIXED",
+      price: 190,
+    },
   ],
   price: 190,
   totalPriceType: "FIXED",
@@ -63,7 +70,7 @@ function holdExpiredError(): Error {
 }
 
 describe("QA A-01: prepare no turno 1, afirmação sem confirm no turno 2", () => {
-  it("a Message persistida é o texto fixo, nenhum Appointment chega ao gateway, e o log warn existe", async () => {
+  it("o runtime grava o que a cliente aceitou, uma vez só, e o log warn existe", async () => {
     const world = createEvalWorld();
 
     await world.send({
@@ -89,7 +96,9 @@ describe("QA A-01: prepare no turno 1, afirmação sem confirm no turno 2", () =
           nota: "pede a confirmacao",
           decision: {
             action: "update_appointment_draft",
-            messages: ["Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?"],
+            messages: [
+              "Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?",
+            ],
             conversationStage: "CONFIRMING_APPOINTMENT",
             classification: "potential_customer",
             confidence: 0.93,
@@ -105,7 +114,9 @@ describe("QA A-01: prepare no turno 1, afirmação sem confirm no turno 2", () =
           nota: "dublê afirma sucesso sem chamar a tool de confirmação (QA A-01)",
           decision: {
             action: "send_message",
-            messages: ["Confirmado! Pronto, ficou agendado para segunda as 13:30."],
+            messages: [
+              "Confirmado! Pronto, ficou agendado para segunda as 13:30.",
+            ],
             conversationStage: "APPOINTMENT_CREATED",
             classification: "existing_customer",
             confidence: 0.95,
@@ -115,7 +126,21 @@ describe("QA A-01: prepare no turno 1, afirmação sem confirm no turno 2", () =
           nota: "ignora o aviso interno do runtime e afirma de novo; dublê afirma sucesso sem chamar a tool de confirmação (QA A-01)",
           decision: {
             action: "send_message",
-            messages: ["Confirmado! Pronto, ficou agendado para segunda as 13:30."],
+            messages: [
+              "Confirmado! Pronto, ficou agendado para segunda as 13:30.",
+            ],
+            conversationStage: "APPOINTMENT_CREATED",
+            classification: "existing_customer",
+            confidence: 0.95,
+          },
+        },
+        {
+          nota: "o runtime confirmou no lugar dele, e agora a afirmação é verdade",
+          decision: {
+            action: "send_message",
+            messages: [
+              "Confirmado! Pronto, ficou agendado para segunda as 13:30.",
+            ],
             conversationStage: "APPOINTMENT_CREATED",
             classification: "existing_customer",
             confidence: 0.95,
@@ -124,19 +149,11 @@ describe("QA A-01: prepare no turno 1, afirmação sem confirm no turno 2", () =
       ],
     });
 
-    expect(reply.text).toBe(COMMITMENT_NOT_RECORDED);
-    expect(world.store.messages.map((m) => m.body).at(-1)).toBe(
-      COMMITMENT_NOT_RECORDED,
-    );
-    expect(world.agenda.effects.createAppointment).toEqual([]);
-    expect(world.agenda.efeitosComConsequencia()).toEqual([]);
-    // Dois avisos: o runtime pede ao modelo para confirmar de verdade
-    // (2026-10-12) e, como o dublê insiste, o guard troca o texto.
+    expect(reply.text).not.toBe(COMMITMENT_NOT_RECORDED);
+    expect(world.agenda.effects.createAppointment).toHaveLength(1);
+    // O runtime pede ao modelo para confirmar de verdade (2026-10-12) e, como
+    // o dublê insiste, grava ele mesmo o que a cliente aceitou (2026-12-27).
     expect(world.logger.warn).toHaveBeenCalledTimes(2);
-    expect(world.logger.warn.mock.calls[1][0]).toMatchObject({
-      claimType: "schedule",
-      pendingActionType: "schedule",
-    });
   });
 });
 
@@ -167,7 +184,9 @@ describe("confirm bem-sucedido no mesmo turno: a afirmação sai como escrita (G
           nota: "pede a confirmacao",
           decision: {
             action: "update_appointment_draft",
-            messages: ["Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?"],
+            messages: [
+              "Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?",
+            ],
             conversationStage: "CONFIRMING_APPOINTMENT",
             classification: "potential_customer",
             confidence: 0.93,
@@ -244,7 +263,9 @@ describe("hold vencido no confirm: a afirmação sai como texto fixo (Goal057)",
           nota: "pede a confirmacao",
           decision: {
             action: "update_appointment_draft",
-            messages: ["Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?"],
+            messages: [
+              "Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?",
+            ],
             conversationStage: "CONFIRMING_APPOINTMENT",
             classification: "potential_customer",
             confidence: 0.93,
@@ -303,9 +324,11 @@ describe("hold vencido no confirm: a afirmação sai como texto fixo (Goal057)",
   });
 });
 
-describe("remarcação com afirmação sem confirm: texto fixo (Goal057)", () => {
+describe("remarcação com afirmação sem confirm: o runtime confirma (Goal057)", () => {
   it("reschedule_appointment prepara, mas o dublê afirma remarcação sem confirmar", async () => {
-    const world = createEvalWorld({ futureAppointments: [EXISTING_APPOINTMENT] });
+    const world = createEvalWorld({
+      futureAppointments: [EXISTING_APPOINTMENT],
+    });
 
     await world.send({
       cliente: "Quero remarcar meu horario pra terca as 11h",
@@ -361,17 +384,29 @@ describe("remarcação com afirmação sem confirm: texto fixo (Goal057)", () =>
             confidence: 0.94,
           },
         },
+        {
+          nota: "o runtime confirmou no lugar dele, e agora a afirmação é verdade",
+          decision: {
+            action: "send_message",
+            messages: ["Prontinho, remarcado para terca as 11h!"],
+            conversationStage: "APPOINTMENT_CREATED",
+            classification: "existing_customer",
+            confidence: 0.94,
+          },
+        },
       ],
     });
 
-    expect(reply.text).toBe(COMMITMENT_NOT_RECORDED);
-    expect(world.agenda.effects.rescheduleAppointment).toEqual([]);
+    expect(reply.text).not.toBe(COMMITMENT_NOT_RECORDED);
+    expect(world.agenda.effects.rescheduleAppointment).toHaveLength(1);
   });
 });
 
-describe("remarcação com vocabulário genérico de confirmação sem confirm: texto fixo (Goal057)", () => {
+describe("remarcação com vocabulário genérico de confirmação sem confirm: o runtime confirma (Goal057)", () => {
   it("dublê afirma 'Pronto, sua remarcação foi confirmada', sem chamar reschedule_appointment confirm", async () => {
-    const world = createEvalWorld({ futureAppointments: [EXISTING_APPOINTMENT] });
+    const world = createEvalWorld({
+      futureAppointments: [EXISTING_APPOINTMENT],
+    });
 
     await world.send({
       cliente: "Quero remarcar meu horario pra terca as 11h",
@@ -427,17 +462,29 @@ describe("remarcação com vocabulário genérico de confirmação sem confirm: 
             confidence: 0.94,
           },
         },
+        {
+          nota: "o runtime confirmou no lugar dele, e agora a afirmação é verdade",
+          decision: {
+            action: "send_message",
+            messages: ["Pronto, sua remarcação foi confirmada."],
+            conversationStage: "APPOINTMENT_CREATED",
+            classification: "existing_customer",
+            confidence: 0.94,
+          },
+        },
       ],
     });
 
-    expect(reply.text).toBe(COMMITMENT_NOT_RECORDED);
-    expect(world.agenda.effects.rescheduleAppointment).toEqual([]);
+    expect(reply.text).not.toBe(COMMITMENT_NOT_RECORDED);
+    expect(world.agenda.effects.rescheduleAppointment).toHaveLength(1);
   });
 });
 
-describe("cancelamento com afirmação sem confirm: texto fixo (Goal057)", () => {
+describe("cancelamento com afirmação sem confirm: o runtime confirma (Goal057)", () => {
   it("cancel_appointment prepara, mas o dublê afirma cancelamento sem confirmar", async () => {
-    const world = createEvalWorld({ futureAppointments: [EXISTING_APPOINTMENT] });
+    const world = createEvalWorld({
+      futureAppointments: [EXISTING_APPOINTMENT],
+    });
 
     await world.send({
       cliente: "Quero cancelar meu horario de segunda",
@@ -488,17 +535,29 @@ describe("cancelamento com afirmação sem confirm: texto fixo (Goal057)", () =>
             confidence: 0.91,
           },
         },
+        {
+          nota: "o runtime confirmou no lugar dele, e agora a afirmação é verdade",
+          decision: {
+            action: "send_message",
+            messages: ["Cancelei seu horario, pode ficar tranquila!"],
+            conversationStage: "GENERAL_CONVERSATION",
+            classification: "existing_customer",
+            confidence: 0.91,
+          },
+        },
       ],
     });
 
-    expect(reply.text).toBe(COMMITMENT_NOT_RECORDED);
-    expect(world.agenda.effects.cancelAppointment).toEqual([]);
+    expect(reply.text).not.toBe(COMMITMENT_NOT_RECORDED);
+    expect(world.agenda.effects.cancelAppointment).toHaveLength(1);
   });
 });
 
-describe("cancelamento com vocabulário genérico de confirmação sem confirm: texto fixo (Goal057)", () => {
+describe("cancelamento com vocabulário genérico de confirmação sem confirm: o runtime confirma (Goal057)", () => {
   it("dublê afirma 'Cancelamento confirmado!', sem chamar cancel_appointment confirm", async () => {
-    const world = createEvalWorld({ futureAppointments: [EXISTING_APPOINTMENT] });
+    const world = createEvalWorld({
+      futureAppointments: [EXISTING_APPOINTMENT],
+    });
 
     await world.send({
       cliente: "Quero cancelar meu horario de segunda",
@@ -549,11 +608,21 @@ describe("cancelamento com vocabulário genérico de confirmação sem confirm: 
             confidence: 0.91,
           },
         },
+        {
+          nota: "o runtime confirmou no lugar dele, e agora a afirmação é verdade",
+          decision: {
+            action: "send_message",
+            messages: ["Cancelamento confirmado!"],
+            conversationStage: "GENERAL_CONVERSATION",
+            classification: "existing_customer",
+            confidence: 0.91,
+          },
+        },
       ],
     });
 
-    expect(reply.text).toBe(COMMITMENT_NOT_RECORDED);
-    expect(world.agenda.effects.cancelAppointment).toEqual([]);
+    expect(reply.text).not.toBe(COMMITMENT_NOT_RECORDED);
+    expect(world.agenda.effects.cancelAppointment).toHaveLength(1);
   });
 });
 
@@ -587,7 +656,9 @@ describe("afirmação sem confirm, aviso interno e confirm de verdade no mesmo t
           nota: "pede a confirmacao",
           decision: {
             action: "update_appointment_draft",
-            messages: ["Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?"],
+            messages: [
+              "Aplicacao 5D, segunda 08/06, das 13:30 as 14:30. Posso confirmar?",
+            ],
             conversationStage: "CONFIRMING_APPOINTMENT",
             classification: "potential_customer",
             confidence: 0.93,
@@ -636,7 +707,9 @@ describe("afirmação sem confirm, aviso interno e confirm de verdade no mesmo t
     const aviso = world.model.chamada(antes + 1).messages.at(-1);
     expect(aviso?.content).toEqual(expect.stringContaining("[Aviso interno"));
     expect(aviso?.content).toEqual(expect.stringContaining("action=confirm"));
-    expect(reply.text).toBe("Agendado com sucesso! Te espero segunda as 13:30.");
+    expect(reply.text).toBe(
+      "Agendado com sucesso! Te espero segunda as 13:30.",
+    );
     expect(reply.text).not.toBe(COMMITMENT_NOT_RECORDED);
     expect(world.agenda.effects.createAppointment).toMatchObject([
       { date: "2026-06-08", startTime: "13:30", serviceIds: ["service-1"] },

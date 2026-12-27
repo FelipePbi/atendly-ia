@@ -28,6 +28,8 @@ import {
 } from "../activity/orchestrator-activity.js";
 import {
   askedService,
+  asksForDiscount,
+  asksToCancel,
   asksToReschedule,
   confirmsWithChange,
   dayOfMonthSaid,
@@ -37,9 +39,11 @@ import {
   isNotAConfirmation,
   isOffered,
   isStillDeciding,
+  isThanksOnly,
   looksLikeCustomerRequest,
   mentionsPerson,
   mentionsTwoPeople,
+  namedService,
   namesAnyDay,
   periodSaid,
   priceText,
@@ -132,6 +136,10 @@ export type StructuredToolResult<T> =
  * "nao ha nada para confirmar" — aqui ele deve **perguntar e parar**, nao
  * preparar de novo.
  */
+/** Resposta da IA que da um horario como gravado: o assunto anterior acabou. */
+const RECORDED_REPLY =
+  /\b(remarcad|ficou marcad|(est[áa]|foi) marcad|confirmad|cancelad|agendad|agendei|marquei|remarquei|remarcei)/iu;
+
 export const CONFIRMATION_SAME_TURN = "CONFIRMATION_REQUIRED_SAME_TURN";
 /** Confirmar sem rascunho: nao ha o que confirmar, e nada tem efeito. */
 export const CONFIRMATION_WITHOUT_DRAFT = "NO_PENDING_CONFIRMATION";
@@ -360,12 +368,8 @@ const prepareRecurringAppointmentsSchema = z
     occurrenceCount: z.number().int().min(1).max(52),
     // Ausente usa o intervalo padrao do servico.
     intervalDays: z.number().int().positive().max(3_650).optional(),
-    firstDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/),
-    firstStartTime: z
-      .string()
-      .regex(/^\d{2}:\d{2}$/),
+    firstDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    firstStartTime: z.string().regex(/^\d{2}:\d{2}$/),
     customerId: z.string().min(1).nullable().optional(),
   })
   .strict()
@@ -645,8 +649,7 @@ export class AssistantToolRegistry {
           this.run(context, () => this.findAvailableSlots(args, context)),
         {
           name: "get_availability",
-          description:
-            GET_AVAILABILITY_DESCRIPTION,
+          description: GET_AVAILABILITY_DESCRIPTION,
           schema: availableSlotsSchema,
         },
       ),
@@ -697,8 +700,7 @@ export class AssistantToolRegistry {
           this.run(context, () => this.findAvailableSlots(args, context)),
         {
           name: "get_availability",
-          description:
-            GET_AVAILABILITY_DESCRIPTION,
+          description: GET_AVAILABILITY_DESCRIPTION,
           schema: availableSlotsSchema,
         },
       ),
@@ -1030,12 +1032,31 @@ export class AssistantToolRegistry {
     args: z.infer<typeof availableSlotsSchema>,
     context: ToolExecutionContext,
   ) {
-    const serviceResult = await this.resolveServicesFromExplicitIds({
+    let serviceResult = await this.resolveServicesFromExplicitIds({
       serviceId: args.serviceId,
       serviceIds: args.serviceIds,
       context,
     });
     if (!serviceResult.ok) return serviceResult;
+    const wanted = await this.servicesTheCustomerSaid(
+      serviceResult.services,
+      context,
+    );
+    if (wanted.length === 0) {
+      return {
+        ok: false as const,
+        code: "SERVICE_NOT_CHOSEN",
+        error:
+          "A cliente ainda nao disse qual servico quer, e voce consultou varios juntos, como se fossem um atendimento so. Nao diga que o dia esta cheio. Pergunte qual servico ela quer e so entao consulte com o serviceId dele.",
+      };
+    }
+    if (wanted.length < serviceResult.services.length) {
+      serviceResult = await this.resolveServicesFromExplicitIds({
+        serviceIds: wanted.map((service) => service.id),
+        context,
+      });
+      if (!serviceResult.ok) return serviceResult;
+    }
 
     const unclearDay = await this.lateNightDayQuestion(context);
     if (unclearDay) return unclearDay;
@@ -1048,6 +1069,10 @@ export class AssistantToolRegistry {
       this.now().toISOString(),
       context.businessContext.timezone,
     );
+    args = {
+      ...args,
+      startDate: await this.dateOfSameWeek(args.startDate, context),
+    };
     if (args.startDate && args.startDate < today) {
       return {
         ok: false as const,
@@ -1145,6 +1170,116 @@ export class AssistantToolRegistry {
     };
   }
 
+  /**
+   * Dos servicos consultados juntos, os que a cliente citou. O modelo local
+   * mandava o catalogo inteiro como um atendimento so, de cinco horas, e
+   * respondia "sabado ja esta cheio" com a manha livre (2026-12-27).
+   */
+  private async servicesTheCustomerSaid(
+    services: ServiceSummary[],
+    context: ToolExecutionContext,
+  ): Promise<ServiceSummary[]> {
+    if (
+      services.length < 2 ||
+      typeof this.prisma.message?.findMany !== "function"
+    ) {
+      return services;
+    }
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+        direction: "INBOUND",
+      },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { body: true, direction: true },
+    });
+    const said = recent
+      .filter((message) => message.direction !== "OUTBOUND")
+      .map((message) => message.body);
+    if (said.length === 0) return services;
+    const named = services.filter((service) =>
+      said.some((text) => namedService(text, [service.name]) !== null),
+    );
+    // Dois servicos sem nome citado podem ser "os dois", "o mesmo de sempre".
+    return named.length === 0 && services.length === 2 ? services : named;
+  }
+
+  /**
+   * "Da pra passar pra sexta?" sobre um horario do dia 21 e a sexta dia 22,
+   * nao a desta semana. O dia vem do agendamento que ela quer mudar; nulo
+   * quando ela nao pediu mudanca, disse a data ou tem mais de um horario.
+   */
+  private async changeTarget(
+    context: ToolExecutionContext,
+  ): Promise<string | null> {
+    if (typeof this.prisma.message?.findMany !== "function") return null;
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { body: true, direction: true },
+    });
+    let weekday: number | null = null;
+    let wantsChange = false;
+    for (const message of recent) {
+      if (message.direction === "OUTBOUND") {
+        if (RECORDED_REPLY.test(message.body)) break;
+        continue;
+      }
+      if (
+        dayOfMonthSaid(message.body) !== null ||
+        /\b(hoje|amanha|agora|essa semana|esta semana)\b/u.test(
+          foldText(message.body),
+        )
+      ) {
+        return null;
+      }
+      weekday ??= weekdaySaid(message.body);
+      if (asksToReschedule(message.body)) {
+        wantsChange = true;
+        break;
+      }
+    }
+    if (!wantsChange || weekday === null) return null;
+    const pending = await this.getPendingAction(context.conversationId);
+    let from = pending?.type === "schedule" ? pending.date : null;
+    if (!from) {
+      const appointments = await this.scheduling.findFutureAppointmentsForPhone(
+        context.phone,
+        context.businessContext,
+        schedulingContext(context),
+        { includeDependents: true },
+      );
+      from = appointments.length === 1 ? (appointments[0]?.date ?? null) : null;
+    }
+    if (!from) return null;
+    const near = addDays(from, weekday - weekdayIndexOf(from));
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    return near >= today ? near : null;
+  }
+
+  /** O dia da semana certo, na semana errada: vale a semana do agendamento. */
+  private async dateOfSameWeek<T extends string | undefined>(
+    date: T,
+    context: ToolExecutionContext,
+  ): Promise<T | string> {
+    if (!date) return date;
+    const target = await this.changeTarget(context);
+    return target !== null &&
+      date < target &&
+      weekdayIndexOf(date) === weekdayIndexOf(target)
+      ? target
+      : date;
+  }
+
   /** Aviso, nunca recusa: a consulta pode ser do dia seguinte ao pedido. */
   private async askedForAnotherDay(
     startDate: string | undefined,
@@ -1170,7 +1305,9 @@ export class AssistantToolRegistry {
     }
     const said = reply ? weekdaySaid(reply) : null;
     if (said === null || said === weekdayIndexOf(startDate)) return {};
-    const asked = dayLabel(this.nextDateOn(said, context));
+    const asked = dayLabel(
+      (await this.changeTarget(context)) ?? this.nextDateOn(said, context),
+    );
     return {
       warning: `Voce consultou ${dayLabel(startDate)}, mas a cliente disse ${asked}. Se ainda nao consultou ${asked}, consulte antes de responder.`,
     };
@@ -1328,6 +1465,12 @@ export class AssistantToolRegistry {
     const nextSlots = upcoming.filter(
       (slot) => slot.date === upcoming[0]?.date,
     );
+    if (nextSlots.length === 0 && info.dayStatus === "FULL") {
+      // Nem esse dia nem a semana seguinte: a agenda ainda nao abriu tao
+      // longe, ou nada cabe. "Esta cheio" seria mentira (2026-12-27).
+      info.dayStatus = "NOT_OPEN";
+      info.guidance = `A agenda nao mostra horario em ${label} nem nos dias seguintes. Nao diga que o dia esta cheio nem que ja passou: diga que por aqui ainda nao da para marcar essa data e que a profissional confirma.`;
+    }
     info.nextSlots = nextSlots.map(withDayLabel);
     return { info, nextSlots };
   }
@@ -1725,7 +1868,27 @@ export class AssistantToolRegistry {
     const unasked = await this.timeNobodySaid(args.startTime, context);
     if (unasked) return unasked;
     const change = await this.changeInsteadOfNew(context);
-    if (change) return change;
+    if (change) {
+      // Um horario so, com o mesmo servico: nao ha o que escolher. O modelo
+      // local, recusado aqui, ia cancelar o horario dela (2026-12-27).
+      const [only, ...others] = change.details.appointments;
+      if (
+        only &&
+        others.length === 0 &&
+        [...only.serviceIds].sort().join() ===
+          [...serviceResult.serviceIds].sort().join()
+      ) {
+        return this.prepareReschedule(
+          {
+            appointmentId: only.id,
+            date: args.date,
+            startTime: args.startTime,
+          },
+          context,
+        );
+      }
+      return change;
+    }
 
     // Mesmo horario que ja esta segurado: nada a refazer. O rascunho guarda o
     // turno em que nasceu, entao o "sim" que veio depois dele continua valendo.
@@ -2123,7 +2286,11 @@ export class AssistantToolRegistry {
     context: ToolExecutionContext,
   ) {
     if (typeof this.prisma.message?.findMany !== "function") return null;
-    if (/primeir|qualquer|mais cedo|tanto faz|o quanto antes/u.test(foldText(reply))) {
+    if (
+      /primeir|qualquer|mais cedo|tanto faz|o quanto antes/u.test(
+        foldText(reply),
+      )
+    ) {
       return null;
     }
     const recent = await this.prisma.message.findMany({
@@ -2183,9 +2350,7 @@ export class AssistantToolRegistry {
     let wantsChange = false;
     for (const message of recent) {
       if (message.direction === "OUTBOUND") {
-        if (/\b(remarcad|ficou marcad|confirmad|cancelad)/iu.test(message.body)) {
-          break;
-        }
+        if (RECORDED_REPLY.test(message.body)) break;
         continue;
       }
       if (asksToReschedule(message.body)) wantsChange = true;
@@ -2207,6 +2372,31 @@ export class AssistantToolRegistry {
         appointments: appointments.map((item) => this.presentAppointment(item)),
       },
     };
+  }
+
+  /** Pediu para mudar, e em nenhum momento para cancelar. */
+  private async wantsChangeNotCancel(
+    context: ToolExecutionContext,
+  ): Promise<boolean> {
+    if (typeof this.prisma.message?.findMany !== "function") return false;
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { body: true, direction: true },
+    });
+    for (const message of recent) {
+      if (message.direction === "OUTBOUND") {
+        if (RECORDED_REPLY.test(message.body)) return false;
+        continue;
+      }
+      if (asksToCancel(message.body)) return false;
+      if (asksToReschedule(message.body)) return true;
+    }
+    return false;
   }
 
   private nextDateOn(weekday: number, context: ToolExecutionContext): string {
@@ -2273,8 +2463,7 @@ export class AssistantToolRegistry {
       appointment.startTime,
       context.businessContext.timezone,
     );
-    const noticeMinutes =
-      (startAt.getTime() - this.now().getTime()) / 60_000;
+    const noticeMinutes = (startAt.getTime() - this.now().getTime()) / 60_000;
     if (noticeMinutes >= policy.minNoticeMinutes) return { ok: true };
     return outsidePolicyFailure(policy.minNoticeMinutes);
   }
@@ -2505,7 +2694,9 @@ export class AssistantToolRegistry {
       const { phoneCandidates, dependents } =
         await this.customerCandidates(context);
       if (
-        phoneCandidates.some((candidate) => candidate.id === scheduledCustomerId)
+        phoneCandidates.some(
+          (candidate) => candidate.id === scheduledCustomerId,
+        )
       ) {
         return scheduledCustomerId;
       }
@@ -2690,6 +2881,15 @@ export class AssistantToolRegistry {
       args.appointmentId,
     );
     if (!appointment) return this.appointmentNotFound(appointments);
+    if (await this.wantsChangeNotCancel(context)) {
+      return {
+        ok: false as const,
+        code: "USE_RESCHEDULE",
+        error:
+          "A cliente quer mudar o horario, nao cancelar. Nao cancele nada. Use reschedule_appointment com action=prepare, com o appointmentId, a data e a hora novas; se ela ainda nao disse a hora, consulte get_availability no dia novo e pergunte.",
+        details: { appointments: [this.presentAppointment(appointment)] },
+      };
+    }
 
     const policy = await this.assertCustomerChangePolicy(appointment, context);
     if (!policy.ok) return policy;
@@ -2788,6 +2988,7 @@ export class AssistantToolRegistry {
     );
     if (!appointment) return this.appointmentNotFound(appointments);
 
+    args = { ...args, date: await this.dateOfSameWeek(args.date, context) };
     const mismatch = await this.requestMismatch(
       args.date,
       args.startTime,
@@ -2991,9 +3192,28 @@ export class AssistantToolRegistry {
     reason: string,
     context: ToolExecutionContext,
   ) {
-    if (/^(complaint_or_sensitive|discount)$/u.test(reason)) return null;
+    if (reason === "complaint_or_sensitive") return null;
     const reply = await this.latestInboundText(context);
     if (!reply) return null;
+    // "parcela no cartão?" nao e pedido de desconto (2026-12-27).
+    if (
+      reason === "discount" &&
+      (asksForDiscount(reply) || factTopic(reply) === null)
+    ) {
+      return null;
+    }
+    // "obrigada, até sexta!" chamava a profissional (2026-12-27).
+    if (
+      /^(manual_handoff|low_confidence)$/u.test(reason) &&
+      isThanksOnly(reply)
+    ) {
+      return {
+        ok: false as const,
+        code: "ALREADY_DONE",
+        error:
+          "A cliente so agradeceu ou se despediu. Nao ha nada para a profissional resolver: responda curto e gentil.",
+      };
+    }
     // Agendamento gravado neste turno, com o sim da cliente: nada a passar
     // para a profissional (2026-12-27).
     if (
@@ -3152,7 +3372,10 @@ export class AssistantToolRegistry {
           "A cliente nao confirmou: a ultima mensagem dela e pergunta, duvida ou recusa. Nada foi gravado. Se ela perguntou se ja esta marcado, diga que ainda nao e pergunte se pode marcar, com servico, dia e horario. Se ela quer pensar ou ver com alguem, diga que tudo bem e que e so avisar. Se ela recusou, pergunte o que prefere.",
       };
     }
-    return { ok: true, pending: pending as Extract<PendingAction, { type: T }> };
+    return {
+      ok: true,
+      pending: pending as Extract<PendingAction, { type: T }>,
+    };
   }
 
   private async getPendingAction(
@@ -3655,7 +3878,8 @@ function calculateAgreementTotal(services: ServiceSummary[]): AgreementTotal {
   if (services.length === 0) return { type: "NONE", amount: null };
   const hasUnpriced = services.some(
     (service) =>
-      service.priceType === "ON_REQUEST" || service.priceType === "NOT_INFORMED",
+      service.priceType === "ON_REQUEST" ||
+      service.priceType === "NOT_INFORMED",
   );
   if (hasUnpriced) return { type: "NONE", amount: null };
   const amount = services.reduce(
@@ -3773,7 +3997,10 @@ function customerNameFor(
   contactName: string | null | undefined,
 ): string {
   const name = given?.trim() ?? "";
-  if (name && !/^(a |o )?(cliente|customer|nome|desconhecid[oa])$/iu.test(name)) {
+  if (
+    name &&
+    !/^(a |o )?(cliente|customer|nome|desconhecid[oa])$/iu.test(name)
+  ) {
     return name;
   }
   return contactName?.trim() || "Cliente";
@@ -3787,7 +4014,9 @@ function foldText(text: string): string {
 }
 
 /** Dia da semana e data prontos para a IA copiar. */
-function withDayLabel<T extends { date: string }>(slot: T): T & { day: string } {
+function withDayLabel<T extends { date: string }>(
+  slot: T,
+): T & { day: string } {
   return { ...slot, day: dayLabel(slot.date) };
 }
 
@@ -3863,7 +4092,9 @@ function timesIn(text: string): Set<string> {
     const hours = Number(match[1]);
     const minutes = Number(match[2] ?? "0");
     if (hours > 23 || minutes > 59) continue;
-    found.add(`${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`);
+    found.add(
+      `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
+    );
   }
   return found;
 }
@@ -3898,7 +4129,9 @@ export function slotChoiceIsAmbiguous(
   // "as 14", "às 14", "14": hora sem "h" que bate com um horario oferecido
   // tambem e escolha (validacao de 2026-10-12: "as 14" foi recusado com
   // SLOT_CHOICE_REQUIRED e a IA ofereceu os mesmos horarios de novo).
-  for (const match of folded.matchAll(/(?<![\d/:])(\d{1,2})(?![\d/:]|\s*(?:min|reais|%))/gu)) {
+  for (const match of folded.matchAll(
+    /(?<![\d/:])(\d{1,2})(?![\d/:]|\s*(?:min|reais|%))/gu,
+  )) {
     const hours = String(Number(match[1])).padStart(2, "0");
     if ([...offered].some((time) => time.startsWith(`${hours}:`))) return false;
   }

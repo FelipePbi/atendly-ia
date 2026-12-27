@@ -1159,6 +1159,70 @@ export function dropSentencesWithAmounts(
     .join("\n\n");
 }
 
+/**
+ * Valor de um serviço dito como se fosse de outro: "o Spa dos pés custa R$ 75",
+ * com o spa sem valor e o pé e mão a R$ 75 (2026-12-27). Só olha frase que cita
+ * um serviço; valor que está nas informações do negócio passa.
+ */
+export function misplacedPrices(
+  reply: string,
+  services: ReadonlyArray<{ name: string; price: number | null }>,
+  facts: readonly string[],
+): Array<{ amount: number; name: string }> {
+  const allowed = new Set(amountsIn(facts.join("\n")));
+  const cited = (text: string) => {
+    let rest = ` ${fold(text).replace(/[^\p{L}\d ]/gu, " ")} `;
+    return [...services]
+      .sort((a, b) => b.name.length - a.name.length)
+      .filter((service) => {
+        const name = ` ${fold(service.name)} `;
+        if (!rest.includes(name)) return false;
+        rest = rest.replaceAll(name, " ; ");
+        return true;
+      });
+  };
+  const whole = cited(reply);
+  const parts =
+    whole.length === 1 ? [reply] : reply.split(/(?<=[.!?,;)])\s+|\n/);
+  return parts.flatMap((part) => {
+    const [only, ...others] = whole.length === 1 ? whole : cited(part);
+    if (!only || others.length > 0) return [];
+    return amountsIn(part)
+      .filter(
+        (amount) =>
+          amount !== only.price &&
+          !allowed.has(amount) &&
+          (only.price === null ||
+            (services.some((service) => service.price === amount) &&
+              !/\b(total|juntos|juntas|os dois|as duas)\b/u.test(fold(part)))),
+      )
+      .map((amount) => ({ amount, name: only.name }));
+  });
+}
+
+/** Anuncia uma lista e termina ali: "aqui está a lista completa:". */
+export function endsWithoutList(reply: string): boolean {
+  return /:\s*$/u.test(reply);
+}
+
+/** Serviços que uma frase dá como marcados: "a pedicure já está marcada". */
+export function servicesSaidBooked(
+  reply: string,
+  names: readonly string[],
+): string[] {
+  return [
+    ...new Set(
+      reply
+        .split(/(?<=[.!?])\s+|\n/)
+        .filter((sentence) => soundsBooked(sentence) && !sentence.includes("?"))
+        .flatMap((sentence) => {
+          const name = namedService(sentence, names);
+          return name ? [name] : [];
+        }),
+    ),
+  ];
+}
+
 /** Motivo do `request_human_handoff` que deu certo neste turno, se houve. */
 export function handoffReasonInTurns(
   turns: readonly ModelTurn[] | undefined,
@@ -1378,7 +1442,8 @@ export function asksWhichService(
   const text = fold(reply);
   if (!/\bqua(l|is)\b[^.!?]*\?|\b(qual|que) servico\b/u.test(text))
     return false;
-  if (/\d{1,2}h/u.test(text)) return false;
+  // "40 min", "1h30" sao duracao; so "às 9h" e oferta de horario.
+  if (/\b(as|das|ou) \d{1,2}h/u.test(text)) return false;
   return names.filter((name) => text.includes(fold(name))).length >= 3;
 }
 

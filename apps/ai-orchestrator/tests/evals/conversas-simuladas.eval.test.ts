@@ -313,7 +313,7 @@ describe("A · agendamento", () => {
       "marca manicure pra mim dia 21, 15h",
       "Posso marcar sua manicure na quinta (21/01) às 15h?",
     );
-    // Criar outro no lugar de remarcar é recusado.
+    // Criar outro no lugar de remarcar vira a remarcação (2026-12-27).
     await bela.diz("dá pra passar pra sexta dia 22 às 10h?", {
       passos: [
         prepara("manicure", "2027-01-22", "10:00"),
@@ -326,7 +326,11 @@ describe("A · agendamento", () => {
       ],
       insiste: "Posso remarcar sua manicure para sexta (22/01) às 10h?",
     });
-    expect(bela.execucoes().at(-2)?.code).toBe("USE_RESCHEDULE");
+    expect(bela.execucoes().at(-2)?.result?.data).toMatchObject({
+      newDate: "2027-01-22",
+      requiresConfirmation: true,
+    });
+    expect(bela.marcados()).toEqual(["manicure 2027-01-21 15:00"]);
     await bela.diz("isso", {
       passos: [tool("reschedule_appointment", { action: "confirm" })],
       insiste: "Prontinho, remarcado para sexta (22/01) às 10h.",

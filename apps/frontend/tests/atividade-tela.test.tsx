@@ -172,6 +172,14 @@ describe("tela de atividade", () => {
     await user.click(screen.getByRole("button", { name: "Filtros" }));
     await user.click(screen.getByRole("radio", { name: "Só você" }));
     await user.click(screen.getByRole("button", { name: "Aplicar" }));
+    // A lista recarrega com a busca e o filtro: o link de antes some no meio
+    // do clique numa máquina lenta.
+    await waitFor(() =>
+      expect(activityList).toHaveBeenLastCalledWith(
+        { actor: "USER", limit: 30, q: "ana" },
+        expect.any(AbortSignal),
+      ),
+    );
     const link = await screen.findByRole("link", { name: /Ana Souza/ });
     link.addEventListener("click", (event) => event.preventDefault());
     await user.click(link);

@@ -153,6 +153,16 @@ const MESSAGE_PARTS_MIGRATION_SQL = path.join(
   "migration.sql",
 );
 
+const OWNER_QUESTION_MIGRATION_SQL = path.join(
+  repositoryRoot,
+  "apps",
+  "ai-orchestrator",
+  "prisma",
+  "migrations",
+  "20261227170000_owner_question",
+  "migration.sql",
+);
+
 function refuse(message) {
   console.error(`goal074:human-takeover-migration-rehearsal REFUSED — ${message}`);
   process.exit(2);
@@ -858,6 +868,52 @@ async function alignAiDurabilityTargetWithMessageParts(target) {
   }
 }
 
+// Pergunta à profissional (D-237): a purga de conta lê esta tabela no mesmo banco.
+async function alignAiDurabilityTargetWithOwnerQuestion(target) {
+  const database = decodeURIComponent(
+    target.maintenance.pathname.replace(/^\//u, ""),
+  );
+  const durability = new URL(target.maintenance.href);
+  durability.pathname = `/${database}_goal004`;
+
+  const client = new Client({ connectionString: durability.href });
+  try {
+    await client.connect();
+  } catch {
+    console.log(
+      "durability target not provisioned yet — skipping the owner question table",
+    );
+    return;
+  }
+  try {
+    const configTable = await client.query(
+      `SELECT to_regclass('"AiTenantConfig"') AS present`,
+    );
+    if (!configTable.rows[0].present) {
+      console.log(
+        "durability target has no AiTenantConfig table yet — skipping the owner question table",
+      );
+      return;
+    }
+    const applied = await applyMigrationFile(
+      client,
+      OWNER_QUESTION_MIGRATION_SQL,
+    );
+    if (applied !== true) {
+      console.error(
+        `goal074:human-takeover-migration-rehearsal FAILED — durability target table failed applying ${OWNER_QUESTION_MIGRATION_SQL}: ${applied}`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.log(
+      `durability target aligned with the owner question table: ${database}_goal004`,
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 export async function main() {
   const target = rehearsalTarget(process.env);
 
@@ -872,6 +928,7 @@ export async function main() {
   await alignAiDurabilityTargetWithAiSandbox(target);
   await alignAiDurabilityTargetWithReturnInvitation(target);
   await alignAiDurabilityTargetWithMessageParts(target);
+  await alignAiDurabilityTargetWithOwnerQuestion(target);
 
   if (process.exitCode) {
     console.error(

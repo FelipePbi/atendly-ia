@@ -754,7 +754,7 @@ Os campos são opcionais e podem vir `null`: mensagem recebida (`INBOUND`) não 
 
 `FAILED` significa que a saída comprovadamente não foi entregue: recusa definitiva do transporte, credencial do canal ainda não projetada, resposta cancelada porque o cliente mandou mensagem nova antes do envio, ou estado do modo sandbox ilegível (`deliveryDetail: "sandbox_state_unavailable"`, D-199: sem saber se o negócio está em teste, nada sai).
 
-Com o modo sandbox ligado (D-199, seção própria abaixo), a saída para quem não está nas exceções fica `SENT` sem ter saído: é a escolha do negócio para testar, e o app mostra igual a um envio real. A entrega é *at-least-once* com dedupe e reconciliação; a API não promete exactly-once.
+Com o modo sandbox ligado (D-199, seção própria abaixo), a saída para quem não está nas exceções fica `SENT` sem ter saído, com `heldBySandbox: true` na mensagem (D-239): o app mostra "Não enviada: modo sandbox ligado". O lembrete retido é dispensado com o motivo `AI_SANDBOX`. A entrega é *at-least-once* com dedupe e reconciliação; a API não promete exactly-once.
 
 `POST /v1/conversations/:id/messages` tem **dois** sucessos, com sentidos distintos, e o BFF repassa o status que a IA respondeu — não colapsa os dois em `201`:
 
@@ -1071,7 +1071,7 @@ Corpo/resposta:
 | `reason` | vocabulário fechado, obrigatório em `FAILED`/`DISMISSED`/`CANCELLED` e `null` nos demais |
 | `dueAt`, `sentAt`, `settledAt` | quando vence, quando saiu e quando foi liquidada |
 
-`reason` assume `LEAD_ALREADY_PASSED`, `APPOINTMENT_VERSION_SUPERSEDED`, `APPOINTMENT_NOT_CONFIRMED`, `APPOINTMENT_CANCELLED`, `APPOINTMENT_ALREADY_STARTED`, `REMINDER_CONFIGURATION_CHANGED`, `CUSTOMER_WITHOUT_PHONE`, `CONTACT_IGNORED`, `AI_NOT_ENABLED`, `CHANNEL_NOT_CONNECTED`, `TRANSPORT_FAILED`, `TRANSPORT_UNKNOWN` ou `ATTEMPTS_EXHAUSTED`. `TRANSPORT_UNKNOWN` é terminal e significa "não dá para afirmar se saiu" — quem lê não deve traduzi-lo como "não enviado".
+`reason` assume `LEAD_ALREADY_PASSED`, `APPOINTMENT_VERSION_SUPERSEDED`, `APPOINTMENT_NOT_CONFIRMED`, `APPOINTMENT_CANCELLED`, `APPOINTMENT_ALREADY_STARTED`, `REMINDER_CONFIGURATION_CHANGED`, `CUSTOMER_WITHOUT_PHONE`, `CONTACT_IGNORED`, `AI_NOT_ENABLED`, `AI_SANDBOX`, `CHANNEL_NOT_CONNECTED`, `TRANSPORT_FAILED`, `TRANSPORT_UNKNOWN` ou `ATTEMPTS_EXHAUSTED`. `TRANSPORT_UNKNOWN` é terminal e significa "não dá para afirmar se saiu" — quem lê não deve traduzi-lo como "não enviado".
 
 A resposta **não** traz os fatos compostos para a entrega (nome e telefone do cliente já formatados) nem qualquer dado de lease: eles são do envio, não da leitura. Lista vazia é resposta normal — negócio sem lembrete configurado, atendimento passado ou importado antes deste Goal simplesmente não têm intenção nenhuma, e a interface não afirma estado de lembrete nesse caso. Como o histórico, só existe na Agenda Avenly, a única agenda operacional (Goal027).
 

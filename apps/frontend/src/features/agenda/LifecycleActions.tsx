@@ -40,6 +40,7 @@ const NOTIFICATION_REASON_LABELS: Record<
   CUSTOMER_WITHOUT_PHONE: "o cliente não tem telefone",
   CONTACT_IGNORED: "o contato está ignorado na IA",
   AI_NOT_ENABLED: "a IA não está habilitada",
+  AI_SANDBOX: "o modo sandbox estava ligado",
   CHANNEL_NOT_CONNECTED: "o canal não está conectado",
   TRANSPORT_FAILED: "o canal recusou o envio",
   TRANSPORT_UNKNOWN: "não foi possível confirmar o envio",

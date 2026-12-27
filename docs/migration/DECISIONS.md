@@ -8885,3 +8885,23 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - O detalhe do agendamento diz "A cliente confirmou que vem".
 
 **Prova:** `goal022-notification-engine.test.ts`, `pergunta-e-novidades.test.tsx` e `fora-do-padrao.eval.test.ts`.
+
+## D-239 — O número fica conectado até o dono desconectar, e mensagem retida pelo sandbox não aparece como enviada
+
+**Data:** 2026-12-27. **Pedido do usuário.**
+
+**Contexto do WhatsApp.** O WhatsApp passou a entregar parte dos status num nó `<status>`. A nossa cópia do whatsmeow, de junho, não conhecia o nó e nunca o confirmava. O servidor derrubava a conexão a cada 50 minutos (`<stream:error><ack class="status"/>`) e entregava o mesmo status de novo. A reconexão era uma tentativa só: se falhasse, o número ficava fora do ar. Conexão substituída por outra e conexão morta sem aviso nem tentavam. Depois de um logout, o servidor gerava QR codes sozinho e o motivo real era apagado por "QR code limit reached". Os registros sumiam a cada publicação.
+
+**Decisão sobre o WhatsApp.**
+
+- `<status>` é confirmado e descartado. Nó desconhecido vira aviso no registro.
+- Um supervisor confere os números pareados a cada 15 segundos e reconecta com pausas de 30 s, 1, 2 e 5 minutos, sem desistir. Três pings sem resposta derrubam e refazem a conexão. Banimento temporário espera o prazo.
+- Só o dono gera QR code. Consultar o estado ou enviar mensagem não inicia pareamento em número desvinculado.
+- `connection_events` (banco `evogo_users`) guarda por 90 dias cada conexão e queda, com o motivo.
+- Limite: quando o próprio WhatsApp ou o celular remove o aparelho, só um QR novo resolve. A causa fica registrada.
+
+**Contexto do sandbox.** Um lembrete retido pelo modo sandbox era gravado como enviado, na conversa e no agendamento.
+
+**Decisão sobre o sandbox.** A mensagem retida mostra "Não enviada: modo sandbox ligado" na conversa, e o lembrete é dispensado com o motivo `AI_SANDBOX`. Muda a parte de D-199 que igualava os dois.
+
+**Prova:** `connection_supervisor_test.go`, `status_stanza_test.go`, `notification-delivery.test.ts` e `message-parts-preview.test.tsx`. Com número real, o status preso sumiu na conexão seguinte, e os dois números voltaram sozinhos depois de 95 segundos sem rede.

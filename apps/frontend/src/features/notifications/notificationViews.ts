@@ -37,6 +37,7 @@ const REMINDER_REASON_LABELS: Record<string, string> = {
   CUSTOMER_WITHOUT_PHONE: "O cliente não tem telefone.",
   CONTACT_IGNORED: "O contato está na lista que a IA não responde.",
   AI_NOT_ENABLED: "A IA não estava ligada.",
+  AI_SANDBOX: "O modo sandbox estava ligado.",
   CHANNEL_NOT_CONNECTED: "O WhatsApp estava desconectado.",
   TRANSPORT_FAILED: "O WhatsApp recusou o envio.",
   TRANSPORT_UNKNOWN: "Não deu para confirmar se a mensagem chegou.",

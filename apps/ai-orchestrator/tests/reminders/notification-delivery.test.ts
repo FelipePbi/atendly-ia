@@ -686,7 +686,7 @@ describe("notification delivery", () => {
 
 describe("modo sandbox (D-199) no lembrete e no aviso de alteracao", () => {
   it.each(["REMINDER", "CHANGE_NOTICE"] as const)(
-    "%s para cliente fora das excecoes: nao chama o transporte e liquida como SENT",
+    "%s para cliente fora das excecoes: nao chama o transporte e diz que foi retida (D-239)",
     async (kind) => {
       const world = harness({
         sandbox: { enabled: true, exceptionPhones: ["5511912345678"] },
@@ -697,7 +697,10 @@ describe("modo sandbox (D-199) no lembrete e no aviso de alteracao", () => {
       );
 
       expect(world.sendText).not.toHaveBeenCalled();
-      expect(outcome).toMatchObject({ outcome: "SENT", reason: null });
+      expect(outcome).toMatchObject({
+        outcome: "DISMISSED",
+        reason: "AI_SANDBOX",
+      });
       expect(world.outbox.markSent).toHaveBeenCalledWith({
         messageRecordId: outcome.messageRecordId,
         providerMessageId: `sandbox-${CORRELATION_ID}`,
@@ -709,7 +712,10 @@ describe("modo sandbox (D-199) no lembrete e no aviso de alteracao", () => {
         },
       });
       expect(world.settleNotificationIntent).toHaveBeenCalledWith(
-        expect.objectContaining({ outcome: "SENT" }),
+        expect.objectContaining({
+          outcome: "DISMISSED",
+          reason: "AI_SANDBOX",
+        }),
       );
     },
   );
@@ -817,7 +823,7 @@ describe("lembrete em varias mensagens curtas (D-208)", () => {
     const outcome = await world.service.deliver(intent());
 
     expect(world.sendText).not.toHaveBeenCalled();
-    expect(outcome.outcome).toBe("SENT");
+    expect(outcome.outcome).toBe("DISMISSED");
     expect(world.recordPartsSent).toHaveBeenCalledTimes(4);
     expect(world.outbox.markSent).toHaveBeenCalledWith(
       expect.objectContaining({

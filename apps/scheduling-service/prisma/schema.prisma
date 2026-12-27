@@ -243,6 +243,8 @@ enum AppointmentNotificationReason {
   CONTACT_IGNORED
   /// IA nao efetivamente habilitada para o negocio.
   AI_NOT_ENABLED
+  /// Modo sandbox ligado: a mensagem foi retida e a cliente nao a recebeu (D-239).
+  AI_SANDBOX
   /// Canal do negocio nao conectado. E falha auditavel, nao dispensa: o
   /// problema e operacional do negocio, nao decisao do cliente.
   CHANNEL_NOT_CONNECTED

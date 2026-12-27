@@ -34,6 +34,19 @@ export type SandboxDecision =
   | { deliver: true }
   | { deliver: false; reason: SandboxSuppressionReason };
 
+/**
+ * A mensagem foi retida pelo sandbox. Quem mostra o envio precisa disto: a linha
+ * fica `SENT`, e a profissional lia "enviado" para o que a cliente nunca recebeu
+ * (2026-12-27).
+ */
+export function wasHeldBySandbox(rawPayload: unknown): boolean {
+  return (
+    typeof rawPayload === "object" &&
+    rawPayload !== null &&
+    "avenlySandbox" in rawPayload
+  );
+}
+
 export interface SandboxGateDeps {
   tenantId: string;
   loadState: () => Promise<TenantSandboxState>;

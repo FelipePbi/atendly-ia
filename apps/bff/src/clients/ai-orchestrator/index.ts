@@ -52,6 +52,7 @@ const messageSchema = z.object({
     .nullish()
     .optional(),
   deliveryDetail: z.string().nullish().optional(),
+  heldBySandbox: z.boolean().optional(),
   kind: messageKindSchema.nullish().optional(),
   attachment: messageAttachmentSchema.nullish().optional(),
   // Partes da mensagem enviada em varias mensagens (D-208), uma por balao.

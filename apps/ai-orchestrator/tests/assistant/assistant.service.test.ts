@@ -1546,7 +1546,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
           // vencido da CDN, pelas rotas do modo sandbox (D-199) e pelo schema
           // da lista do retorno (D-206) e pelo modo de envio (D-208); a linha
           // é o número real, não um valor escolhido.
-          line: 1079,
+          line: 1080,
           category: "person_typed_text",
           origin: undefined,
         },
@@ -1950,7 +1950,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: undefined,
           },
           {
-            at: "modules/reminders/NotificationDeliveryService.ts:363",
+            at: "modules/reminders/NotificationDeliveryService.ts:380",
             callerFunction: "resolveOutcome",
             category: "composed_by_composeNotificationText",
             origin: undefined,

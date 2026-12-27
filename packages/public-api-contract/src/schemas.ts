@@ -599,6 +599,7 @@ export const appointmentNotificationReasonSchema = z.enum([
   "CUSTOMER_WITHOUT_PHONE",
   "CONTACT_IGNORED",
   "AI_NOT_ENABLED",
+  "AI_SANDBOX",
   "CHANNEL_NOT_CONNECTED",
   "TRANSPORT_FAILED",
   "TRANSPORT_UNKNOWN",
@@ -840,6 +841,8 @@ export const messageSchema = z.object({
     .nullish()
     .optional(),
   deliveryDetail: z.string().nullish().optional(),
+  // Retida pelo modo sandbox: `SENT`, mas a cliente não recebeu (D-239).
+  heldBySandbox: z.boolean().optional(),
   kind: messageKindSchema.nullish().optional(),
   attachment: messageAttachmentSchema.nullish().optional(),
   // Mensagem da plataforma enviada em várias partes (D-208): o texto de cada

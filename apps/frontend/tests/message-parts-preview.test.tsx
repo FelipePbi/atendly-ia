@@ -221,6 +221,25 @@ describe("a conversa do app", () => {
     deliveryState: "SENT" as const,
   };
 
+  // 2026-12-27: o lembrete retido pelo sandbox aparecia como enviado.
+  test("mensagem retida pelo sandbox diz que não foi enviada", () => {
+    const props = {
+      conversationId: "c1",
+      onResend: () => undefined,
+      resending: false,
+    };
+    const { rerender } = render(
+      <MessageBubble {...props} message={{ ...base, heldBySandbox: true }} />,
+    );
+    expect(
+      screen.getByText("Não enviada: modo sandbox ligado"),
+    ).toBeVisible();
+    rerender(
+      <MessageBubble {...props} message={{ ...base, heldBySandbox: false }} />,
+    );
+    expect(screen.queryByText(/modo sandbox/)).toBeNull();
+  });
+
   test("mensagem enviada em partes vira um balão por parte, em ordem", () => {
     const { container } = render(
       <MessageBubble

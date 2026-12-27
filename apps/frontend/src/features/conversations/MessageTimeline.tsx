@@ -631,6 +631,12 @@ export function MessageBubble({
         )}
         {meta}
       </span>
+      {outgoing && message.heldBySandbox && (
+        <span className="message-delivery is-unknown" role="status">
+          <Icon name="info" />
+          <span>Não enviada: modo sandbox ligado</span>
+        </span>
+      )}
       {outgoing && deliveryState && deliveryState !== "SENT" && (
         <DeliveryBadge
           onResend={() => onResend(message)}

@@ -106,6 +106,7 @@ import {
   purgeExpiredInboxEvents,
 } from "../retention/inbox-retention.js";
 import { SANDBOX_MAX_EXCEPTION_PHONES } from "../sandbox/sandbox-phone.js";
+import { wasHeldBySandbox } from "../sandbox/SandboxGate.js";
 import { tenantSandboxGate } from "../sandbox/SandboxGate.js";
 import {
   readTenantSandbox,
@@ -2346,6 +2347,8 @@ function messageDto(message: {
     // campo como opcional.
     deliveryState: message.deliveryState ?? null,
     deliveryDetail: message.deliveryDetail ?? null,
+    // Retida pelo modo sandbox: a cliente nao recebeu (D-239).
+    heldBySandbox: wasHeldBySandbox(message.rawPayload),
     // Mensagem da plataforma enviada em varias partes (D-208): uma por balao,
     // em ordem. Nulo quando saiu inteira (e em todo o estoque anterior).
     parts:

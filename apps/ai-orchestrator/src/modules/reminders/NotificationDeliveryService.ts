@@ -21,7 +21,11 @@ import {
 } from "../outbox/message-dispatch.js";
 import { classifySendFailure } from "../outbox/outbox-policy.js";
 import { OutboxStore } from "../outbox/OutboxStore.js";
-import { type SandboxGate, tenantSandboxGate } from "../sandbox/SandboxGate.js";
+import {
+  type SandboxGate,
+  tenantSandboxGate,
+  wasHeldBySandbox,
+} from "../sandbox/SandboxGate.js";
 import type {
   ClaimedNotificationIntent,
   NotificationIntentReason,
@@ -129,6 +133,13 @@ export interface NotificationDeliveryOutcome {
   /** `true` quando a saida ja existia e o transporte nao foi chamado de novo. */
   deduplicated?: boolean;
 }
+
+/** Retida pelo sandbox: nao saiu, e a tela do agendamento diz isso (D-239). */
+const HELD_BY_SANDBOX = {
+  outcome: "DISMISSED",
+  reason: "AI_SANDBOX",
+  detail: "held by the tenant sandbox mode",
+} as const;
 
 export class NotificationDeliveryService {
   private readonly prisma: NotificationDeliveryPrisma;
@@ -278,12 +289,15 @@ export class NotificationDeliveryService {
           correlationId: intent.correlationId,
         },
       },
-      select: { id: true, deliveryState: true },
+      select: { id: true, deliveryState: true, rawPayload: true },
     });
     if (existing) {
       return {
         ...base,
-        ...this.settlementForExistingOutbound(existing.deliveryState),
+        ...this.settlementForExistingOutbound(
+          existing.deliveryState,
+          existing.rawPayload,
+        ),
         messageRecordId: existing.id,
         deduplicated: true,
       };
@@ -333,12 +347,15 @@ export class NotificationDeliveryService {
             correlationId: intent.correlationId,
           },
         },
-        select: { id: true, deliveryState: true },
+        select: { id: true, deliveryState: true, rawPayload: true },
       });
       if (!raced) throw error;
       return {
         ...base,
-        ...this.settlementForExistingOutbound(raced.deliveryState),
+        ...this.settlementForExistingOutbound(
+          raced.deliveryState,
+          raced.rawPayload,
+        ),
         messageRecordId: raced.id,
         deduplicated: true,
       };
@@ -350,7 +367,7 @@ export class NotificationDeliveryService {
         externalInstanceId: channel.externalInstanceId,
         logger: this.logger,
         // Lembrete e aviso de alteracao passam pelo sandbox do negocio
-        // (D-199): suprimido, o desfecho e `SENT` como o de um envio real.
+        // (D-199): suprimido, a intencao e dispensada com motivo (D-239).
         sandbox: tenantSandboxGate({
           prisma: this.prisma,
           tenantId: intent.tenantId,
@@ -380,6 +397,9 @@ export class NotificationDeliveryService {
         providerMessageId: sent.providerMessageId ?? intent.correlationId,
         rawPayload: sent.raw,
       });
+      if (wasHeldBySandbox(sent.raw)) {
+        return { ...base, ...HELD_BY_SANDBOX, messageRecordId };
+      }
       this.logger.info(
         {
           tenantId: intent.tenantId,
@@ -442,7 +462,9 @@ export class NotificationDeliveryService {
    */
   private settlementForExistingOutbound(
     deliveryState: string | null,
+    rawPayload: unknown,
   ): Pick<NotificationDeliveryOutcome, "outcome" | "reason" | "detail"> {
+    if (wasHeldBySandbox(rawPayload)) return HELD_BY_SANDBOX;
     if (deliveryState === "SENT") {
       return { outcome: "SENT", reason: null, detail: null };
     }

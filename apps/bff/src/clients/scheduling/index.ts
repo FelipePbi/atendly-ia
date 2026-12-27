@@ -305,6 +305,7 @@ const appointmentNotificationSchema = z.object({
       "CUSTOMER_WITHOUT_PHONE",
       "CONTACT_IGNORED",
       "AI_NOT_ENABLED",
+      "AI_SANDBOX",
       "CHANNEL_NOT_CONNECTED",
       "TRANSPORT_FAILED",
       "TRANSPORT_UNKNOWN",

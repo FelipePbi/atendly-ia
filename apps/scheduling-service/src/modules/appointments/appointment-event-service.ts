@@ -131,6 +131,78 @@ export interface ListAiCreatedAppointmentEventsResult {
  * não precisa de par de desempate como a leitura de falhas de entrega, que
  * ordena por um campo não único.
  */
+/** O que a cliente fez pela conversa com a IA (D-238). */
+export type CustomerChangeType =
+  | "CANCELLED"
+  | "PRESENCE_CONFIRMED"
+  | "RESCHEDULED";
+
+export interface CustomerAppointmentChange {
+  id: string;
+  appointmentId: string;
+  type: CustomerChangeType;
+  /** Quem e, o que e e como ficou: a notificacao diz tudo sem nova leitura. */
+  customerName: string | null;
+  service: string | null;
+  startAt: string;
+  occurredAt: string;
+  sequence: string;
+}
+
+/**
+ * Confirmacoes, remarcacoes e cancelamentos que a cliente fez pela IA, para a
+ * profissional ficar sabendo (D-238, pedido de 2026-12-27). Mesmo cursor por
+ * `sequence` do feed de criados; o que ela mesma mudou nao e novidade.
+ */
+export async function listCustomerAppointmentChanges(
+  prisma: Pick<PrismaClient, "appointmentEvent">,
+  tenantId: string,
+  input: ListAiCreatedAppointmentEventsInput = {},
+): Promise<{ items: CustomerAppointmentChange[]; nextCursor: string | null }> {
+  const limit = Math.min(
+    Math.max(1, input.limit ?? AI_CREATED_APPOINTMENT_EVENTS_DEFAULT_LIMIT),
+    AI_CREATED_APPOINTMENT_EVENTS_MAX_LIMIT,
+  );
+  const afterSequence = parseSequenceCursor(input.afterSequence);
+  const rows = await prisma.appointmentEvent.findMany({
+    where: {
+      tenantId,
+      type: { in: ["CANCELLED", "PRESENCE_CONFIRMED", "RESCHEDULED"] },
+      source: "AI",
+      ...(afterSequence !== null ? { sequence: { gt: afterSequence } } : {}),
+    },
+    orderBy: [{ sequence: "asc" }],
+    take: limit,
+    include: {
+      appointment: {
+        select: {
+          startAt: true,
+          title: true,
+          customer: { select: { name: true } },
+          items: { select: { serviceNameSnapshot: true } },
+        },
+      },
+    },
+  });
+  const items = rows.map((row) => ({
+    id: row.id,
+    appointmentId: row.appointmentId,
+    type: row.type as CustomerChangeType,
+    customerName: row.appointment.customer?.name ?? null,
+    service:
+      row.appointment.items
+        .map((item) => item.serviceNameSnapshot)
+        .join(" + ") || row.appointment.title,
+    startAt: row.appointment.startAt.toISOString(),
+    occurredAt: row.occurredAt.toISOString(),
+    sequence: row.sequence.toString(),
+  }));
+  return {
+    items,
+    nextCursor: rows.length === limit ? (items.at(-1)?.sequence ?? null) : null,
+  };
+}
+
 export async function listAiCreatedAppointmentEvents(
   prisma: Pick<PrismaClient, "appointmentEvent">,
   tenantId: string,

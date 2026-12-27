@@ -212,7 +212,7 @@ function serviceByOneWord(
 }
 
 const NOT_A_SERVICE =
-  /\b(horario|horarios|vaga|vagas|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|manha|tarde|noite|desconto|preco|precos|valor|valores|quanto|endereco|certeza|alguem|pessoa|voce|voces|isso|essa|esse|ai|sim|nao|problema|como|mais|outro|outra|outros|servico|servicos)\b|\d/u;
+  /\b(horario|horarios|vaga|vagas|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|manha|tarde|noite|desconto|preco|precos|valor|valores|quanto|endereco|certeza|alguem|pessoa|voce|voces|isso|essa|esse|ai|sim|nao|problema|como|mais|outro|outra|outros|servico|servicos|fiad[oa]s?|parcel\p{L}*|credito|debito|cartao|dinheiro|feriados?|domicilio|excecao|encaixe)\b|\d/u;
 
 /**
  * O serviço por que a cliente pergunta ("vcs fazem corte de cabelo?", "e
@@ -250,6 +250,13 @@ export function isOffered(service: string, facts: readonly string[]): boolean {
         known.includes(` ${word}s `) ||
         (word.endsWith("s") && known.includes(` ${word.slice(0, -1)} `)),
     );
+}
+
+/** Exceção que só a profissional decide: hora, dia fechado, feriado, fiado (D-237). */
+export function asksForException(text: string): boolean {
+  return /\b(excecao|excecoes|fiado|feriados?|(fora|depois|antes) d[oe] (horario|expediente)|dia fechado|dia que nao atende|pagar (depois|dia \d|(so )?no fim do mes|mes que vem|semana que vem))\b/u.test(
+    fold(text),
+  );
 }
 
 const FACT_TOPICS: ReadonlyArray<readonly [string, RegExp]> = [
@@ -1399,6 +1406,19 @@ export function servicesSaidBooked(
         }),
     ),
   ];
+}
+
+/** A pergunta a profissional (`ask_owner`) deu certo neste turno (D-237). */
+export function askedOwnerInTurns(
+  turns: readonly ModelTurn[] | undefined,
+): boolean {
+  return (turns ?? []).some((turn) =>
+    turn.toolResults.some(
+      (result) =>
+        result.toolName === "ask_owner" &&
+        /^\s*\{[\s\S]*"ok":\s*true/u.test(result.content),
+    ),
+  );
 }
 
 /** Motivo do `request_human_handoff` que deu certo neste turno, se houve. */

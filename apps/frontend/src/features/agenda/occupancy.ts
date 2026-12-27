@@ -568,6 +568,55 @@ export function outsideHoursRanges(
   return ranges.filter(([from, to]) => to > from);
 }
 
+/** Passo de quem marca pela Agenda (D-236), como no servidor. */
+export const BOOKING_STEP_MINUTES = 15;
+
+/**
+ * Os trechos livres do dia, dentro do expediente (D-236): do que a pessoa
+ * atende (regras do dia da semana e horário extra) sai o que já está ocupado —
+ * atendimento, intervalo, bloqueio, compromisso, dia fechado. Hoje, só daqui
+ * em diante. Sem as regras lidas, nada é afirmado como livre.
+ */
+export function freeRanges(
+  rules: AvailabilityRuleLike[] | null,
+  dayEntries: AgendaEntry[],
+  dayOfWeek: number,
+  fromMinutes = 0,
+): Array<[number, number]> {
+  if (!rules) return [];
+  const open: Array<[number, number]> = [
+    ...rules
+      .filter((rule) => rule.active && rule.dayOfWeek === dayOfWeek)
+      .map(
+        (rule): [number, number] => [
+          timeToMinutes(rule.startTime),
+          timeToMinutes(rule.endTime),
+        ],
+      ),
+    ...dayEntries
+      .filter((entry) => entry.kind === "exception-extra")
+      .map((entry): [number, number] => [entry.startMinutes, entry.endMinutes]),
+  ].sort((left, right) => left[0] - right[0]);
+  const busy = dayEntries
+    .filter((entry) => entry.kind !== "exception-extra")
+    .sort((left, right) => left.startMinutes - right.startMinutes);
+  const free: Array<[number, number]> = [];
+  let covered =
+    Math.ceil(fromMinutes / BOOKING_STEP_MINUTES) * BOOKING_STEP_MINUTES;
+  for (const [from, to] of open) {
+    let cursor = Math.max(from, covered);
+    for (const entry of busy) {
+      if (entry.endMinutes <= cursor) continue;
+      if (entry.startMinutes >= to) break;
+      if (entry.startMinutes > cursor) free.push([cursor, entry.startMinutes]);
+      cursor = Math.max(cursor, entry.endMinutes);
+    }
+    if (cursor < to) free.push([cursor, to]);
+    covered = Math.max(covered, to);
+  }
+  return free.filter(([from, to]) => to - from >= BOOKING_STEP_MINUTES);
+}
+
 export interface ServiceLegendItem {
   color: ServiceColor | null;
   key: string;

@@ -408,6 +408,7 @@ export function createEvalWorld(options: EvalWorldOptions = {}) {
     estado: () => store.state,
     conversa: () => store.conversation,
     handoffs: () => store.handoffs,
+    ownerQuestions: store.ownerQuestions,
     aiRuns: () => store.aiRuns,
   };
 }
@@ -815,6 +816,7 @@ function createPrismaStub(input: {
       kind?: string;
     }>,
     handoffs: [] as Array<Record<string, unknown>>,
+    ownerQuestions: [] as Array<Record<string, unknown>>,
     aiRuns: [] as Array<Record<string, unknown>>,
     toolLedger: [] as Array<Record<string, unknown>>,
     contactLinks: [] as unknown[],
@@ -937,6 +939,15 @@ function createPrismaStub(input: {
         Object.assign(run ?? {}, args.data);
         return run;
       },
+    },
+    // Pergunta a profissional (D-237): so a escrita; o eval le `ownerQuestions`.
+    ownerQuestion: {
+      create: async (args: { data: Record<string, unknown> }) => {
+        store.ownerQuestions.push(args.data);
+        return { id: `owner-question-${store.ownerQuestions.length}` };
+      },
+      findFirst: async () => null,
+      findMany: async () => [],
     },
     aiToolCall: {
       findFirst: async (args: any) => {

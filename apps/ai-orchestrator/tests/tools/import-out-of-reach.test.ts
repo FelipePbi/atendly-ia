@@ -51,6 +51,7 @@ const REGISTERED_TOOLS = [
   "cancel_appointment",
   "confirm_appointment_presence",
   "answer_return_invitation",
+  "ask_owner",
   "request_human_handoff",
 ];
 

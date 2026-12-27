@@ -22,6 +22,11 @@ import {
 } from "./customer-return.js";
 import { buildHandoffPrompt } from "./handoff.js";
 import { buildKnowledgePrompt } from "./knowledge.js";
+import {
+  buildOwnerQuestionPrompt,
+  type OwnerQuestionPromptItem,
+  STABLE_OWNER_QUESTION_SAMPLE,
+} from "./owner-question.js";
 import { buildPresencePrompt } from "./presence.js";
 import { buildResponsePrompt } from "./response.js";
 import { buildSchedulingPrompt } from "./scheduling.js";
@@ -67,6 +72,8 @@ export interface BuildSystemPromptInput {
    * e sem resposta de recusa. Ausente, o prompt nao ganha a secao.
    */
   returnInvitation?: ReturnInvitationPromptItem | null;
+  /** Perguntas feitas a profissional nesta conversa (D-237). */
+  ownerQuestions?: readonly OwnerQuestionPromptItem[];
   /** "Outras informações importantes" do negócio, na íntegra. */
   otherInfo?: string;
   /** Último agendamento que este contato fez pela IA: serviço e dia. */
@@ -283,6 +290,7 @@ function buildStablePromptContent(style: AiConversationStyle): string {
     ...buildCustomerMemoryPrompt([]),
     ...buildCustomerMemoryPrompt(STABLE_CUSTOMER_MEMORY_SAMPLE),
     ...buildReturnInvitationPrompt(STABLE_RETURN_INVITATION_SAMPLE),
+    ...buildOwnerQuestionPrompt(STABLE_OWNER_QUESTION_SAMPLE),
     buildAiTonePromptSection({ aiEnabled: true, tone: style }),
     ...buildHandoffPrompt(),
     ...buildResponsePrompt(),
@@ -462,6 +470,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ...withBlankLine(
       buildReturnInvitationPrompt(args.returnInvitation ?? null),
     ),
+    ...withBlankLine(buildOwnerQuestionPrompt(args.ownerQuestions ?? [])),
     buildAiTonePromptSection(aiSettings),
     "",
     ...buildHandoffPrompt(),

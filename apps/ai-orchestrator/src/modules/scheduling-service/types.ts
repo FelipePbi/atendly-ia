@@ -223,6 +223,8 @@ export interface SchedulingRequestContext {
   tenantId: string;
   userId: string;
   requestId: string;
+  /** Horario que a profissional liberou para esta cliente (D-237). */
+  bookingGrantId?: string | null;
 }
 
 /**

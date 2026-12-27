@@ -4,6 +4,7 @@ import { alignDecisionToHandoff } from "../../src/modules/assistant/assistant.se
 import {
   answersTooShort,
   askedService,
+  asksForException,
   asksAgain,
   asksDurability,
   asksForDiscount,
@@ -13,7 +14,6 @@ import {
   asksWhichService,
   capitalizeSentences,
   claimsOpening,
-  isRoutineRequest,
   complaintKind,
   dayOfMonthSaid,
   dropDraftWords,
@@ -31,12 +31,13 @@ import {
   isClearConfirmation,
   isNotAConfirmation,
   isOffered,
+  isRoutineRequest,
   isStillDeciding,
   looksLikeCustomerRequest,
   lowerServiceNames,
   mentionsTwoPeople,
-  namesAnotherDay,
   namedService,
+  namesAnotherDay,
   offersTimes,
   periodSaid,
   priceText,
@@ -203,6 +204,12 @@ describe("pedido lido antes do modelo", () => {
     );
     expect(askedService("e cílios?")).toBe("cilios");
     expect(askedService("e amanhã?")).toBeNull();
+    // 2026-12-27: "faz fiado?" recebia a lista de serviços.
+    expect(askedService("voce faz fiado?")).toBeNull();
+    expect(askedService("vcs fazem parcelado?")).toBeNull();
+    expect(asksForException("só consigo depois do horário")).toBe(true);
+    expect(asksForException("dá pra pagar só no fim do mês?")).toBe(true);
+    expect(asksForException("tem horário depois das 15h?")).toBe(false);
     expect(askedService("vcs dão nota fiscal?")).toBeNull();
     const facts = ["Manicure", "Esmaltação em gel", "Unhas"];
     expect(isOffered("cilios", facts)).toBe(false);

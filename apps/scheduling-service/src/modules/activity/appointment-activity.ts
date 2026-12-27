@@ -29,6 +29,7 @@ const ACTION_BY_EVENT: Partial<Record<AppointmentEventType, string>> = {
   FINAL_VALUE_SET: "appointment.final_value_set",
   PRESENCE_CONFIRMED: "appointment.presence_confirmed",
   DURATION_CHANGED: "appointment.duration_changed",
+  SERVICES_CHANGED: "appointment.services_changed",
   COMMENTS_CHANGED: "appointment.comments_changed",
 };
 
@@ -107,6 +108,17 @@ export async function appointmentActivityContext(
   };
 }
 
+/** "Corte + Barba", ou o titulo do atendimento sem servico cadastrado. */
+function serviceNames(value: unknown): string | null {
+  const services = field(value, "services");
+  const names = Array.isArray(services)
+    ? services.map((service) => field(service, "name")).filter(Boolean)
+    : [];
+  if (names.length > 0) return names.join(" + ");
+  const title = field(value, "title");
+  return typeof title === "string" ? title : null;
+}
+
 function changesFor(event: AppointmentActivityEvent): ActivityChange[] {
   switch (event.type) {
     case "RESCHEDULED":
@@ -142,6 +154,14 @@ function changesFor(event: AppointmentActivityEvent): ActivityChange[] {
         },
       ];
     }
+    case "SERVICES_CHANGED":
+      return [
+        {
+          field: "services",
+          before: serviceNames(event.before),
+          after: serviceNames(event.after),
+        },
+      ];
     case "FINAL_VALUE_SET": {
       const before = field(event.before, "finalValue");
       const after = field(event.after, "finalValue");

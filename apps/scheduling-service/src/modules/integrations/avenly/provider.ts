@@ -10,7 +10,10 @@ import { actorFromSource } from "../../activity/activity-log.js";
 import { customerActivity } from "../../activity/entity-activity.js";
 import { recordAppointmentEvent } from "../../appointments/appointment-event-service.js";
 import { toSnapshot } from "../../appointments/appointment-lifecycle-service.js";
-import { AvenlyAvailability } from "../../availability/avenly-availability.js";
+import {
+  type AvailabilityGrant,
+  AvenlyAvailability,
+} from "../../availability/avenly-availability.js";
 import {
   type AvailableSlot,
   type CalendarAppointment,
@@ -23,6 +26,7 @@ import {
   computeAgreementTotal,
   type CreateCalendarAppointmentInput,
   type CreateCalendarHoldInput,
+  type EditCalendarAppointmentInput,
   type GetAvailabilityInput,
   type ListAppointmentsInput,
   type OverlapOverrideInput,
@@ -59,6 +63,12 @@ export const appointmentInclude = {
   customer: true,
   items: true,
 } satisfies Prisma.AppointmentInclude;
+
+/**
+ * A presenca foi confirmada para o horario antigo: mudou a hora, a cliente
+ * precisa confirmar de novo (D-236).
+ */
+const PRESENCE_RESET = { presenceConfirmedAt: null } as const;
 
 export type AppointmentRecord = Prisma.AppointmentGetPayload<{
   include: typeof appointmentInclude;
@@ -124,6 +134,8 @@ export class AvenlyCalendarProvider implements CalendarProvider {
     private readonly tenantId: string,
     private readonly userId: string,
     private readonly timeZone: string,
+    /** Horario liberado para este caso (D-237); so quem apresenta o id o ve. */
+    private readonly grant: AvailabilityGrant | null = null,
   ) {}
 
   async listServices(): Promise<CalendarServiceDefinition[]> {
@@ -201,6 +213,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       this.prisma,
       this.tenantId,
       this.timeZone,
+      this.grant,
     ).getAvailableSlots(input);
   }
 
@@ -231,12 +244,19 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             input.serviceDurations,
             input.source ?? "AI",
           );
-      const durationMinutes = manual?.durationMinutes ?? totalDuration(services);
+      const durationMinutes =
+        manual?.durationMinutes ?? totalDuration(services);
       // Buffer externo do conjunto proposto (Goal009): o maior antes/depois
       // entre os servicos — buffers intermediarios de multi-servico nunca
       // sao somados. Manual sem servico ocupa sem buffer.
-      const bufferBeforeMinutes = maxServiceBuffer(services, "bufferBeforeMinutes");
-      const bufferAfterMinutes = maxServiceBuffer(services, "bufferAfterMinutes");
+      const bufferBeforeMinutes = maxServiceBuffer(
+        services,
+        "bufferBeforeMinutes",
+      );
+      const bufferAfterMinutes = maxServiceBuffer(
+        services,
+        "bufferAfterMinutes",
+      );
       // O hold e validado **antes** de a disponibilidade ser consultada: se
       // ele nao serve mais, a confirmacao nao acontece, e o que a chamada
       // recebe e a expiracao junto com o estado revalidado do horario.
@@ -257,6 +277,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             transaction,
             this.tenantId,
             this.timeZone,
+            this.grant,
           ).assertAvailable({
             date: input.date,
             startTime: input.startTime,
@@ -433,6 +454,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             transaction,
             this.tenantId,
             this.timeZone,
+            this.grant,
           ).assertAvailable({
             date: input.date,
             startTime: input.startTime,
@@ -448,6 +470,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       // no mesmo `update`, e nao sobe se a remarcacao cair no horario em que o
       // atendimento ja estava.
       const notifiable = { startAt: slot.startAt, endAt: slot.endAt };
+      const moved = slot.startAt.getTime() !== persisted.startAt.getTime();
       const updated = await transaction.appointment.update({
         where: {
           tenantId_id: {
@@ -457,6 +480,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         },
         data: {
           ...notifiable,
+          ...(moved ? PRESENCE_RESET : {}),
           ...appointmentVersionWrite(
             notifiableAppointmentFields(persisted),
             notifiable,
@@ -657,6 +681,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
                 transaction,
                 this.tenantId,
                 this.timeZone,
+                this.grant,
               ).assertAvailable({
                 date: local.date,
                 startTime: local.time,
@@ -710,6 +735,239 @@ export class AvenlyCalendarProvider implements CalendarProvider {
     });
   }
 
+  /**
+   * Edicao de um atendimento ja marcado (D-236): o pedido descreve como ele
+   * deve ficar — servicos, duracoes, dia e hora —, e tudo entra num commit so.
+   *
+   * Servico que ja estava mantem o preco combinado e, sem duracao no pedido, a
+   * duracao; so o que entra vem do catalogo. Mudar de hora, crescer ou ganhar
+   * intervalo maior passa pela mesma validacao da remarcacao, com o encaixe
+   * humano como saida; o resto cabe no tempo que ele ja ocupava.
+   *
+   * O cliente so precisa saber de dia, hora e servicos: so eles sobem a versao
+   * notificavel, refazem lembretes e, quando pedido, geram o aviso.
+   */
+  async editAppointment(
+    input: EditCalendarAppointmentInput,
+    commit?: CalendarMutationCommit<CalendarAppointment>,
+  ): Promise<CalendarAppointment> {
+    if ((input.source ?? "AI") !== "USER") {
+      throw new AppError(
+        "APPOINTMENT_EDIT_NOT_ALLOWED",
+        "Only a human (source USER) can edit an appointment.",
+        403,
+      );
+    }
+    const overrideReason = resolveOverlapOverride(input);
+    const serviceIds = input.services.map((service) => service.serviceId);
+    if (new Set(serviceIds).size !== serviceIds.length) {
+      throw new AppError(
+        "SERVICE_DUPLICATED",
+        "A service was given more than once.",
+        400,
+      );
+    }
+    const manual = resolveManualAppointment({
+      ...input,
+      serviceIds,
+    });
+    const current = await this.requireAppointment(input.appointmentId);
+    const currentDate = this.localDate(current.startAt);
+
+    return runCalendarWrite(this.prisma, async (transaction) => {
+      await lockCalendarDays(transaction, this.tenantId, [
+        currentDate,
+        input.date,
+      ]);
+      const persisted = await transaction.appointment.findUnique({
+        where: {
+          tenantId_id: { tenantId: this.tenantId, id: input.appointmentId },
+        },
+        include: appointmentInclude,
+      });
+      if (!persisted) appointmentNotFound();
+      assertCanEdit(persisted);
+      const persistedDate = this.localDate(persisted.startAt);
+      if (persistedDate !== currentDate) {
+        await lockCalendarDays(transaction, this.tenantId, [persistedDate]);
+      }
+
+      const existing = new Map(
+        persisted.items.map((item) => [item.serviceId, item]),
+      );
+      const addedIds = serviceIds.filter((id) => !existing.has(id));
+      const added = new Map(
+        (addedIds.length === 0
+          ? []
+          : await new AvenlyServiceService(
+              transaction,
+              this.tenantId,
+            ).requireActive(addedIds)
+        ).map((service) => [service.id, service]),
+      );
+      const removed = persisted.items.filter(
+        (item) => !serviceIds.includes(item.serviceId),
+      );
+      const servicesChanged = addedIds.length > 0 || removed.length > 0;
+      const durations = new Map(
+        input.services.map(({ durationMinutes, serviceId }) => {
+          const minutes =
+            durationMinutes ??
+            existing.get(serviceId)?.durationMinutesSnapshot ??
+            added.get(serviceId)?.durationMinutes;
+          if (minutes === undefined || minutes === null) {
+            throw new AppError(
+              "INVALID_SERVICE_DURATION",
+              "A service of the appointment has no known duration.",
+              400,
+              { serviceId },
+            );
+          }
+          assertServiceDuration(minutes);
+          return [serviceId, minutes] as const;
+        }),
+      );
+      const durationMinutes =
+        manual?.durationMinutes ??
+        [...durations.values()].reduce((total, value) => total + value, 0);
+
+      // O intervalo so e recalculado quando o conjunto muda; senao vale o da
+      // confirmacao, como na remarcacao.
+      let bufferBeforeMinutes = persisted.bufferBeforeMinutesSnapshot;
+      let bufferAfterMinutes = persisted.bufferAfterMinutesSnapshot;
+      if (servicesChanged) {
+        const catalog = await transaction.service.findMany({
+          where: { tenantId: this.tenantId, id: { in: serviceIds } },
+        });
+        bufferBeforeMinutes = maxServiceBuffer(catalog, "bufferBeforeMinutes");
+        bufferAfterMinutes = maxServiceBuffer(catalog, "bufferAfterMinutes");
+      }
+
+      const before = this.toAppointment(persisted);
+      const moves =
+        input.date !== before.date || input.startTime !== before.startTime;
+      const grows =
+        durationMinutes > before.durationMinutes ||
+        bufferBeforeMinutes > persisted.bufferBeforeMinutesSnapshot ||
+        bufferAfterMinutes > persisted.bufferAfterMinutesSnapshot;
+      const slot =
+        overrideReason || (!moves && !grows)
+          ? moves
+            ? this.forcedSlot(input.date, input.startTime, durationMinutes)
+            : {
+                startAt: persisted.startAt,
+                endAt: addMinutes(persisted.startAt, durationMinutes),
+              }
+          : await new AvenlyAvailability(
+              transaction,
+              this.tenantId,
+              this.timeZone,
+              this.grant,
+            ).assertAvailable({
+              date: input.date,
+              startTime: input.startTime,
+              durationMinutes,
+              bufferBeforeMinutes,
+              bufferAfterMinutes,
+              excludeAppointmentId: persisted.id,
+              ownerBooking: true,
+            });
+
+      for (const service of input.services) {
+        const minutes = durations.get(service.serviceId) as number;
+        const item = existing.get(service.serviceId);
+        const catalog = added.get(service.serviceId);
+        if (item && item.durationMinutesSnapshot !== minutes) {
+          await transaction.appointmentItem.updateMany({
+            where: { tenantId: this.tenantId, id: item.id },
+            data: { durationMinutesSnapshot: minutes },
+          });
+        }
+        if (catalog) {
+          await transaction.appointmentItem.create({
+            data: {
+              tenantId: this.tenantId,
+              appointmentId: persisted.id,
+              serviceId: catalog.id,
+              serviceNameSnapshot: catalog.name,
+              durationMinutesSnapshot: minutes,
+              defaultDurationMinutesSnapshot: catalog.durationMinutes,
+              priceTypeSnapshot: catalog.priceType,
+              priceSnapshot: catalog.price,
+            },
+          });
+        }
+      }
+      if (removed.length > 0) {
+        await transaction.appointmentItem.deleteMany({
+          where: {
+            tenantId: this.tenantId,
+            id: { in: removed.map((item) => item.id) },
+          },
+        });
+      }
+      const updated = await transaction.appointment.update({
+        where: {
+          tenantId_id: { tenantId: this.tenantId, id: persisted.id },
+        },
+        data: {
+          startAt: slot.startAt,
+          endAt: slot.endAt,
+          title: manual ? manual.title : persisted.title,
+          bufferBeforeMinutesSnapshot: bufferBeforeMinutes,
+          bufferAfterMinutesSnapshot: bufferAfterMinutes,
+          ...(moves ? PRESENCE_RESET : {}),
+          ...appointmentVersionWrite(notifiableAppointmentFields(persisted), {
+            startAt: slot.startAt,
+            serviceIds,
+          }),
+        },
+        include: appointmentInclude,
+      });
+      const after = this.toAppointment(updated);
+      const event = { source: "USER" as const, actor: this.userId };
+      if (moves) {
+        await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
+          ...event,
+          type: "RESCHEDULED",
+          reason: overrideReason,
+          before: intervalOf(before),
+          after: { ...intervalOf(after), holdId: null },
+        });
+      }
+      if (servicesChanged || before.title !== after.title) {
+        await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
+          ...event,
+          type: "SERVICES_CHANGED",
+          before: { ...durationOf(before), title: before.title },
+          after: { ...durationOf(after), title: after.title },
+        });
+      } else if (before.durationMinutes !== after.durationMinutes) {
+        await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
+          ...event,
+          type: "DURATION_CHANGED",
+          before: durationOf(before),
+          after: durationOf(after),
+        });
+      }
+      if (overrideReason) {
+        await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
+          ...event,
+          type: "OVERLAP_OVERRIDE",
+          reason: overrideReason,
+        });
+      }
+      await recomputeAppointmentIntentsWithin(transaction, {
+        tenantId: this.tenantId,
+        appointment: updated,
+        now: await databaseNow(transaction),
+        previousVersion: persisted.notifiableVersion,
+        notifyCustomer: input.notifyCustomer === true,
+      });
+      return this.commitAppointment(transaction, updated, commit);
+    });
+  }
+
   async createHold(
     input: CreateCalendarHoldInput,
     commit?: CalendarMutationCommit<CalendarHold>,
@@ -734,6 +992,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       this.prisma,
       this.tenantId,
       this.timeZone,
+      this.grant,
     );
   }
 
@@ -802,6 +1061,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         transaction,
         this.tenantId,
         this.timeZone,
+        this.grant,
       ).assertAvailable({
         ...input,
         ownerBooking: input.source === "USER",
@@ -923,7 +1183,12 @@ export class AvenlyCalendarProvider implements CalendarProvider {
     // mesmo commit (D-176).
     const actor = actorFromSource(input.source ?? "AI", this.userId);
     if (actor) {
-      await customerActivity.created(transaction, this.tenantId, actor, created);
+      await customerActivity.created(
+        transaction,
+        this.tenantId,
+        actor,
+        created,
+      );
     }
     return created.id;
   }
@@ -995,7 +1260,10 @@ function resolveOverlapOverride(
  * (`NONE`) — nada de preco fabricado.
  */
 function resolveManualAppointment(
-  input: CreateCalendarAppointmentInput,
+  input: Pick<
+    CreateCalendarAppointmentInput,
+    "durationMinutes" | "serviceIds" | "source" | "title"
+  >,
 ): { title: string; durationMinutes: number } | null {
   if (input.serviceIds.length > 0) return null;
   if ((input.source ?? "AI") !== "USER") {
@@ -1028,6 +1296,16 @@ function resolveManualAppointment(
  * erro proprio ja estabelecido, e concluido ou falta sao estados finais do
  * ciclo — corrigir um desses e' o caminho do ciclo de vida, nao remarcacao.
  */
+function assertCanEdit(appointment: AppointmentRecord): void {
+  if (appointment.status === "CONFIRMED") return;
+  throw new AppError(
+    "APPOINTMENT_EDIT_INVALID",
+    `Appointment with status ${appointment.status} cannot be edited.`,
+    409,
+    { status: appointment.status },
+  );
+}
+
 function assertCanReschedule(appointment: AppointmentRecord): void {
   if (appointment.status === "CANCELLED") {
     throw new AppError(

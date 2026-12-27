@@ -346,7 +346,7 @@ describe("Ações de um bloqueio que já existe", () => {
       <OccurrenceActions block={block({ seriesId: null })} timezone={TZ} />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Remover esta ocorrência" }),
+      screen.getByRole("button", { name: "Remover bloqueio" }),
     );
     expect(
       screen.getByText(/Quinta, 28 de janeiro, das 18:00 às 18:30/),
@@ -355,7 +355,7 @@ describe("Ações de um bloqueio que já existe", () => {
 
     expect(calendar.removeBlockOccurrence).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("button", { name: "Mover esta ocorrência" }),
+      screen.getByRole("button", { name: "Editar bloqueio" }),
     ).toBeVisible();
   });
 
@@ -369,10 +369,10 @@ describe("Ações de um bloqueio que já existe", () => {
     const user = userEvent.setup();
     render(<OccurrenceActions block={block()} timezone={TZ} />);
     await user.click(
-      screen.getByRole("button", { name: "Mover esta ocorrência" }),
+      screen.getByRole("button", { name: "Editar esta ocorrência" }),
     );
     await user.click(
-      screen.getByRole("button", { name: "Confirmar novo horário" }),
+      screen.getByRole("button", { name: "Salvar" }),
     );
 
     const conflict = await screen.findByRole("alert");

@@ -91,7 +91,8 @@ export class ReminderService {
     if (!settings) {
       return {
         configured: false,
-        confirmationEnabled: false,
+        // Ligada desde D-238: o lembrete pergunta se a cliente confirma.
+        confirmationEnabled: true,
         pricePolicy: "NEVER",
         messageExample: null,
         rules: [
@@ -130,7 +131,7 @@ export class ReminderService {
   ): Promise<ReminderConfig> {
     const rules = normalizeRules(input.rules);
     const pricePolicy = normalizePricePolicy(input.pricePolicy);
-    const confirmationEnabled = input.confirmationEnabled ?? false;
+    const confirmationEnabled = input.confirmationEnabled ?? true;
     const messageExample = normalizeMessageExample(input.messageExample);
     let next: ReminderConfig = {
       configured: true,

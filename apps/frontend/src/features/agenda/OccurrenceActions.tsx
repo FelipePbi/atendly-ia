@@ -69,6 +69,15 @@ export function OccurrenceActions({
   const [moveDate, setMoveDate] = useState(startParts.date);
   const [moveStart, setMoveStart] = useState(startParts.time);
   const [moveEnd, setMoveEnd] = useState(endParts.time);
+  const [editTitle, setEditTitle] = useState(block.title ?? "");
+  const [editReason, setEditReason] = useState(block.reason ?? "");
+  const [editPersonal, setEditPersonal] = useState(block.kind === "PERSONAL");
+  // Sem série, "esta ocorrência" não quer dizer nada: é o próprio bloqueio.
+  const target = block.seriesId
+    ? "esta ocorrência"
+    : block.kind === "PERSONAL"
+      ? "compromisso"
+      : "bloqueio";
 
   const [seriesTitle, setSeriesTitle] = useState(block.title ?? "");
   const [seriesStart, setSeriesStart] = useState(startParts.time);
@@ -110,7 +119,13 @@ export function OccurrenceActions({
     try {
       const moved = await getProductServices().calendar.moveBlockOccurrence(
         block.id,
-        { endAt, startAt },
+        {
+          endAt,
+          kind: editPersonal ? "PERSONAL" : "BLOCK",
+          reason: editReason.trim() || null,
+          startAt,
+          title: editTitle.trim() || null,
+        },
       );
       setMoving(false);
       onChanged?.(moved);
@@ -130,7 +145,7 @@ export function OccurrenceActions({
         return;
       }
       setError(
-        blockRefusalText(caught, "Não foi possível mover esta ocorrência."),
+        blockRefusalText(caught, "Não foi possível salvar as mudanças."),
       );
     } finally {
       setBusy(false);
@@ -290,7 +305,12 @@ export function OccurrenceActions({
         aria-labelledby="occurrence-scope-title"
         className="agenda-detail-section"
       >
-        <h3 id="occurrence-scope-title">Esta ocorrência</h3>
+        <h3
+          className={block.seriesId ? undefined : "sr-only"}
+          id="occurrence-scope-title"
+        >
+          {block.seriesId ? "Esta ocorrência" : "Ações"}
+        </h3>
         {block.seriesId && (
           <p className="muted">
             Afeta só {formatDate(startParts.date)}; a série continua como está.
@@ -320,11 +340,45 @@ export function OccurrenceActions({
                   value={moveEnd}
                 />
               </label>
+              <label className="field is-wide">
+                <span>Título (opcional)</span>
+                <input
+                  className="input"
+                  maxLength={200}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  placeholder={editPersonal ? "Ex.: Dentista" : "Ex.: Almoço"}
+                  value={editTitle}
+                />
+              </label>
+              <label className="field is-wide">
+                <span>Motivo (opcional)</span>
+                <input
+                  className="input"
+                  maxLength={500}
+                  onChange={(event) => setEditReason(event.target.value)}
+                  value={editReason}
+                />
+              </label>
+              <div className="block-flow-switch is-wide">
+                <span id="occurrence-personal-label">
+                  É um compromisso pessoal
+                </span>
+                <button
+                  aria-checked={editPersonal}
+                  aria-labelledby="occurrence-personal-label"
+                  className="agenda-days-switch"
+                  onClick={() => setEditPersonal((value) => !value)}
+                  role="switch"
+                  type="button"
+                >
+                  <span aria-hidden="true" className="agenda-days-knob" />
+                </button>
+              </div>
             </div>
             {moveConflict && (
               <BlockConflict
                 entries={moveConflict.entries}
-                hint="Escolha outro horário, ou remarque o atendimento antes de mover."
+                hint="Escolha outro horário, ou remarque o atendimento antes de salvar."
                 title="Já tem atendimento neste horário"
               />
             )}
@@ -342,7 +396,7 @@ export function OccurrenceActions({
                 onClick={() => void moveOccurrence()}
                 type="button"
               >
-                Confirmar novo horário
+                Salvar
               </Button>
             </div>
           </>
@@ -354,7 +408,7 @@ export function OccurrenceActions({
               type="button"
               variant="secondary"
             >
-              Mover esta ocorrência
+              Editar {target}
             </Button>
             <Button
               disabled={busy}
@@ -362,7 +416,7 @@ export function OccurrenceActions({
               type="button"
               variant="danger"
             >
-              Remover esta ocorrência
+              Remover {target}
             </Button>
           </div>
         )}

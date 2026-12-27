@@ -15,6 +15,7 @@ import {
   addDays,
   instantFromZonedDateTime,
   minutesFromTime,
+  todayInTimeZone,
 } from "../../lib/dates.js";
 import {
   type DiagnosticLogger,
@@ -29,6 +30,7 @@ import {
 import {
   askedService,
   asksForDiscount,
+  asksForException,
   asksToCancel,
   asksToReschedule,
   confirmsWithChange,
@@ -106,6 +108,8 @@ export interface ToolExecutionContext {
   aiRunId: string;
   toolCallId: string;
   idempotencyKey: string;
+  /** Horario que a profissional liberou para esta cliente (D-237). */
+  bookingGrantId?: string | null;
 }
 
 export type ToolBindingContext = Omit<
@@ -467,6 +471,51 @@ const handoffSchema = z
         "personal_contact | supplier_or_partner | spam | human_requested | complaint_or_sensitive | discount | low_confidence | manual_handoff",
       ),
     summary: z.string().optional(),
+  })
+  .strict();
+const OWNER_QUESTION_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+const OWNER_QUESTION_TIME = /^([01]\d|2[0-3]):[0-5]\d$/u;
+const BOOKING_QUESTION_TOPICS: ReadonlySet<string> = new Set([
+  "HOLIDAY",
+  "OUTSIDE_HOURS",
+]);
+const askOwnerSchema = z
+  .object({
+    topic: z.enum(["OUTSIDE_HOURS", "HOLIDAY", "PAYMENT", "OTHER"]),
+    question: z
+      .string()
+      .trim()
+      .min(8)
+      .max(300)
+      .describe(
+        "Pergunta de sim ou nao para a profissional, em uma frase, sem o nome da cliente. Ex.: Atende depois do horário no dia 10/01, às 20h, para manicure?",
+      ),
+    date: z
+      .string()
+      .regex(OWNER_QUESTION_DATE)
+      .optional()
+      .describe("Dia pedido, YYYY-MM-DD, quando a cliente disse."),
+    time: z
+      .string()
+      .regex(OWNER_QUESTION_TIME)
+      .optional()
+      .describe("Hora pedida, HH:MM, quando a cliente disse."),
+    replyIfYes: z
+      .string()
+      .trim()
+      .min(5)
+      .max(400)
+      .describe(
+        "O que a cliente recebe se ela disser sim, no estilo da conversa. Com dia e hora, termine perguntando se pode marcar. Ex.: Consigo te atender no dia 10/01 às 20h, sim! Posso marcar?",
+      ),
+    replyIfNo: z
+      .string()
+      .trim()
+      .min(5)
+      .max(400)
+      .describe(
+        "O que a cliente recebe se ela disser nao, gentil e com uma alternativa. Ex.: Depois das 18h não consigo. Quer ver outro horário?",
+      ),
   })
   .strict();
 const customerContextSchema = z
@@ -890,6 +939,15 @@ export class AssistantToolRegistry {
           description:
             "Registra a resposta da cliente a um convite de retorno enviado nesta conversa. answer=DECLINED quando ela recusa (nao quero, agora nao, parei de fazer): ela fica 90 dias sem convite. answer=STOPPED quando ela pede para nao receber mais mensagens (pare, nao me mande mais): nao recebe mais convites ate a profissional liberar. Nunca use para quem quer marcar ou so pediu outro horario.",
           schema: answerReturnInvitationSchema,
+        },
+      ),
+      tool(
+        (args) => this.run(context, () => this.askOwner(args, context)),
+        {
+          name: "ask_owner",
+          description:
+            "Faz uma pergunta de sim ou nao para a profissional quando a cliente pede algo fora do padrao que so ela decide: atender fora do horario, em dia fechado ou feriado, fiado, pagar depois, outra excecao. A conversa continua com voce, e a resposta dela chega sozinha para a cliente. Nao use para horario ocupado, desconto, reclamacao, nem para o que as informacoes do negocio ja respondem.",
+          schema: askOwnerSchema,
         },
       ),
       tool(
@@ -3316,11 +3374,141 @@ export class AssistantToolRegistry {
     return { appointment: this.presentAppointment(appointment) };
   }
 
+  /**
+   * Pergunta a profissional (D-237). Uma por assunto: enquanto ela nao
+   * responde, repetir so incomodaria.
+   */
+  private async askOwner(
+    args: z.infer<typeof askOwnerSchema>,
+    context: ToolExecutionContext,
+  ) {
+    const today = todayInTimeZone(context.businessContext.timezone);
+    if (args.date && args.date < today) {
+      return {
+        ok: false as const,
+        code: "DATE_IN_THE_PAST",
+        error: "Esse dia ja passou. Confira com a cliente qual e o dia.",
+      };
+    }
+    if (args.topic === "OUTSIDE_HOURS" && args.date && args.time) {
+      const hours = await this.scheduling
+        .getWeeklyHours?.(schedulingContext(context))
+        .catch(() => null);
+      const inside = hours?.some(
+        (range) =>
+          range.dayOfWeek === weekdayIndexOf(args.date as string) &&
+          (args.time as string) >= range.startTime &&
+          (args.time as string) < range.endTime,
+      );
+      if (inside) {
+        return {
+          ok: false as const,
+          code: "INSIDE_BUSINESS_HOURS",
+          error:
+            "Essa hora esta dentro do horario de atendimento: nao e excecao. Consulte get_availability; se estiver ocupada, diga isso e ofereca as mais proximas.",
+        };
+      }
+    }
+    // Domingo sem hora virava "no domingo, às 9h?": a hora é da cliente, ou
+    // de um horário já falado na conversa.
+    if (args.time && !(await this.timeWasSaid(args.time, context))) {
+      return {
+        ok: false as const,
+        code: "TIME_NOT_SAID",
+        error:
+          "Ninguem falou essa hora nesta conversa. Pergunte de novo a profissional sem hora nenhuma, nem no campo time, nem nos textos.",
+      };
+    }
+    // Dia fechado e fora do horário são o mesmo pedido; o resto, um por assunto.
+    const sameRequest = BOOKING_QUESTION_TOPICS.has(args.topic)
+      ? [...BOOKING_QUESTION_TOPICS]
+      : [args.topic];
+    const pending = await this.prisma.ownerQuestion.findFirst({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+        status: "PENDING",
+        topic: { in: sameRequest },
+        createdAt: { gte: new Date(Date.now() - 3 * 86_400_000) },
+      },
+      select: { id: true, requestedDate: true, requestedTime: true },
+    });
+    const guidance =
+      "Diga em uma frase curta que vai confirmar e ja fala com ela. Nao prometa nem negue. Continue atendendo o resto.";
+    if (pending) {
+      // Mudou de dia ou de hora antes da resposta: vale o último pedido.
+      if (
+        (args.date && args.date !== pending.requestedDate) ||
+        (args.time && args.time !== pending.requestedTime)
+      ) {
+        await this.prisma.ownerQuestion.updateMany({
+          where: {
+            tenantId: context.tenantId,
+            id: pending.id,
+            status: "PENDING",
+          },
+          data: {
+            topic: args.topic,
+            question: args.question,
+            requestedDate: args.date ?? null,
+            requestedTime: args.time ?? null,
+            replyYes: args.replyIfYes,
+            replyNo: args.replyIfNo,
+          },
+        });
+      }
+      return { asked: true, alreadyAsked: true, guidance };
+    }
+    await this.prisma.ownerQuestion.create({
+      data: {
+        tenantId: context.tenantId,
+        channelId: context.channelId,
+        conversationId: context.conversationId,
+        topic: args.topic,
+        question: args.question,
+        requestedDate: args.date ?? null,
+        requestedTime: args.time ?? null,
+        replyYes: args.replyIfYes,
+        replyNo: args.replyIfNo,
+      },
+    });
+    return { asked: true, alreadyAsked: false, guidance };
+  }
+
+  /** "20h", "às 20:30", "8 da noite" ou "21": a hora está em alguma mensagem. */
+  private async timeWasSaid(
+    time: string,
+    context: ToolExecutionContext,
+  ): Promise<boolean> {
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+      },
+      orderBy: { createdAt: "desc" },
+      select: { body: true },
+      take: 12,
+    });
+    const hour = Number(time.slice(0, 2));
+    const said = new Set([hour, hour > 12 ? hour - 12 : hour]);
+    const text = [...recent.map((m) => m.body)].join(
+      " ",
+    );
+    return [
+      // Data ("17/01") e valor ("R$ 20") não são hora.
+      ...text.replace(/\d+\/\d+|R\$ ?\d+/gu, " ").matchAll(/\d{1,2}/gu),
+    ].some((match) => said.has(Number(match[0])));
+  }
+
   private async createHandoff(
     args: z.infer<typeof handoffSchema>,
     context: ToolExecutionContext,
   ) {
-    const silenced = await this.silencesCustomer(args.reason, context);
+    const silenced = await this.silencesCustomer(
+      args.reason,
+      context,
+      args.summary,
+    );
     if (silenced) return silenced;
     const existing = await this.prisma.handoff.findFirst({
       where: {
@@ -3398,6 +3586,7 @@ export class AssistantToolRegistry {
   private async silencesCustomer(
     reason: string,
     context: ToolExecutionContext,
+    summary = "",
   ) {
     if (reason === "complaint_or_sensitive") return null;
     const reply = await this.latestInboundText(context);
@@ -3408,6 +3597,30 @@ export class AssistantToolRegistry {
       (asksForDiscount(reply) || factTopic(reply) === null)
     ) {
       return null;
+    }
+    // "Só tenho domingo livre" parava a conversa inteira por um sim ou não
+    // (D-237, 2026-12-27).
+    if (
+      /^(manual_handoff|low_confidence|human_requested)$/u.test(reason) &&
+      asksForException(`${reply} ${summary}`) &&
+      !mentionsPerson(reply) &&
+      // Insistiu no mesmo turno: vale o pedido.
+      !(await this.prisma.aiToolCall?.findFirst({
+        where: {
+          tenantId: context.tenantId,
+          aiRunId: context.aiRunId,
+          name: "request_human_handoff",
+          status: "FAILED",
+        },
+        select: { id: true },
+      }))
+    ) {
+      return {
+        ok: false as const,
+        code: "ASK_OWNER_INSTEAD",
+        error:
+          "Isso se resolve com um sim ou nao da profissional, sem parar a conversa. Chame ask_owner agora, com a pergunta e as duas respostas, e diga a cliente que vai confirmar e ja fala com ela.",
+      };
     }
     // "obrigada, até sexta!" chamava a profissional (2026-12-27).
     if (
@@ -4055,6 +4268,7 @@ function schedulingContext(
     tenantId: context.tenantId,
     userId: context.userId,
     requestId: context.requestId,
+    bookingGrantId: context.bookingGrantId ?? null,
   };
 }
 

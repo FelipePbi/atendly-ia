@@ -33,6 +33,7 @@ export function ProductAgendaScreen({
   blockStart,
   customerId,
   initialDate,
+  initialTime,
   repeat = false,
   returnTo,
   scenario = "list",
@@ -47,6 +48,8 @@ export function ProductAgendaScreen({
    * Agenda, o `?dia=` em que ela abre (volta do detalhe, D-167).
    */
   initialDate?: string;
+  /** Hora tocada num espaço vazio da Agenda, para um agendamento novo (D-236). */
+  initialTime?: string;
   /** "Repetir este atendimento" já ligado no agendamento novo (D-171). */
   repeat?: boolean;
   /** `?voltar=` do detalhe, de Remarcar e de Cancelar: para onde o "voltar" leva (D-167). */
@@ -60,6 +63,7 @@ export function ProductAgendaScreen({
         customerId={customerId}
         initialDate={initialDate}
         initialRepeat={repeat}
+        initialTime={initialTime}
         returnTo={returnTo}
       />
     );

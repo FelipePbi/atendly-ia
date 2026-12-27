@@ -1019,8 +1019,22 @@ button.week-bar:focus-visible,
   background: transparent;
   cursor: pointer;
 }
-.week-map-slot:hover {
-  background: color-mix(in srgb, var(--at-color-primary) 6%, transparent);
+/* Um quarto de hora por vez (D-236): a faixa sob o mouse é a que vai abrir. */
+.week-map-slot::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--quarter, 0) * 25%);
+  right: 2px;
+  left: 2px;
+  height: 25%;
+  border-radius: 4px;
+  opacity: 0;
+  background: color-mix(in srgb, var(--at-color-primary) 16%, transparent);
+}
+@media (hover: hover) {
+  .week-map-slot:hover::before {
+    opacity: 1;
+  }
 }
 .week-map-slot:focus-visible {
   outline-offset: -2px;
@@ -1732,6 +1746,46 @@ button.week-bar:focus-visible,
 .agenda-day-row.is-readonly,
 .agenda-day-row.is-buffer {
   cursor: default;
+}
+/* Espaço livre do dia (D-236): convite discreto, nunca parecido com um
+   atendimento. */
+.agenda-day-row.is-free {
+  align-items: center;
+}
+.agenda-day-row.is-free .agenda-day-time {
+  color: var(--at-color-ink-muted);
+  font-weight: 500;
+}
+.agenda-day-free {
+  min-height: 40px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px dashed var(--at-color-border-strong);
+  border-radius: 12px;
+  color: var(--at-color-ink-soft);
+  font-size: 13px;
+  transition:
+    background-color var(--at-duration-fast) var(--at-ease-standard),
+    border-color var(--at-duration-fast) var(--at-ease-standard);
+}
+.agenda-day-free strong {
+  font-weight: 600;
+}
+.agenda-day-free-action {
+  color: var(--at-color-primary-ink);
+  font-weight: 600;
+}
+.agenda-day-row.is-free:hover .agenda-day-free {
+  border-color: var(--at-color-primary);
+  background: var(--at-color-surface);
+}
+.agenda-new-sheet-slot {
+  margin: -4px 0 12px;
+  color: var(--at-color-ink-muted);
+  font-size: 14px;
 }
 .agenda-day-time {
   font-size: 15px;
@@ -4156,10 +4210,13 @@ button.agenda-new-hint:focus-visible {
   gap: 8px;
   border: 1px solid var(--at-color-border-strong);
   border-radius: 14px;
+  background: transparent;
   color: var(--at-color-ink);
+  font-family: inherit;
   font-size: 15px;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
   transition:
     background-color 0.16s cubic-bezier(0.2, 0.7, 0.2, 1),
     border-color 0.16s cubic-bezier(0.2, 0.7, 0.2, 1),
@@ -5301,6 +5358,60 @@ button.agenda-new-hint:focus-visible {
 .agenda-duration-open {
   align-self: flex-start;
 }
+/* Editar o atendimento (D-236). */
+.agenda-edit-when {
+  display: grid;
+  /* A data inteira cabe também no celular. */
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.agenda-edit-services {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 12px;
+}
+.agenda-edit-service {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agenda-edit-service > :first-child {
+  flex: 1;
+}
+.agenda-edit-remove {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--at-color-ink-muted);
+  background: transparent;
+}
+.agenda-edit-remove:hover {
+  color: var(--at-color-ink);
+  background: var(--at-color-surface-active);
+}
+.agenda-edit-remove .icon {
+  width: 18px;
+  height: 18px;
+}
+.agenda-edit-notify {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.agenda-edit-notify input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--at-color-primary);
+}
 .agenda-duration-list {
   display: grid;
   gap: 12px;
@@ -5481,4 +5592,19 @@ button.agenda-new-hint:focus-visible {
 .agenda-appt-adjust {
   margin-top: 4px;
   align-self: flex-start;
+}
+
+/* A cliente respondeu ao lembrete (D-238). */
+.agenda-appt-presence {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--at-color-success-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.agenda-appt-presence svg {
+  width: 14px;
+  height: 14px;
 }

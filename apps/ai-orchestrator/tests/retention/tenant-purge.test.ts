@@ -58,6 +58,7 @@ const ACCESSOR = {
   AiTenantConfig: "aiTenantConfig",
   ActivityLog: "activityLog",
   ReturnInvitation: "returnInvitation",
+  OwnerQuestion: "ownerQuestion",
 } as const satisfies Record<(typeof TENANT_PURGE_TABLES)[number], string>;
 
 describe.skipIf(!databaseUrl)("tenant purge against PostgreSQL", () => {
@@ -282,6 +283,17 @@ describe.skipIf(!databaseUrl)("tenant purge against PostgreSQL", () => {
         customerId: `customer-${tenantId}`,
         kind: "RENEWAL",
         sentAt: new Date(),
+      },
+    });
+    await prisma.ownerQuestion.create({
+      data: {
+        tenantId,
+        channelId,
+        conversationId,
+        topic: "PAYMENT",
+        question: "Pode pagar depois?",
+        replyYes: "Pode sim!",
+        replyNo: "Dessa vez não consigo.",
       },
     });
   }

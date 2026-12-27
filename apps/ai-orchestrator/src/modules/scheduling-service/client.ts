@@ -1049,6 +1049,9 @@ export class SchedulingClient implements SchedulingGateway {
           "x-tenant-id": context.tenantId,
           "x-user-id": context.userId,
           "x-request-id": context.requestId,
+          ...(context.bookingGrantId
+            ? { "x-booking-grant": context.bookingGrantId }
+            : {}),
           ...(options.idempotencyKey
             ? { "idempotency-key": options.idempotencyKey }
             : {}),

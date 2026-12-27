@@ -367,7 +367,11 @@ class Table {
     where: Record<string, unknown>;
   }) {
     this.throwIfFailing();
-    const row = await this.findUnique(args);
+    // A linha guardada, e não a cópia com padrões que a leitura devolve: a
+    // escrita se perdia nela.
+    const row = this.rows.find((item) =>
+      matches(item, this.whereFromUnique(args.where)),
+    );
     if (!row) throw new Error(`${this.prefix} not found`);
     const data = resolveWrite(row, args.data);
     this.assertUnique({ ...row, ...data } as Row, row);

@@ -96,6 +96,7 @@ import { CustomerSummaryService } from "../memory/customer-summary-service.js";
 import { createModelProvider } from "../model/fallback-model-provider.js";
 import { classifySendFailure } from "../outbox/outbox-policy.js";
 import { OutboxStore } from "../outbox/OutboxStore.js";
+import { OwnerQuestionService } from "../owner-question/OwnerQuestionService.js";
 import {
   CONTENT_PURGE_MAX_ROWS_LIMIT,
   ContentPurgeService,
@@ -193,6 +194,23 @@ const messagesQuerySchema = z.object({
 const markReadSchema = z
   .object({ readThrough: z.string().datetime({ offset: true }).optional() })
   .default({});
+
+const ownerQuestionsQuerySchema = z.object({
+  /** Dia local do negocio: pergunta sobre dia que ja foi nao espera mais. */
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+const answerOwnerQuestionSchema = z.object({
+  answer: z.enum(["NO", "YES"]),
+  text: z.string().trim().min(1).max(1_000),
+  grant: z
+    .object({
+      id: z.string().min(1).max(128),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
+      time: z.string().regex(/^\d{2}:\d{2}$/u),
+    })
+    .optional(),
+});
 
 const awaitingHumanQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -914,6 +932,43 @@ export async function registerInternalRoutes(
       query.limit,
     );
     return internalData(request, entries.map(awaitingHumanDto));
+  });
+
+  /** Perguntas da IA que esperam a profissional (D-237). */
+  app.get("/internal/owner-questions", async (request) => {
+    const { tenantId } = trustedTenantContext(request);
+    const query = parseOrThrow(ownerQuestionsQuerySchema, request.query);
+    const open = await new OwnerQuestionService(prisma).listOpen(
+      tenantId,
+      query.today,
+      query.limit,
+    );
+    return internalData(
+      request,
+      open.map((item) => ({
+        ...item,
+        createdAt: item.createdAt.toISOString(),
+      })),
+    );
+  });
+
+  /**
+   * O Sim ou o Nao dela. A liberacao do horario vem pronta do BFF, criada na
+   * Agenda com a credencial de uma pessoa: a IA nunca libera sozinha.
+   */
+  app.post("/internal/owner-questions/:id/answer", async (request) => {
+    const { tenantId, userId } = trustedTenantContext(request);
+    const { id } = parseOrThrow(conversationParamsSchema, request.params);
+    const body = parseOrThrow(answerOwnerQuestionSchema, request.body);
+    return internalData(
+      request,
+      await new OwnerQuestionService(prisma, { logger: app.log }).answer({
+        tenantId,
+        id,
+        answeredBy: userId,
+        ...body,
+      }),
+    );
   });
 
   /**
@@ -2544,6 +2599,13 @@ export function requiredScope(request: FastifyRequest): InternalScope {
   // projecao delas, nao uma decisao de escrita.
   if (path === "/internal/handoffs/awaiting-human" && method === "GET") {
     return "conversations:read";
+  }
+  // Responder a pergunta manda mensagem para a cliente (D-237).
+  if (path === "/internal/owner-questions" && method === "GET") {
+    return "conversations:read";
+  }
+  if (/^\/internal\/owner-questions\/[^/]+\/answer$/u.test(path)) {
+    return "messages:send";
   }
   if (path.startsWith("/internal/conversations")) {
     if (method === "GET") return "conversations:read";

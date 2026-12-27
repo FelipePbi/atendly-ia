@@ -6,7 +6,7 @@ const PRODUCT_PRECEDENCE_RULE =
 
 const UNKNOWN_QUESTION_RULES = [
   "- Se a duvida for secundaria e essa informacao nao estiver disponivel, diga isso de forma simples; a falta desse dado sozinha nao exige handoff.",
-  "- Encaminhe para a profissional com request_human_handoff somente quando a lacuna for material para a decisao da cliente ou para a seguranca dela.",
+  "- Encaminhe para a profissional com request_human_handoff somente quando a lacuna for material para a seguranca da cliente. Duvida que a profissional resolve com um sim ou nao vai por ask_owner.",
 ];
 
 /**

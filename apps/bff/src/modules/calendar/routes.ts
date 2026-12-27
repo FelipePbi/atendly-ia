@@ -110,6 +110,18 @@ const durationSchema = z.object({
   services: z.array(serviceDurationSchema).min(1).max(10),
   ...overlapOverrideShape,
 });
+/** Edição do atendimento (D-236): como ele deve ficar, inteiro. */
+const editSchema = z.object({
+  services: z
+    .array(serviceDurationSchema.partial({ durationMinutes: true }))
+    .max(10),
+  title: z.string().trim().min(1).max(200).optional(),
+  durationMinutes: z.number().int().min(1).max(1_440).optional(),
+  date: dateSchema,
+  startTime: timeSchema,
+  ...notifyCustomerShape,
+  ...overlapOverrideShape,
+});
 const cancelSchema = z.object({
   // Motivo do cancelamento (Goal008): vai para o evento e para o comentário
   // do atendimento. `comments` continua aceito como o nome anterior do mesmo
@@ -162,6 +174,10 @@ const timeBlockSchema = z.object({
   title: z.string().trim().min(1).max(200).nullable().optional(),
 });
 const moveOccurrenceSchema = z.object({
+  // Editar o bloqueio, e não só movê-lo (D-236); ausente preserva.
+  reason: z.string().trim().max(500).nullable().optional(),
+  kind: timeBlockKindSchema.optional(),
+  title: z.string().trim().min(1).max(200).nullable().optional(),
   startAt: z.iso.datetime({ offset: true }),
   endAt: z.iso.datetime({ offset: true }),
 });
@@ -341,6 +357,23 @@ export async function registerV1CalendarRoutes(
           internalContext(request),
           id,
           { ...parseBody(durationSchema, request.body), source: "USER" },
+          idempotencyKey(request),
+        ),
+      );
+    },
+  );
+
+  app.post(
+    "/v1/appointments/:id/edit",
+    { preHandler: requireTenantContext },
+    async (request) => {
+      const { id } = parseParams(idSchema, request.params);
+      return dataResponse(
+        request,
+        await scheduling.editAppointment(
+          internalContext(request),
+          id,
+          { ...parseBody(editSchema, request.body), source: "USER" },
           idempotencyKey(request),
         ),
       );

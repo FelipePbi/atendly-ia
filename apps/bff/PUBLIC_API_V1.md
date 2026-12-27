@@ -13,7 +13,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | Onboarding | `GET /v1/onboarding`; `PATCH /v1/onboarding`; `POST /v1/onboarding/complete` |
 | Home | `GET /v1/dashboard`; `GET /v1/status` (Goal014) |
 | Conversas | `GET /v1/conversations`; `GET /v1/conversations/:id`; `GET /v1/conversations/:id/messages`; `GET /v1/conversations/:id/events` (Goal070); `GET /v1/conversations/ignored-contacts` (Goal139); `GET /v1/conversations/unread-summary` (D-195); `POST /v1/conversations/:id/read` (D-195); `POST /v1/conversations/:id/messages`; `POST /v1/conversations/:id/takeover`; `POST /v1/conversations/:id/release`; `POST /v1/conversations/:id/resolve`; `PUT /v1/conversations/:id/category`; `PUT /v1/conversations/:id/ignore`; `POST /v1/conversations/:id/suggestions` (Goal012) |
-| Agendamentos | `GET /v1/appointments`; `GET /v1/appointments/:id`; `POST /v1/appointments`; `POST /v1/appointments/:id/reschedule`; `POST /v1/appointments/:id/duration`; `POST /v1/appointments/:id/cancel` |
+| Agendamentos | `GET /v1/appointments`; `GET /v1/appointments/:id`; `POST /v1/appointments`; `POST /v1/appointments/:id/reschedule`; `POST /v1/appointments/:id/duration`; `POST /v1/appointments/:id/edit`; `POST /v1/appointments/:id/cancel` |
 | Ciclo de vida do atendimento | `POST /v1/appointments/:id/complete`; `POST /v1/appointments/:id/no-show`; `POST /v1/appointments/:id/final-value`; `POST /v1/appointments/:id/presence`; `GET /v1/appointments/:id/events`; `GET /v1/appointments/:id/notifications` (Goal021) |
 | Reserva temporária (hold) | `POST /v1/holds`; `GET /v1/holds`; `DELETE /v1/holds/:id` |
 | Série de atendimento (Goal009) | `POST /v1/appointments/series/preview`; `POST /v1/appointments/series/confirm` |
@@ -27,6 +27,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | Configurações | `GET /v1/settings`; `PATCH /v1/settings/business`; `PATCH /v1/settings/ai`; `PATCH /v1/settings/availability`; `GET /v1/settings/reminders`; `PATCH /v1/settings/reminders` (Goal021); `GET/PATCH /v1/settings/retention` (Goal023/WU-01); `GET/PATCH /v1/settings/agenda-view` (Goal073/WU-03); `GET/PATCH /v1/settings/appearance` (D-181); `GET/PATCH /v1/settings/ai/sandbox` (D-199) |
 | WhatsApp | `GET /v1/whatsapp`; `GET /v1/whatsapp/qr` (Goal071/WU-01); `GET /v1/whatsapp/contacts`; `POST /v1/whatsapp/connect`; `POST /v1/whatsapp/reconnect`; `DELETE /v1/whatsapp` |
 | Teste real de ativação (Goal019/WU-05) | `GET /v1/activation-test`; `POST /v1/activation-test`; `POST /v1/activation-test/restart` |
+| Pergunta da IA à profissional (D-237) | `GET /v1/owner-questions`; `POST /v1/owner-questions/:id/answer` |
 | Central de notificações (Goal022/WU-04) | `GET /v1/notifications`; `GET /v1/notifications/summary`; `POST /v1/notifications/read`; `GET/PATCH /v1/notifications/preferences` |
 | Ciclo de vida da conta (Goal025/WU-03) | `POST /v1/account/deletion`; `DELETE /v1/account/deletion` |
 | Perfil da conta (Goal067) | `PATCH /v1/account/profile` |
@@ -371,7 +372,7 @@ Toda escrita da agenda roda em transação `Serializable` com lock por dia. Abor
 
 A recusa que a IA vê quando a cliente tenta mudar o próprio atendimento fora desse prazo é `CUSTOMER_CHANGE_OUTSIDE_POLICY` (D-086), devolvida pelo Scheduling e tratada pela ferramenta de agenda da IA — **nunca** uma resposta de rota pública deste contrato: nenhuma das rotas acima devolve esse código para o cliente do BFF.
 
-O motor de disponibilidade aplica as três a **toda** oferta — nenhum slot antes da antecedência mínima nem depois da máxima, passo sempre igual à granularidade do negócio. `GET /v1/availability` não aceita mais `stepMinutes`: quem decide o passo é sempre o negócio, nunca quem chama. A confirmação (`POST /v1/appointments`, `.../reschedule`, `POST /v1/holds`) continua aceitando `stepMinutes` no corpo por compatibilidade, mas o valor é ignorado pela Agenda Avenly — o horário pedido é sempre validado contra a grade do negócio. Override humano de sobreposição (`overlapOverride`) continua ignorando a grade; a IA nunca tem esse campo.
+O motor de disponibilidade aplica as três a **toda** oferta — nenhum slot antes da antecedência mínima nem depois da máxima, passo sempre igual à granularidade do negócio. Para quem marca pelo app o passo é de 15 minutos (D-236); a granularidade do negócio vale para a IA. `GET /v1/availability` não aceita mais `stepMinutes`: quem decide o passo é sempre o negócio, nunca quem chama. A confirmação (`POST /v1/appointments`, `.../reschedule`, `POST /v1/holds`) continua aceitando `stepMinutes` no corpo por compatibilidade, mas o valor é ignorado pela Agenda Avenly — o horário pedido é sempre validado contra a grade do negócio. Override humano de sobreposição (`overlapOverride`) continua ignorando a grade; a IA nunca tem esse campo.
 
 ### Buffers como ocupação externa
 
@@ -401,7 +402,7 @@ Desde 2026-10-12 a resposta de bloco também traz `createdAt` (instante ISO em q
 | `PATCH /v1/block-series/:id/from-date` | edita a série a partir de `fromDate`: encerra a série atual (ocorrências passadas intocadas) e cria outra com o novo `rule` |
 | `DELETE /v1/block-series/:id?fromDate=AAAA-MM-DD` | remove as ocorrências da série de `fromDate` em diante (opcional; sem ela, a partir de hoje); as anteriores e as passadas são preservadas |
 | `DELETE /v1/time-blocks/:id/occurrence` | remove uma única ocorrência, sem tocar a série |
-| `PATCH /v1/time-blocks/:id/occurrence` | move uma única ocorrência (`startAt`/`endAt`), sem tocar a série |
+| `PATCH /v1/time-blocks/:id/occurrence` | move ou edita uma única ocorrência (`startAt`/`endAt`, e opcionais `kind`, `title` e `reason`; ausente preserva o gravado, D-236), sem tocar a série |
 
 Série sem `seriesEndDate` nem `occurrenceCount` (ou com os dois) é recusada com `400 INVALID_BLOCK_SERIES_TERMINATION` — não existe série infinita. Conflito de qualquer ocorrência com atendimento confirmado é recusado com `409 BLOCK_SERIES_APPOINTMENT_CONFLICT` (lista de ocorrências em conflito), salvo decisão humana: `skipConflicts: true` (pula as ocorrências em conflito) ou `forceOverlapReason` (força a sobreposição, com motivo).
 
@@ -1216,6 +1217,18 @@ Regra do valor: atendimento `COMPLETED` vale o valor final registrado; sem ele, 
 ## Central de notificações e alertas persistentes (Goal022/WU-04)
 
 Quatro rotas, todas sob `requireTenantContext` e escopadas pelo tenant da sessão; nenhuma aceita `tenantId` no corpo ou na query — um valor estranho ali é simplesmente ignorado, o escopo vem sempre da sessão. A reconciliação das espécies que dependem dos donos (`CUSTOMER_WAITING_HUMAN`, `REMINDER_FAILED`, `IMPORT_COMPLETED`, `AI_APPOINTMENT_CREATED`, `SETUP_INCOMPLETE`) roda dentro de `GET /v1/notifications` e `GET /v1/notifications/summary`, sob o throttle persistido do motor (`NOTIFICATIONS_RECONCILE_MIN_INTERVAL_SECONDS`); as condições de canal (`WHATSAPP_DISCONNECTED`, `AI_UNAVAILABLE`) reconciliam dentro de `GET /v1/status` (Goal022/WU-03). Fonte indisponível nunca vira `500`: a leitura responde `200` com o que está gravado.
+
+`OWNER_QUESTION` (`ATTENTION`, `CONDITION`, D-237) nasce de uma pergunta da IA sem resposta e fecha quando ela é respondida, expira (3 dias) ou o dia pedido passa; `payload`: `conversationId`, `question` e `contactName` opcional. `CUSTOMER_CONFIRMED`, `CUSTOMER_RESCHEDULED` (`INFO`) e `CUSTOMER_CANCELLED` (`ATTENTION`), todas `EVENT` (D-238), nascem do que a cliente fez pela IA; `subjectId` é o agendamento e `payload` traz `date`, `startTime`, `customerName` e `service`.
+
+### Pergunta da IA à profissional (D-237)
+
+`GET /v1/owner-questions` lista as perguntas em aberto: `id`, `conversationId`, `contactName`, `topic` (`OUTSIDE_HOURS`, `HOLIDAY`, `PAYMENT`, `OTHER`), `question`, `requestedDate`, `requestedTime`, `replyYes`, `replyNo` e `createdAt`.
+
+`POST /v1/owner-questions/:id/answer` recebe `answer` (`YES`/`NO`), `text` (o que a cliente recebe) e, no Sim, `date` + `startTime` juntos, que liberam aquele horário só para esse caso. Responde `conversationId`, `delivered` e `text`. Recusas `409`, em `details.upstreamCode`: `SLOT_UNAVAILABLE` (já há atendimento; a pergunta continua aberta), `BOOKING_GRANT_IN_THE_PAST`, `CHANNEL_NOT_CONNECTED` e `OWNER_QUESTION_ALREADY_ANSWERED`.
+
+### Editar um agendamento (D-236)
+
+`POST /v1/appointments/:id/edit` troca, num ato só, `services` (`serviceId` e `durationMinutes`), `date` e `startTime`, com `notifyCustomer` e o override de sobreposição do remarcar. Atendimento sem serviço usa `title` e `durationMinutes`. Só atendimento confirmado. Mudar dia ou hora apaga a presença confirmada.
 
 `AI_ACTIVATED` (nível `INFO`, forma `EVENT`, Goal077, [D-093](../../docs/migration/DECISIONS.md)) é a oitava espécie do enum `kind`, acrescentada por migration aditiva (`ALTER TYPE "NotificationKind" ADD VALUE 'AI_ACTIVATED'`). Não é reconciliada: nasce gravada na mesma transação que liga a IA (`enabled: false -> true` com uma execução do teste real), tanto na autoativação quanto em `PATCH /v1/settings/ai` — ou as duas escritas acontecem, ou nenhuma. `occurredAt` é o instante da ativação; `payload` é sempre `{}` e `subjectId` é sempre `null` — o fato é "a IA deste negócio ligou", sem telefone, credencial nem identificador do vínculo. Deduplicada pela execução do teste que autorizou a ativação (`AI_ACTIVATED:run:<runId>`): religar com a mesma execução (pausar e ligar de novo, por exemplo) nunca gera uma segunda notificação, e um teste novo gera. Pausar, desligar por troca de canal, conta em exclusão e ativação recusada não criam notificação nenhuma.
 

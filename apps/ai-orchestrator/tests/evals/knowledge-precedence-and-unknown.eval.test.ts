@@ -103,7 +103,7 @@ describe("pergunta desconhecida sem trecho cadastrado", () => {
 
     const prompt = world.model.chamada(0).instructions;
     expect(prompt).toContain(
-      "Encaminhe para a profissional com request_human_handoff somente quando a lacuna for material para a decisao da cliente ou para a seguranca dela.",
+      "Encaminhe para a profissional com request_human_handoff somente quando a lacuna for material para a seguranca da cliente.",
     );
 
     expect(world.execucoes()).toMatchObject([

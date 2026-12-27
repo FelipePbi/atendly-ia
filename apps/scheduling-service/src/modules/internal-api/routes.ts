@@ -42,6 +42,7 @@ import {
 import {
   AI_CREATED_APPOINTMENT_EVENTS_MAX_LIMIT,
   listAiCreatedAppointmentEvents,
+  listCustomerAppointmentChanges,
 } from "../appointments/appointment-event-service.js";
 import { runAutoCompleteSweep } from "../appointments/auto-complete-loop.js";
 import {
@@ -267,6 +268,10 @@ const tenantPurgeBodySchema = z
     maxRows: z.number().int().min(1).max(TENANT_PURGE_MAX_ROWS_LIMIT),
   })
   .strict();
+const bookingGrantBodySchema = z.object({
+  date: dateSchema,
+  startTime: timeSchema,
+});
 const aiCreatedAppointmentEventsQuerySchema = z.object({
   // BigInt de `AppointmentEvent.sequence`, sempre nao negativo; a validacao
   // de forma so aceita digitos e a validacao de valor fica no service, que e
@@ -484,6 +489,10 @@ const moveOccurrenceBodySchema = z
   .object({
     startAt: z.iso.datetime({ offset: true }),
     endAt: z.iso.datetime({ offset: true }),
+    // Editar o bloqueio, e nao so move-lo (D-236).
+    reason: z.string().trim().max(500).nullable().optional(),
+    kind: timeBlockKindSchema.optional(),
+    title: z.string().trim().min(1).max(200).nullable().optional(),
   })
   .refine((value) => new Date(value.startAt) < new Date(value.endAt), {
     path: ["endAt"],
@@ -1600,6 +1609,83 @@ export async function registerManagementRoutes(
     },
   );
 
+  // O que a cliente confirmou, remarcou ou cancelou pela IA (D-238).
+  app.get(
+    "/internal/appointment-events/customer-changes",
+    internalOnly,
+    async (request) => {
+      const context = currentInternalContext(request);
+      requireHumanCaller(context);
+      const calendar = await requireCalendar(prisma, context.tenantId);
+      const query = parse(
+        aiCreatedAppointmentEventsQuerySchema,
+        request.query ?? {},
+      );
+      const page = await listCustomerAppointmentChanges(
+        prisma,
+        context.tenantId,
+        query,
+      );
+      return data(request, {
+        ...page,
+        items: page.items.map(({ startAt, ...item }) => {
+          const local = instantToLocalDateTime(
+            new Date(startAt),
+            calendar.timezone,
+          );
+          return { ...item, date: local.date, startTime: local.time };
+        }),
+      });
+    },
+  );
+
+  /**
+   * A profissional libera um dia e hora para um caso (D-237). So pessoa: a IA
+   * apresenta o id depois, e nunca cria um.
+   */
+  app.post("/internal/booking-grants", internalOnly, async (request, reply) => {
+    const context = currentInternalContext(request);
+    requireHumanCaller(context);
+    const calendar = await requireCalendar(prisma, context.tenantId);
+    const body = parse(bookingGrantBodySchema, request.body);
+    const startAt = localDateTimeToInstant(
+      body.date,
+      body.startTime,
+      calendar.timezone,
+    );
+    if (startAt <= new Date()) {
+      throw new AppError(
+        "BOOKING_GRANT_IN_THE_PAST",
+        "This time has already passed.",
+        409,
+      );
+    }
+    const taken = await prisma.appointment.findFirst({
+      where: {
+        tenantId: context.tenantId,
+        status: { not: "CANCELLED" },
+        startAt: { lte: startAt },
+        endAt: { gt: startAt },
+      },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new AppError(
+        "SLOT_UNAVAILABLE",
+        "Another appointment already takes this time.",
+        409,
+      );
+    }
+    const grant = await prisma.bookingGrant.create({
+      data: {
+        tenantId: context.tenantId,
+        startAt,
+        createdBy: context.userId,
+      },
+    });
+    return reply.code(201).send(data(request, { id: grant.id }));
+  });
+
   app.get(
     "/internal/appointment-events/ai-created",
     internalOnly,
@@ -1857,6 +1943,9 @@ export async function registerManagementRoutes(
         id,
         startAt: new Date(body.startAt),
         endAt: new Date(body.endAt),
+        kind: body.kind,
+        reason: body.reason,
+        title: body.title,
       });
       const moved = timeBlockActivityDetails(block, calendar.timezone);
       await recordAgendaFact(

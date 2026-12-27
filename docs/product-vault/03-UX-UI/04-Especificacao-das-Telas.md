@@ -76,7 +76,8 @@ Telas previstas:
 ### Mobile
 
 - status IA/WhatsApp;
-- pendências;
+- pendências, com as perguntas da IA primeiro: Sim e Não abrem a mensagem pronta, editável, e só "Enviar" a manda. No Sim fora do horário, dia e hora podem mudar ([[../../migration/DECISIONS#D-237|D-237]]);
+- novidades das clientes: quem confirmou, remarcou ou cancelou, até a profissional tocar em "Já vi" ([[../../migration/DECISIONS#D-238|D-238]]);
 - próximos atendimentos;
 - poucas métricas secundárias.
 
@@ -122,6 +123,8 @@ Regras das duas direções:
 ## Agenda
 
 ### Agenda — visualização Dia
+
+Entre os atendimentos, o Dia mostra os espaços livres do expediente ("Livre até 11:00 · 30 min"), e tocar num deles abre a criação com dia e hora preenchidos. Na Semana, o toque no vazio cai no quarto de hora ([[../../migration/DECISIONS#D-236|D-236]]).
 
 - seletor de data;
 - lista cronológica;

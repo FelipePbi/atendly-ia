@@ -97,6 +97,8 @@ type AppointmentFormProps = {
   customerId?: string;
   /** Dia vindo de uma hora vazia da Semana (`?date=AAAA-MM-DD`). Continua trocável. */
   initialDate?: string;
+  /** Hora tocada num espaço vazio (`?time=HH:MM`, D-236). Continua trocável. */
+  initialTime?: string;
   /** "Repetir este atendimento" já ligado (o link antigo `/agenda/serie`, D-171). */
   initialRepeat?: boolean;
   /** `?voltar=`: de onde a pessoa veio (o perfil da cliente); só caminho interno. */
@@ -120,6 +122,7 @@ export function AppointmentForm({
   customerId,
   initialDate,
   initialRepeat = false,
+  initialTime,
   returnTo,
 }: AppointmentFormProps = {}) {
   const router = useRouter();
@@ -196,8 +199,21 @@ export function AppointmentForm({
   // Relê os horários do mesmo dia: depois de uma recusa e em "Tentar novamente".
   const [slotsVersion, setSlotsVersion] = useState(0);
   const [startTime, setStartTime] = useState("");
-  const [manualTime, setManualTime] = useState("");
+  const [manualTime, setManualTime] = useState(
+    initialTime && /^([01]\d|2[0-3]):[0-5]\d$/.test(initialTime)
+      ? initialTime
+      : "",
+  );
   const [showManual, setShowManual] = useState(false);
+  // A hora tocada na Agenda: vale uma vez, quando os horários do serviço
+  // chegam. Ocupada para a duração dele, a pessoa escolhe entre os livres.
+  const wantedTimeRef = useRef(
+    initialTime && /^([01]\d|2[0-3]):[0-5]\d$/.test(initialTime)
+      ? initialTime
+      : null,
+  );
+  const [wantedTaken, setWantedTaken] = useState<string | null>(null);
+  const chooseWantedRef = useRef<(time: string) => void>(() => undefined);
   const [comments, setComments] = useState("");
   const [showComments, setShowComments] = useState(false);
   // A cliente que o perfil deixou lembrada (o "Agendar" de Clientes): com
@@ -334,8 +350,14 @@ export function AppointmentForm({
         controller.signal,
       )
       .then((result) => {
-        setSlots(result.filter((slot) => slot.date === date));
+        const free = result.filter((slot) => slot.date === date);
+        setSlots(free);
         setSlotsFailed(false);
+        const wanted = wantedTimeRef.current;
+        if (!wanted || controller.signal.aborted) return;
+        const fits = free.some((slot) => slot.startTime === wanted);
+        setWantedTaken(fits ? null : wanted);
+        if (fits) chooseWantedRef.current(wanted);
       })
       .catch(() => {
         if (!controller.signal.aborted) setSlotsFailed(true);
@@ -707,12 +729,23 @@ export function AppointmentForm({
   }
 
   function changeDate(value: string) {
+    forgetWantedTime();
     setDate(value);
     setSlots([]);
     setSlotsLoading(!other && serviceIds.length > 0);
     resetSlotChoice();
     setError(null);
   }
+
+  /** A pessoa escolheu outro dia ou outra hora: a tocada na Agenda acabou. */
+  function forgetWantedTime() {
+    wantedTimeRef.current = null;
+    setWantedTaken(null);
+  }
+
+  useEffect(() => {
+    chooseWantedRef.current = (time) => void chooseTime(time);
+  });
 
   async function chooseTime(time: string) {
     if (!time || busy) return;
@@ -1189,6 +1222,13 @@ export function AppointmentForm({
                           Nenhum horário disponível para esta seleção.
                         </p>
                       ) : null}
+                      {!other && !slotsLoading && wantedTaken && !startTime && (
+                        <p role="status">
+                          Às {wantedTaken} não cabem{" "}
+                          {durationLabel(durationMinutes)}. Escolha outro
+                          horário.
+                        </p>
+                      )}
                       {(!other || conflict) && (
                         <div className="agenda-new-chips">
                           {!other &&
@@ -1204,9 +1244,10 @@ export function AppointmentForm({
                                   <input
                                     checked={startTime === slot.startTime}
                                     name="start-time"
-                                    onChange={() =>
-                                      void chooseTime(slot.startTime)
-                                    }
+                                    onChange={() => {
+                                      forgetWantedTime();
+                                      void chooseTime(slot.startTime);
+                                    }}
                                     type="radio"
                                   />
                                   <span>
@@ -1274,7 +1315,10 @@ export function AppointmentForm({
                           <button
                             className="btn btn-secondary"
                             disabled={!manualTime || (other && !otherReady)}
-                            onClick={() => void chooseTime(manualTime)}
+                            onClick={() => {
+                              forgetWantedTime();
+                              void chooseTime(manualTime);
+                            }}
                             type="button"
                           >
                             Usar este horário

@@ -1546,7 +1546,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
           // vencido da CDN, pelas rotas do modo sandbox (D-199) e pelo schema
           // da lista do retorno (D-206) e pelo modo de envio (D-208); a linha
           // é o número real, não um valor escolhido.
-          line: 1024,
+          line: 1079,
           category: "person_typed_text",
           origin: undefined,
         },
@@ -1943,6 +1943,13 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: undefined,
           },
           {
+            // D-237: a resposta que a profissional viu e enviou.
+            at: "modules/owner-question/OwnerQuestionService.ts:241",
+            callerFunction: "answer",
+            category: "person_typed_text",
+            origin: undefined,
+          },
+          {
             at: "modules/reminders/NotificationDeliveryService.ts:363",
             callerFunction: "resolveOutcome",
             category: "composed_by_composeNotificationText",
@@ -1989,6 +1996,10 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
         {
           at: "modules/outbox/message-dispatch.ts:287",
           reason: "port_declaration_or_implementation",
+        },
+        {
+          at: "modules/owner-question/OwnerQuestionService.ts:12",
+          reason: "type_or_string_reference",
         },
         {
           at: "modules/reminders/NotificationDeliveryService.ts:18",
@@ -3069,6 +3080,8 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         "literal_text_at_link",
         "literal_text_at_link",
         "literal_text_at_link",
+        // D-237: a resposta que a profissional viu e enviou.
+        "person_typed_text",
         "text_composed_at_link",
         "text_composed_at_link",
       ].sort(),
@@ -6528,7 +6541,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
     // +2 em 2026-12-27: a reserva local em modules/model/ (fallback e Ollama).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(248);
+    // +4 em 2026-12-27: a pergunta à profissional (D-237: o serviço, a seção do prompt e o
+    // modelo gerado na IA, e a rota do BFF).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(252);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12220,7 +12235,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
     // GET /instance/status, agora também pela IA (número oficial, D-218).
     // +2 em 2026-12-27: a reserva local em modules/model/ (fallback e Ollama).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(248);
+    // +4 em 2026-12-27: a pergunta à profissional (D-237: o serviço, a seção do prompt e o
+    // modelo gerado na IA, e a rota do BFF).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(252);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12236,8 +12253,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
       totalOccurrences += (source.match(/\bthis\.http\./gu) ?? []).length;
       totalDirectCalls += (source.match(/\bthis\.http\.[A-Za-z_$][\w$]*\(/gu) ?? []).length;
     }
-    expect(totalOccurrences).toBe(55);
-    expect(totalDirectCalls).toBe(55);
+    // +2 em 2026-12-27: ler e responder a pergunta à profissional (D-237).
+    expect(totalOccurrences).toBe(57);
+    expect(totalDirectCalls).toBe(57);
     expect(() =>
       discoverGoServiceHttpRequests(aiOrchestratorSrcPath, bffSrcPath, envSchemaSourcePath),
     ).not.toThrow();

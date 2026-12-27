@@ -44,6 +44,8 @@ export const TENANT_PURGE_TABLES = [
   "ActivityLog",
   // Convite de retorno (D-206): sem chave estrangeira.
   "ReturnInvitation",
+  // Pergunta a profissional (D-237): sem chave estrangeira.
+  "OwnerQuestion",
 ] as const;
 
 export type TenantPurgeTable = (typeof TENANT_PURGE_TABLES)[number];
@@ -107,6 +109,7 @@ const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
   AiTenantConfig: { sql: Prisma.sql`"AiTenantConfig"`, idColumn: "tenantId" },
   ActivityLog: { sql: Prisma.sql`"ActivityLog"`, idColumn: "id" },
   ReturnInvitation: { sql: Prisma.sql`"ReturnInvitation"`, idColumn: "id" },
+  OwnerQuestion: { sql: Prisma.sql`"OwnerQuestion"`, idColumn: "id" },
 };
 
 /**

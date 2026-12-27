@@ -200,6 +200,7 @@ function centreDeps(options: {
   return {
     readOnboardingState: async () => completeOnboarding(),
     ai: {
+      listOwnerQuestions: async () => [],
       listConversationsAwaitingHuman: async () => {
         if (options.aiFails) throw new Error("ai-orchestrator unreachable");
         return options.waiting ?? [];
@@ -207,6 +208,10 @@ function centreDeps(options: {
     } as unknown as NotificationReconcileDeps["ai"],
     scheduling: {
       listFailedNotificationIntents: async () => ({
+        items: [],
+        nextCursor: null,
+      }),
+      listCustomerAppointmentChanges: async () => ({
         items: [],
         nextCursor: null,
       }),

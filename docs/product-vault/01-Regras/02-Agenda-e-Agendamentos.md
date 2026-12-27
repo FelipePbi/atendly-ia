@@ -100,7 +100,15 @@ O negócio pode configurar:
 
 - antecedência mínima para agendar (vale só para a IA);
 - antecedência máxima (o último dia vale inteiro; vale só para a IA: quem marca, remarca ou repete pelo app vai de agora até 365 dias, sem mínimo);
-- granularidade de horários (vale para a IA e para o app, assim como horário de atendimento, bloqueios e ocupação).
+- granularidade de horários (vale para a IA). Quem marca pelo app escolhe de 15 em 15 minutos ([[../../migration/DECISIONS#D-236|D-236]]). Horário de atendimento, bloqueios e ocupação valem para os dois.
+
+### Editar o que já está na agenda
+
+Desde [[../../migration/DECISIONS#D-236|D-236]], um atendimento confirmado é editado inteiro: serviços, duração, dia e hora num ato só, com o aviso à cliente opcional. Mudar o dia ou a hora apaga a confirmação de presença, que valia para o horário antigo. O bloqueio também é editado (motivo, tipo, dia e horas), sem excluir e criar de novo.
+
+### Horário liberado para um caso
+
+Quando a profissional diz Sim a um pedido fora do horário ([[../../migration/DECISIONS#D-237|D-237]]), aquele dia e aquela hora ficam liberados só para aquela cliente. Vale por cima do expediente, do dia fechado e do bloqueio dela, nunca por cima de outro atendimento. Só uma pessoa libera; a IA apenas usa.
 
 A IA sempre consulta disponibilidade atual antes de afirmar que há ou não há vaga.
 

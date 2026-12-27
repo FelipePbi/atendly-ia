@@ -48,6 +48,8 @@ import {
   useNotificationsDrawerViewport,
 } from "@/features/notifications/NotificationsDrawer";
 import { unreadNotificationsLabel } from "@/features/notifications/notificationViews";
+import { OwnerQuestionCard } from "@/features/owner-questions/OwnerQuestionCard";
+import { useOwnerQuestions } from "@/features/owner-questions/useOwnerQuestions";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { GlideGroup } from "@/shared/motion/GlideGroup";
@@ -68,6 +70,7 @@ import { swatchProps } from "@/shared/serviceColor";
 import { BrandLoader } from "@/shared/ui/Brand";
 import { StatePanel } from "@/shared/ui/States";
 
+import { CustomerNews } from "./CustomerNews";
 import {
   appointmentAmount,
   firstNames,
@@ -1190,8 +1193,10 @@ function RealDashboard({
     ...attention.filter((entry) => entry.state === "ai-unstable"),
     ...attention.filter((entry) => entry.state === "waiting-you"),
   ];
+  const { questions, remove: removeQuestion } = useOwnerQuestions();
   const hasPendencies =
-    pendencyConversations.length + servicesToReview.length > 0;
+    questions.length + pendencyConversations.length + servicesToReview.length >
+    0;
   // Quem está sendo atendida agora ainda conta: fora daqui, a tela dizia "2
   // confirmados a entrar" ao lado de "Nenhum atendimento restante hoje"
   // (reteste de 2026-12-26).
@@ -1499,6 +1504,16 @@ function RealDashboard({
               Precisa da sua atenção
             </h2>
             <div className="pendency-list">
+              {questions.map((question) => (
+                <OwnerQuestionCard
+                  key={question.id}
+                  onAnswered={(id) => {
+                    removeQuestion(id);
+                    status.refresh();
+                  }}
+                  question={question}
+                />
+              ))}
               {pendencyConversations.map(({ conversation, state }) => (
                 <ConversationPendency
                   conversation={conversation}
@@ -1520,6 +1535,7 @@ function RealDashboard({
 
         {!holding && (
           <>
+            <CustomerNews onRead={status.refresh} />
             {checklistVisible && (
               <PostOnboardingChecklist items={checklistItems} />
             )}

@@ -685,6 +685,22 @@ const aiCreatedAppointmentEventSchema = z.object({
   occurredAt: z.string(),
   sequence: z.string(),
 });
+const customerAppointmentChangesPageSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      appointmentId: z.string(),
+      type: z.enum(["CANCELLED", "PRESENCE_CONFIRMED", "RESCHEDULED"]),
+      customerName: z.string().nullable(),
+      service: z.string().nullable(),
+      date: z.string(),
+      startTime: z.string(),
+      occurredAt: z.string(),
+      sequence: z.string(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
 const aiCreatedAppointmentEventsPageSchema = z.object({
   items: z.array(aiCreatedAppointmentEventSchema),
   nextCursor: z.string().nullable(),
@@ -960,6 +976,23 @@ export class SchedulingClient {
       context,
       "POST",
       `/internal/appointments/${encodeURIComponent(id)}/duration`,
+      input,
+      appointmentSchema,
+      idempotencyKey,
+    );
+  }
+
+  /** Serviços, duração, dia e hora de um atendimento já marcado (D-236). */
+  async editAppointment(
+    context: InternalRequestContext,
+    id: string,
+    input: unknown,
+    idempotencyKey: string,
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/appointments/${encodeURIComponent(id)}/edit`,
       input,
       appointmentSchema,
       idempotencyKey,
@@ -1798,6 +1831,36 @@ export class SchedulingClient {
         cursor: query.cursor ?? undefined,
         limit: query.limit,
       },
+    );
+  }
+
+  /** O que a cliente confirmou, remarcou ou cancelou pela IA (D-238). */
+  async listCustomerAppointmentChanges(
+    context: InternalRequestContext,
+    query: { afterSequence?: string | null; limit?: number } = {},
+  ) {
+    return this.get(
+      context,
+      "/internal/appointment-events/customer-changes",
+      customerAppointmentChangesPageSchema,
+      {
+        afterSequence: query.afterSequence ?? undefined,
+        limit: query.limit,
+      },
+    );
+  }
+
+  /** Libera um dia e hora para um caso (D-237); a IA só apresenta o id. */
+  async createBookingGrant(
+    context: InternalRequestContext,
+    input: { date: string; startTime: string },
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      "/internal/booking-grants",
+      input,
+      z.object({ id: z.string() }),
     );
   }
 

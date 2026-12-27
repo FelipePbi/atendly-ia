@@ -365,13 +365,13 @@ describe("OccurrenceActions: esta ocorrência não é a série a partir daqui", 
     );
 
     await user.click(
-      screen.getByRole("button", { name: "Mover esta ocorrência" }),
+      screen.getByRole("button", { name: "Editar esta ocorrência" }),
     );
     const startInput = screen.getByLabelText("Início");
     await user.clear(startInput);
     await user.type(startInput, "11:00");
     await user.click(
-      screen.getByRole("button", { name: "Confirmar novo horário" }),
+      screen.getByRole("button", { name: "Salvar" }),
     );
 
     await waitFor(() => expect(moveBlockOccurrence).toHaveBeenCalledTimes(1));

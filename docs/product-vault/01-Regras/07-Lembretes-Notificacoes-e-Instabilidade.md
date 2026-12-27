@@ -55,7 +55,7 @@ Preço é configurável:
 
 ## Confirmação pelo lembrete
 
-Pode ser habilitada pelo negócio.
+Vem ligada ([[../../migration/DECISIONS#D-238|D-238]]); o negócio pode desligar. Quem já tinha salvado os lembretes mantém a escolha.
 
 O agendamento continua com seu status normal e mantém uma confirmação de presença separada.
 
@@ -103,6 +103,10 @@ Eventos adequados:
 - configuração que impede atendimento;
 - importação concluída;
 - falha de lembrete.
+
+Pergunta da IA que espera um Sim ou um Não ([[../../migration/DECISIONS#D-237|D-237]]) é de atenção e some quando respondida.
+
+O que a cliente confirma, remarca ou cancela pela IA gera notificação própria ([[../../migration/DECISIONS#D-238|D-238]]), também no Início, em "Novidades das clientes". O que a profissional muda não é notificado a ela mesma.
 
 Novo agendamento pela IA pode gerar notificação conforme configuração do usuário, com default silencioso.
 

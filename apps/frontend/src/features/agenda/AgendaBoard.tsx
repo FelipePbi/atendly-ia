@@ -60,6 +60,7 @@ import {
 } from "./agendaWindows";
 import {
   AppointmentDetailBody,
+  longDayLabel,
   useAppointmentDetail,
   withLifecycle,
 } from "./AppointmentDetail";
@@ -691,6 +692,12 @@ export function AgendaBoard({
     );
   }
 
+  /** Espaço vazio do Dia ou da Semana: o "Novo" abre nesse dia e hora. */
+  const createAt =
+    calendar?.capabilities.createAppointments ||
+    calendar?.capabilities.manageAvailability
+      ? (date: string, time: string) => setNewSheet({ slot: { date, time } })
+      : undefined;
   /** Bloqueio e compromisso pessoal abrem as ações da ocorrência no Dia e na Semana. */
   const selectBlock = calendar?.capabilities.manageAvailability
     ? (block: TimeBlock) =>
@@ -890,6 +897,7 @@ export function AgendaBoard({
                 <>
                   <div className="agenda-day-layout">
                     <DayView
+                      availabilityRules={availabilityRules}
                       canCreateAppointment={
                         calendar.capabilities.createAppointments
                       }
@@ -900,6 +908,7 @@ export function AgendaBoard({
                       onSelectAppointment={
                         wideLayout ? toggleSelectedAppointment : undefined
                       }
+                      onCreateAt={createAt}
                       onSelectBlock={selectBlock}
                       onSelectDay={selectDay}
                       selectedAppointmentId={
@@ -933,12 +942,7 @@ export function AgendaBoard({
                     availabilityRules={availabilityRules}
                     entries={entries}
                     hiddenWeekdays={hiddenWeekdays}
-                    onCreateAt={
-                      calendar.capabilities.createAppointments ||
-                      calendar.capabilities.manageAvailability
-                        ? (date, time) => setNewSheet({ slot: { date, time } })
-                        : undefined
-                    }
+                    onCreateAt={createAt}
                     onSelectBlock={selectBlock}
                     onSelectDay={focusWeekDay}
                     onShowHiddenDays={() => setVisibleDaysOpen(true)}
@@ -1281,11 +1285,16 @@ function AgendaNewSheet({
       <h2 className="agenda-new-sheet-title" id={titleId}>
         O que você quer adicionar?
       </h2>
+      {slot?.time && (
+        <p className="agenda-new-sheet-slot">
+          {longDayLabel(slot.date)}, às {slot.time}
+        </p>
+      )}
       <div className="agenda-new-sheet-list">
         {capabilities.createAppointments && (
           <AgendaNewRow
             description="Atendimento para um cliente"
-            href={withSlot("/agenda/novo", slot, ["date"])}
+            href={withSlot("/agenda/novo", slot, ["date", "time"])}
             onNavigate={onClose}
             title="Agendamento"
             tone="appointment"

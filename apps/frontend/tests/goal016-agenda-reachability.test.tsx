@@ -234,11 +234,11 @@ describe("as ações da ocorrência partem da própria grade", () => {
       name: "Ações de Bloqueio",
     });
     expect(
-      within(panel).getByRole("heading", { name: "Esta ocorrência" }),
+      within(panel).getByRole("heading", { name: "Ações" }),
     ).toBeVisible();
 
     await user.click(
-      within(panel).getByRole("button", { name: "Remover esta ocorrência" }),
+      within(panel).getByRole("button", { name: "Remover bloqueio" }),
     );
     await user.click(within(panel).getByRole("button", { name: "Remover" }));
 

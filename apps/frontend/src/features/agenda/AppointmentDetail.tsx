@@ -42,6 +42,7 @@ import {
   AppointmentDurationDialog,
   canAdjustDuration,
 } from "./AppointmentDurationDialog";
+import { AppointmentEditDialog } from "./AppointmentEditDialog";
 import { AppointmentFlowShell, formatMoney } from "./AppointmentFlowShell";
 import { AppointmentHistory } from "./AppointmentHistory";
 import {
@@ -418,6 +419,8 @@ export function AppointmentDetailBody({
   } = detail;
   const [durationOpen, setDurationOpen] = useState(false);
   const closeDuration = useCallback(() => setDurationOpen(false), []);
+  const [editOpen, setEditOpen] = useState(false);
+  const closeEdit = useCallback(() => setEditOpen(false), []);
   // O corpo que chega depois do esqueleto entra com um fade curto; o que já
   // veio preenchido (D-167) e as revalidações trocam sem animação.
   const [afterSkeleton, setAfterSkeleton] = useState(loading);
@@ -460,6 +463,18 @@ export function AppointmentDetailBody({
               }
               serviceColors={serviceColors}
             />
+            {editOpen && (
+              <AppointmentEditDialog
+                appointment={appointment}
+                onClose={closeEdit}
+                onSaved={(updated) => {
+                  setEditOpen(false);
+                  applyAppointment(updated);
+                }}
+                serviceColors={serviceColors}
+                timezone={calendar?.timezone}
+              />
+            )}
             {durationOpen && (
               <AppointmentDurationDialog
                 appointment={appointment}
@@ -500,6 +515,16 @@ export function AppointmentDetailBody({
       </div>
       {writable && (
         <div className={clsx("agenda-appt-footer", reveal)}>
+          {lifecycleAvailable && (
+            <button
+              aria-haspopup="dialog"
+              className="agenda-appt-action"
+              onClick={() => setEditOpen(true)}
+              type="button"
+            >
+              Editar
+            </button>
+          )}
           <Link
             className="agenda-appt-action"
             data-motion="forward"
@@ -608,6 +633,11 @@ function AppointmentWhen({ appointment }: { appointment: Appointment }) {
             : statusLabel(appointment.status)}
         </span>
       </div>
+      {status === "CONFIRMED" && appointment.presenceConfirmedAt && (
+        <span className="agenda-appt-presence">
+          <Icon name="check" />A cliente confirmou que vem
+        </span>
+      )}
     </div>
   );
 }

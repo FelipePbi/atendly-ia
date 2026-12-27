@@ -31,6 +31,8 @@ export const TENANT_PURGE_TABLES = [
   "AppointmentSeries",
   // So referencia Customer por SET NULL.
   "AppointmentHold",
+  // Sem relacao com nenhuma outra tabela desta lista (D-237).
+  "BookingGrant",
   // Sem relacao com nenhuma outra tabela desta lista.
   "CalendarMutationIdempotency",
   // Retorno de clientes (D-206): o alvo e filho de Customer e da rodada
@@ -128,6 +130,7 @@ const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
     idColumn: "id",
   },
   AppointmentHold: { sql: Prisma.sql`"AppointmentHold"`, idColumn: "id" },
+  BookingGrant: { sql: Prisma.sql`"BookingGrant"`, idColumn: "id" },
   CalendarMutationIdempotency: {
     sql: Prisma.sql`"CalendarMutationIdempotency"`,
     idColumn: "id",

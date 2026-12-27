@@ -132,9 +132,9 @@ describe("detalhes do bloqueio no topo da folha (pedido de 2026-10-12)", () => {
     );
 
     const remove = screen.getByRole("button", {
-      name: "Remover esta ocorrência",
+      name: "Remover bloqueio",
     });
-    const move = screen.getByRole("button", { name: "Mover esta ocorrência" });
+    const move = screen.getByRole("button", { name: "Editar bloqueio" });
     // Os detalhes vêm antes das ações na ordem do documento.
     expect(
       details().compareDocumentPosition(remove) &
@@ -142,11 +142,11 @@ describe("detalhes do bloqueio no topo da folha (pedido de 2026-10-12)", () => {
     ).toBeTruthy();
 
     await user.click(move);
-    expect(screen.getByRole("button", { name: "Confirmar novo horário" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
     await user.click(
-      screen.getByRole("button", { name: "Remover esta ocorrência" }),
+      screen.getByRole("button", { name: "Remover bloqueio" }),
     );
     // Desde a revisão de 2026-12-25 remover pergunta antes.
     expect(removeBlockOccurrence).not.toHaveBeenCalled();

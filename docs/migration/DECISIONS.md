@@ -8838,3 +8838,50 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Bibliotecas.** Entraram `@number-flow/react` (algarismos que rolam) e `@formkit/auto-animate` (reordenar lista), ambas MIT e sem configuração por tela. Ficaram de fora: Motion (Framer Motion), que faria com ~33 kB o que a View Transition nativa e a Web Animations API já fazem aqui; GSAP, de licença própria e voltada a cena; `next-view-transitions`, que repete o que `pushWithViewTransition` já faz.
 
 **Prova.** `tests/movimento-padrao.test.tsx`, que também falha se uma tela voltar a desenhar o próprio carregamento. Conferido quadro a quadro no navegador em 390, 820 e 1366 px.
+
+
+## D-236 — A agenda se edita no lugar, mostra o que está livre e anda de 15 em 15 minutos
+
+**Data:** 2026-12-27. **Pedido do usuário.**
+
+**Contexto.** Trocar um serviço pedia cancelar e marcar de novo; o bloqueio só podia ser excluído; o Dia não mostrava os espaços livres; e o toque no vazio caía em blocos de 30 minutos.
+
+**Decisão.**
+
+- `POST /v1/appointments/:id/edit` muda serviços, duração, dia e hora num ato só, com histórico (`SERVICES_CHANGED`). Mudar dia ou hora apaga a presença confirmada, também no remarcar.
+- `PATCH /v1/time-blocks/:id/occurrence` aceita tipo, título e motivo.
+- O Dia lista os espaços livres dentro do expediente, tocáveis.
+- Quem marca pelo app anda de 15 em 15 minutos. A granularidade do negócio passa a valer só para a IA.
+
+**Prova:** `appointment-edit.test.ts` (Scheduling) e `agenda-editar-e-vagas.test.tsx` (frontend).
+
+## D-237 — Pedido fora do padrão vira uma pergunta de Sim ou Não, sem parar a conversa
+
+**Data:** 2026-12-27. **Pedido do usuário**, com três escolhas dele: a IA diz "Vou confirmar e já te falo" e segue atendendo; a resposta sai sozinha para a cliente; o Sim fora do horário libera e marca só aquele caso.
+
+**Contexto.** Fora do horário, feriado e fiado eram negados pela IA ou viravam handoff, que pausa a conversa inteira.
+
+**Decisão.**
+
+- A IA ganha a ferramenta `ask_owner`. Ela recusa hora dentro do expediente, dia passado e hora que ninguém disse. A pergunta já nasce com as duas respostas escritas.
+- A resposta sai sem nova chamada ao modelo, com o texto que a profissional viu e pôde reescrever. Só a primeira resposta vale.
+- O Sim com dia e hora cria um `BookingGrant` na Agenda, com a credencial de uma pessoa. A IA só apresenta o id, e o horário aparece só naquela conversa. Dispensa expediente, dia fechado, bloqueio e antecedência; nunca outro atendimento.
+- Pergunta sem resposta sai da lista em 3 dias, quando o dia pedido passa ou quando a profissional responde pela conversa.
+- Handoff por exceção é devolvido uma vez ao modelo, com a ordem de usar `ask_owner`. Desconto, reclamação, saúde e pedido de pessoa continuam handoff.
+
+**Prova:** `owner-question.test.ts`, `fora-do-padrao.eval.test.ts`, `booking-grant.test.ts` e `pergunta-e-novidades.test.tsx`. Com o `gpt-6-luna`, as 9 conversas novas passaram na última rodada.
+
+## D-238 — O lembrete pede confirmação por padrão, e o que a cliente muda chega à profissional
+
+**Data:** 2026-12-27. **Pedido do usuário.**
+
+**Contexto.** Os lembretes já existiam e a IA já registrava a presença, mas a confirmação nascia desligada e ninguém avisava a profissional. A trava de "disse que confirmou sem confirmar" também recusava "Confirmado!" depois de a presença ser gravada.
+
+**Decisão.**
+
+- `confirmationEnabled` nasce ligado. Escolha já salva não muda.
+- Confirmação, remarcação e cancelamento feitos pela cliente viram notificações próprias e o bloco "Novidades das clientes" no Início.
+- A presença gravada conta como efeito confirmado na conferência da resposta.
+- O detalhe do agendamento diz "A cliente confirmou que vem".
+
+**Prova:** `goal022-notification-engine.test.ts`, `pergunta-e-novidades.test.tsx` e `fora-do-padrao.eval.test.ts`.

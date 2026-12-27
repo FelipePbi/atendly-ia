@@ -286,6 +286,25 @@ export interface ChangeAppointmentDurationInput extends OverlapOverrideInput {
   idempotencyKey: string;
 }
 
+/**
+ * Edicao de um atendimento ja marcado (D-236): servicos, duracao, dia e hora
+ * num ato so. A lista de servicos e o atendimento inteiro como deve ficar;
+ * sem `durationMinutes`, o servico mantem a duracao que tinha, ou nasce com a
+ * do catalogo. Vazia so no atendimento sem servico cadastrado, com titulo e
+ * duracao. Servico que ja estava mantem o preco combinado.
+ */
+export interface EditCalendarAppointmentInput
+  extends OverlapOverrideInput, NotifyCustomerInput {
+  source?: "AI" | "USER";
+  appointmentId: string;
+  date: string;
+  startTime: string;
+  services: Array<{ serviceId: string; durationMinutes?: number }>;
+  title?: string;
+  durationMinutes?: number;
+  idempotencyKey: string;
+}
+
 export interface CancelCalendarAppointmentInput extends NotifyCustomerInput {
   source?: "AI" | "USER";
   appointmentId: string;
@@ -352,6 +371,10 @@ export interface CalendarProvider {
   ): Promise<CalendarAppointment>;
   changeAppointmentDuration(
     input: ChangeAppointmentDurationInput,
+    commit?: CalendarMutationCommit<CalendarAppointment>,
+  ): Promise<CalendarAppointment>;
+  editAppointment(
+    input: EditCalendarAppointmentInput,
     commit?: CalendarMutationCommit<CalendarAppointment>,
   ): Promise<CalendarAppointment>;
   /**

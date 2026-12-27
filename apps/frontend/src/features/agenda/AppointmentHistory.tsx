@@ -46,6 +46,7 @@ const EVENT_VERBS: Record<AppointmentEvent["type"], string> = {
   HOLD_CONSUMED: "Reserva consumida",
   OVERLAP_OVERRIDE: "Sobreposição autorizada",
   DURATION_CHANGED: "Duração alterada",
+  SERVICES_CHANGED: "Serviços alterados",
   COMMENTS_CHANGED: "Observação alterada",
 };
 

@@ -214,10 +214,15 @@ As informações que a profissional escreve em texto livre vão inteiras para a 
 
 A IA nunca cria encaixe ou negocia preço por iniciativa própria.
 
-Se o cliente insistir em exceção:
+Pedido que se resolve com um sim ou não da profissional vira uma pergunta a ela, sem parar a conversa ([[../../migration/DECISIONS#D-237|D-237]]): atender fora do horário, em dia fechado ou feriado, fiado, pagar depois.
 
-- explica que só pode trabalhar com as opções disponíveis;
-- oferece atendimento humano.
+- A cliente ouve "Vou confirmar e já te falo", e a IA segue com os outros assuntos.
+- A profissional recebe a pergunta com Sim e Não no Início, na conversa e na central.
+- Ela vê a mensagem que a cliente vai receber, pode reescrever e envia. A IA conta com a resposta dali em diante.
+- A IA não responde por ela, não repete a pergunta e não inventa hora que ninguém disse.
+- Se as informações do negócio já respondem, não há pergunta.
+
+Horário ocupado (encaixe) não vira pergunta: a IA oferece os mais próximos. Se a cliente pedir a profissional, é handoff.
 
 Pedidos de desconto geram handoff.
 

@@ -651,7 +651,8 @@ describe("3. detalhe (A5)", () => {
 
   // A observação passou a ter rota (revisão de 2026-12-25); editar cliente,
   // serviço ou adicionar serviço continua fora do contrato.
-  test("só a observação se edita aqui: não há Editar nem Adicionar para o resto", async () => {
+  // D-236: o atendimento ganhou "Editar"; o menu continua sem edição avulsa.
+  test("Editar abre o atendimento inteiro, e nada mais se edita solto", async () => {
     renderBare(<AppointmentDetail appointmentId="apt-1" />);
     const user = userEvent.setup();
 
@@ -664,7 +665,7 @@ describe("3. detalhe (A5)", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: /(Editar|Adicionar)(?! observação)/,
+        name: /(Editar .+|Adicionar)(?<!observação)$/,
       }),
     ).not.toBeInTheDocument();
   });

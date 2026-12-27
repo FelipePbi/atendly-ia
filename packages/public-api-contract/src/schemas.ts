@@ -635,6 +635,8 @@ export const appointmentEventSchema = z.object({
     "DURATION_CHANGED",
     // Observação interna alterada depois de marcado.
     "COMMENTS_CHANGED",
+    // Serviços trocados depois de marcado (D-236).
+    "SERVICES_CHANGED",
   ]),
   source: z.enum(["AI", "USER", "SYSTEM", "INTEGRATION"]),
   actor: z.string().nullable(),
@@ -1464,6 +1466,33 @@ export type AiStateValue = z.infer<typeof aiStateValueSchema>;
 export type AiReconciledValue = z.infer<typeof aiReconciledValueSchema>;
 export type SystemStatus = z.infer<typeof systemStatusSchema>;
 
+// --- Pergunta da IA à profissional (D-237) ---------------------------------
+export const ownerQuestionSchema = z.object({
+  id: z.string().min(1),
+  conversationId: z.string().min(1),
+  /** Nome do contato, ou nulo; nunca o telefone. */
+  contactName: z.string().nullable(),
+  topic: z.string(),
+  question: z.string(),
+  /** Dia e hora locais que a cliente pediu, quando disse. */
+  requestedDate: z.string().nullable(),
+  requestedTime: z.string().nullable(),
+  /** O que a cliente recebe em cada resposta. */
+  replyYes: z.string(),
+  replyNo: z.string(),
+  createdAt: z.string(),
+});
+export const ownerQuestionAnswerResultSchema = z.object({
+  conversationId: z.string(),
+  /** Falso: a mensagem está na conversa, sem entrega confirmada. */
+  delivered: z.boolean(),
+  text: z.string(),
+});
+export type OwnerQuestion = z.infer<typeof ownerQuestionSchema>;
+export type OwnerQuestionAnswerResult = z.infer<
+  typeof ownerQuestionAnswerResultSchema
+>;
+
 // --- Central de notificacoes e alertas persistentes (Goal022/WU-04) --------
 // `kind`, `level` e `shape` sao vocabulario fechado do dono (BFF): recusar um
 // valor desconhecido em vez de deixá-lo passar como texto livre é o mesmo
@@ -1479,6 +1508,12 @@ export const notificationKindSchema = z.enum([
   "AI_UNAVAILABLE",
   "SETUP_INCOMPLETE",
   "AI_ACTIVATED",
+  // A IA perguntou, e só a profissional responde (D-237).
+  "OWNER_QUESTION",
+  // O que a cliente fez pela conversa com a IA (D-238).
+  "CUSTOMER_CONFIRMED",
+  "CUSTOMER_RESCHEDULED",
+  "CUSTOMER_CANCELLED",
 ]);
 export const notificationLevelSchema = z.enum(["INFO", "ATTENTION", "CRITICAL"]);
 export const notificationShapeSchema = z.enum(["EVENT", "CONDITION"]);

@@ -49,11 +49,30 @@ const OWNER_MAX_LEAD_DAYS = 365;
 
 export const OFFER_RULES_NOT_FOUND = "CALENDAR_SETTINGS_NOT_FOUND";
 
+/** Horario liberado para um caso (`BookingGrant`, D-237). */
+export interface AvailabilityGrant {
+  startAt: Date;
+}
+
+export const OWNER_STEP_MINUTES = 15;
+
+/**
+ * Passo de quem marca pelo app: 15 minutos, sem perder os horarios da grade
+ * do negocio (de 20 em 20, por exemplo, o passo comum e 5).
+ */
+export function ownerGranularity(configured: number): number {
+  let step = OWNER_STEP_MINUTES;
+  let rest = configured;
+  while (rest > 0) [step, rest] = [rest, step % rest];
+  return configured > 0 ? step : OWNER_STEP_MINUTES;
+}
+
 export class AvenlyAvailability {
   constructor(
     private readonly database: DatabaseClient,
     private readonly tenantId: string,
     private readonly timeZone: string,
+    private readonly grant: AvailabilityGrant | null = null,
   ) {}
 
   async getAvailableSlots(
@@ -327,7 +346,11 @@ export class AvenlyAvailability {
       "00:00",
       this.timeZone,
     );
-    const granularityMinutes = settings.granularityMinutes;
+    // A profissional marca de 15 em 15 minutos (pedido de 2026-12-27); a
+    // granularidade configurada e a que a IA oferece as clientes.
+    const granularityMinutes = input.ownerBooking
+      ? ownerGranularity(settings.granularityMinutes)
+      : settings.granularityMinutes;
 
     // Ocupacao estendida por buffer (Goal009): o atendimento e o hold ocupam
     // `[start - bufferBefore, end + bufferAfter]` do snapshot/proposta
@@ -354,6 +377,12 @@ export class AvenlyAvailability {
       })),
     ];
     const slots: AvailableSlot[] = [];
+    const granted = this.grantedSlot(input, now, {
+      busy: busy.slice(timeBlocks.length),
+      rangeEnd,
+      rangeStart,
+    });
+    if (granted) slots.push(granted);
 
     for (let offset = 0; offset < input.days; offset += 1) {
       const date = addDays(input.startDate, offset);
@@ -402,18 +431,65 @@ export class AvenlyAvailability {
           }
 
           const localEnd = instantToLocalDateTime(endAt, this.timeZone);
+          const startTime = timeFromMinutes(start);
+          if (granted?.date === date && granted.startTime === startTime) {
+            continue;
+          }
           slots.push({
             date,
-            startTime: timeFromMinutes(start),
+            startTime,
             endTime: localEnd.time,
           });
-          if (slots.length >= input.maxSlots) return slots;
+          if (slots.length >= input.maxSlots) return bySlot(slots);
         }
       }
     }
 
-    return slots;
+    return bySlot(slots);
   }
+
+  /**
+   * O horario que a profissional liberou para este caso (D-237): dispensa
+   * expediente, dia fechado, bloqueio dela e antecedencia. Outro atendimento
+   * ou reserva continua ocupando, e o passado nao volta.
+   */
+  private grantedSlot(
+    input: {
+      bufferAfterMinutes: number;
+      bufferBeforeMinutes: number;
+      durationMinutes: number;
+    },
+    now: Date,
+    window: { busy: BusyInterval[]; rangeEnd: Date; rangeStart: Date },
+  ): AvailableSlot | null {
+    const startAt = this.grant?.startAt;
+    if (!startAt || startAt < now) return null;
+    if (startAt < window.rangeStart || startAt >= window.rangeEnd) return null;
+    const endAt = addMinutes(startAt, input.durationMinutes);
+    const taken = window.busy.some((item) =>
+      overlaps(
+        addMinutes(startAt, -input.bufferBeforeMinutes),
+        addMinutes(endAt, input.bufferAfterMinutes),
+        item.start,
+        item.end,
+      ),
+    );
+    if (taken) return null;
+    const start = instantToLocalDateTime(startAt, this.timeZone);
+    return {
+      date: start.date,
+      startTime: start.time,
+      endTime: instantToLocalDateTime(endAt, this.timeZone).time,
+    };
+  }
+}
+
+function bySlot(slots: AvailableSlot[]): AvailableSlot[] {
+  return slots.sort((left, right) =>
+    `${left.date}T${left.startTime}`.localeCompare(
+      `${right.date}T${right.startTime}`,
+    ),
+  );
 }
 
 function resolveIntervals(

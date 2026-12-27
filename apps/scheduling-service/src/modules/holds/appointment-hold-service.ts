@@ -6,7 +6,10 @@ import {
   localDateTimeToInstant,
 } from "../../shared/date-time/calendar-date-time.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import { AvenlyAvailability } from "../availability/avenly-availability.js";
+import {
+  type AvailabilityGrant,
+  AvenlyAvailability,
+} from "../availability/avenly-availability.js";
 import type {
   CalendarHold,
   CalendarHoldStatus,
@@ -180,6 +183,7 @@ export class AvenlyAppointmentHoldService {
     private readonly prisma: PrismaClient,
     private readonly tenantId: string,
     private readonly timeZone: string,
+    private readonly grant: AvailabilityGrant | null = null,
   ) {}
 
   /**
@@ -197,9 +201,10 @@ export class AvenlyAppointmentHoldService {
       // Duracao ajustada por servico (D-207): o hold segura o intervalo do
       // tamanho que a profissional pediu, e guarda os ajustes para a serie.
       const services = applyServiceDurations(
-        await new AvenlyServiceService(transaction, this.tenantId).requireActive(
-          input.serviceIds,
-        ),
+        await new AvenlyServiceService(
+          transaction,
+          this.tenantId,
+        ).requireActive(input.serviceIds),
         input.serviceDurations,
         source,
       );
@@ -208,12 +213,19 @@ export class AvenlyAppointmentHoldService {
       // Buffer externo do conjunto proposto (Goal009): mesma semantica da
       // confirmacao — maior antes/depois entre os servicos propostos, nunca
       // somados.
-      const bufferBeforeMinutes = maxServiceBuffer(services, "bufferBeforeMinutes");
-      const bufferAfterMinutes = maxServiceBuffer(services, "bufferAfterMinutes");
+      const bufferBeforeMinutes = maxServiceBuffer(
+        services,
+        "bufferBeforeMinutes",
+      );
+      const bufferAfterMinutes = maxServiceBuffer(
+        services,
+        "bufferAfterMinutes",
+      );
       const slot = await new AvenlyAvailability(
         transaction,
         this.tenantId,
         this.timeZone,
+        this.grant,
       ).assertAvailable({
         date: input.date,
         startTime: input.startTime,

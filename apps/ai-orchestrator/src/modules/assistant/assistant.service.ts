@@ -71,6 +71,7 @@ import {
   type MessageLayout,
   storedBodyParts,
 } from "../outbox/message-dispatch.js";
+import { loadOwnerQuestions } from "../owner-question/OwnerQuestionService.js";
 import type { ReturnInvitationPromptItem } from "../prompts/customer-return.js";
 import type { ServiceInstructionPromptItem } from "../prompts/service-instructions.js";
 import { buildStyleGreeting } from "../prompts/style.js";
@@ -99,6 +100,7 @@ import {
 } from "../tools/assistant-tools.js";
 import {
   answersTooShort,
+  askedOwnerInTurns,
   askedService,
   asksAddress,
   asksAgain,
@@ -271,6 +273,8 @@ export interface AssistantGraphSession {
   lastBooking?: string;
   /** A ultima resposta da IA e antiga: o que ela ofereceu ja nao vale. */
   lastReplyIsOld?: boolean;
+  /** Horario que a profissional liberou para esta cliente (D-237). */
+  bookingGrantId?: string | null;
   /** O que o negocio informou: texto livre, trechos recuperados, endereco. */
   businessFacts?: string[];
   /** Estilo configurado, para os textos que o runtime monta. */
@@ -940,9 +944,15 @@ export class AssistantService {
       0,
       chronologicalMessages.length - input.messageRecordIds.length,
     );
-    const [returnInvitation, otherInfo, businessHours, lastBooking] =
-      await Promise.all([
+    const [
+      returnInvitation,
+      ownerQuestions,
+      otherInfo,
+      businessHours,
+      lastBooking,
+    ] = await Promise.all([
         this.loadReturnInvitation(conversation.tenantId, conversation.id),
+        this.loadOwnerQuestions(conversation.tenantId, conversation.id),
         this.loadOtherInfo(conversation.tenantId),
         this.loadBusinessHours(channelMessage),
         this.loadLastBooking(conversation.tenantId, conversation.id),
@@ -967,6 +977,7 @@ export class AssistantService {
       customerMemory: input.customerMemory,
       serviceInstructions: input.serviceInstructions,
       returnInvitation,
+      ownerQuestions: ownerQuestions.questions,
       otherInfo,
       businessHours,
       lastBooking,
@@ -985,6 +996,7 @@ export class AssistantService {
       phone,
       customerName,
       lastBooking,
+      bookingGrantId: ownerQuestions.bookingGrantId,
       lastReplyIsOld: isOldReply(recentMessages, new Date()),
       businessFacts: [
         otherInfo,
@@ -1493,13 +1505,14 @@ export class AssistantService {
     if (
       talks &&
       !done.has("waiting") &&
+      !askedOwnerInTurns(session.turns) &&
       (promisesToCheck(text) ||
         ((session.turns ?? []).length === 0 && offersToCheck(text)))
     ) {
       return {
         key: "waiting",
         instruction:
-          "Voce disse que vai verificar, mas esta e a unica mensagem que a cliente recebe agora. Chame a tool que falta neste momento (list_services, get_availability ou list_customer_appointments) e responda ja com o resultado, sem dizer que vai verificar.",
+          "Voce disse que vai verificar, mas esta e a unica mensagem que a cliente recebe agora. Chame a tool que falta neste momento (list_services, get_availability ou list_customer_appointments) e responda ja com o resultado, sem dizer que vai verificar. Se for uma excecao que so a profissional decide (fora do horario, feriado, fiado), chame ask_owner.",
       };
     }
     if (
@@ -1519,7 +1532,7 @@ export class AssistantService {
       if (topic) {
         return {
           key: "unknown-fact",
-          instruction: `As informacoes do negocio nao dizem nada sobre ${topic}. Nao afirme nem negue: diga que nao tem essa informacao por aqui e que a profissional confirma.`,
+          instruction: `As informacoes do negocio nao dizem nada sobre ${topic}. Nao afirme nem negue: se a resposta for um sim ou nao da profissional, chame ask_owner e diga que vai confirmar; se nao, diga que nao tem essa informacao por aqui e que a profissional confirma.`,
         };
       }
     }
@@ -2118,7 +2131,13 @@ export class AssistantService {
     text: string,
   ): Promise<{ names: string[]; service: string } | null> {
     const service = askedService(customer);
-    if (!service || /\bn[ãa]o\b/iu.test(text)) return null;
+    if (
+      !service ||
+      askedOwnerInTurns(session.turns) ||
+      /\bn[ãa]o\b/iu.test(text)
+    ) {
+      return null;
+    }
     const names = await this.catalog(session);
     if (
       names.length === 0 ||
@@ -2412,6 +2431,7 @@ export class AssistantService {
                 PRODUCT_OWN_FIXED_TEXTS.iterationLimitFallback,
             ),
             handoffReasonInTurns(session.turns),
+            askedOwnerInTurns(session.turns),
           ));
     await this.applyDecision({
       conversationId: session.conversationId,
@@ -2639,6 +2659,7 @@ export class AssistantService {
     }
     if (
       (session.reviewNudges ?? []).includes("waiting") &&
+      !askedOwnerInTurns(session.turns) &&
       promisesToCheck(result)
     ) {
       result =
@@ -3280,6 +3301,21 @@ export class AssistantService {
     }
   }
 
+  private async loadOwnerQuestions(tenantId: string, conversationId: string) {
+    const none = { bookingGrantId: null, questions: [] };
+    // Duble de teste sem a tabela: sem perguntas.
+    if (!(this.prisma as Partial<PrismaClient>).ownerQuestion) return none;
+    try {
+      return await loadOwnerQuestions(this.prisma, tenantId, conversationId);
+    } catch (error) {
+      this.logger.warn(
+        { tenantId, conversationId, err: toErrorMessage(error) },
+        "Owner questions load failed",
+      );
+      return none;
+    }
+  }
+
   private async loadReturnInvitation(
     tenantId: string,
     conversationId: string,
@@ -3601,13 +3637,20 @@ export class AssistantService {
             "confirm_recurring_appointments",
             "reschedule_appointment",
             "cancel_appointment",
+            "confirm_appointment_presence",
           ],
         },
       },
       select: { name: true, arguments: true },
     });
     for (const call of calls) {
-      if (call.name === "confirm_recurring_appointments") {
+      // "Confirmado! Até lá" depois de registrar a presença é verdade: a trava
+      // mandava refazer, e a cliente que respondeu ao lembrete não era atendida
+      // (2026-12-27).
+      if (
+        call.name === "confirm_recurring_appointments" ||
+        call.name === "confirm_appointment_presence"
+      ) {
         confirmed.add("schedule");
         continue;
       }
@@ -3794,6 +3837,7 @@ function graphToolContext(session: AssistantGraphSession, aiRunId: string) {
     phone: session.phone,
     customerName: session.customerName,
     businessContext: session.businessContext,
+    bookingGrantId: session.bookingGrantId ?? null,
     aiRunId,
   };
 }
@@ -4953,6 +4997,8 @@ function handoffNotice(reason: string): string[] {
 export function alignDecisionToHandoff(
   decision: AiDecision,
   reason: string | null,
+  /** Perguntou a profissional neste turno (D-237): "vou confirmar" e verdade. */
+  askedOwner = false,
 ): AiDecision {
   // Quem reclamou, pediu gente ou desconto recebe o aviso mesmo que o modelo
   // tenha decidido se calar.
@@ -4993,6 +5039,7 @@ export function alignDecisionToHandoff(
   if (
     decision.action === "pause_ai" ||
     decision.action === "handoff_human" ||
+    askedOwner ||
     !promisesHuman(text)
   ) {
     return decision;

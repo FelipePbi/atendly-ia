@@ -98,7 +98,7 @@ export function ReminderSettingsSection({
   const [services, setServices] = useState<ReminderPreviewService[]>([]);
   const [error, setError] = useState(false);
   const [rules, setRules] = useState<ReminderRule[]>([]);
-  const [confirmationEnabled, setConfirmationEnabled] = useState(false);
+  const [confirmationEnabled, setConfirmationEnabled] = useState(true);
   const [pricePolicy, setPricePolicy] = useState<ReminderPricePolicy>("NEVER");
   const [messageExample, setMessageExample] = useState<string | null>(null);
   const [editingExample, setEditingExample] = useState(false);

@@ -22,7 +22,8 @@ describe("reminder configuration: default without a row", () => {
     const { reminders } = service();
     const config = await reminders.get();
     expect(config.configured).toBe(false);
-    expect(config.confirmationEnabled).toBe(false);
+    // Ligada por padrão desde D-238.
+    expect(config.confirmationEnabled).toBe(true);
     expect(config.pricePolicy).toBe("NEVER");
     expect(config.rules).toEqual([
       { slot: "FIRST", leadMinutes: DEFAULT_REMINDER_LEAD_MINUTES },

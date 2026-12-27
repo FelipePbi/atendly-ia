@@ -86,12 +86,12 @@ describe("prompt montado: sem persona, identidade transparente e versao por esti
     // `npx vitest run tests/prompts/system.test.ts` apos a mudanca, nao
     // calculados a mao.
     expect(derivePromptVersion("PROFESSIONAL")).toBe(
-      "prompt-v15-professional-981a7c84de",
+      "prompt-v15-professional-59e9c3b462",
     );
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v15-balanced-f1103d6a74",
+      "prompt-v15-balanced-6226286a1f",
     );
-    expect(derivePromptVersion("CASUAL")).toBe("prompt-v15-casual-656b32587f");
+    expect(derivePromptVersion("CASUAL")).toBe("prompt-v15-casual-f072df46ff");
   });
 
   it("o prompt montado embute exatamente a versao retornada para o estilo usado", () => {
@@ -149,7 +149,7 @@ describe("prompt montado: modo sugestao (Goal012/WU-04)", () => {
 
   it("a secao do modo sugestao entra no hash estavel: mudar o template de sugestao muda a versao do prompt normal tambem", () => {
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v15-balanced-f1103d6a74",
+      "prompt-v15-balanced-6226286a1f",
     );
   });
 
@@ -205,7 +205,7 @@ describe("prompt montado: audio transcrito (Goal013/WU-03)", () => {
     // poder chegar como voz virada em texto; o hash abaixo muda sozinho se
     // alguem mexer na secao sem decidir isso de novo.
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v15-balanced-f1103d6a74",
+      "prompt-v15-balanced-6226286a1f",
     );
   });
 });
@@ -244,7 +244,7 @@ describe("prompt montado: precedencia do conhecimento e regra de pergunta descon
         "a falta desse dado sozinha nao exige handoff",
       );
       expect(text).toContain(
-        "request_human_handoff somente quando a lacuna for material para a decisao da cliente ou para a seguranca dela",
+        "request_human_handoff somente quando a lacuna for material para a seguranca da cliente",
       );
     },
   );
@@ -266,7 +266,7 @@ describe("prompt montado: precedencia do conhecimento e regra de pergunta descon
         "a falta desse dado sozinha nao exige handoff",
       );
       expect(text).toContain(
-        "request_human_handoff somente quando a lacuna for material para a decisao da cliente ou para a seguranca dela",
+        "request_human_handoff somente quando a lacuna for material para a seguranca da cliente",
       );
     },
   );
@@ -381,7 +381,7 @@ describe("prompt montado: resposta ao lembrete (Goal021/WU-008)", () => {
 
   it("a secao de resposta ao lembrete entra no hash estavel: o bump para v5 e a versao conscientemente atualizada por causa dela", () => {
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v15-balanced-f1103d6a74",
+      "prompt-v15-balanced-6226286a1f",
     );
   });
 });
@@ -456,12 +456,12 @@ describe("prompt montado: instrucoes privadas por servico (Goal078)", () => {
 
   it("a versao sobe para v9 e o hash cobre o texto estatico da secao (regressao: mudar a secao sem bump consciente sinaliza aqui)", () => {
     expect(derivePromptVersion("PROFESSIONAL")).toBe(
-      "prompt-v15-professional-981a7c84de",
+      "prompt-v15-professional-59e9c3b462",
     );
     expect(derivePromptVersion("BALANCED")).toBe(
-      "prompt-v15-balanced-f1103d6a74",
+      "prompt-v15-balanced-6226286a1f",
     );
-    expect(derivePromptVersion("CASUAL")).toBe("prompt-v15-casual-656b32587f");
+    expect(derivePromptVersion("CASUAL")).toBe("prompt-v15-casual-f072df46ff");
   });
 });
 

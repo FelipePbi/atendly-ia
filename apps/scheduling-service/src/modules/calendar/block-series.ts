@@ -375,7 +375,15 @@ export async function removeBlockOccurrence(
 
 export async function moveBlockOccurrence(
   prisma: PrismaClient,
-  input: SeriesScope & { id: string; startAt: Date; endAt: Date },
+  input: SeriesScope & {
+    id: string;
+    startAt: Date;
+    endAt: Date;
+    /** Ausente preserva o gravado (D-236). */
+    kind?: BlockKind;
+    reason?: string | null;
+    title?: string | null;
+  },
 ) {
   if (input.endAt <= input.startAt) {
     throw new AppError(
@@ -416,6 +424,9 @@ export async function moveBlockOccurrence(
       data: {
         startAt: input.startAt,
         endAt: input.endAt,
+        ...(input.kind === undefined ? {} : { kind: input.kind }),
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
+        ...(input.title === undefined ? {} : { title: input.title }),
         occurrenceDate: databaseDateOnly(
           instantToLocalDateTime(input.startAt, input.timeZone).date,
         ),

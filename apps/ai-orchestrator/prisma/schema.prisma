@@ -979,3 +979,41 @@ model ReturnInvitation {
   @@index([tenantId, conversationId, sentAt])
   @@index([repliedAt, sentAt])
 }
+
+/// Pergunta da IA a profissional (D-237): a cliente pediu algo fora do padrao
+/// (depois do horario, feriado, fiado) que so ela decide. A conversa nao para:
+/// a cliente ouve "vou confirmar", e o Sim ou o Nao da profissional sai pela
+/// IA com o texto que a pergunta ja trouxe pronto.
+model OwnerQuestion {
+  id             String    @id @default(cuid())
+  tenantId       String
+  channelId      String
+  conversationId String
+  /// `OUTSIDE_HOURS`, `HOLIDAY`, `PAYMENT` ou `OTHER`.
+  topic          String
+  /// A pergunta como a profissional a le, sem o nome da cliente.
+  question       String
+  /// Dia e hora pedidos, locais (`YYYY-MM-DD`, `HH:MM`), quando ha.
+  requestedDate  String?
+  requestedTime  String?
+  /// O que a cliente recebe em cada resposta; a profissional pode reescrever.
+  replyYes       String
+  replyNo        String
+  /// `PENDING` ou `ANSWERED`.
+  status         String    @default("PENDING")
+  /// `YES` ou `NO`.
+  answer         String?
+  /// O texto que saiu para a cliente.
+  answerText     String?
+  /// Liberacao do horario na Agenda, criada pela profissional ao dizer Sim.
+  bookingGrantId String?
+  grantedDate    String?
+  grantedTime    String?
+  answeredAt     DateTime?
+  answeredBy     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, conversationId, createdAt])
+}

@@ -859,3 +859,154 @@
 .hm-proof:not(.has-headline) .hm-more {
   margin-top: 4px;
 }
+
+/* Pergunta da IA à profissional (D-237): no Início e junto do campo da conversa. */
+.owner-question {
+  padding: 14px 16px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--at-color-warning-bg);
+  color: var(--at-color-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.owner-question-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.owner-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.owner-question-choice {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--at-color-border);
+  border-radius: 12px;
+  background: var(--at-color-surface);
+  color: var(--at-color-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.owner-question-choice.is-yes {
+  border-color: var(--at-color-primary);
+  background: var(--at-color-primary);
+  color: var(--at-color-on-primary);
+}
+.owner-question-choice.is-yes:hover {
+  background: var(--at-color-primary-hover);
+}
+.owner-question-link {
+  min-height: 44px;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--at-color-primary);
+  font-weight: 600;
+}
+.owner-question-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.owner-question-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.owner-question-reply label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.owner-question-message textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--at-color-border);
+  border-radius: 12px;
+  background: var(--at-color-surface);
+  color: var(--at-color-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.owner-question-message textarea {
+  resize: vertical;
+}
+.owner-question-hint,
+.owner-question-error {
+  margin: 0;
+  font-size: 13px;
+}
+.owner-question-error {
+  color: var(--at-color-danger-ink);
+}
+.chat-composer .owner-question {
+  max-height: 60vh;
+  margin-bottom: 10px;
+  overflow-y: auto;
+}
+
+/* Novidades das clientes (D-238). */
+.customer-news ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.customer-news-seen {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-color-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.customer-news-row {
+  min-height: 48px;
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--at-color-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.customer-news-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--at-color-surface-active);
+  color: var(--at-color-ink-soft);
+}
+.customer-news-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.customer-news-icon.is-confirmed {
+  background: var(--at-color-success-bg);
+  color: var(--at-color-success-ink);
+}
+.customer-news-icon.is-cancelled {
+  background: var(--at-color-danger-tint-strong);
+  color: var(--at-color-danger-ink);
+}

@@ -63,6 +63,8 @@ import {
   messageResultSchema,
   messageSchema,
   notificationListSchema,
+  ownerQuestionAnswerResultSchema,
+  ownerQuestionSchema,
   notificationMarkReadResultSchema,
   notificationPreferencesSchema,
   notificationSummarySchema,
@@ -130,6 +132,7 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "POST", pathPattern: "/v1/appointments/:id/reschedule", schema: appointmentSchema },
   { method: "POST", pathPattern: "/v1/appointments/:id/cancel", schema: appointmentSchema },
   { method: "POST", pathPattern: "/v1/appointments/:id/duration", schema: appointmentSchema },
+  { method: "POST", pathPattern: "/v1/appointments/:id/edit", schema: appointmentSchema },
   { method: "POST", pathPattern: "/v1/appointments/:id/complete", schema: appointmentLifecycleSchema },
   { method: "POST", pathPattern: "/v1/appointments/:id/no-show", schema: appointmentLifecycleSchema },
   { method: "POST", pathPattern: "/v1/appointments/:id/comments", schema: appointmentCommentsSchema },
@@ -272,6 +275,8 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "PUT", pathPattern: "/v1/customers/:id/return-messages", schema: customerReturnStatusSchema },
 
   // notifications
+  { method: "GET", pathPattern: "/v1/owner-questions", schema: z.array(ownerQuestionSchema) },
+  { method: "POST", pathPattern: "/v1/owner-questions/:id/answer", schema: ownerQuestionAnswerResultSchema },
   { method: "GET", pathPattern: "/v1/notifications", schema: notificationListSchema },
   { method: "GET", pathPattern: "/v1/notifications/summary", schema: notificationSummarySchema },
   { method: "POST", pathPattern: "/v1/notifications/read", schema: notificationMarkReadResultSchema },

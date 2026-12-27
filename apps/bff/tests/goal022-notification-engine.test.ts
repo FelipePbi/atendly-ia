@@ -64,6 +64,8 @@ function completeOnboarding(): OnboardingState {
 
 interface SourceOverrides {
   awaitingHuman?: NotificationReconcileDeps["ai"]["listConversationsAwaitingHuman"];
+  ownerQuestions?: NotificationReconcileDeps["ai"]["listOwnerQuestions"];
+  customerChanges?: NotificationReconcileDeps["scheduling"]["listCustomerAppointmentChanges"];
   failedIntents?: NotificationReconcileDeps["scheduling"]["listFailedNotificationIntents"];
   aiEvents?: NotificationReconcileDeps["scheduling"]["listAiCreatedAppointmentEvents"];
   importState?: NotificationReconcileDeps["scheduling"]["importState"];
@@ -81,6 +83,7 @@ function deps(
     ai: {
       listConversationsAwaitingHuman:
         overrides.awaitingHuman ?? (async () => []),
+      listOwnerQuestions: overrides.ownerQuestions ?? (async () => []),
     } as NotificationReconcileDeps["ai"],
     scheduling: {
       listFailedNotificationIntents:
@@ -88,6 +91,9 @@ function deps(
         (async () => ({ items: [], nextCursor: null })),
       listAiCreatedAppointmentEvents:
         overrides.aiEvents ?? (async () => ({ items: [], nextCursor: null })),
+      listCustomerAppointmentChanges:
+        overrides.customerChanges ??
+        (async () => ({ items: [], nextCursor: null })),
       importState: overrides.importState ?? (async () => ({ history: null })),
     } as unknown as NotificationReconcileDeps["scheduling"],
   };
@@ -334,6 +340,92 @@ describe("throttle por negócio", () => {
     });
     expect(result).toEqual({ reconciled: false, degraded: [] });
     expect(awaitingHuman).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pergunta da IA e novidades das clientes (D-237, D-238)", () => {
+  const question = {
+    id: "pergunta-1",
+    conversationId: "conversa-1",
+    contactName: "Ana",
+    topic: "OUTSIDE_HOURS",
+    question: "Atende às 20h?",
+    requestedDate: null,
+    requestedTime: null,
+    replyYes: "Sim!",
+    replyNo: "Não consigo.",
+    createdAt: "2026-09-15T13:10:00.000Z",
+  };
+
+  it("a pergunta abre um aviso, e a resposta o encerra", async () => {
+    const double = new NotificationPrismaDouble();
+    const request = fakeRequest();
+    await reconcileNotificationCenter(
+      request,
+      deps(double, { ownerQuestions: async () => [question] }),
+      { now: NOW },
+    );
+    expect(double.of(TENANT, "OWNER_QUESTION")).toMatchObject([
+      {
+        level: "ATTENTION",
+        payload: { contactName: "Ana", conversationId: "conversa-1" },
+        resolvedAt: null,
+      },
+    ]);
+
+    await reconcileNotificationCenter(request, deps(double), {
+      force: true,
+      now: new Date(NOW.getTime() + 1_000),
+    });
+    expect(
+      double.of(TENANT, "OWNER_QUESTION")[0].resolvedAt,
+    ).not.toBeNull();
+  });
+
+  it("confirmação, remarcação e cancelamento viram avisos próprios, uma vez", async () => {
+    const double = new NotificationPrismaDouble();
+    const request = fakeRequest();
+    await reconcileNotificationCenter(request, deps(double), {
+      now: new Date("2026-09-15T12:00:00.000Z"),
+    });
+    const change = (
+      type: "CANCELLED" | "PRESENCE_CONFIRMED" | "RESCHEDULED",
+      sequence: string,
+    ) => ({
+      id: `evento-${sequence}`,
+      appointmentId: `compromisso-${sequence}`,
+      type,
+      customerName: "Ana",
+      service: "Corte",
+      date: "2026-09-20",
+      startTime: "10:00",
+      occurredAt: "2026-09-15T13:10:00.000Z",
+      sequence,
+    });
+    const source = deps(double, {
+      customerChanges: async () => ({
+        items: [
+          change("PRESENCE_CONFIRMED", "1"),
+          change("RESCHEDULED", "2"),
+          change("CANCELLED", "3"),
+        ],
+        nextCursor: null,
+      }),
+    });
+    for (const now of ["2026-09-15T14:00:00.000Z", "2026-09-15T15:00:00.000Z"]) {
+      await reconcileNotificationCenter(request, source, {
+        force: true,
+        now: new Date(now),
+      });
+    }
+    for (const kind of [
+      "CUSTOMER_CONFIRMED",
+      "CUSTOMER_RESCHEDULED",
+      "CUSTOMER_CANCELLED",
+    ] as const) {
+      expect(double.of(TENANT, kind)).toHaveLength(1);
+    }
+    expect(double.syncStates.get(TENANT)?.customerChangeCursor).toBe("3");
   });
 });
 

@@ -15,7 +15,9 @@ import {
   aiAppointmentCursor,
   planAiAppointmentCreated,
   planAwaitingHuman,
+  planCustomerChanges,
   planImportCompleted,
+  planOwnerQuestions,
   planReminderFailed,
   planSetupIncomplete,
   planStatusConditions,
@@ -64,7 +66,9 @@ export type NotificationSource =
   | "REMINDER_FAILED"
   | "IMPORT_COMPLETED"
   | "AI_APPOINTMENT_CREATED"
-  | "SETUP_INCOMPLETE";
+  | "SETUP_INCOMPLETE"
+  | "OWNER_QUESTION"
+  | "CUSTOMER_CHANGES";
 
 export interface NotificationReconciliation {
   /** `false` quando a janela de throttle ainda não venceu e nada foi lido. */
@@ -74,11 +78,15 @@ export interface NotificationReconciliation {
 }
 
 export interface NotificationReconcileDeps {
-  ai: Pick<AiOrchestratorClient, "listConversationsAwaitingHuman">;
+  ai: Pick<
+    AiOrchestratorClient,
+    "listConversationsAwaitingHuman" | "listOwnerQuestions"
+  >;
   scheduling: Pick<
     SchedulingClient,
     | "listFailedNotificationIntents"
     | "listAiCreatedAppointmentEvents"
+    | "listCustomerAppointmentChanges"
     | "importState"
     | "calendar"
     | "listServices"
@@ -128,6 +136,7 @@ export async function reconcileNotificationCenter(
     const cursors = {
       reminderFailed: state.reminderFailedCursor,
       aiAppointmentEvent: state.aiAppointmentEventCursor,
+      customerChange: state.customerChangeCursor,
     };
     const degraded: NotificationSource[] = [];
 
@@ -187,6 +196,37 @@ export async function reconcileNotificationCenter(
           cursors.aiAppointmentEvent,
         );
       }),
+      // A IA perguntou e espera (D-237): respondida, some da lista do dono.
+      isolate(request, degraded, "OWNER_QUESTION", async () => {
+        const plan = planOwnerQuestions(
+          await deps.ai.listOwnerQuestions(internalContext(request), {
+            limit: PAGE_LIMIT,
+          }),
+        );
+        await materialize(prisma, tenant.tenantId, plan.open);
+        await resolveConditionsExcept(
+          prisma,
+          tenant.tenantId,
+          "OWNER_QUESTION",
+          plan.keepSubjectIds,
+          now,
+        );
+      }),
+      isolate(request, degraded, "CUSTOMER_CHANGES", async () => {
+        const page = await deps.scheduling.listCustomerAppointmentChanges(
+          internalContext(request),
+          { afterSequence: cursors.customerChange, limit: PAGE_LIMIT },
+        );
+        await materialize(
+          prisma,
+          tenant.tenantId,
+          planCustomerChanges(page.items, { seededAt: state.seededAt }),
+        );
+        cursors.customerChange = aiAppointmentCursor(
+          page.items,
+          cursors.customerChange,
+        );
+      }),
       isolate(request, degraded, "IMPORT_COMPLETED", async () => {
         // Sem rota nova: a importação já tem leitura própria (D-036).
         const importState = await deps.scheduling.importState(
@@ -222,6 +262,7 @@ export async function reconcileNotificationCenter(
       lastReconciledAt: now,
       reminderFailedCursor: cursors.reminderFailed,
       aiAppointmentEventCursor: cursors.aiAppointmentEvent,
+      customerChangeCursor: cursors.customerChange,
     });
 
     return { reconciled: true, degraded };

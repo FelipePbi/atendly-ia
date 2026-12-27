@@ -22,12 +22,20 @@ export class CalendarProviderFactory {
     tenantId: string;
     userId: string;
     timeZone: string;
+    bookingGrantId?: string;
   }): Promise<CalendarProvider> {
+    const grant = input.bookingGrantId
+      ? await this.prisma.bookingGrant.findFirst({
+          where: { id: input.bookingGrantId, tenantId: input.tenantId },
+          select: { startAt: true },
+        })
+      : null;
     return new AvenlyCalendarProvider(
       this.prisma,
       input.tenantId,
       input.userId,
       input.timeZone,
+      grant,
     );
   }
 }

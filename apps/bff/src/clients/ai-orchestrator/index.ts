@@ -188,6 +188,25 @@ export type TenantPurgeResult = z.infer<typeof tenantPurgeResultSchema>;
 // atendimento humano. `contactName` e o nome do contato quando a conversa tem
 // um e `null` quando nao tem: telefone nao atravessa esta fronteira em forma
 // nenhuma, porque o valor termina gravado em `TenantNotification.payload`.
+/** Pergunta da IA que espera a profissional (D-237). */
+const ownerQuestionInternalSchema = z.object({
+  id: z.string(),
+  conversationId: z.string(),
+  contactName: z.string().nullable(),
+  topic: z.string(),
+  question: z.string(),
+  requestedDate: z.string().nullable(),
+  requestedTime: z.string().nullable(),
+  replyYes: z.string(),
+  replyNo: z.string(),
+  createdAt: z.string(),
+});
+const ownerAnswerInternalSchema = z.object({
+  conversationId: z.string(),
+  delivered: z.boolean(),
+  text: z.string(),
+});
+
 const conversationAwaitingHumanSchema = z.object({
   conversationId: z.string(),
   contactName: z.string().nullable(),
@@ -1100,6 +1119,46 @@ export class AiOrchestratorClient {
         context,
         query: { ...query },
         schema: envelope(internalActivityPageSchema),
+      })
+    ).data;
+  }
+
+  /** Perguntas da IA que ainda esperam a profissional (D-237). */
+  async listOwnerQuestions(
+    context: InternalRequestContext,
+    query: { limit?: number } = {},
+  ) {
+    // Doze horas de folga: o dia local do negócio nunca é cortado por fuso.
+    const today = new Date(Date.now() - 12 * 60 * 60 * 1_000)
+      .toISOString()
+      .slice(0, 10);
+    return (
+      await this.http.request({
+        method: "GET",
+        path: "/internal/owner-questions",
+        context,
+        query: { limit: query.limit, today },
+        schema: envelope(z.array(ownerQuestionInternalSchema)),
+      })
+    ).data;
+  }
+
+  async answerOwnerQuestion(
+    context: InternalRequestContext,
+    id: string,
+    input: {
+      answer: "NO" | "YES";
+      grant?: { date: string; id: string; time: string };
+      text: string;
+    },
+  ) {
+    return (
+      await this.http.request({
+        method: "POST",
+        path: `/internal/owner-questions/${encodeURIComponent(id)}/answer`,
+        context,
+        body: input,
+        schema: envelope(ownerAnswerInternalSchema),
       })
     ).data;
   }

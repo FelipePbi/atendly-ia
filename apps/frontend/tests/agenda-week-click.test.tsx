@@ -13,7 +13,7 @@
  * Relógio fixo: terça 29/09/2026, 12:00. Semana de 28/09 a 04/10.
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -287,20 +287,20 @@ describe("2 — o cartão de bloqueio abre as ações da ocorrência, como no Di
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     expect(within(dialog).getByText("Bloqueio")).toBeVisible();
     expect(
-      within(dialog).getByRole("heading", { name: "Esta ocorrência" }),
+      within(dialog).getByRole("heading", { name: "Ações" }),
     ).toBeVisible();
     // Bloqueio avulso não tem série para "continuar como está".
     expect(within(dialog).queryByText(/^Afeta só/)).toBeNull();
     expect(
-      within(dialog).getByRole("button", { name: "Remover esta ocorrência" }),
+      within(dialog).getByRole("button", { name: "Remover bloqueio" }),
     ).toBeVisible();
     expect(
-      within(dialog).getByRole("button", { name: "Mover esta ocorrência" }),
+      within(dialog).getByRole("button", { name: "Editar bloqueio" }),
     ).toBeVisible();
     // Nada embutido: nem região de ações, nem o conteúdo fora da folha.
     expect(screen.queryByRole("region", { name: /^Ações de/ })).toBeNull();
-    expect(screen.getAllByRole("heading", { name: "Esta ocorrência" })).toEqual(
-      [within(dialog).getByRole("heading", { name: "Esta ocorrência" })],
+    expect(screen.getAllByRole("heading", { name: "Ações" })).toEqual(
+      [within(dialog).getByRole("heading", { name: "Ações" })],
     );
     expect(week).not.toContainElement(dialog);
     await expectNoA11yViolations(container);
@@ -338,7 +338,7 @@ describe("2 — o cartão de bloqueio abre as ações da ocorrência, como no Di
       name: "Ações de Compromisso pessoal",
     });
     expect(
-      within(dialog).getByRole("button", { name: "Remover esta ocorrência" }),
+      within(dialog).getByRole("button", { name: "Remover compromisso" }),
     ).toBeVisible();
     expect(screen.queryByRole("region", { name: /^Ações de/ })).toBeNull();
 
@@ -376,12 +376,30 @@ describe('3 — a hora vazia abre o "Novo" com dia e hora', () => {
     });
     expect(
       within(sheet).getByRole("link", { name: "Agendamento" }),
-    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-30");
+    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-30&time=15%3A00");
     // Desde 2026-10-12 (D-169) bloqueio, compromisso e dia fechado são uma
     // linha só, "Bloquear horário", que leva o dia e a hora.
     expect(
       within(sheet).getByRole("link", { name: "Bloquear horário" }),
     ).toHaveAttribute("href", "/agenda/bloquear?date=2026-09-30&time=15%3A00");
+  });
+
+  // Pedido de 2026-12-27: a hora vazia só abria a hora cheia.
+  test("o toque dentro da hora escolhe o quarto de hora (D-236)", async () => {
+    renderBoard();
+    const week = await openWeek();
+    const slot = within(week).getByRole("button", {
+      name: "Novo às 15:00, quarta-feira, 30 de setembro",
+    });
+    vi.spyOn(slot, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 100, 80, 72),
+    );
+    fireEvent.click(slot, { clientY: 100 + 72 * 0.6, detail: 1 });
+    expect(
+      within(screen.getByRole("dialog")).getByRole("link", {
+        name: "Bloquear horário",
+      }),
+    ).toHaveAttribute("href", "/agenda/bloquear?date=2026-09-30&time=15%3A30");
   });
 
   test("teclado: Enter na hora abre a folha e Esc devolve o foco para a hora", async () => {
@@ -399,7 +417,7 @@ describe('3 — a hora vazia abre o "Novo" com dia e hora', () => {
     });
     expect(
       within(sheet).getByRole("link", { name: "Agendamento" }),
-    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-28");
+    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-28&time=08%3A00");
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -21,6 +21,8 @@ import type {
   SessionCategory,
 } from "@/data";
 import { internalReturnTo } from "@/features/agenda/agendaLinks";
+import { OwnerQuestionCard } from "@/features/owner-questions/OwnerQuestionCard";
+import { useOwnerQuestions } from "@/features/owner-questions/useOwnerQuestions";
 import { Icon } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
@@ -858,6 +860,7 @@ export function ConversationThread({
               {sendConfirmation}
             </p>
           )}
+          <ThreadOwnerQuestions conversationId={conversation.id} />
           {offerSuggestions && (
             <ConversationSuggestions
               conversationId={conversation.id}
@@ -1114,6 +1117,19 @@ function hasPhysicalKeyboard(): boolean {
     typeof window.matchMedia === "function" &&
     window.matchMedia("(hover: hover) and (pointer: fine)").matches
   );
+}
+
+/** A pergunta da IA sobre esta conversa, junto do campo (D-237). */
+function ThreadOwnerQuestions({ conversationId }: { conversationId: string }) {
+  const { questions, remove } = useOwnerQuestions(conversationId);
+  return questions.map((question) => (
+    <OwnerQuestionCard
+      key={question.id}
+      onAnswered={remove}
+      question={question}
+      showConversationLink={false}
+    />
+  ));
 }
 
 /** Cor do avatar do cabeçalho, a mesma da linha da lista (quadros C1 e K1–K4). */

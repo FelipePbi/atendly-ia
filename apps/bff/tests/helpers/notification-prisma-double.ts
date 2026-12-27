@@ -31,6 +31,7 @@ interface SyncStateRow {
   lastReconciledAt: Date | null;
   reminderFailedCursor: string | null;
   aiAppointmentEventCursor: string | null;
+  customerChangeCursor?: string | null;
 }
 
 /**

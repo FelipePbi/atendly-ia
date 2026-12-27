@@ -13,6 +13,7 @@ const internalHeadersSchema = z.object({
   "x-tenant-id": z.string().trim().min(1).max(128),
   "x-user-id": z.string().trim().min(1).max(128),
   "x-request-id": z.string().trim().min(1).max(128),
+  "x-booking-grant": z.string().trim().min(1).max(128).optional(),
 });
 
 export interface InternalRequestContext {
@@ -20,6 +21,8 @@ export interface InternalRequestContext {
   userId: string;
   requestId: string;
   caller: InternalClient["callerId"];
+  /** Horario liberado pela profissional, apresentado pela IA (D-237). */
+  bookingGrantId?: string;
 }
 
 export async function requireInternalAuth(
@@ -66,6 +69,7 @@ export async function requireInternalAuth(
     userId: parsedHeaders.data["x-user-id"],
     requestId: parsedHeaders.data["x-request-id"],
     caller: client.callerId,
+    bookingGrantId: parsedHeaders.data["x-booking-grant"],
   };
 }
 

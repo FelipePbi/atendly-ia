@@ -19,12 +19,14 @@ import {
   addDays,
   type AgendaEntry,
   appointmentServiceColors,
+  type AvailabilityRuleLike,
   datesWithActiveAppointment,
   daySummaryHeading,
   describeEntry,
   entriesForDate,
   formatDate,
   formatDuration,
+  freeRanges,
   isClosedDay,
   isoDate,
   minutesToTime,
@@ -41,12 +43,14 @@ const WEEKDAY_LABELS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
  * do serviço e o que acontece ali; a grade de horas é da Semana (`timeGrid`).
  */
 export function DayView({
+  availabilityRules = null,
   canCreateAppointment = false,
   currentAppointmentId,
   date,
   entries,
   hasAvailability = null,
   hiddenWeekdays = [],
+  onCreateAt,
   onSelectAppointment,
   onSelectBlock,
   onSelectDay,
@@ -54,6 +58,8 @@ export function DayView({
   selectedBlockId,
   serviceColors,
 }: {
+  /** O expediente: dele saem os espaços livres do dia (D-236). */
+  availabilityRules?: AvailabilityRuleLike[] | null;
   /** Governa a ação "Criar agendamento" do dia vazio (Goal069 AG-03). */
   canCreateAppointment?: boolean;
   /** Agendamento aberto ao lado (coluna da Agenda, D-110): a linha dele leva `aria-current="page"`. */
@@ -63,6 +69,8 @@ export function DayView({
   /** `null` quando a disponibilidade não pôde ser lida: o motivo some, o resto continua. */
   hasAvailability?: boolean | null;
   hiddenWeekdays?: number[];
+  /** Espaço livre abre o "Novo" nesse dia e hora; ausente sem permissão de criar. */
+  onCreateAt?: (date: string, time: string) => void;
   /** Presente só a partir de 1024px (duas colunas): seleciona em vez de navegar. */
   onSelectAppointment?: (appointment: Appointment) => void;
   onSelectBlock?: (block: TimeBlock) => void;
@@ -91,8 +99,22 @@ export function DayView({
   const closedDay = rows.length === 0 && hasAvailability === false;
   const weekStart = startOfWeek(parseDate(date));
   const activeDates = datesWithActiveAppointment(entries);
+  // O dia vazio já tem o próprio "Criar agendamento"; no passado não se marca.
+  const free =
+    onCreateAt && rows.length > 0 && date >= today
+      ? freeRanges(
+          availabilityRules,
+          dayEntries,
+          parseDate(date).getDay(),
+          isToday ? nowMinutes : 0,
+        )
+      : [];
+  const items = [
+    ...rows.map((entry) => ({ entry, range: null, start: entry.startMinutes })),
+    ...free.map((range) => ({ entry: null, range, start: range[0] })),
+  ].sort((left, right) => left.start - right.start);
   const nowIndex = isToday
-    ? rows.findIndex((entry) => entry.startMinutes > nowMinutes)
+    ? items.findIndex((item) => item.start > nowMinutes)
     : -1;
 
   return (
@@ -132,13 +154,24 @@ export function DayView({
         />
       ) : (
         <ul className="agenda-day-list">
-          {rows.map((entry, index) => {
+          {items.map(({ entry, range }, index) => {
             return (
-              <Fragment key={entry.key}>
+              <Fragment key={entry?.key ?? `livre-${range?.[0]}`}>
                 {isToday && nowIndex === index && (
                   <NowMarker minutes={nowMinutes} />
                 )}
-                <li className="agenda-day-item">
+                <li
+                  className={clsx("agenda-day-item", range && "is-free")}
+                >
+                  {range && (
+                    <FreeRow
+                      onCreate={() =>
+                        onCreateAt?.(date, minutesToTime(range[0]))
+                      }
+                      range={range}
+                    />
+                  )}
+                  {entry && (
                   <DayRow
                     currentAppointmentId={currentAppointmentId}
                     entry={entry}
@@ -150,6 +183,7 @@ export function DayView({
                     selectedBlockId={selectedBlockId}
                     serviceColors={serviceColors}
                   />
+                  )}
                 </li>
               </Fragment>
             );
@@ -322,6 +356,32 @@ function useNow(): Date {
     return () => window.clearInterval(id);
   }, []);
   return now;
+}
+
+/**
+ * Espaço livre entre os atendimentos (D-236, pedido de 2026-12-27: "como no
+ * Google Agenda"). Tocar abre o "Novo" já nesse horário.
+ */
+function FreeRow({
+  onCreate,
+  range: [from, to],
+}: {
+  onCreate: () => void;
+  range: [number, number];
+}) {
+  return (
+    <button className="agenda-day-row is-free" onClick={onCreate} type="button">
+      <span className="agenda-day-time">{minutesToTime(from)}</span>
+      <span aria-hidden="true" />
+      <span className="agenda-day-free">
+        <span>
+          <strong>Livre</strong> até {minutesToTime(to)} ·{" "}
+          {formatDuration(to - from)}
+        </span>
+        <span className="agenda-day-free-action">Agendar</span>
+      </span>
+    </button>
+  );
 }
 
 function NowMarker({ minutes }: { minutes: number }) {

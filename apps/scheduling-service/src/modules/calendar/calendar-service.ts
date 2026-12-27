@@ -27,6 +27,7 @@ import type {
   ChangeAppointmentDurationInput,
   CreateCalendarAppointmentInput,
   CreateCalendarHoldInput,
+  EditCalendarAppointmentInput,
   GetAvailabilityInput,
   ListAppointmentsInput,
   RescheduleCalendarAppointmentInput,
@@ -125,6 +126,8 @@ const calendarHoldSchema: z.ZodType<CalendarHold> = z.object({
 });
 
 export interface CalendarRequestContext {
+  /** Horario liberado pela profissional (D-237), apresentado pela IA. */
+  bookingGrantId?: string;
   tenantId: string;
   userId: string;
   requestId: string;
@@ -366,6 +369,19 @@ export class CalendarService {
     );
   }
 
+  /** Servicos, duracao, dia e hora de um atendimento ja marcado (D-236). */
+  async editAppointment(
+    context: CalendarRequestContext,
+    input: EditCalendarAppointmentInput,
+  ) {
+    return this.mutateAppointment(
+      context,
+      "EDIT_APPOINTMENT",
+      input,
+      (provider, commit) => provider.editAppointment(input, commit),
+    );
+  }
+
   private async mutateAppointment(
     context: CalendarRequestContext,
     operation: string,
@@ -451,6 +467,7 @@ export class CalendarService {
       tenantId: context.tenantId,
       userId: context.userId,
       timeZone: settings.timezone,
+      bookingGrantId: context.bookingGrantId,
     });
   }
 }

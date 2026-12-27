@@ -174,6 +174,7 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Nome",
   phone: "Telefone",
   durationMinutes: "Duração",
+  services: "Serviços",
   priceType: "Tipo de preço",
   price: "Preço",
   description: "Descrição",
@@ -666,6 +667,8 @@ export function activitySentence(entry: ActivityEntry): string {
     case "appointment.duration_changed":
       // O antes → depois da duração fica na linha embaixo (D-207).
       return `${who} mudou a duração do atendimento de ${person}${on}`;
+    case "appointment.services_changed":
+      return `${who} mudou os serviços do atendimento de ${person}${on}`;
     case "appointment.comments_changed":
       return `${who} alterou a observação do atendimento de ${person}${on}`;
     case "appointment.cancelled":

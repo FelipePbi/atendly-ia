@@ -154,6 +154,22 @@ const durationBodySchema = z.object({
   services: z.array(serviceDurationSchema).min(1).max(10),
   ...overlapOverrideShape,
 });
+const editBodySchema = z.object({
+  services: z
+    .array(
+      z.object({
+        serviceId: z.string().trim().min(1).max(128),
+        durationMinutes: z.number().int().min(1).max(1_440).optional(),
+      }),
+    )
+    .max(10),
+  title: z.string().trim().min(1).max(200).optional(),
+  durationMinutes: z.number().int().min(1).max(1_440).optional(),
+  date: dateSchema,
+  startTime: timeSchema,
+  ...notifyCustomerShape,
+  ...overlapOverrideShape,
+});
 const cancelBodySchema = z.object({
   source: z.enum(["AI", "USER"]).optional(),
   comments: z.string().trim().max(2_000).optional(),
@@ -301,6 +317,25 @@ export async function registerCalendarRoutes(
       const body = parse(durationBodySchema, request.body);
       return {
         data: await calendarService().changeAppointmentDuration(context, {
+          appointmentId: params.id,
+          ...body,
+          source: callerSource(context.caller),
+          idempotencyKey: idempotencyKey(request),
+        }),
+        requestId: request.id,
+      };
+    },
+  );
+
+  app.post(
+    "/internal/appointments/:id/edit",
+    internalOnly,
+    async (request) => {
+      const context = currentInternalContext(request);
+      const params = parse(idParamsSchema, request.params);
+      const body = parse(editBodySchema, request.body);
+      return {
+        data: await calendarService().editAppointment(context, {
           appointmentId: params.id,
           ...body,
           source: callerSource(context.caller),

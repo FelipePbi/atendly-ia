@@ -46,6 +46,7 @@ import {
   formatDate,
   isoDate,
   MINUTES_PER_DAY,
+  minutesToTime,
   requestError,
   timeBlockKindLabel,
   timeToMinutes,
@@ -117,15 +118,15 @@ function initialSlotFrom({ date, time }: BlockStart): {
     startTime: "09:00",
   };
   const validDate = agendaDayParam(date);
-  const hour =
-    time && /^\d{2}:00$/.test(time) ? Number(time.slice(0, 2)) : null;
-  if (hour === null || hour > 23) {
+  const start =
+    time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? timeToMinutes(time) : null;
+  if (start === null) {
     return { ...fallback, date: validDate ?? fallback.date };
   }
   return {
     date: validDate ?? fallback.date,
-    endTime: hour === 23 ? "23:59" : `${String(hour + 1).padStart(2, "0")}:00`,
-    startTime: `${String(hour).padStart(2, "0")}:00`,
+    endTime: minutesToTime(Math.min(start + 60, MINUTES_PER_DAY - 1)),
+    startTime: minutesToTime(start),
   };
 }
 

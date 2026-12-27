@@ -2,7 +2,12 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { type CSSProperties, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  useEffect,
+  useState,
+} from "react";
 
 import { type TimeBlock } from "@/data";
 import { swatchProps } from "@/shared/serviceColor";
@@ -14,6 +19,7 @@ import {
   type AgendaEntry,
   appointmentServiceColors,
   type AvailabilityRuleLike,
+  BOOKING_STEP_MINUTES,
   describeEntry,
   entriesForDate,
   formatDuration,
@@ -81,6 +87,18 @@ function withinGrid(
     endMinutes: Math.min(entry.endMinutes, endHour * 60),
     startMinutes: Math.max(entry.startMinutes, startHour * 60),
   };
+}
+
+/**
+ * O quarto de hora tocado dentro da hora (D-236): a hora continua um botão só,
+ * grande o bastante para o dedo. Pelo teclado não há posição: vale a hora cheia.
+ */
+function quarterAt(event: MouseEvent<HTMLElement>): number {
+  if (event.type === "click" && event.detail === 0) return 0;
+  const { height, top } = event.currentTarget.getBoundingClientRect();
+  if (height <= 0) return 0;
+  const quarter = Math.floor(((event.clientY - top) / height) * 4);
+  return Math.min(3, Math.max(0, quarter)) * BOOKING_STEP_MINUTES;
 }
 
 function gridHours(startHour: number, endHour: number): number[] {
@@ -286,7 +304,19 @@ export function WeekView({
                           aria-label={`Novo às ${time}, ${longDayLabel(day)}`}
                           className="week-map-slot"
                           key={hour}
-                          onClick={() => onCreateAt(iso, time)}
+                          onClick={(event) =>
+                            onCreateAt(
+                              iso,
+                              minutesToTime(hour * 60 + quarterAt(event)),
+                            )
+                          }
+                          // O fundo acompanha o quarto de hora sob o mouse.
+                          onMouseMove={(event) =>
+                            event.currentTarget.style.setProperty(
+                              "--quarter",
+                              String(quarterAt(event) / BOOKING_STEP_MINUTES),
+                            )
+                          }
                           style={
                             { "--start": hour - startHour } as CSSProperties
                           }

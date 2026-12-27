@@ -1,0 +1,7 @@
+-- Pergunta da IA a profissional (D-237) e novidades das clientes (D-238). ADITIVA.
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'OWNER_QUESTION';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'CUSTOMER_CONFIRMED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'CUSTOMER_RESCHEDULED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'CUSTOMER_CANCELLED';
+
+ALTER TABLE "NotificationSyncState" ADD COLUMN "customerChangeCursor" TEXT;

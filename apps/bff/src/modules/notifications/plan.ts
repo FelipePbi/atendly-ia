@@ -6,8 +6,10 @@ import {
 import {
   aiAppointmentDedupeKey,
   conversationDedupeKey,
+  customerChangeDedupeKey,
   importSessionDedupeKey,
   type NotificationDraft,
+  ownerQuestionDedupeKey,
   reminderIntentDedupeKey,
   tenantConditionDedupeKey,
 } from "./species.js";
@@ -126,6 +128,74 @@ export function planAwaitingHuman(entries: AwaitingHumanEntry[]): {
     open,
     keepSubjectIds: entries.map((entry) => entry.conversationId),
   };
+}
+
+export interface OwnerQuestionEntry {
+  id: string;
+  conversationId: string;
+  contactName: string | null;
+  question: string;
+  createdAt: string;
+}
+
+/** A IA perguntou e espera um sim ou não (D-237); respondida, a condição fecha. */
+export function planOwnerQuestions(entries: OwnerQuestionEntry[]): {
+  open: NotificationDraft[];
+  keepSubjectIds: string[];
+} {
+  return {
+    open: entries.map((entry) => ({
+      kind: "OWNER_QUESTION" as const,
+      dedupeKey: ownerQuestionDedupeKey(entry.id),
+      subjectId: entry.id,
+      occurredAt: new Date(entry.createdAt),
+      payload: {
+        conversationId: entry.conversationId,
+        question: entry.question,
+        ...(entry.contactName ? { contactName: entry.contactName } : {}),
+      },
+    })),
+    keepSubjectIds: entries.map((entry) => entry.id),
+  };
+}
+
+export interface CustomerChangeEntry {
+  appointmentId: string;
+  type: "CANCELLED" | "PRESENCE_CONFIRMED" | "RESCHEDULED";
+  customerName: string | null;
+  service: string | null;
+  date: string;
+  startTime: string;
+  occurredAt: string;
+  sequence: string;
+}
+
+const CUSTOMER_CHANGE_KIND = {
+  CANCELLED: "CUSTOMER_CANCELLED",
+  PRESENCE_CONFIRMED: "CUSTOMER_CONFIRMED",
+  RESCHEDULED: "CUSTOMER_RESCHEDULED",
+} as const;
+
+/** O que a cliente confirmou, remarcou ou cancelou pela IA (D-238). */
+export function planCustomerChanges(
+  entries: CustomerChangeEntry[],
+  options: { seededAt: Date },
+): NotificationDraft[] {
+  return entries
+    .map((entry) => ({
+      kind: CUSTOMER_CHANGE_KIND[entry.type],
+      dedupeKey: customerChangeDedupeKey(entry.sequence),
+      subjectId: entry.appointmentId,
+      occurredAt: new Date(entry.occurredAt),
+      payload: {
+        appointmentId: entry.appointmentId,
+        date: entry.date,
+        startTime: entry.startTime,
+        ...(entry.customerName ? { customerName: entry.customerName } : {}),
+        ...(entry.service ? { service: entry.service } : {}),
+      },
+    }))
+    .filter((draft) => isAfterSeed(draft.occurredAt, options.seededAt));
 }
 
 export interface FailedIntentEntry {
@@ -262,7 +332,7 @@ export function planAiAppointmentCreated(
  * cursor — `nextCursor` só vem quando a página encheu.
  */
 export function aiAppointmentCursor(
-  entries: AiCreatedEventEntry[],
+  entries: Array<{ sequence: string }>,
   current: string | null,
 ): string | null {
   return entries.at(-1)?.sequence ?? current;

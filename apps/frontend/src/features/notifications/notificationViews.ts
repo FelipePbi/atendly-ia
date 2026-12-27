@@ -74,6 +74,10 @@ const KIND_TITLES: Record<NotificationKind, string> = {
   AI_UNAVAILABLE: "IA indisponível",
   SETUP_INCOMPLETE: "Configuração incompleta",
   AI_ACTIVATED: "Sua IA está ativa",
+  OWNER_QUESTION: "A IA precisa da sua resposta",
+  CUSTOMER_CONFIRMED: "Presença confirmada",
+  CUSTOMER_RESCHEDULED: "Cliente remarcou",
+  CUSTOMER_CANCELLED: "Cliente cancelou",
 };
 
 /**
@@ -87,6 +91,7 @@ const RESOLVED_OUTCOMES: Partial<Record<NotificationKind, string>> = {
   AI_UNAVAILABLE: "a IA voltou a responder.",
   CUSTOMER_WAITING_HUMAN: "não está mais aguardando você.",
   SETUP_INCOMPLETE: "a configuração foi concluída.",
+  OWNER_QUESTION: "não precisa mais da sua resposta.",
 };
 
 function record(payload: unknown): Record<string, unknown> {
@@ -218,6 +223,40 @@ function openCopy(notification: Notification, aiOn: boolean): NotificationCopy {
         // O envio incerto não é afirmado como falha.
         title:
           reason === "TRANSPORT_UNKNOWN" ? "Lembrete sem confirmação" : title,
+      };
+    }
+    case "OWNER_QUESTION": {
+      const name = str(payload.contactName) ?? "Uma cliente";
+      const question = str(payload.question);
+      const conversationId = str(payload.conversationId);
+      return {
+        description: question
+          ? `${name} quer saber: ${question}`
+          : `${name} fez uma pergunta que só você responde.`,
+        href: conversationId ? `/conversas/${conversationId}` : "/inicio",
+        title,
+      };
+    }
+    case "CUSTOMER_CONFIRMED":
+    case "CUSTOMER_RESCHEDULED":
+    case "CUSTOMER_CANCELLED": {
+      const name = str(payload.customerName) ?? "A cliente";
+      const label = appointmentLabel(payload);
+      const did = {
+        CUSTOMER_CANCELLED: "cancelou",
+        CUSTOMER_CONFIRMED: "confirmou que vem",
+        CUSTOMER_RESCHEDULED: "remarcou",
+      }[notification.kind];
+      return {
+        description: label
+          ? notification.kind === "CUSTOMER_RESCHEDULED"
+            ? `${name} ${did}. Agora é ${label}.`
+            : `${name} ${did}: ${label}.`
+          : `${name} ${did}.`,
+        href: notification.subjectId
+          ? `/agenda/agendamento?id=${notification.subjectId}`
+          : null,
+        title,
       };
     }
     case "IMPORT_COMPLETED": {

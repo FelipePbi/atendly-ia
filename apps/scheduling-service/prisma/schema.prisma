@@ -111,6 +111,9 @@ enum AppointmentEventType {
   /// o fim muda. `before`/`after` trazem a duracao total, o fim e a duracao
   /// de cada servico.
   DURATION_CHANGED
+  /// Servicos trocados depois de marcado (D-236). `before`/`after` trazem os
+  /// servicos, a duracao total e o titulo do atendimento sem servico.
+  SERVICES_CHANGED
   /// Observacao interna alterada depois de marcado. Nao avisa a cliente nem
   /// mexe em lembrete.
   COMMENTS_CHANGED
@@ -292,7 +295,7 @@ model ReminderSettings {
   tenantId String @id
   /// Confirmacao de presenca pela resposta ao lembrete (liga/desliga). Nasce
   /// desligada: perguntar "confirma?" e decisao explicita do negocio.
-  confirmationEnabled Boolean             @default(false)
+  confirmationEnabled Boolean             @default(true)
   /// Preco no texto do lembrete. `NEVER` e o padrao do vault.
   pricePolicy         ReminderPricePolicy @default(NEVER)
   /// Mensagem de exemplo escrita pela profissional (D-197): referencia de tom
@@ -1546,4 +1549,18 @@ model ReturnCampaignTarget {
   @@index([tenantId, state])
   @@index([tenantId, customerId, sentAt])
   @@index([state, leaseExpiresAt])
+}
+
+/// Horario liberado pela profissional para um caso (D-237): a cliente pediu
+/// fora do expediente, a IA perguntou, e ela disse Sim. Vale para aquele dia e
+/// hora, so para quem apresenta o id, e dispensa expediente, dia fechado,
+/// bloqueio e antecedencia — nunca outro atendimento. Criada so por pessoa.
+model BookingGrant {
+  id        String   @id @default(cuid())
+  tenantId  String
+  startAt   DateTime
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, startAt])
 }

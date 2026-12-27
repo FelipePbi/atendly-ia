@@ -190,6 +190,7 @@ export interface NotificationSyncStateRecord {
   lastReconciledAt: Date | null;
   reminderFailedCursor: string | null;
   aiAppointmentEventCursor: string | null;
+  customerChangeCursor: string | null;
 }
 
 /**
@@ -214,6 +215,7 @@ export async function loadSyncState(
     lastReconciledAt: state.lastReconciledAt,
     reminderFailedCursor: state.reminderFailedCursor,
     aiAppointmentEventCursor: state.aiAppointmentEventCursor,
+    customerChangeCursor: state.customerChangeCursor,
   };
 }
 
@@ -224,6 +226,7 @@ export async function saveSyncState(
     lastReconciledAt: Date;
     reminderFailedCursor: string | null;
     aiAppointmentEventCursor: string | null;
+    customerChangeCursor: string | null;
   },
 ): Promise<void> {
   await prisma.notificationSyncState.update({ where: { tenantId }, data });

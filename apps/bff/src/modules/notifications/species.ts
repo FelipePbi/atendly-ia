@@ -29,6 +29,10 @@ export const NOTIFICATION_SPECIES: Record<
   AI_UNAVAILABLE: { level: "CRITICAL", shape: "CONDITION" },
   SETUP_INCOMPLETE: { level: "ATTENTION", shape: "CONDITION" },
   AI_ACTIVATED: { level: "INFO", shape: "EVENT" },
+  OWNER_QUESTION: { level: "ATTENTION", shape: "CONDITION" },
+  CUSTOMER_CONFIRMED: { level: "INFO", shape: "EVENT" },
+  CUSTOMER_RESCHEDULED: { level: "INFO", shape: "EVENT" },
+  CUSTOMER_CANCELLED: { level: "ATTENTION", shape: "EVENT" },
 };
 
 export const NOTIFICATION_KINDS = Object.keys(
@@ -53,6 +57,15 @@ export function notificationShape(kind: NotificationKind): NotificationShape {
  */
 export function conversationDedupeKey(conversationId: string): string {
   return `CUSTOMER_WAITING_HUMAN:conversation:${conversationId}`;
+}
+
+export function ownerQuestionDedupeKey(questionId: string): string {
+  return `OWNER_QUESTION:question:${questionId}`;
+}
+
+/** `sequence` do evento no dono, como em `AI_APPOINTMENT_CREATED`. */
+export function customerChangeDedupeKey(sequence: string): string {
+  return `CUSTOMER_CHANGE:event:${sequence}`;
 }
 
 export function reminderIntentDedupeKey(intentId: string): string {

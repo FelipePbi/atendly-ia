@@ -12,7 +12,7 @@ status: vigente
 - cliente pede uma pessoa;
 - IA não consegue entender com confiança suficiente;
 - negociação de preço;
-- pedido de exceção;
+- exceção que não se resolve com um sim ou não (a que se resolve vira pergunta rápida, sem pausar a IA: [[../../migration/DECISIONS#D-237|D-237]]);
 - reclamação que precisa de decisão humana;
 - pergunta relevante sem informação cadastrada;
 - imagem recebida;

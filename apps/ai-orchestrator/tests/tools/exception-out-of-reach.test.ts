@@ -115,6 +115,12 @@ function context(turnId = firstTurn) {
 
 /** Argumentos válidos por tool: sem eles a recusa do campo proibido seria vácuo. */
 const VALID_ARGS: Record<string, Record<string, unknown>> = {
+  ask_owner: {
+    topic: "PAYMENT",
+    question: "Pode pagar no mês que vem?",
+    replyIfYes: "Pode sim!",
+    replyIfNo: "Dessa vez não consigo.",
+  },
   list_services: { includePrices: true },
   get_availability: { serviceId: service.id, startDate: slot.date },
   create_appointment: {

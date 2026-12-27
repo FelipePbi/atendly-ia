@@ -27,6 +27,7 @@ import { registerV1KnowledgeRoutes } from "./modules/knowledge/routes.js";
 import { registerV1MigrationRoutes } from "./modules/migrations/routes.js";
 import { registerV1NotificationRoutes } from "./modules/notifications/routes.js";
 import { registerV1OnboardingRoutes } from "./modules/onboarding/routes.js";
+import { registerV1OwnerQuestionRoutes } from "./modules/owner-questions/routes.js";
 import { RetentionSweepWorker } from "./modules/retention/RetentionSweepWorker.js";
 import { registerV1RetentionSettingsRoutes } from "./modules/retention/routes.js";
 import { defaultRetentionPorts } from "./modules/retention/sweep.js";
@@ -140,6 +141,7 @@ export async function buildApp() {
   await registerV1SettingsRoutes(app);
   await registerV1RetentionSettingsRoutes(app);
   await registerV1NotificationRoutes(app);
+  await registerV1OwnerQuestionRoutes(app);
   await registerV1WhatsAppRoutes(app);
   await registerV1ActivationTestRoutes(app);
   await registerV1ActivityRoutes(app);

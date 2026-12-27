@@ -66,6 +66,19 @@ export interface ChangeAppointmentDurationInput {
   services: ServiceDurationInput[];
 }
 
+/** O atendimento como deve ficar (D-236); sem `durationMinutes`, vale a que tinha. */
+export interface EditAppointmentInput {
+  date: string;
+  /** Só no atendimento sem serviço cadastrado, com `title`. */
+  durationMinutes?: number;
+  notifyCustomer?: boolean;
+  overlapOverride?: boolean;
+  overlapOverrideReason?: string;
+  services: Array<{ durationMinutes?: number; serviceId: string }>;
+  startTime: string;
+  title?: string;
+}
+
 export interface RescheduleAppointmentInput {
   date: string;
   holdId?: string;
@@ -106,6 +119,10 @@ export interface CreateTimeBlockInput {
 }
 
 export interface MoveBlockOccurrenceInput {
+  /** Editar, e não só mover (D-236); ausente preserva. */
+  kind?: TimeBlockKind;
+  reason?: string | null;
+  title?: string | null;
   endAt: string;
   startAt: string;
 }
@@ -251,6 +268,23 @@ export class BffCalendarService {
         "POST",
         "/v1/appointments/:id/duration",
       ),
+      signal,
+    });
+  }
+
+  /** Serviços, duração, dia e hora de uma vez (D-236). */
+  editAppointment(
+    id: string,
+    input: EditAppointmentInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ) {
+    return this.http.request({
+      body: input,
+      headers: { "idempotency-key": idempotencyKey },
+      method: "POST",
+      path: `/v1/appointments/${encodeURIComponent(id)}/edit`,
+      schema: routeSchema<Appointment>("POST", "/v1/appointments/:id/edit"),
       signal,
     });
   }

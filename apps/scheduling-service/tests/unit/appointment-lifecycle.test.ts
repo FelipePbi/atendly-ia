@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { listAppointmentEvents } from "../../src/modules/appointments/appointment-event-service.js";
 import { AvenlyAppointmentLifecycleService } from "../../src/modules/appointments/appointment-lifecycle-service.js";
-import { runAutoCompleteSweep } from "../../src/modules/appointments/auto-complete-loop.js";
+import {
+  AUTO_COMPLETE_BATCH_SIZE,
+  runAutoCompleteSweep,
+} from "../../src/modules/appointments/auto-complete-loop.js";
 import { CalendarService } from "../../src/modules/calendar/calendar-service.js";
 import { createDatabaseDouble } from "./support/database-double.js";
 
@@ -381,6 +384,46 @@ describe("conclusão automática", () => {
     expect(row?.status).toBe("COMPLETED");
     expect(row?.completionOrigin).toBe("AUTO");
     expect(row?.completedBy).toBeNull();
+  });
+
+  // Produção, 27/12/2026: a importação trouxe 2.053 atendimentos passados e a
+  // varredura, numa transação só, estourava o prazo e desfazia tudo a cada
+  // minuto. Sem concluídos, o Retorno de clientes ficava vazio.
+  it("histórico grande conclui em lotes, e um defeituoso não segura os outros", async () => {
+    const { calendar, database } = setup();
+    const base = await createConfirmedAppointment(calendar);
+    advanceClockPastAppointmentEnd(database, base.id, 45);
+    const rows = database.tables.appointment.rows;
+    const model = rows.find((row) => row.id === base.id)!;
+    for (let index = 0; index < AUTO_COMPLETE_BATCH_SIZE * 2; index += 1) {
+      rows.push({ ...model, id: `importado-${index}` });
+    }
+    const client = database.client as unknown as {
+      appointment: { updateMany: (input: never) => Promise<unknown> };
+    };
+    const update = client.appointment.updateMany.bind(client.appointment);
+    let broken = 0;
+    client.appointment.updateMany = async (input: never) => {
+      if ((input as { where: { id: string } }).where.id === "importado-7") {
+        broken += 1;
+        throw new Error("linha defeituosa");
+      }
+      return update(input);
+    };
+    const errors: unknown[] = [];
+
+    const result = await runAutoCompleteSweep(database.client as never, {
+      graceMinutes: 30,
+      onError: (error) => errors.push(error),
+    });
+
+    expect(broken).toBe(2); // no lote e sozinho
+    expect(errors).toHaveLength(1);
+    // A contagem exata depende do rollback, que o dublê não faz.
+    expect(result.locked).toBe(true);
+    expect(
+      rows.filter((row) => row.status === "CONFIRMED").map((row) => row.id),
+    ).toEqual(["importado-7"]);
   });
 
   it("nunca toca cancelados nem faltas", async () => {

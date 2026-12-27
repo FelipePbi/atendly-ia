@@ -110,6 +110,7 @@ import {
   capitalizeSentences,
   claimsOpening,
   complaintKind,
+  dateSaid,
   deniesService,
   dropCheckPromises,
   dropDraftWords,
@@ -142,6 +143,7 @@ import {
   namesAnotherDay,
   offersTimes,
   offersToCheck,
+  periodSaid,
   promisesHuman,
   promisesToCheck,
   repeatsReply,
@@ -153,6 +155,7 @@ import {
   speaksAsCustomer,
   spelledOut,
   statesDays,
+  timeSaid,
   unknownFact,
   unlistedServices,
   weekdaySaid,
@@ -1326,7 +1329,7 @@ export class AssistantService {
           "Sua resposta veio sem nenhuma mensagem para a cliente, ou com JSON quebrado. Escreva a mensagem em messages. Se ela so agradeceu ou se despediu, responda curto e gentil, sem oferecer nada.",
       };
     }
-    const talks = decision.action === "send_message";
+    const talks = speaksToCustomer(decision);
     const names = talks ? await this.catalog(session) : [];
     const asked = namedService(customer, names);
     if (talks && !done.has("unlisted")) {
@@ -1369,7 +1372,7 @@ export class AssistantService {
         instruction: `A cliente perguntou onde fica. Responda com o endereco: ${address}. Se ela perguntou outra coisa junto, responda tambem.`,
       };
     }
-    if (talks && !done.has("internals") && mentionsInternals(text)) {
+    if (!done.has("internals") && mentionsInternals(text)) {
       return {
         key: "internals",
         instruction:
@@ -1730,22 +1733,22 @@ export class AssistantService {
     session: AssistantGraphSession,
     responseText: string,
   ): Promise<ModelToolCall | null> {
-    if (
-      (session.turns ?? []).length > 0 ||
-      (session.reviewNudges ?? []).includes("lookup") ||
-      parseAiDecision(responseText).action !== "send_message"
-    ) {
-      return null;
-    }
+    // O modelo local escreve action call_tool e nao chama nada: conta como
+    // resposta falada, igual a send_message.
+    if (!speaksToCustomer(parseAiDecision(responseText))) return null;
     const customer = latestCustomerText(session);
     // "quero manicure sexta" so e um sim depois de "posso marcar?".
     if (
-      isNotAConfirmation(customer) ||
-      (askedForConfirmation(session) && isClearConfirmation(customer))
+      askedForConfirmation(session) &&
+      (isClearConfirmation(customer) || isNotAConfirmation(customer))
     ) {
       return null;
     }
     const id = `runtime-lookup-${randomUUID()}`;
+    if ((session.turns ?? []).length > 0) {
+      return this.availabilityOwed(session, customer, id);
+    }
+    if ((session.reviewNudges ?? []).includes("lookup")) return null;
     if (asksToCancel(customer)) {
       return { id, name: "list_customer_appointments", args: {} };
     }
@@ -1758,6 +1761,44 @@ export class AssistantService {
       return null;
     }
     return { id, name: "list_services", args: { includePrices: true } };
+  }
+
+  /**
+   * Catalogo lido, servico e dia ditos, aviso dado, e o modelo ainda promete
+   * que vai olhar a agenda: o runtime olha.
+   */
+  private availabilityOwed(
+    session: AssistantGraphSession,
+    customer: string,
+    id: string,
+  ): ModelToolCall | null {
+    if (
+      !(session.reviewNudges ?? []).includes("agenda") ||
+      consultedAvailability(session)
+    ) {
+      return null;
+    }
+    const services = catalogServices(session);
+    const name = namedService(
+      customer,
+      services.map((service) => service.name),
+    );
+    const serviceId = services.find((service) => service.name === name)?.id;
+    const startDate = dateSaid(customer, this.localToday(session));
+    if (!serviceId || !startDate) return null;
+    const preferredTime = timeSaid(customer);
+    const period = periodSaid(customer);
+    return {
+      id,
+      name: "get_availability",
+      args: {
+        serviceId,
+        startDate,
+        days: 1,
+        ...(preferredTime ? { preferredTime } : {}),
+        ...(period ? { period } : {}),
+      },
+    };
   }
 
   /** Ha rascunho de um turno anterior, e nenhuma tentativa de gravar agora. */
@@ -4180,6 +4221,33 @@ function customerTexts(session: AssistantGraphSession): string[] {
 }
 
 /** Nomes do catalogo que `list_services` devolveu neste turno. */
+/** A decisao fala com a cliente; so pausa e profissional ficam de fora. */
+function speaksToCustomer(decision: AiDecision): boolean {
+  return decision.action !== "pause_ai" && decision.action !== "handoff_human";
+}
+
+/** Servicos com id, do que `list_services` devolveu neste turno. */
+function catalogServices(
+  session: AssistantGraphSession,
+): Array<{ id: string; name: string }> {
+  return (session.turns ?? [])
+    .flatMap((turn) => turn.toolResults)
+    .filter((result) => result.toolName === "list_services")
+    .flatMap((result): unknown[] => {
+      const parsed = parseJsonLike(result.content);
+      const data = isRecord(parsed) ? parsed.data : null;
+      const services = isRecord(data) ? data.services : null;
+      return Array.isArray(services) ? services : [];
+    })
+    .flatMap((service) =>
+      isRecord(service) &&
+      typeof service.id === "string" &&
+      typeof service.name === "string"
+        ? [{ id: service.id, name: service.name }]
+        : [],
+    );
+}
+
 function catalogNames(session: AssistantGraphSession): string[] {
   return (session.turns ?? []).flatMap((turn) =>
     turn.toolResults

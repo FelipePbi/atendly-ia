@@ -340,6 +340,54 @@ export function dayOfMonthSaid(reply: string): number | null {
   return days.size === 1 && day >= 1 && day <= 31 ? day : null;
 }
 
+const MONTHS = [
+  "janeiro",
+  "fevereiro",
+  "marco",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+/** O único dia que a cliente disse, em AAAA-MM-DD, ou nulo na dúvida. */
+export function dateSaid(reply: string, today: string): string | null {
+  const text = fold(reply);
+  const plus = (days: number) =>
+    new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const day = dayOfMonthSaid(reply);
+  if (day !== null) {
+    const month = MONTHS.findIndex((name) => text.includes(` de ${name}`));
+    for (let ahead = 0; ahead < 366; ahead += 1) {
+      const date = plus(ahead);
+      if (
+        Number(date.slice(8)) === day &&
+        (month < 0 || Number(date.slice(5, 7)) === month + 1)
+      ) {
+        return date;
+      }
+    }
+    return null;
+  }
+  const weekday = weekdaySaid(reply);
+  if (weekday !== null) {
+    // "sexta que vem" e "a outra quinta" têm mais de uma leitura.
+    if (/\b(que vem|outra|proxima|seguinte)\b/u.test(text)) return null;
+    const now = new Date(`${today}T00:00:00Z`).getUTCDay();
+    return plus((weekday - now + 7) % 7);
+  }
+  if (/\bdepois de amanha\b/u.test(text)) return plus(2);
+  if (/\bamanha\b/u.test(text)) return plus(1);
+  return /\bhoje\b/u.test(text) ? today : null;
+}
+
 /** Quer repetir o que já fez, sem dizer o serviço. */
 export function asksAgain(reply: string): boolean {
   return /\b(de novo|novamente|outra vez|repetir|o mesmo|a mesma|como da ultima vez|de sempre)\b/u.test(
@@ -1031,7 +1079,9 @@ export function asksToCancel(reply: string): boolean {
   const text = fold(reply);
   return (
     /\b(cancela|cancelar|desmarca|desmarcar)\b/u.test(text) &&
-    !/\bnao (precisa |quero |vou )?(cancela|desmarca)/u.test(text)
+    !/\bnao (precisa |quero |vou )?(cancela|desmarca)/u.test(text) &&
+    // "se eu cancelar em cima da hora tem multa?" é pergunta de regra.
+    !/\bse (eu |a gente )?(cancela|desmarca)|\b(multa|taxa)\b/u.test(text)
   );
 }
 
@@ -1277,7 +1327,10 @@ export function namedService(
     : /\b(fazer|unhas?) (a |da )mao\b/u.test(text)
       ? "manicure"
       : "";
-  return names.find((name) => fold(name) === nickname) ?? null;
+  const known = names.find((name) => fold(name) === nickname);
+  if (known) return known;
+  // "alongamento" por "Alongamento em fibra", quando só um serviço tem a palavra.
+  return serviceByOneWord(fold(reply), [], names)?.[0] ?? null;
 }
 
 /** A IA lista o catálogo e pergunta qual serviço a cliente quer. */

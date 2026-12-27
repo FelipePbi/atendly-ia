@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  asksToCancel,
+  dateSaid,
   mentionsInternals,
   namedService,
   seeYouOnTheDay,
@@ -356,5 +358,118 @@ describe("segunda bateria: agenda", () => {
     expect(namedService(frase, ["Manicure", "Pedicure", "Pé e mão"])).toBe(
       servico,
     );
+  });
+});
+
+/** O modelo escreve `action: call_tool`, promete e não chama nada. */
+const promete = (texto: string) => {
+  const passo = responde(texto);
+  return { ...passo, decision: { ...passo.decision, action: "call_tool" } };
+};
+
+describe("terceira bateria: action call_tool sem chamar ferramenta", () => {
+  // 21 de 91 respostas saíam assim, por fora de todas as conferências.
+  it("F13 · catálogo e agenda são consultados mesmo se ele só promete", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz("tem pé e mão quarta de tarde?", {
+      insiste: promete(
+        "Sobre o pé e mão na quarta de tarde, vou verificar os horários para você.",
+      ),
+    });
+    expect(bela.sequenciaDeTools()).toEqual([
+      "list_services",
+      "get_availability",
+    ]);
+    expect(bela.ultimoResultado()).toMatchObject({
+      slots: expect.arrayContaining([
+        expect.objectContaining({ date: "2027-01-13" }),
+      ]),
+    });
+    expect(texto).not.toMatch(/vou verificar/i);
+  });
+
+  it("G12 · 'unha do pé' no meio de um áudio também consulta", async () => {
+    const bela = studioBela();
+    await bela.diz(
+      "éé então moça eu queria tipo assim fazer a a a unha do pé né aí eu não sei se se tem pra pra sábado de manhã assim",
+      { insiste: promete("Qual é o serviço exato que você prefere?") },
+    );
+    expect(bela.sequenciaDeTools()[0]).toBe("list_services");
+  });
+});
+
+describe("terceira bateria: agenda", () => {
+  it("F01 · 'me passa pra sexta' é a sexta da semana combinada", async () => {
+    const bela = studioBela();
+    await bela.diz("quero manicure dia 28 às 17h", {
+      passos: [
+        consulta({ serviceId: "manicure", startDate: "2027-01-28", days: 1 }),
+        prepara("manicure", "2027-01-28", "17:00"),
+      ],
+      insiste: "Posso marcar manicure na quinta (28/01) às 17h?",
+    });
+    await bela.diz("me passa para sexta 10h?", {
+      passos: [
+        consulta({ serviceId: "manicure", startDate: "2027-01-15", days: 1 }),
+        prepara("manicure", "2027-01-15", "10:00"),
+      ],
+      insiste: "Posso marcar manicure na sexta às 10h?",
+    });
+    expect(bela.execucoes().at(-1)?.code).toBe("WEEKDAY_MISMATCH");
+    expect(bela.rascunho()).toMatchObject({ date: "2027-01-28" });
+  });
+
+  it("G08 · o segundo serviço, de outro dia, não apaga o primeiro", async () => {
+    const bela = studioBela();
+    await bela.diz(
+      "quero manicure dia 21 às 10h e pedicure dia 22 às 10h",
+      {
+        passos: [
+          prepara("manicure", "2027-01-21", "10:00"),
+          prepara("pedicure", "2027-01-22", "10:00"),
+        ],
+        insiste: "Posso marcar manicure na quinta (21/01) às 10h?",
+      },
+    );
+    expect(bela.ultimoCodigo()).toBe("ONE_BOOKING_AT_A_TIME");
+    expect(bela.rascunho()).toMatchObject({ date: "2027-01-21" });
+  });
+
+  it("A10 · já gravado, não chama a profissional", async () => {
+    const bela = studioBela();
+    await bela.diz("quero manicure dia 21 às 10h", {
+      passos: [prepara("manicure", "2027-01-21", "10:00")],
+      insiste: "Posso marcar manicure na quinta (21/01) às 10h?",
+    });
+    await bela.diz("isso, pode marcar", {
+      passos: [
+        tool("create_appointment", { action: "confirm" }),
+        tool("request_human_handoff", {
+          reason: "manual_handoff",
+          summary: "Agendamento feito",
+        }),
+      ],
+      insiste: "Prontinho, ficou marcado: manicure, quinta (21/01), às 10h.",
+    });
+    expect(bela.marcados()).toEqual(["manicure 2027-01-21 10:00"]);
+    expect(bela.ultimoCodigo()).toBe("ALREADY_DONE");
+  });
+
+  it.each([
+    ["dia 5 de fevereiro às 10h", "2027-02-05"],
+    ["dia 5 às 10h", "2027-02-05"],
+    ["quarta de tarde", "2027-01-13"],
+    ["amanhã cedo", "2027-01-13"],
+    ["sexta que vem", null],
+    ["quinta ou sexta", null],
+  ])("dia dito: %s", (frase, dia) => {
+    expect(dateSaid(frase, "2027-01-12")).toBe(dia);
+  });
+
+  it("G17 · pergunta sobre multa não é cancelamento", () => {
+    expect(
+      asksToCancel("se eu cancelar em cima da hora tem multa?"),
+    ).toBe(false);
+    expect(asksToCancel("preciso cancelar meu horário")).toBe(true);
   });
 });

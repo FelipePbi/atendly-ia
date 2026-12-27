@@ -1704,6 +1704,22 @@ export class AssistantToolRegistry {
       };
     }
 
+    // "manicure dia 4 e pedicure dia 5": o segundo rascunho apagava o primeiro,
+    // e a cliente ouvia que os dois estavam marcados (2026-12-27).
+    if (
+      current?.type === "schedule" &&
+      current.preparedInTurnId === context.turnId &&
+      current.date !== args.date &&
+      (current.serviceIds ?? [current.serviceId]).join() !==
+        serviceResult.serviceIds.join()
+    ) {
+      return {
+        ok: false as const,
+        code: "ONE_BOOKING_AT_A_TIME",
+        error: `Ja ha um horario preparado nesta mensagem, em ${dayLabel(current.date)} as ${current.startTime}. Sao dois agendamentos, um de cada vez: pergunte agora so se pode marcar esse primeiro, e diga que o outro voce marca logo em seguida.`,
+      };
+    }
+
     // Propor ja segura o horario (Goal008): entre a proposta e o "pode
     // confirmar" da cliente existe uma conversa inteira, e sem hold esse
     // intervalo e exatamente onde o horario some.
@@ -1950,6 +1966,27 @@ export class AssistantToolRegistry {
       };
     }
     const said = weekdaySaid(reply);
+    // "me passa pra sexta", sobre um horario proposto para o dia 28, e a sexta
+    // daquela semana, nao a desta (2026-12-27).
+    const pending = await this.getPendingAction(context.conversationId);
+    if (
+      said !== null &&
+      pending?.type === "schedule" &&
+      asksToReschedule(reply)
+    ) {
+      const near = addDays(pending.date, said - weekdayIndexOf(pending.date));
+      const today = localDateOf(
+        this.now().toISOString(),
+        context.businessContext.timezone,
+      );
+      if (near >= today && near !== date) {
+        return {
+          ok: false as const,
+          code: "WEEKDAY_MISMATCH",
+          error: `Voces falavam de ${dayLabel(pending.date)}, e a cliente quer passar para ${dayLabel(near)}, da mesma semana, nao ${dayLabel(date)}. Consulte get_availability em ${near} e so entao prepare.`,
+        };
+      }
+    }
     if (said !== null && said !== weekdayIndexOf(date)) {
       return {
         ok: false as const,
@@ -2902,6 +2939,28 @@ export class AssistantToolRegistry {
     if (/^(complaint_or_sensitive|discount)$/u.test(reason)) return null;
     const reply = await this.latestInboundText(context);
     if (!reply) return null;
+    // Agendamento gravado neste turno, com o sim da cliente: nada a passar
+    // para a profissional (2026-12-27).
+    if (
+      reason === "manual_handoff" &&
+      isClearConfirmation(reply) &&
+      (await this.prisma.aiToolCall?.findFirst({
+        where: {
+          tenantId: context.tenantId,
+          aiRunId: context.aiRunId,
+          status: "SUCCEEDED",
+          arguments: { path: ["action"], equals: "confirm" },
+        },
+        select: { id: true },
+      }))
+    ) {
+      return {
+        ok: false as const,
+        code: "ALREADY_DONE",
+        error:
+          "Ja esta gravado na agenda. Nao ha nada para a profissional resolver: confirme para a cliente com servico, dia e hora e se despeca.",
+      };
+    }
     // "Onde fica? tem estacionamento?" foi para a profissional como se a
     // cliente tivesse pedido uma pessoa.
     if (reason === "human_requested" && mentionsPerson(reply)) return null;

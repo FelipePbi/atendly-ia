@@ -166,7 +166,7 @@ describe("pedido fora do alcance da IA termina em handoff", () => {
           decision: {
             action: "handoff_human",
             messages: [
-              "Hoje nao tenho horario livre no sistema. Ja pedi pra profissional te responder sobre isso, ta?",
+              "Hoje nao tenho horario livre. Ja pedi pra profissional te responder sobre isso, ta?",
             ],
             pauseReason: "pedido de encaixe fora da grade",
             conversationStage: "HUMAN_HANDOFF",

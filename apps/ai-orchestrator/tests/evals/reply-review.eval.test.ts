@@ -382,12 +382,16 @@ describe("horário que não veio da agenda", () => {
     );
     const reply = await world.send({
       cliente: "tem design amanhã de tarde?",
-      modelo: [
-        { nota: "inventa horários", decision: invented },
-        { nota: "insiste", decision: invented },
-      ],
+      modelo: [{ nota: "inventa horários", decision: invented }],
+      insiste: { nota: "insiste, mesmo com catálogo e agenda", decision: invented },
     });
-    expect(lastInput(world, 1)).toContain("nao veio da agenda");
+    expect(world.sequenciaDeTools()).toEqual([
+      "list_services",
+      "get_availability",
+    ]);
+    expect(lastInput(world, world.model.calls.length - 1)).toContain(
+      "nao veio da agenda",
+    );
     expect(reply.text).toContain("Qual dia e turno ficam melhor pra você?");
   });
 });

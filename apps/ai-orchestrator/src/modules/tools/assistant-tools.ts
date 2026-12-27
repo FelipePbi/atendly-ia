@@ -45,9 +45,11 @@ import {
   priceText,
   reais,
   saysOnlyTime,
+  saysTwoDays,
   serviceMismatch,
   spelledOut,
   timeSaid,
+  wantsSoonest,
   weekdaySaid,
   weeklyHoursText,
 } from "../assistant/reply-review.js";
@@ -507,7 +509,9 @@ export class AssistantToolRegistry {
     }
 
     try {
-      const result: unknown = await selected.invoke(call.args);
+      const result: unknown = await selected.invoke(
+        this.withPlausibleYear(call.args, context),
+      );
       return isStructuredToolResult(result)
         ? result
         : this.failure(
@@ -526,6 +530,38 @@ export class AssistantToolRegistry {
         error instanceof Error ? error.message : "Invalid tool input.",
       );
     }
+  }
+
+  /**
+   * O modelo local consultou "2025-01-20" para o dia 20 pedido em janeiro de
+   * 2027, e a cliente ouviu que o dia ja tinha passado (2026-12-27). Data com
+   * mais de dois meses de atraso e ano errado: vale a proxima vez que esse dia
+   * acontece.
+   */
+  private withPlausibleYear(
+    args: Record<string, unknown>,
+    context: ToolBindingContext,
+  ): Record<string, unknown> {
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    const fixed = { ...args };
+    for (const key of ["date", "startDate"]) {
+      const value = fixed[key];
+      if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/u.test(value) ||
+        value.slice(0, 4) >= today.slice(0, 4) ||
+        value >= addDays(today, -60)
+      ) {
+        continue;
+      }
+      const year = Number(today.slice(0, 4));
+      const next = `${year}${value.slice(4)}`;
+      fixed[key] = next >= today ? next : `${year + 1}${value.slice(4)}`;
+    }
+    return fixed;
   }
 
   /**
@@ -571,7 +607,9 @@ export class AssistantToolRegistry {
     }
 
     try {
-      const result: unknown = await selected.invoke(call.args);
+      const result: unknown = await selected.invoke(
+        this.withPlausibleYear(call.args, context),
+      );
       return isStructuredToolResult(result)
         ? result
         : this.failure(
@@ -1115,6 +1153,15 @@ export class AssistantToolRegistry {
   ) {
     if (!startDate || days !== 1) return {};
     const reply = await this.latestInboundText(context);
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    if (reply && wantsSoonest(reply) && startDate > today) {
+      return {
+        warning: `A cliente quer o mais cedo possivel. Consulte primeiro hoje, ${dayLabel(today)}, antes de oferecer outro dia.`,
+      };
+    }
     const dayOfMonth = reply ? dayOfMonthSaid(reply) : null;
     if (dayOfMonth !== null && dayOfMonth !== Number(startDate.slice(8))) {
       return {
@@ -1928,6 +1975,14 @@ export class AssistantToolRegistry {
       await this.scheduling.listActiveServices(schedulingContext(context))
     ).map((service) => service.name);
     const requested = services.map((service) => service.name);
+    const latest = recent.find((message) => message.direction !== "OUTBOUND");
+    if (requested.length > 1 && latest && saysTwoDays(latest.body)) {
+      return {
+        ok: false as const,
+        code: "SEPARATE_DAYS",
+        error: `A cliente quer ${requested.join(" e ")} em dias diferentes. Sao dois agendamentos: consulte e prepare so o primeiro, no dia que ela disse para ele, e diga que o outro voce marca logo em seguida.`,
+      };
+    }
     const asked = serviceMismatch(
       recent
         .filter((message) => message.direction !== "OUTBOUND")

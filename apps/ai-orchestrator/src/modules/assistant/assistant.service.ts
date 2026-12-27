@@ -144,6 +144,7 @@ import {
   offersTimes,
   offersToCheck,
   periodSaid,
+  plainYes,
   promisesHuman,
   promisesToCheck,
   repeatsReply,
@@ -460,6 +461,9 @@ const PRODUCT_OWN_FIXED_TEXTS = {
   /** Substitui oferta de horario que nao veio da agenda. */
   askDayAndPeriod:
     "Qual dia e turno ficam melhor pra você? Assim eu te passo os horários certinhos.",
+  /** Quis cancelar, e nao ha horario futuro neste numero. */
+  noAppointmentHere:
+    "Não encontrei horário marcado neste número. Você marcou por outro número ou em outro nome?",
   /** Mesma mentira, sem nada preparado para confirmar. */
   changeNotRecorded:
     "Ainda não consegui registrar isso na agenda. Me confirma o serviço, o dia e o horário pra eu seguir?",
@@ -1028,6 +1032,18 @@ export class AssistantService {
           ...response,
           text: JSON.stringify({ action: "handoff_human" }),
           toolCalls: [],
+        },
+      };
+    }
+    const accepted = await this.acceptedButNotConfirmed(session, response);
+    if (accepted) {
+      return {
+        session: { ...session, aiRunId },
+        response: {
+          id: `runtime-confirm:${aiRunId}`,
+          text: "",
+          toolCalls: [accepted],
+          continuation: null,
         },
       };
     }
@@ -1710,6 +1726,39 @@ export class AssistantService {
     if (!(await this.waitsForConfirmation(session, latestCustomerText(session)))) {
       return null;
     }
+    return this.confirmPending(session);
+  }
+
+  /**
+   * "Posso confirmar?", "9h", e o modelo local chamou o cancelamento ate o
+   * limite de voltas (2026-12-27). Com um sim puro e o rascunho pronto, a unica
+   * chamada que cabe e a confirmacao.
+   */
+  private async acceptedButNotConfirmed(
+    session: AssistantGraphSession,
+    response: ModelResponse,
+  ): Promise<ModelToolCall | null> {
+    const customer = latestCustomerText(session);
+    if (
+      (session.turns ?? []).length > 0 ||
+      response.toolCalls.length === 0 ||
+      response.toolCalls.some((call) => call.args?.action === "confirm") ||
+      !askedForConfirmation(session) ||
+      !(plainYes(customer) || /^\D{0,4}\d{1,2}\s?h?(\d{2})?\W*$/iu.test(customer)) ||
+      !(await this.waitsForConfirmation(session, customer))
+    ) {
+      return null;
+    }
+    const owed = await this.confirmPending(session);
+    // "cancela" nao e o sim de um agendamento.
+    return asksToCancel(customer) && owed?.name !== "cancel_appointment"
+      ? null
+      : owed;
+  }
+
+  private async confirmPending(
+    session: AssistantGraphSession,
+  ): Promise<ModelToolCall | null> {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
@@ -2432,6 +2481,10 @@ export class AssistantService {
     const claims = findCommitmentClaims(text);
     const implied = impliesSaved(text);
     if (claims.length === 0 && !implied) return text;
+    // "Cancelado!" para quem nao tem horario nenhum neste numero.
+    if (claims.includes("cancel") && foundNoAppointment(session)) {
+      return PRODUCT_OWN_FIXED_TEXTS.noAppointmentHere;
+    }
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: session.conversationId },
     });
@@ -4221,6 +4274,16 @@ function customerTexts(session: AssistantGraphSession): string[] {
 }
 
 /** Nomes do catalogo que `list_services` devolveu neste turno. */
+function foundNoAppointment(session: AssistantGraphSession): boolean {
+  const listed = (session.turns ?? [])
+    .flatMap((turn) => turn.toolResults)
+    .filter((result) => result.toolName === "list_customer_appointments");
+  return (
+    listed.length > 0 &&
+    listed.every((result) => !/"startTime"/u.test(result.content))
+  );
+}
+
 /** A decisao fala com a cliente; so pausa e profissional ficam de fora. */
 function speaksToCustomer(decision: AiDecision): boolean {
   return decision.action !== "pause_ai" && decision.action !== "handoff_human";

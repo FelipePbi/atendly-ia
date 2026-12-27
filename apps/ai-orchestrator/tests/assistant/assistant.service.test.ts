@@ -1233,6 +1233,7 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
     "Sobre desconto quem decide é a profissional. Vou chamar ela pra te responder por aqui, tá?",
     "Sou a assistente virtual daqui 😊 Te ajudo com serviços, valores e horários, e se preferir falar com a profissional é só me dizer. Como posso te ajudar?",
     "Qual dia e turno ficam melhor pra você? Assim eu te passo os horários certinhos.",
+    "Não encontrei horário marcado neste número. Você marcou por outro número ou em outro nome?",
     "Ainda não consegui registrar isso na agenda. Me confirma o serviço, o dia e o horário pra eu seguir?",
     "Combinado! Qualquer coisa é só me chamar por aqui.",
     // Conferencias de 2026-12-25 (D-216): o que sai quando o modelo insiste.
@@ -2646,6 +2647,7 @@ describe("conjunto verificado de texto de cliente inclui notification-message.ts
       "Sobre desconto quem decide é a profissional. Vou chamar ela pra te responder por aqui, tá?",
       "Sou a assistente virtual daqui 😊 Te ajudo com serviços, valores e horários, e se preferir falar com a profissional é só me dizer. Como posso te ajudar?",
       "Qual dia e turno ficam melhor pra você? Assim eu te passo os horários certinhos.",
+      "Não encontrei horário marcado neste número. Você marcou por outro número ou em outro nome?",
       "Ainda não consegui registrar isso na agenda. Me confirma o serviço, o dia e o horário pra eu seguir?",
       "Combinado! Qualquer coisa é só me chamar por aqui.",
       // Conferencias de 2026-12-25 (D-216): o que sai quando o modelo insiste.

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PrismaClient } from "../../src/generated/prisma/client.js";
 import type {
@@ -13,6 +13,15 @@ import type {
 } from "../../src/modules/scheduling-service/types.js";
 import { DEFAULT_BUSINESS_CONTEXT } from "../../src/modules/tenant-config/business-context.js";
 import { AssistantToolRegistry } from "../../src/modules/tools/assistant-tools.js";
+
+// Relogio fixo: as datas destes casos sao de 2026, e data de ano passado e
+// corrigida antes de chegar na agenda.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-06-01T12:00:00.000Z"), toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const conversationId = "conversation-1";
 /** Turno seguinte ao do `prepare`: e nele que a cliente responde e confirma. */

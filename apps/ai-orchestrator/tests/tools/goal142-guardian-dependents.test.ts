@@ -38,6 +38,15 @@ import {
   LAST_BOOKED_FOR_DEPENDENT,
 } from "../../src/modules/tools/assistant-tools.js";
 
+// Relogio fixo: as datas destes casos sao de 2026, e data de ano passado e
+// corrigida antes de chegar na agenda.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-10-01T12:00:00.000Z"), toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const conversationId = "conversation-142";
 const firstTurn = "channel-1:message-1";
 /** Turno seguinte ao do `prepare`: é nele que a pessoa responde. */

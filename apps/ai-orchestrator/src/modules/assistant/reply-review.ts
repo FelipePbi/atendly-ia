@@ -159,11 +159,7 @@ export function serviceMismatch(
   if (!latest) return serviceByOneWord(spoken[0] ?? "", requested, catalog);
   // "manicure dia 4 e pedicure dia 5" sao dois agendamentos: cada consulta
   // leva um servico so (2026-12-27).
-  const separate = spoken.some(
-    (text) =>
-      new Set([...text.matchAll(/\bdia (\d{1,2})\b/gu)].map((m) => m[1])).size >
-      1,
-  );
+  const separate = spoken.some(saysTwoDays);
   const missing = !separate && latest.some((name) => !requested.includes(name));
   const extra = requested.some(
     (name) => !spoken.some((text) => mentionsService(text, name)),
@@ -264,6 +260,8 @@ const FACT_TOPICS: ReadonlyArray<readonly [string, RegExp]> = [
   ["vale-presente", /\bvale ?-?presente|\bgift ?card/u],
   ["curso", /\bcurso/u],
   ["sinal", /\bsinal\b|\badiantad/u],
+  // O modelo local inventou "24 horas antes, sem custo" (2026-12-27).
+  ["multa por cancelamento", /\bmultas?\b|\btaxa (de|por|pra) cancel/u],
 ];
 
 /** O assunto de política do negócio que a mensagem toca, se algum. */
@@ -387,6 +385,45 @@ export function dateSaid(reply: string, today: string): string | null {
   if (/\bamanha\b/u.test(text)) return plus(1);
   return /\bhoje\b/u.test(text) ? today : null;
 }
+
+/** "manicure dia 4 e pedicure dia 5": um dia para cada coisa. */
+export function saysTwoDays(reply: string): boolean {
+  const text = fold(reply);
+  if (/\b(ou|nao)\b/u.test(text)) return false;
+  return (
+    new Set([...text.matchAll(/\bdia (\d{1,2})\b/gu)].map((match) => match[1]))
+      .size > 1
+  );
+}
+
+export function wantsSoonest(reply: string): boolean {
+  return /\b(o )?mais (cedo|rapido) possivel\b|\burgente\b|\bainda hoje\b/u.test(
+    fold(reply),
+  );
+}
+
+/**
+ * Um sim e mais nada: cada palavra é de confirmação. "quero ver outro dia"
+ * também começa com "quero", e não autoriza gravar sozinho.
+ */
+export function plainYes(reply: string): boolean {
+  const words = fold(reply)
+    .replace(/[^\p{L}\d ]/gu, " ")
+    .split(" ")
+    .filter(Boolean);
+  return (
+    !reply.includes("?") &&
+    words.length > 0 &&
+    words.length <= 8 &&
+    words.every((word) => YES_WORDS.has(word))
+  );
+}
+
+const YES_WORDS = new Set(
+  "sim isso pode ser marcar marca confirmar confirmo confirma confirmado agendar agenda ok okay claro por favor entao ai beleza perfeito combinado fechado bora certo mesmo remarcar remarca mudar cancelar cancela obrigada".split(
+    " ",
+  ),
+);
 
 /** Quer repetir o que já fez, sem dizer o serviço. */
 export function asksAgain(reply: string): boolean {

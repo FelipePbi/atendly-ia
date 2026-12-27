@@ -326,3 +326,10 @@ html[data-theme-switching] *::after {
     opacity: 0;
   }
 }
+
+/* Cor própria do serviço: no escuro o traço tem a própria versão, clareada se
+   a cor sumir no fundo. O atributo repetido vence o cartão da Semana no celular
+   (avenly-agenda.css) seja qual for a ordem das folhas. */
+html[data-theme="dark"] [data-color="CUSTOM"][data-color] {
+  --swatch: var(--swatch-custom-dark);
+}

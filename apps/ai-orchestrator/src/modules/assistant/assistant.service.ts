@@ -89,8 +89,8 @@ import {
 import {
   type BusinessContext,
   businessContextConfigured,
-  normalizeBusinessContext,
   businessDetails,
+  normalizeBusinessContext,
 } from "../tenant-config/business-context.js";
 import { AssistantToolRegistry } from "../tools/assistant-tools.js";
 import {

@@ -22,12 +22,6 @@
 [data-color="CUSTOM"] {
   --swatch: var(--swatch-custom);
 }
-/* No escuro o traço tem a própria versão, clareada se a cor sumir no fundo.
-   Mesma especificidade da regra do cartão da Semana no celular
-   (avenly-agenda.css), que vem antes: vale também lá. */
-html[data-theme="dark"] [data-color="CUSTOM"] {
-  --swatch: var(--swatch-custom-dark);
-}
 
 .service-duration-control {
   display: flex;

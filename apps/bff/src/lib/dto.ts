@@ -42,6 +42,11 @@ export function businessProfileDto(profile: BusinessProfile | null) {
     modalities: profile.modalities,
     address: profile.address,
     addressParts: businessAddressPartsDto(profile.addressParts),
+    directions: profile.directions,
+    parking: profile.parking,
+    accessibility: profile.accessibility,
+    paymentMethods: profile.paymentMethods,
+    instagram: profile.instagram,
     createdAt: toIso(profile.createdAt),
     updatedAt: toIso(profile.updatedAt),
   };

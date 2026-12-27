@@ -90,6 +90,7 @@ import {
   type BusinessContext,
   businessContextConfigured,
   normalizeBusinessContext,
+  businessDetails,
 } from "../tenant-config/business-context.js";
 import { AssistantToolRegistry } from "../tools/assistant-tools.js";
 import {
@@ -951,6 +952,7 @@ export class AssistantService {
         otherInfo,
         businessContext.segment ?? "",
         businessContext.address ?? "",
+        ...businessDetails(businessContext).map(([, value]) => value),
         ...(input.retrievedKnowledge ?? []).map((item) => item.content),
       ].filter(Boolean),
       tone: aiSettings.tone,

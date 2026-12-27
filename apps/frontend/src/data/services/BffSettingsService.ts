@@ -26,6 +26,12 @@ export interface BusinessSettingsInput {
   address?: string | null;
   /** Partes do endereço; o BFF monta `address` a partir delas. */
   addressParts?: BusinessAddressParts | null;
+  /** Textos opcionais: ausente preserva, vazio apaga. */
+  directions?: string;
+  parking?: string;
+  accessibility?: string;
+  paymentMethods?: string;
+  instagram?: string;
 }
 
 export interface AiSettingsInput {

@@ -37,7 +37,42 @@ import { timezoneChangeEffect, timezoneOptions } from "./timezones";
 
 type Business = SettingsState["business"];
 
-type BusinessForm = {
+/** Textos opcionais, cada um com a sua linha no resumo. */
+const DETAIL_FIELDS = [
+  {
+    field: "directions",
+    label: "Como chegar",
+    help: "Um ponto de referência ou o ônibus e metrô mais perto.",
+    example: "Ex.: ao lado da padaria, a 5 minutos do metrô.",
+  },
+  {
+    field: "parking",
+    label: "Estacionamento",
+    help: "Onde a cliente pode deixar o carro e se é pago.",
+    example: "Ex.: vaga gratuita na rua de trás.",
+  },
+  {
+    field: "accessibility",
+    label: "Acessibilidade",
+    help: "Escada, elevador, rampa ou banheiro adaptado.",
+    example: "Ex.: entrada com rampa, sem degraus.",
+  },
+  {
+    field: "paymentMethods",
+    label: "Formas e parcelamento",
+    help: "O que você aceita e em quantas vezes divide.",
+    example: "Ex.: Pix, dinheiro e cartão em até 3x sem juros.",
+  },
+  {
+    field: "instagram",
+    label: "Instagram",
+    help: "O nome do seu perfil, com ou sem @.",
+    example: "Ex.: @studioflores",
+  },
+] as const;
+type DetailField = (typeof DETAIL_FIELDS)[number]["field"];
+
+type BusinessForm = Record<DetailField, string> & {
   address: AddressDraft;
   category: string;
   modalities: BusinessModality[];
@@ -46,7 +81,12 @@ type BusinessForm = {
 };
 
 /** A parte do formulário que cada linha do resumo abre. */
-type EditTarget = "address" | "category" | "modalities" | "name";
+type EditTarget =
+  | "address"
+  | "category"
+  | DetailField
+  | "modalities"
+  | "name";
 
 /** O campo da linha tocada: a opção já escolhida, ou o primeiro controle. */
 function fieldOf(
@@ -56,7 +96,7 @@ function fieldOf(
   const field = form?.querySelector(`[data-edit="${target}"]`);
   return (
     field?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-    field?.querySelector<HTMLElement>("input, button") ??
+    field?.querySelector<HTMLElement>("input, textarea, button") ??
     null
   );
 }
@@ -64,6 +104,10 @@ function fieldOf(
 // Os mesmos tetos do servidor (`PATCH /v1/settings/business`).
 const NAME_MAX_LENGTH = 160;
 const SEGMENT_MAX_LENGTH = 120;
+const DETAIL_MAX_LENGTH = 300;
+// `@nome`, `nome` ou o link do perfil, como o servidor aceita.
+const INSTAGRAM_PATTERN =
+  "\\s*(@|(https?://)?(www\\.)?instagram\\.com/)?[A-Za-z0-9._]{0,30}/?([?#]\\S*)?\\s*";
 
 const PENDING_PROJECTION_COPY =
   "Seus dados foram salvos, mas a IA ainda não recebeu a mudança. Por enquanto ela responde com os dados anteriores.";
@@ -71,7 +115,12 @@ const PENDING_PROJECTION_COPY =
 function formFrom(business: Business): BusinessForm {
   return {
     address: addressDraftFrom(business?.addressParts),
+    accessibility: business?.accessibility ?? "",
     category: business?.category ?? "",
+    directions: business?.directions ?? "",
+    instagram: business?.instagram ? `@${business.instagram}` : "",
+    parking: business?.parking ?? "",
+    paymentMethods: business?.paymentMethods ?? "",
     modalities: business?.modalities ?? [],
     name: business?.name ?? "",
     timezone: business?.timezone ?? "America/Sao_Paulo",
@@ -92,7 +141,14 @@ function mergeForm(
   opened: BusinessForm,
   current: BusinessForm,
 ): BusinessForm {
+  const details = Object.fromEntries(
+    DETAIL_FIELDS.map(({ field }) => [
+      field,
+      form[field] === opened[field] ? current[field] : form[field],
+    ]),
+  ) as Record<DetailField, string>;
   return {
+    ...details,
     address: same(form.address, opened.address) ? current.address : form.address,
     category:
       form.category === opened.category ? current.category : form.category,
@@ -215,6 +271,12 @@ export function BusinessSettings({
           modalities: next.modalities,
           name: next.name.trim(),
           timezone: next.timezone,
+          // Só o que a pessoa trocou: o resto o servidor preserva.
+          ...Object.fromEntries(
+            DETAIL_FIELDS.filter(
+              ({ field }) => form[field] !== opened[field],
+            ).map(({ field }) => [field, form[field].trim()]),
+          ),
         }),
       );
       await refreshSession();
@@ -392,6 +454,38 @@ export function BusinessSettings({
                 />
               </fieldset>
             )}
+            {DETAIL_FIELDS.map(({ field, label, help, example }) => (
+              <label className="field is-wide" data-edit={field} key={field}>
+                <span className="label">{label}</span>
+                {field === "instagram" ? (
+                  <input
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    className="input"
+                    data-error-message="Use só o nome do perfil: letras, números, ponto e _."
+                    maxLength={200}
+                    pattern={INSTAGRAM_PATTERN}
+                    placeholder={example}
+                    value={form[field]}
+                    onChange={(event) =>
+                      change({ [field]: event.target.value })
+                    }
+                  />
+                ) : (
+                  <textarea
+                    className="input"
+                    maxLength={DETAIL_MAX_LENGTH}
+                    placeholder={example}
+                    rows={3}
+                    value={form[field]}
+                    onChange={(event) =>
+                      change({ [field]: event.target.value })
+                    }
+                  />
+                )}
+                <span className="field-help">{help}</span>
+              </label>
+            ))}
             <label className="field is-wide">
               <span className="label">Fuso horário</span>
               <span className="input-wrap">
@@ -546,6 +640,12 @@ function BusinessSummary({
           ?.title,
     )
     .filter((title): title is string => Boolean(title));
+  const saved = formFrom(business);
+  const detailRow = (field: DetailField): SummaryRow => ({
+    edits: field,
+    label: DETAIL_FIELDS.find((item) => item.field === field)!.label,
+    value: saved[field] || null,
+  });
   const groups: Array<{ rows: SummaryRow[]; title: string }> = [
     {
       title: "Identidade",
@@ -573,16 +673,16 @@ function BusinessSummary({
             : "modalities",
           label: "Endereço",
           value: business?.address ?? null },
-        { label: "Como chegar", value: null },
-        { label: "Estacionamento", value: null },
-        { label: "Acessibilidade", value: null },
+        detailRow("directions"),
+        detailRow("parking"),
+        detailRow("accessibility"),
       ],
     },
     {
       title: "Pagamento",
-      rows: [{ label: "Formas e parcelamento", value: null }],
+      rows: [detailRow("paymentMethods")],
     },
-    { title: "Presença", rows: [{ label: "Instagram", value: null }] },
+    { title: "Presença", rows: [detailRow("instagram")] },
     {
       title: "O que a IA sabe responder",
       rows: [

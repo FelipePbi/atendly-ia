@@ -36,7 +36,11 @@ describe("contexto de negocio: campos novos com default seguro", () => {
       address: "Rua das Flores, 123",
     };
 
-    expect(normalizeBusinessContext(full)).toEqual(full);
+    // Os textos opcionais (2026-12-26) entram vazios quando nao vieram.
+    expect(normalizeBusinessContext(full)).toEqual({
+      ...DEFAULT_BUSINESS_CONTEXT,
+      ...full,
+    });
   });
 
   it("ainda cai no default inteiro quando o valor gravado nao e um objeto valido", () => {
@@ -90,5 +94,25 @@ describe("prompt de contexto de negocio: segmento, modalidades e endereco", () =
       "Modalidades de atendimento: atendimento presencial no endereco do negocio",
     );
     expect(prompt).not.toMatch(/domicilio|atendimento online/i);
+  });
+});
+
+// Revisão de 2026-12-26: a IA não tinha como saber estacionamento, pagamento
+// e afins; a linha só existe quando o dono preenche.
+describe("prompt de contexto de negocio: textos opcionais", () => {
+  it("fica identico sem eles e ganha uma linha por campo preenchido", () => {
+    const empty = buildTenantContextPrompt(DEFAULT_BUSINESS_CONTEXT);
+    expect(empty.join("\n")).not.toMatch(
+      /Como chegar|Estacionamento|Acessibilidade|parcelamento|Instagram/,
+    );
+
+    const filled = buildTenantContextPrompt({
+      ...DEFAULT_BUSINESS_CONTEXT,
+      parking: "Vaga gratuita\nna rua",
+      instagram: "studio.marina",
+    });
+    expect(filled).toContain("Estacionamento: Vaga gratuita na rua");
+    expect(filled).toContain("Instagram: @studio.marina");
+    expect(filled).toHaveLength(empty.length + 2);
   });
 });

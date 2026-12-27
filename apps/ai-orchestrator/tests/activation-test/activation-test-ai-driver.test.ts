@@ -28,6 +28,11 @@ const TENANT_CONTEXT: TenantExecutionContext = {
     segment: "Beleza",
     modalities: ["ON_SITE"],
     address: "Rua das Flores, 100",
+    directions: "",
+    parking: "",
+    accessibility: "",
+    paymentMethods: "",
+    instagram: "",
   },
   aiSettings: { aiEnabled: false, tone: "CASUAL" },
 };

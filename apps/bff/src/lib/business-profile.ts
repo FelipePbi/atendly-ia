@@ -15,6 +15,41 @@ export const businessModalitySchema = z.enum(BUSINESS_MODALITIES);
  * so por isso — a exigencia de endereco por ON_SITE tem o erro proprio abaixo. */
 export const businessAddressSchema = z.string().trim().max(300).nullable();
 
+/** Textos opcionais do negocio; ausente preserva, vazio apaga. */
+export const BUSINESS_DETAIL_FIELDS = [
+  "directions",
+  "parking",
+  "accessibility",
+  "paymentMethods",
+  "instagram",
+] as const;
+type BusinessDetails = Partial<
+  Record<(typeof BUSINESS_DETAIL_FIELDS)[number], string | null>
+>;
+
+export const businessDetailSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .nullable()
+  .transform((value) => value || null);
+
+/** Aceita `@nome` ou o link do perfil e guarda so o nome. */
+export const businessInstagramSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .transform((value) =>
+    value
+      .replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, "")
+      .replace(/[?#].*$/, "")
+      .replace(/\/+$/, "")
+      .replace(/^@/, ""),
+  )
+  .pipe(z.string().max(30).regex(/^[A-Za-z0-9._]*$/))
+  .nullable()
+  .transform((value) => value || null);
+
 /**
  * Endereco em partes (formulario dividido do onboarding e de Configuracoes).
  * CEP com ou sem mascara vira 8 digitos; UF vira 2 letras maiusculas.
@@ -78,6 +113,11 @@ interface BusinessContextSource {
   timezone: string;
   modalities: readonly BusinessModality[];
   address: string | null;
+  directions?: string | null;
+  parking?: string | null;
+  accessibility?: string | null;
+  paymentMethods?: string | null;
+  instagram?: string | null;
   businessContextVersion: number;
 }
 
@@ -94,6 +134,12 @@ export function businessContextPayload(profile: BusinessContextSource) {
     segment: profile.category?.trim() || "",
     modalities: profile.modalities,
     address: profile.address ?? "",
+    // So o que foi preenchido; a IA trata ausente como vazio.
+    ...(Object.fromEntries(
+      BUSINESS_DETAIL_FIELDS.flatMap((field) =>
+        profile[field] ? [[field, profile[field]]] : [],
+      ),
+    ) as BusinessDetails),
   };
 }
 

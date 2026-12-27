@@ -379,3 +379,56 @@ describe.skipIf(!RUN_INTEGRATION)("Goal018/WU-01: perfil do negocio completo", (
     }
   });
 });
+
+// Revisão de 2026-12-26: a tela mostrava como chegar, estacionamento,
+// acessibilidade, pagamento e Instagram sem ter onde preencher.
+describe.skipIf(!RUN_INTEGRATION)("textos opcionais do negócio", () => {
+  it("salva, preserva o ausente, limpa, normaliza o Instagram e projeta para a IA", async () => {
+    const owner = await business("profile-details");
+    stubUpstream();
+    const patch = (extra: Record<string, unknown>) =>
+      app.inject({
+        method: "PATCH",
+        url: "/v1/settings/business",
+        headers: browserMutation(owner),
+        payload: {
+          name: "Studio D",
+          category: "Beleza",
+          timezone: "America/Sao_Paulo",
+          ...extra,
+        },
+      });
+    const stored = () =>
+      getPrisma().businessProfile.findUniqueOrThrow({
+        where: { tenantId: owner.tenantId },
+      });
+
+    const saved = await patch({
+      directions: "  Perto do metrô  ",
+      parking: "Na rua",
+      accessibility: "Rampa na entrada",
+      paymentMethods: "Pix e cartão em até 3x",
+      instagram: "https://www.instagram.com/studio.d/?igsh=abc",
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.business).toMatchObject({
+      directions: "Perto do metrô",
+      instagram: "studio.d",
+    });
+    const projected = upstream.find(
+      (call) => call.path === "/internal/ai-tenant-config",
+    );
+    expect(projected?.body).toContain('"paymentMethods":"Pix e cartão em até 3x"');
+
+    expect((await patch({ parking: "  ", instagram: "@outro_d" })).statusCode).toBe(200);
+    expect(await stored()).toMatchObject({
+      directions: "Perto do metrô",
+      parking: null,
+      accessibility: "Rampa na entrada",
+      instagram: "outro_d",
+    });
+
+    expect((await patch({ instagram: "nome com espaço" })).statusCode).toBe(400);
+    expect((await patch({ directions: "x".repeat(301) })).statusCode).toBe(400);
+  });
+});

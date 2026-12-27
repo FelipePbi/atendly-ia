@@ -150,6 +150,8 @@ Regra de gravação, igual nas duas rotas: `modalities` ausente no corpo preserv
 
 A migration que introduziu essas colunas é aditiva: nenhuma linha existente teve modalidade, endereço, nome ou categoria fabricados a partir de dado já gravado. Toda linha — nova ou pré-existente — nasce com `modalities: []`, `address: null` e a versão do contexto ainda não projetada para a IA.
 
+**Textos opcionais do negócio (2026-12-26).** `PATCH /v1/settings/business` aceita, e `GET /v1/settings` devolve em `business`, `directions` (como chegar), `parking`, `accessibility`, `paymentMethods` (formas e parcelamento num texto só), com até 300 letras, e `instagram` (até 30 caracteres `A-Za-z0-9._`, guardado sem `@` e sem URL; a entrada aceita `@nome` ou o link do perfil). Campo ausente preserva o gravado; texto vazio ou `null` apaga. Só os preenchidos são projetados para a IA.
+
 Nenhum dos três campos é enviado ao Scheduling: o negócio (`BusinessProfile`) e a agenda operacional continuam sem esse acoplamento.
 
 ### Estado de projeção do contexto para a IA (Goal018/WU-03)

@@ -1,6 +1,7 @@
 import {
   BUSINESS_MODALITY_LABELS,
   type BusinessContext,
+  businessDetails,
 } from "../tenant-config/business-context.js";
 
 /** Teto do texto livre no prompt; acima disso a busca por trecho completa. */
@@ -27,6 +28,9 @@ export function buildTenantContextPrompt(
     `Segmento: ${businessContext.segment || "[nao configurado]"}`,
     `Modalidades de atendimento: ${modalities}`,
     `Endereco: ${businessContext.address || "[nao configurado]"}`,
+    ...businessDetails(businessContext).map(
+      ([label, value]) => `${label}: ${value}`,
+    ),
     ...(businessHours
       ? [
           `Dias e horarios de atendimento: ${businessHours}. Use para responder que dias e ate que horas atende; horario livre so com get_availability.`,

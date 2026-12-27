@@ -21,11 +21,14 @@ import {
 } from "../../lib/ai-conversation-style.js";
 import { currentUser, requireAuth } from "../../lib/auth.js";
 import {
+  BUSINESS_DETAIL_FIELDS,
   businessAddressPartsDto,
   businessAddressPartsSchema,
   businessAddressSchema,
   businessContextPayload,
   businessContextProjectionState,
+  businessDetailSchema,
+  businessInstagramSchema,
   businessModalitySchema,
   resolveBusinessProfileFields,
 } from "../../lib/business-profile.js";
@@ -62,6 +65,11 @@ const businessSchema = z.object({
   modalities: z.array(businessModalitySchema).optional(),
   address: businessAddressSchema.optional(),
   addressParts: businessAddressPartsSchema.optional(),
+  directions: businessDetailSchema.optional(),
+  parking: businessDetailSchema.optional(),
+  accessibility: businessDetailSchema.optional(),
+  paymentMethods: businessDetailSchema.optional(),
+  instagram: businessInstagramSchema.optional(),
 });
 const aiSchema = z.object({
   enabled: z.boolean(),
@@ -176,6 +184,14 @@ export async function registerV1SettingsRoutes(
       // Scheduling nem arriscar `FAILED` por um servico que nao precisava
       // ser chamado.
       const timezoneChanged = current?.timezone !== body.timezone;
+      // `undefined` (ausente no corpo) preserva o gravado no Prisma.
+      const details = {
+        directions: body.directions,
+        parking: body.parking,
+        accessibility: body.accessibility,
+        paymentMethods: body.paymentMethods,
+        instagram: body.instagram,
+      };
       const businessChanges = diffFields(
         businessActivityFields(current),
         businessActivityFields({
@@ -184,6 +200,14 @@ export async function registerV1SettingsRoutes(
           timezone: body.timezone,
           modalities,
           address,
+          ...Object.fromEntries(
+            BUSINESS_DETAIL_FIELDS.map((field) => [
+              field,
+              details[field] === undefined
+                ? (current?.[field] ?? null)
+                : details[field],
+            ]),
+          ),
         }),
         BUSINESS_ACTIVITY_FIELDS,
       );
@@ -214,6 +238,7 @@ export async function registerV1SettingsRoutes(
             modalities,
             address,
             addressParts: addressParts ?? Prisma.DbNull,
+            ...details,
           },
           update: {
             businessName: body.name,
@@ -222,6 +247,7 @@ export async function registerV1SettingsRoutes(
             modalities,
             address,
             addressParts: addressParts ?? Prisma.DbNull,
+            ...details,
             businessContextVersion: { increment: 1 },
           },
         }),
@@ -673,6 +699,11 @@ async function settingsState(
           modalities: profile.modalities,
           address: profile.address,
           addressParts: businessAddressPartsDto(profile.addressParts),
+          directions: profile.directions,
+          parking: profile.parking,
+          accessibility: profile.accessibility,
+          paymentMethods: profile.paymentMethods,
+          instagram: profile.instagram,
           contextVersion: profile.businessContextVersion,
           contextProjectedVersion: profile.businessContextProjectedVersion,
           contextProjectionStatus:
@@ -839,6 +870,7 @@ const BUSINESS_ACTIVITY_FIELDS = [
   "category",
   "modalities",
   "address",
+  ...BUSINESS_DETAIL_FIELDS,
 ] as const;
 
 function businessActivityFields(
@@ -848,6 +880,11 @@ function businessActivityFields(
     timezone: string;
     modalities: readonly string[];
     address: string | null;
+    directions?: string | null;
+    parking?: string | null;
+    accessibility?: string | null;
+    paymentMethods?: string | null;
+    instagram?: string | null;
   } | null,
 ): Record<string, string | null> {
   if (!profile) return {};
@@ -857,6 +894,9 @@ function businessActivityFields(
     timezone: profile.timezone,
     modalities: [...profile.modalities].sort().join(",") || null,
     address: profile.address,
+    ...Object.fromEntries(
+      BUSINESS_DETAIL_FIELDS.map((field) => [field, profile[field] ?? null]),
+    ),
   };
 }
 

@@ -20,6 +20,11 @@ export const businessContextSchema = z.object({
   segment: z.string().trim().default(""),
   modalities: z.array(z.enum(BUSINESS_MODALITIES)).default([]),
   address: z.string().trim().default(""),
+  directions: z.string().trim().default(""),
+  parking: z.string().trim().default(""),
+  accessibility: z.string().trim().default(""),
+  paymentMethods: z.string().trim().default(""),
+  instagram: z.string().trim().default(""),
 });
 
 export type BusinessContext = z.infer<typeof businessContextSchema>;
@@ -31,7 +36,30 @@ export const DEFAULT_BUSINESS_CONTEXT: BusinessContext = {
   segment: "",
   modalities: [],
   address: "",
+  directions: "",
+  parking: "",
+  accessibility: "",
+  paymentMethods: "",
+  instagram: "",
 };
+
+/** Textos opcionais que a IA responde; vazio nao vira linha no prompt. */
+export function businessDetails(
+  context: BusinessContext,
+): Array<[label: string, value: string]> {
+  const instagram = context.instagram ? `@${context.instagram}` : "";
+  return (
+    [
+      ["Como chegar", context.directions],
+      ["Estacionamento", context.parking],
+      ["Acessibilidade", context.accessibility],
+      ["Formas de pagamento e parcelamento", context.paymentMethods],
+      ["Instagram", instagram],
+    ] as Array<[string, string | undefined]>
+  ).flatMap(([label, value]) =>
+    value ? [[label, value.replace(/\s+/g, " ")] as [string, string]] : [],
+  );
+}
 
 export function normalizeBusinessContext(value: unknown): BusinessContext {
   const parsed = businessContextSchema.safeParse(value);

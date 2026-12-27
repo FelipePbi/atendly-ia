@@ -161,6 +161,13 @@ model BusinessProfile {
   /// destas partes quando elas existem. Nulo em endereco anterior ao
   /// formulario dividido.
   addressParts                    Json?
+  /// Dados de chegada, pagamento e presenca que a IA responde quando
+  /// preenchidos. Todos opcionais; `instagram` sem `@` e sem URL.
+  directions                      String?
+  parking                         String?
+  accessibility                   String?
+  paymentMethods                  String?
+  instagram                       String?
   /// Contador simples incrementado a cada mudanca de dado de negocio (nome,
   /// categoria, timezone, modalidade, endereco) — nunca timestamp, que empata
   /// sob relogio grosso.

@@ -443,3 +443,51 @@ describe("fuso horário do negócio", () => {
     );
   });
 });
+
+// Revisão de 2026-12-26: cinco linhas do resumo mostravam "Não informado" sem
+// ter onde preencher.
+describe("configurações/negocio: textos opcionais do negócio", () => {
+  async function openRow(overrides: Parameters<typeof settingsFixture>[0], row: RegExp) {
+    const state = settingsFixture(overrides);
+    getSettings.mockResolvedValue(state);
+    updateBusiness.mockResolvedValue(state);
+    const user = userEvent.setup();
+    render(
+      <ShellConfigProvider>
+        <ProductSettingsScreen scenario="business" />
+      </ShellConfigProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: row }));
+    return user;
+  }
+
+  test.each([
+    "Como chegar",
+    "Estacionamento",
+    "Acessibilidade",
+    "Formas e parcelamento",
+    "Instagram",
+  ])("a linha %s abre o formulário no próprio campo", async (label) => {
+    await openRow({}, new RegExp(`^${label}`));
+    expect(screen.getByRole("textbox", { name: new RegExp(`^${label}`) })).toHaveFocus();
+  });
+
+  test("salvar envia só o texto trocado, inclusive o apagado", async () => {
+    const user = await openRow(
+      { directions: "Perto do metrô", modalities: ["ONLINE"], parking: "Na rua" },
+      /^Estacionamento/,
+    );
+    await user.clear(screen.getByRole("textbox", { name: /^Estacionamento/ }));
+    await user.type(
+      screen.getByRole("textbox", { name: /^Instagram/ }),
+      "@studio.marina",
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => expect(updateBusiness).toHaveBeenCalled());
+    const sent: unknown = updateBusiness.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ parking: "", instagram: "@studio.marina" });
+    expect(sent).not.toHaveProperty("directions");
+    expect(sent).not.toHaveProperty("paymentMethods");
+  });
+});

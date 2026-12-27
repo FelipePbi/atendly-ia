@@ -152,8 +152,10 @@ services:
       PASSWORD_RESET_PUBLIC_URL: ${APP_URL}/nova-senha
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
-      # Purga é destrutiva: desligadas até a operação decidir ligar.
-      RETENTION_SWEEP_ENABLED: "false"
+      # Apaga mensagem além do prazo que cada negócio escolheu, sem volta. Ligada
+      # por decisão do dono em 2026-12-26 (D-231).
+      RETENTION_SWEEP_ENABLED: "true"
+      # Purga de conta é destrutiva: desligada até a operação decidir ligar.
       ACCOUNT_PURGE_ENABLED: "false"
     depends_on:
       postgres:

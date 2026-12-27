@@ -5,6 +5,11 @@ import { z } from "zod";
 
 import { AiOrchestratorClient } from "../../clients/ai-orchestrator/index.js";
 import { EvolutionClient } from "../../clients/evolution/index.js";
+import { SchedulingClient } from "../../clients/scheduling/index.js";
+import {
+  projectAiDesiredState,
+  reconcileAiActivation,
+} from "../../lib/ai-activation.js";
 import { resolveAiConversationStyle } from "../../lib/ai-conversation-style.js";
 import { businessContextPayload } from "../../lib/business-profile.js";
 import { AppError } from "../../lib/errors.js";
@@ -56,6 +61,7 @@ export async function registerV1WhatsAppRoutes(
 ): Promise<void> {
   const evolution = new EvolutionClient();
   const ai = new AiOrchestratorClient();
+  const scheduling = new SchedulingClient();
 
   app.get(
     "/v1/whatsapp",
@@ -98,6 +104,7 @@ export async function registerV1WhatsAppRoutes(
           ...(status.connected ? { qrcode: null } : {}),
         },
       });
+      await turnOffOnNumberChange(request, instance, updated, ai);
       return dataResponse(request, whatsappDto(updated));
     },
   );
@@ -168,6 +175,7 @@ export async function registerV1WhatsAppRoutes(
             qrcode: null,
           },
         });
+        await turnOffOnNumberChange(request, instance, updated, ai);
         return dataResponse(request, {
           connection: whatsappDto(updated),
           qrcode: null,
@@ -190,6 +198,10 @@ export async function registerV1WhatsAppRoutes(
     async (request, reply) => {
       const body = parseBody(connectSchema, request.body ?? {});
       const instance = await ensureInstance(request, evolution, ai);
+      // Vínculo novo invalida o teste do número anterior. Desligar já aqui, e não
+      // na próxima leitura de status: com o app fechado, a IA atendia no número
+      // novo sem teste (decisão do dono, 2026-12-26).
+      await reconcileAiActivation(request, { ai, scheduling });
       const result = await connect(request, instance, body, evolution, ai);
       const tenant = currentTenantContext(request);
       // Pedido de conexão (o QR vem depois); nenhuma credencial entra aqui.
@@ -249,6 +261,33 @@ export async function registerV1WhatsAppRoutes(
       return dataResponse(request, { disconnected: true });
     },
   );
+}
+
+/**
+ * O mesmo vínculo passou a outro número: o teste valia para o anterior, então a
+ * IA é desligada na hora (decisão do dono, 2026-12-26). O WhatsApp ora traz, ora
+ * não traz o nono dígito: compara os oito finais.
+ */
+async function turnOffOnNumberChange(
+  request: FastifyRequest,
+  before: LinkedInstance,
+  after: { phoneNumber: string | null; status: string },
+  ai: AiOrchestratorClient,
+): Promise<void> {
+  const last = (phone: string | null) =>
+    phone ? phoneFromWhatsappJid(phone).slice(-8) : "";
+  if (after.status !== "CONNECTED") return;
+  if (!last(before.phoneNumber) || !last(after.phoneNumber)) return;
+  if (last(before.phoneNumber) === last(after.phoneNumber)) return;
+  const { tenantId } = currentTenantContext(request);
+  const { count } = await getPrisma().aiSettings.updateMany({
+    where: { tenantId, enabled: true },
+    data: { enabled: false, pausedAt: null },
+  });
+  if (count === 0) return;
+  await projectAiDesiredState(internalContext(request), { ai }, false, {
+    warn: (payload, message) => request.log.warn(payload, message),
+  });
 }
 
 /**

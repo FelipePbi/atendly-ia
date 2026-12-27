@@ -38,8 +38,10 @@ export interface KnowledgeSearchInput {
   /**
    * Servico em foco da conversa (rascunho, acao pendente ou serviceIds ja
    * resolvidos), nunca texto livre inferido pelo modelo. Documento sem
-   * servico continua geral; documento de outro servico nao entra no
-   * resultado.
+   * servico continua geral. Com servico em foco, documento de outro servico
+   * nao entra; sem foco, entram todos, marcados com `outOfFocus` (decisao do
+   * dono de 2026-12-26: "quanto dura o alongamento?" antes de escolher ficava
+   * sem resposta).
    */
   focusServiceIds?: string[];
 }
@@ -49,6 +51,8 @@ export interface KnowledgeSearchResult {
   chunkId: string;
   type: KnowledgeDocumentType;
   serviceId: string | null;
+  /** Vale so para `serviceId`, que a cliente ainda nao escolheu. */
+  outOfFocus?: boolean;
   title: string;
   source: string;
   version: string;

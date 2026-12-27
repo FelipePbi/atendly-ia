@@ -18,7 +18,7 @@ const REDUCTION_NOUNS: Record<RetentionCategory, string> = {
 };
 
 const EXPIRED_NOTE =
-  "Elas continuam na lista, com a indicação de que as mensagens antigas expiraram.";
+  "Não dá para recuperar. As conversas continuam na lista, com a indicação de que as mensagens antigas expiraram.";
 
 function retentionLabel(days: RetentionDays): string {
   return days === 365 ? "1 ano" : `${days} dias`;

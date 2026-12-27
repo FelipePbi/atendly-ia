@@ -262,7 +262,7 @@ describe("Goal124 W2: desconectar o WhatsApp", () => {
 const COMMERCIAL = "Conversas comerciais";
 const PERSONAL = "Conversas pessoais";
 const NOTE = "Clientes, agendamentos e histórico de atendimentos não mudam.";
-const EXPIRED = "Elas continuam na lista, com a indicação de que as mensagens antigas expiraram.";
+const EXPIRED = "Não dá para recuperar. As conversas continuam na lista, com a indicação de que as mensagens antigas expiraram.";
 const UNCLASSIFIED = "As Não classificadas seguem o mesmo prazo.";
 
 function radio(groupName: string, days: string): HTMLElement {

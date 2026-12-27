@@ -46,13 +46,34 @@ describe("PGVectorKnowledgeStore.search: restricao por tenant, status e servico 
     expect(sql.values).toContain("tenant-1");
   });
 
-  it("sem servico em foco, filtra so documentos gerais (sem servico atrelado)", async () => {
-    const { store, queryRaw } = buildStore();
+  // Decisao do dono de 2026-12-26: "quanto dura o alongamento?" antes de a
+  // cliente escolher o servico ficava sem a resposta cadastrada.
+  it("sem servico em foco, traz tambem a resposta de servico, marcada", async () => {
+    const { store, queryRaw } = buildStore([
+      {
+        documentId: "d1",
+        chunkId: "c1",
+        type: "FAQ",
+        serviceId: "alongamento",
+        title: "Quanto dura?",
+        source: "manual",
+        version: "1",
+        content: "De 20 a 30 dias.",
+        metadata: null,
+        score: "0.9",
+      },
+    ]);
 
-    await store.search({ tenantId: "tenant-1", query: "duvida", limit: 3 });
+    const [found] = await store.search({
+      tenantId: "tenant-1",
+      query: "duvida",
+      limit: 3,
+    });
+    expect(found).toMatchObject({ serviceId: "alongamento", outOfFocus: true });
 
     const sql = capturedSql(queryRaw);
     expect(sql.sql).toContain('"serviceId" IS NULL');
+    expect(sql.sql).toContain("cardinality(");
     expect(sql.sql).toContain("ANY(");
     const focusParam = sql.values.find((value) => Array.isArray(value));
     expect(focusParam).toEqual([]);

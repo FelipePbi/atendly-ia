@@ -457,6 +457,45 @@ describe.skipIf(!RUN_INTEGRATION)(
       expect(row?.status).toBe("CONNECTED");
     });
 
+    // Decisão do dono de 2026-12-26: com o app fechado depois da troca, a IA
+    // atendia no número novo sem teste até alguém abrir o app.
+    it.each([
+      ["outro número", "5511911112222@s.whatsapp.net", false],
+      ["o mesmo, sem o nono dígito", "551187654321@s.whatsapp.net", true],
+    ])("ao conectar %s, a IA fica ligada? %s", async (_label, jid, stays) => {
+      const owner = await business(`qr071-num-${stays}`);
+      await linkInstance(owner, `wa_qr071_num_${stays}`, `qr071_num_${stays}`, {
+        phoneNumber: "5511987654321",
+        qrcode: "qr-still-marked-071",
+      });
+      await getPrisma().aiSettings.upsert({
+        where: { tenantId: owner.tenantId },
+        create: { tenantId: owner.tenantId, enabled: true },
+        update: { enabled: true },
+      });
+      stubUpstream({
+        aiTenantConfig: aiConfigOk(),
+        evolutionStatus: evolutionStatus(true, true, jid),
+      });
+
+      const response = await app.inject({
+        method: "GET",
+        url: "/v1/whatsapp/qr",
+        headers: browserRead(owner),
+      });
+
+      expect(response.statusCode).toBe(200);
+      const settings = await getPrisma().aiSettings.findUnique({
+        where: { tenantId: owner.tenantId },
+      });
+      expect(settings?.enabled).toBe(stays);
+      const projected = calls.filter(
+        (call) => call.path === "/internal/ai-tenant-config",
+      );
+      expect(projected).toHaveLength(stays ? 0 : 1);
+      if (!stays) expect(projected[0]?.body).toMatchObject({ enabled: false });
+    });
+
     it("com o número apenas logado (sem connected), também limpa o marcador e não chama /instance/qr", async () => {
       const owner = await business("qr071-logged-in-only");
       const credential = "wa_qr071_logged_in";

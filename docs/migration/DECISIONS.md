@@ -8747,3 +8747,21 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Aberto, para o dono:** durante o prazo da exclusão o app ainda convida a conectar o WhatsApp e aceita a conexão, mas a IA não liga. O que foi digitado num formulário ainda se perde quando a sessão acaba.
 
 **Prova:** `sessao-encerrada-volta.test.tsx`, `conta-revisao.test.tsx`, `handoff-requested.test.ts` e `goal025-account-deletion-shell-banner.test.tsx`.
+
+## D-231 — Respostas do dono às perguntas da revisão da área logada
+
+**Status:** ACCEPTED em 2026-12-26, pelo usuário. Fora do IA Loop. Fecha os itens "Aberto" da D-227, da D-228 e da D-229 que cita, e revê a D-025, a D-028 e a D-040 no que diz.
+
+**Decisão:**
+
+1. **IA pausada não manda lembrete nem aviso.** Fica como estava; a confirmação de "Pausar" avisa.
+2. **Lembrete sai a qualquer hora.** Não há janela: 12 horas antes de um horário às 12h30 sai às 00:30.
+3. **A limpeza de conversas por prazo roda em produção** (`RETENTION_SWEEP_ENABLED: "true"` em `docker-compose.prod.yml`). A primeira passada apaga, sem volta, tudo o que já passou do prazo de cada negócio, inclusive as Não classificadas (D-096). A purga de conta continua desligada.
+4. **Trocar de número desliga a IA na hora**, tanto ao criar um vínculo novo quanto quando o mesmo vínculo conecta outro número. Antes dependia de alguém abrir o app.
+5. **Antecedência mínima e máxima valem só para a IA.** A profissional marca de agora até 365 dias. Intervalo, horário, bloqueio e ocupação valem para os dois.
+6. **A resposta ligada a um serviço vale antes de a cliente escolher o serviço**, dita à IA com o id do serviço a que pertence. Com um serviço em foco, as dos outros continuam fora.
+7. **O Negócio ganha os campos que apareciam sem ter onde preencher:** Como chegar, Estacionamento, Acessibilidade, Formas de pagamento e parcelamento, e Instagram. Preenchidos, a IA os recebe; vazios, o prompt não muda.
+
+**Migration:** `20261226230000_business_profile_details` (bff), aditiva.
+
+**Prova:** `goal071-whatsapp-consent-qr.integration.test.ts`, `pgvector-knowledge-store.test.ts`, `knowledge-service-scope.test.ts`, `goal018-business-block.test.tsx` e os testes de disponibilidade do Scheduling.

@@ -17,7 +17,7 @@ const UNKNOWN_QUESTION_RULES = [
  * decide a ordem de apresentacao dentro do que foi recuperado.
  */
 function knowledgeTier(result: KnowledgeSearchResult): 0 | 1 | 2 | 3 {
-  if (result.serviceId) return 0;
+  if (result.serviceId && !result.outOfFocus) return 0;
   if (result.type === "FAQ") return 1;
   if (result.type === "BUSINESS_INFO" && result.source !== OTHER_INFO_SOURCE) {
     return 2;
@@ -35,6 +35,14 @@ function orderByProductPrecedence(
       return tierDiff !== 0 ? tierDiff : a.index - b.index;
     })
     .map((entry) => entry.result);
+}
+
+/** Ate onde o trecho vale. Fora de foco, o servico e dito pelo id do catalogo. */
+function serviceScope(result: KnowledgeSearchResult): string {
+  if (!result.serviceId) return "";
+  return result.outOfFocus
+    ? ` | vale somente para o servico ${result.serviceId}; confira em list_services se e o servico da pergunta antes de usar`
+    : " | regra do servico em foco";
 }
 
 export function buildKnowledgePrompt(input: {
@@ -70,7 +78,7 @@ export function buildKnowledgePrompt(input: {
     ...UNKNOWN_QUESTION_RULES,
     ...ordered.map(
       (result, index) =>
-        `[Trecho ${index + 1} | ${result.type}${result.serviceId ? " | regra do servico em foco" : ""} | ${result.title} | fonte ${result.source} v${result.version}]\n${result.content}`,
+        `[Trecho ${index + 1} | ${result.type}${serviceScope(result)} | ${result.title} | fonte ${result.source} v${result.version}]\n${result.content}`,
     ),
   ];
 }

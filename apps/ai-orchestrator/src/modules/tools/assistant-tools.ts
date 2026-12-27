@@ -873,9 +873,8 @@ export class AssistantToolRegistry {
         code: "KNOWLEDGE_QUERY_NOT_ALLOWED",
       });
     }
-    // Sem o servico em foco a busca devolve so documento geral: a resposta que a
-    // profissional ligou a um servico nunca chegava por aqui (revisao de
-    // 2026-12-25). Mesma fonte da busca automatica do grafo.
+    // Mesma fonte da busca automatica do grafo. Sem servico em foco vem tambem
+    // a resposta ligada a um servico, dita com o id dele.
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: context.conversationId },
       select: { state: true },
@@ -889,6 +888,11 @@ export class AssistantToolRegistry {
     return {
       matches: matches.map((match) => ({
         type: match.type,
+        // Resposta ligada a um servico que ainda nao foi escolhido: so serve se
+        // a pergunta for sobre ele.
+        ...(match.outOfFocus && match.serviceId
+          ? { onlyForServiceId: match.serviceId }
+          : {}),
         title: match.title,
         source: match.source,
         version: match.version,

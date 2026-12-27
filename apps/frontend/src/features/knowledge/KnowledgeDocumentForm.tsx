@@ -265,7 +265,7 @@ export function KnowledgeDocumentForm({
           label="Vale para"
           help={
             draft.serviceId
-              ? "A IA usa esta resposta quando a cliente já escolheu esse serviço na conversa."
+              ? "A IA usa esta resposta só quando a pergunta é sobre esse serviço."
               : null
           }
         >

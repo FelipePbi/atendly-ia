@@ -149,6 +149,7 @@ export class PGVectorKnowledgeStore implements KnowledgeVectorStore {
             AND (
               document."serviceId" IS NULL
               OR document."serviceId" = ANY(${focusServiceIds}::text[])
+              OR cardinality(${focusServiceIds}::text[]) = 0
             )
             -- Instrucao privada por servico (Goal078): nunca chega como
             -- trecho de conhecimento, nem ao modo sugestao pela mesma busca.
@@ -157,12 +158,23 @@ export class PGVectorKnowledgeStore implements KnowledgeVectorStore {
         SELECT *
         FROM ranked
         WHERE "score" >= ${this.minScore}
-        ORDER BY ("serviceId" IS NOT NULL) DESC, "score" DESC
+        ORDER BY
+          (
+            "serviceId" IS NOT NULL
+            AND cardinality(${focusServiceIds}::text[]) > 0
+          ) DESC,
+          "score" DESC
         LIMIT ${limit}
       `,
     );
 
-    return rows.map((row) => ({ ...row, score: Number(row.score) }));
+    return rows.map((row) => ({
+      ...row,
+      score: Number(row.score),
+      ...(row.serviceId && focusServiceIds.length === 0
+        ? { outOfFocus: true }
+        : {}),
+    }));
   }
 }
 

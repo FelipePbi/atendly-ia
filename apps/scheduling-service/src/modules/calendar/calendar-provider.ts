@@ -152,6 +152,11 @@ export interface GetAvailabilityInput {
    */
   stepMinutes?: number;
   maxSlots: number;
+  /**
+   * Quem pergunta e a profissional: antecedencia minima e maxima nao valem.
+   * Sai da credencial do chamador, nunca do corpo ou da query.
+   */
+  ownerBooking?: boolean;
 }
 
 /**

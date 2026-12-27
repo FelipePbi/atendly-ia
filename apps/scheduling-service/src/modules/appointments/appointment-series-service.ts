@@ -134,6 +134,7 @@ export class AvenlyAppointmentSeriesService {
         requestedDate,
         requestedTime: input.firstStartTime,
         windowDays,
+        ownerBooking: input.source === "USER",
       });
       if (!found) {
         results.push({
@@ -305,6 +306,7 @@ export class AvenlyAppointmentSeriesService {
               bufferBeforeMinutes: hold.proposedBufferBeforeMinutes,
               bufferAfterMinutes: hold.proposedBufferAfterMinutes,
               excludeHoldId: hold.id,
+              ownerBooking: input.source === "USER",
             });
             const record = await transaction.appointment.create({
               data: {
@@ -481,6 +483,7 @@ export class AvenlyAppointmentSeriesService {
         startDate: date,
         days: 1,
         maxSlots: 3,
+        ownerBooking: input.source === "USER",
       });
     } catch {
       return null;
@@ -524,6 +527,7 @@ export class AvenlyAppointmentSeriesService {
     requestedDate: string;
     requestedTime: string;
     windowDays: number;
+    ownerBooking: boolean;
   }): Promise<{ date: string; startTime: string; endTime: string } | null> {
     const availability = new AvenlyAvailability(
       this.prisma,
@@ -538,6 +542,7 @@ export class AvenlyAppointmentSeriesService {
         startDate: date,
         days: 1,
         maxSlots: 500,
+        ownerBooking: input.ownerBooking,
       });
       const exact = slots.find((slot) => slot.startTime === input.requestedTime);
       if (exact) return exact;
@@ -548,6 +553,7 @@ export class AvenlyAppointmentSeriesService {
       startDate: input.requestedDate,
       days: 1,
       maxSlots: 500,
+      ownerBooking: input.ownerBooking,
     });
     if (sameDaySlots.length === 0) return null;
     const target = minutesFromTime(input.requestedTime);

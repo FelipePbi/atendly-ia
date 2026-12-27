@@ -4,7 +4,6 @@ import {
   type AgendaEntry,
   customerLabel,
   describeEntry,
-  formatDuration,
   minutesToTime,
   timeToMinutes,
   zonedDateTimeParts,
@@ -50,12 +49,15 @@ export const CONFLICT_LEAD_TITLE =
 export const CONFLICT_NOT_RELEASED_TITLE =
   "Esse horário não foi liberado pela agenda";
 
+/**
+ * Até onde a profissional marca pelo app. A antecedência mínima e máxima das
+ * Configurações vale só para a IA.
+ */
+export const OWNER_MAX_LEAD_DAYS = 365;
+
 /** O que a tela sabe do expediente, lido de Configurações > Agenda. */
 export interface ConflictAvailability {
   granularityMinutes: number;
-  /** Até quantos dias à frente e com quanta antecedência dá para marcar. */
-  maxLeadDays?: number;
-  minLeadMinutes?: number;
   rules: Array<{
     active: boolean;
     dayOfWeek: number;
@@ -67,8 +69,7 @@ export interface ConflictAvailability {
 
 export type FreeRefusal =
   | { kind: "past" }
-  | { kind: "too-soon"; minLeadMinutes: number }
-  | { kind: "too-far"; maxLeadDays: number }
+  | { kind: "too-far" }
   | { kind: "outside"; intervals: Array<{ end: number; start: number }> }
   | { kind: "off-grid"; granularityMinutes: number }
   | { kind: "unknown" };
@@ -80,8 +81,8 @@ export type FreeRefusal =
  * início desse período. Bug de 2026-10-12: toda recusa sem ocupante virava
  * "fora do seu horário de atendimento", inclusive sexta 13:30, que está
  * dentro do expediente e na grade. Sem as regras, a tela não afirma motivo.
- * Horário que já passou e os limites de antecedência vêm antes (revisão de
- * 2026-12-25): sem eles, uma data além dos 90 dias aparecia como "reservada
+ * Horário que já passou e o limite de um ano vêm antes (revisão de
+ * 2026-12-25): sem eles, uma data fora do alcance aparecia como "reservada
  * numa confirmação em andamento".
  */
 export function classifyFreeRefusal({
@@ -102,17 +103,13 @@ export function classifyFreeRefusal({
   // Quanto falta, no relógio do negócio: os dois lados são hora local dele.
   const local = zonedDateTimeParts(now.toISOString(), availability.timezone);
   const [nowYear, nowMonth, nowDay] = local.date.split("-").map(Number);
-  const minutesAhead =
+  const daysAhead =
     (Date.UTC(year, month - 1, day) -
       Date.UTC(nowYear, nowMonth - 1, nowDay)) /
-      60_000 +
-    timeToMinutes(startTime) -
-    local.minutes;
-  const { maxLeadDays, minLeadMinutes = 0 } = availability;
-  if (minutesAhead < 0) return { kind: "past" };
-  if (minutesAhead < minLeadMinutes) return { kind: "too-soon", minLeadMinutes };
-  if (maxLeadDays !== undefined && minutesAhead > maxLeadDays * 1_440)
-    return { kind: "too-far", maxLeadDays };
+    86_400_000;
+  if (daysAhead * 1_440 + timeToMinutes(startTime) < local.minutes)
+    return { kind: "past" };
+  if (daysAhead > OWNER_MAX_LEAD_DAYS) return { kind: "too-far" };
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   const intervals = availability.rules
     .filter((rule) => rule.active && rule.dayOfWeek === weekday)
@@ -152,10 +149,8 @@ export function leadRefusalReason(refusal: FreeRefusal): string | null {
   switch (refusal.kind) {
     case "past":
       return "esse horário já passou";
-    case "too-soon":
-      return `sua agenda pede pelo menos ${formatDuration(refusal.minLeadMinutes)} de antecedência`;
     case "too-far":
-      return `sua agenda aceita marcar com até ${refusal.maxLeadDays} dias de antecedência`;
+      return `a agenda aceita marcar com até ${OWNER_MAX_LEAD_DAYS} dias de antecedência`;
     default:
       return null;
   }

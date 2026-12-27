@@ -95,6 +95,13 @@ describe("Antecedência e intervalos", () => {
     expect(screen.getByRole("radio", { name: "45 dias" })).toBeInTheDocument();
   });
 
+  // A tela dizia que a antecedencia valia tambem para a profissional
+  // (decisao do dono, 2026-12-26).
+  test("diz que a antecedência vale só para a IA", () => {
+    render(<OfferRulesSettings settings={settingsWith()} onSaved={vi.fn()} />);
+    expect(screen.getByText(/A antecedência vale\s+só para a IA/)).toBeVisible();
+  });
+
   test("salvar não manda os dias e horários, que são de outra tela", async () => {
     updateAvailability.mockResolvedValue(settingsWith().availability);
     const user = userEvent.setup();

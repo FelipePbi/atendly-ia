@@ -318,9 +318,10 @@ export function OfferRulesSettings({
       <div className="rules-screen">
         <div className="rules-fields">
           <p className="rules-intro">
-            Regras que a IA segue ao marcar pelo WhatsApp. Os horários livres
-            que a Agenda sugere a você seguem as mesmas. Os exemplos usam a data
-            e a hora de agora e mudam conforme você escolhe.
+            Regras que a IA segue ao marcar pelo WhatsApp. A antecedência vale
+            só para a IA: pela Agenda você marca de agora até um ano à frente.
+            O intervalo entre horários vale também para você. Os exemplos usam a
+            data e a hora de agora e mudam conforme você escolhe.
           </p>
           <RulesSection icon="calendar" title="Quando a IA pode marcar">
             <ChoiceGroup

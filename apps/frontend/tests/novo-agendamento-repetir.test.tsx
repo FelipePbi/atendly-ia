@@ -606,7 +606,9 @@ describe("revisão de 2026-12-25", () => {
     );
   });
 
-  test("data além da antecedência do negócio diz o limite, não 'sem horário livre'", async () => {
+  // O limite de antecedência da IA deixava datas de fora também quando quem
+  // marcava era a profissional (decisão do dono, 2026-12-26).
+  test("limite de antecedência da IA não explica a data sem vaga da profissional", async () => {
     settingsGet.mockResolvedValue({
       availability: { granularityMinutes: 30, maxLeadDays: 10, rules: [] },
     });
@@ -631,11 +633,8 @@ describe("revisão de 2026-12-25", () => {
       screen.getByRole("button", { name: "Revisar 4 agendamentos" }),
     );
     const dialog = await screen.findByRole("dialog");
-    // Dia 7 cabe no limite e não tinha vaga; dias 14 e 21 passam dos 10 dias.
-    expect(within(dialog).getAllByText(/Sem horário livre/)).toHaveLength(1);
-    expect(
-      within(dialog).getAllByText(/até 10 dias de antecedência/),
-    ).toHaveLength(2);
+    expect(within(dialog).getAllByText(/Sem horário livre/)).toHaveLength(3);
+    expect(within(dialog).queryByText(/de antecedência/)).toBeNull();
   });
 
   test("encaixe com Repetir ligado avisa que só um será criado", async () => {

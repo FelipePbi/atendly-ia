@@ -44,6 +44,9 @@ export interface OfferRules {
   granularityMinutes: number;
 }
 
+/** Horizonte de quem marca pelo app; o mesmo teto da configuracao da IA. */
+const OWNER_MAX_LEAD_DAYS = 365;
+
 export const OFFER_RULES_NOT_FOUND = "CALENDAR_SETTINGS_NOT_FOUND";
 
 export class AvenlyAvailability {
@@ -83,6 +86,8 @@ export class AvenlyAvailability {
     bufferAfterMinutes?: number;
     excludeAppointmentId?: string;
     excludeHoldId?: string;
+    /** Ver `GetAvailabilityInput.ownerBooking`. */
+    ownerBooking?: boolean;
   }): Promise<{ startAt: Date; endAt: Date }> {
     const slots = await this.findSlots({
       startDate: input.date,
@@ -94,6 +99,7 @@ export class AvenlyAvailability {
       bufferAfterMinutes: input.bufferAfterMinutes ?? 0,
       excludeAppointmentId: input.excludeAppointmentId,
       excludeHoldId: input.excludeHoldId,
+      ownerBooking: input.ownerBooking,
     });
     const slot = slots.find(
       (candidate) =>
@@ -302,17 +308,21 @@ export class AvenlyAvailability {
       );
     }
 
-    // Regras de oferta (Goal009): aplicadas aqui, dentro do motor, para toda
-    // oferta — a IA, o BFF e o override humano de sobreposicao (que ignora a
-    // GRADE, nao o horizonte) nunca decidem isso por fora.
-    const earliestAllowed = addMinutes(now, settings.minLeadMinutes);
+    // Regras de oferta (Goal009): aplicadas aqui, dentro do motor. A
+    // antecedencia minima e maxima vale so para a IA (decisao do dono,
+    // 2026-12-26): a profissional so nao marca no passado nem alem de um ano.
+    const minLeadMinutes = input.ownerBooking ? 0 : settings.minLeadMinutes;
+    const maxLeadDays = input.ownerBooking
+      ? OWNER_MAX_LEAD_DAYS
+      : settings.maxLeadDays;
+    const earliestAllowed = addMinutes(now, minLeadMinutes);
     // O ultimo dia vale inteiro (revisao de 2026-12-25): contado em horas a
     // partir de agora, o dia que a tela promete ("nao marca nada depois de 25
     // de marco") so oferecia horarios ate a hora em que a cliente perguntou.
     const horizonEnd = localDateTimeToInstant(
       addDays(
         instantToLocalDateTime(now, this.timeZone).date,
-        settings.maxLeadDays + 1,
+        maxLeadDays + 1,
       ),
       "00:00",
       this.timeZone,

@@ -66,9 +66,9 @@ describe("limites de antecedencia no aviso do Remarcar", () => {
   test("data alem do limite do negocio diz o limite", () => {
     const text = freeRefusalText({
       availability,
-      interval: { ...friday("09:00"), date: "2027-05-14" },
+      interval: { ...friday("09:00"), date: "2027-12-17" },
     });
-    expect(text).toContain("aceita marcar com até 90 dias de antecedência");
+    expect(text).toContain("aceita marcar com até 365 dias de antecedência");
     expect(text).not.toContain("reservado");
   });
 
@@ -81,18 +81,20 @@ describe("limites de antecedencia no aviso do Remarcar", () => {
     ).toContain("esse horário já passou");
   });
 
-  test("horario perto demais diz a antecedencia minima", () => {
-    expect(
-      freeRefusalText({
-        availability: {
-          ...availability,
-          rules: [
-            { active: true, dayOfWeek: 1, startTime: "08:00", endTime: "19:00" },
-          ],
-          timezone: "America/Sao_Paulo",
-        },
-        interval: { ...friday("13:00"), date: "2026-10-12" },
-      }),
-    ).toContain("pede pelo menos 2 h de antecedência");
+  // A profissional era avisada da antecedencia minima e maxima, que valem so
+  // para a IA (decisao do dono, 2026-12-26).
+  test("antecedencia da IA nao vira motivo de recusa para a profissional", () => {
+    const text = freeRefusalText({
+      availability: {
+        ...availability,
+        rules: [
+          { active: true, dayOfWeek: 1, startTime: "08:00", endTime: "19:00" },
+        ],
+        timezone: "America/Sao_Paulo",
+        ...{ minLeadMinutes: 10_080, maxLeadDays: 1 },
+      },
+      interval: { ...friday("13:00"), date: "2026-10-12" },
+    });
+    expect(text).not.toContain("antecedência");
   });
 });

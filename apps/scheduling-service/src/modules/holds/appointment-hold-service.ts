@@ -220,6 +220,7 @@ export class AvenlyAppointmentHoldService {
         durationMinutes,
         bufferBeforeMinutes,
         bufferAfterMinutes,
+        ownerBooking: source === "USER",
       });
       const now = await databaseNow(transaction);
       const created = (await transaction.appointmentHold.create({

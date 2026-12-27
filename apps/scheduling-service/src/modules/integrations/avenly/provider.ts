@@ -248,6 +248,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             durationMinutes,
             bufferBeforeMinutes,
             bufferAfterMinutes,
+            source: input.source,
           })
         : null;
       const slot = overrideReason
@@ -262,6 +263,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             durationMinutes,
             bufferBeforeMinutes,
             bufferAfterMinutes,
+            ownerBooking: input.source === "USER",
             // O hold que esta sendo consumido nao ocupa contra a confirmacao
             // que o consome; para todo o resto ele continua ocupando.
             excludeHoldId: hold?.holdId,
@@ -422,6 +424,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             bufferBeforeMinutes,
             bufferAfterMinutes,
             excludeAppointmentId: persisted.id,
+            source: input.source,
           })
         : null;
       const slot = overrideReason
@@ -438,6 +441,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             bufferAfterMinutes,
             excludeAppointmentId: persisted.id,
             excludeHoldId: hold?.holdId,
+            ownerBooking: input.source === "USER",
           });
       const before = this.toAppointment(persisted);
       // Horario e o que o cliente precisaria saber: a versao notificavel sobe
@@ -661,6 +665,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
                 bufferBeforeMinutes: persisted.bufferBeforeMinutesSnapshot,
                 bufferAfterMinutes: persisted.bufferAfterMinutesSnapshot,
                 excludeAppointmentId: persisted.id,
+                ownerBooking: true, // so a profissional chega aqui
               })
             ).endAt
           : addMinutes(persisted.startAt, durationMinutes);
@@ -751,6 +756,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       durationMinutes: number;
       bufferBeforeMinutes: number;
       bufferAfterMinutes: number;
+      source?: "AI" | "USER";
       excludeAppointmentId?: string;
     },
   ): Promise<{ holdId: string; now: Date }> {
@@ -788,6 +794,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       bufferBeforeMinutes: number;
       bufferAfterMinutes: number;
       excludeAppointmentId?: string;
+      source?: "AI" | "USER";
     },
   ): Promise<boolean> {
     try {
@@ -795,7 +802,10 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         transaction,
         this.tenantId,
         this.timeZone,
-      ).assertAvailable(input);
+      ).assertAvailable({
+        ...input,
+        ownerBooking: input.source === "USER",
+      });
       return true;
     } catch (error) {
       if (error instanceof AppError && error.code === "SLOT_UNAVAILABLE") {

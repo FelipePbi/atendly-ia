@@ -98,9 +98,9 @@ A **disponibilidade extra** (horário extra numa data fora do horário de sempre
 
 O negócio pode configurar:
 
-- antecedência mínima para agendar;
-- antecedência máxima (o último dia vale inteiro);
-- granularidade de horários.
+- antecedência mínima para agendar (vale só para a IA);
+- antecedência máxima (o último dia vale inteiro; vale só para a IA: quem marca, remarca ou repete pelo app vai de agora até 365 dias, sem mínimo);
+- granularidade de horários (vale para a IA e para o app, assim como horário de atendimento, bloqueios e ocupação).
 
 A IA sempre consulta disponibilidade atual antes de afirmar que há ou não há vaga.
 

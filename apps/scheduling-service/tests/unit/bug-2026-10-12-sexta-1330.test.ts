@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AvenlyAvailability } from "../../src/modules/availability/avenly-availability.js";
+import { AvenlyAppointmentHoldService } from "../../src/modules/holds/appointment-hold-service.js";
 import { createDatabaseDouble } from "./support/database-double.js";
 
 const tenantId = "tenant-bug-1330";
@@ -173,5 +174,72 @@ describe("bug de 2026-10-12: sexta 13:30 com 75 min", () => {
         durationMinutes: 75,
       }),
     ).rejects.toMatchObject({ code: "SLOT_UNAVAILABLE" });
+  });
+});
+
+// Antecedencia minima e maxima valiam tambem para a profissional, que nao
+// conseguia encaixar uma cliente hoje nem marcar para daqui a meses
+// (decisao do dono, 2026-12-26).
+describe("antecedência vale só para a IA", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: local("10:00"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const request = (date: string, startTime: string, ownerBooking?: boolean) => {
+    const { database, availability } = setup();
+    Object.assign(database.tables.calendarSettings.rows[0], {
+      minLeadMinutes: 1_440,
+      maxLeadDays: 30,
+    });
+    return availability.assertAvailable({
+      date,
+      startTime,
+      durationMinutes: 60,
+      ownerBooking,
+    });
+  };
+
+  it.each([
+    ["hoje, dentro da antecedência mínima", FRIDAY, "17:00"],
+    ["além da antecedência máxima", "2027-03-15", "10:00"],
+  ])("%s: a profissional marca, a IA não", async (_case, date, time) => {
+    await expect(request(date, time, true)).resolves.toBeDefined();
+    await expect(request(date, time)).rejects.toMatchObject({
+      code: "SLOT_UNAVAILABLE",
+    });
+  });
+
+  it.each([
+    ["passado", FRIDAY, "09:00"],
+    ["além de 365 dias", "2027-10-18", "10:00"],
+  ])("%s continua recusado para a profissional", async (_case, date, time) => {
+    await expect(request(date, time, true)).rejects.toMatchObject({
+      code: "SLOT_UNAVAILABLE",
+    });
+  });
+
+  it("a reserva da profissional (credencial USER) ignora a antecedência", async () => {
+    const { database } = setup();
+    Object.assign(database.tables.calendarSettings.rows[0], {
+      minLeadMinutes: 1_440,
+    });
+    const holds = new AvenlyAppointmentHoldService(
+      database.client as never,
+      tenantId,
+      timeZone,
+    );
+    const hold = (source: "AI" | "USER") =>
+      holds.createHold({
+        source,
+        serviceIds: [serviceId],
+        date: FRIDAY,
+        startTime: "17:00",
+        idempotencyKey: `hold-${source}`,
+      });
+    await expect(hold("AI")).rejects.toMatchObject({ code: "SLOT_UNAVAILABLE" });
+    await expect(hold("USER")).resolves.toBeDefined();
   });
 });

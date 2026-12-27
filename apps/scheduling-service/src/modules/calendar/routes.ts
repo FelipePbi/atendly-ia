@@ -250,11 +250,12 @@ export async function registerCalendarRoutes(
 
   app.get("/internal/availability", internalOnly, async (request) => {
     const query = parse(availabilityQuerySchema, request.query);
+    const context = currentInternalContext(request);
     return {
-      data: await calendarService().getAvailability(
-        currentInternalContext(request),
-        query,
-      ),
+      data: await calendarService().getAvailability(context, {
+        ...query,
+        ownerBooking: callerSource(context.caller) === "USER",
+      }),
       requestId: request.id,
     };
   });

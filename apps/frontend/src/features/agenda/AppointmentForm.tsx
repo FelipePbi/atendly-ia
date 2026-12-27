@@ -1467,7 +1467,6 @@ export function AppointmentForm({
                 }
                 intervalDays={intervalDays}
                 occurrences={seriesPreview}
-                maxLeadDays={availabilitySettings?.maxLeadDays}
                 onBack={() => void closeReview()}
                 onConfirmed={finishSeries}
                 onRetry={() => void retryReview()}

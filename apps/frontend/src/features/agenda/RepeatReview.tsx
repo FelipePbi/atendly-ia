@@ -17,6 +17,7 @@ import { daysFromToday } from "@/shared/ui/pickers/dateTime";
 import { formatMoney } from "./AppointmentFlowShell";
 import { newIdempotencyKey } from "./holdSession";
 import { formatDate, parseDate, requestError } from "./occupancy";
+import { OWNER_MAX_LEAD_DAYS } from "./SlotConflictNotice";
 
 /**
  * Recorrência dentro do novo agendamento (D-171, pedido de 2026-10-12): a
@@ -195,7 +196,6 @@ export function RepeatReviewSheet({
   customer,
   customerLabel,
   intervalDays,
-  maxLeadDays,
   occurrences,
   onBack,
   onConfirmed,
@@ -208,8 +208,6 @@ export function RepeatReviewSheet({
   customer: RepeatCustomer;
   customerLabel: string;
   intervalDays: number;
-  /** Até quantos dias à frente o negócio aceita marcar (Configurações > Agenda). */
-  maxLeadDays?: number;
   occurrences: SeriesOccurrencePreview[];
   /** Voltar ao formulário: quem chama libera as reservas da revisão. */
   onBack: () => void;
@@ -320,10 +318,9 @@ export function RepeatReviewSheet({
               {unavailable ? (
                 <span className="agenda-repeat-note">
                   <Icon name="alert" />{" "}
-                  {maxLeadDays !== undefined &&
-                  daysFromToday(parseDate(occurrence.requestedDate)) >
-                    maxLeadDays
-                    ? `Sua agenda aceita marcar com até ${maxLeadDays} dias de antecedência. Fica de fora.`
+                  {daysFromToday(parseDate(occurrence.requestedDate)) >
+                  OWNER_MAX_LEAD_DAYS
+                    ? `A agenda aceita marcar com até ${OWNER_MAX_LEAD_DAYS} dias de antecedência. Fica de fora.`
                     : "Sem horário livre perto desta data. Fica de fora."}
                 </span>
               ) : occurrence.adjusted ? (

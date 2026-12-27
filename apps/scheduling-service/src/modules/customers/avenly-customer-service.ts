@@ -51,6 +51,7 @@ export interface AppointmentSummary {
   startTime: string;
   status: string;
   /** Só no próximo atendimento do detalhe do cliente (2026-10-16). */
+  presenceConfirmedAt?: string | null;
   serviceNames?: string[];
   title?: string | null;
   durationMinutes?: number;
@@ -665,6 +666,7 @@ export class AvenlyCustomerService {
         title: true,
         startAt: true,
         endAt: true,
+        presenceConfirmedAt: true,
         items: {
           select: {
             serviceNameSnapshot: true,
@@ -688,6 +690,8 @@ export class AvenlyCustomerService {
       ? null
       : items.reduce((sum, item) => sum + Number(item.priceSnapshot ?? 0), 0);
     return {
+      presenceConfirmedAt:
+        appointment.presenceConfirmedAt?.toISOString() ?? null,
       serviceNames: items.map((item) => item.serviceNameSnapshot),
       title: appointment.title,
       durationMinutes: Math.max(

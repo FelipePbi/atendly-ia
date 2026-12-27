@@ -814,13 +814,11 @@ html.vt-nav-fade .agenda-view-tabs .tab.is-active::after {
    mesma troca roda dentro de uma View Transition, a entrada por CSS cede a
    vez: a foto nova já cobre o movimento. */
 .agenda-page .agenda-day-list,
-.agenda-page .agenda-day-empty,
 .agenda-page .week-map,
 .agenda-page .month-map {
   animation: motion-rise-in var(--at-duration-base) var(--at-ease-standard) both;
 }
 html.is-view-transition .agenda-page .agenda-day-list,
-html.is-view-transition .agenda-page .agenda-day-empty,
 html.is-view-transition .agenda-page .week-map,
 html.is-view-transition .agenda-page .month-map,
 html.is-view-transition .motion-enter,
@@ -917,7 +915,6 @@ html.is-view-transition .motion-enter-back {
    dentro dele (lista do Dia, Semana, Mês, corpo do detalhe) não anima de
    novo por conta própria. */
 .is-presenting .agenda-day-list,
-.is-presenting .agenda-day-empty,
 .is-presenting .agenda-reveal {
   animation: none;
 }
@@ -1128,7 +1125,6 @@ html.is-route-waiting #main-content::before {
   .motion-enter-forward,
   .motion-enter-back,
   .agenda-page .agenda-day-list,
-  .agenda-page .agenda-day-empty,
   .agenda-page .week-map,
   .agenda-page .month-map {
     animation: none;

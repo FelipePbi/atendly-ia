@@ -81,7 +81,7 @@ Este arquivo registra a entrevista de produto realizada para redefinir a Avenly.
 49. **A ordem dos serviços importa?** — **A — Não no MVP.** **Vigente.**
 50. **IA pode entender combinação de serviços?** — **A — Sim.** **Vigente.**
 51. **Combos como entidade própria?** — **B — Não.** **Vigente.**
-52. **Estados do agendamento?** — **C — Confirmado, concluído, cancelado, não compareceu.** **Vigente.**
+52. **Estados do agendamento?** — **C — Confirmado, concluído, cancelado, não compareceu.** **Vigente, com "Agendado" antes de "Confirmado" (D-242).**
 53. **Quando IA cria o agendamento?** — **B — Após confirmação explícita final.** **Vigente.**
 54. **Reservar horário durante conversa?** — **B — Hold temporário.** **Vigente.**
 55. **Duração do hold?** — **B — 5 minutos.** **Vigente.**

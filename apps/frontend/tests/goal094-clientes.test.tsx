@@ -591,7 +591,7 @@ describe("Goal094 prova 3 (CL6): Atendimentos", () => {
     expect(done).not.toHaveClass("is-active");
     expect(done.querySelector(".customer-appt-status-dot")).toBeNull();
     expect(done).toHaveTextContent(/R\$\s90 registrado/);
-    expect(rowOf(/02\/10/)).toHaveTextContent("Confirmado");
+    expect(rowOf(/02\/10/)).toHaveTextContent("Agendado");
     expect(rowOf(/01\/09/)).toHaveTextContent("Cancelado");
   });
 

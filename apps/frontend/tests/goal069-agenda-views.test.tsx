@@ -203,7 +203,7 @@ describe("§6.3 — faixa da semana no Dia, com pontos (AG-01)", () => {
 });
 
 describe("§6.4 — dia vazio com motivo e ação (AG-03)", () => {
-  test("sem regra de disponibilidade mostra o motivo e, com a capacidade, 'Criar agendamento'", async () => {
+  test("sem regra de disponibilidade mostra o motivo e a grade segue clicável", async () => {
     // Terça (dayOfWeek 2) sem regra ativa: só segunda (dayOfWeek 1) atende.
     getSettings.mockResolvedValue(
       settingsFixture({
@@ -226,15 +226,15 @@ describe("§6.4 — dia vazio com motivo e ação (AG-03)", () => {
       await screen.findByText("você não atende neste dia"),
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "Criar agendamento" }),
-    ).toBeVisible();
+      screen.getAllByRole("button", { name: /^Novo às/ }).length,
+    ).toBeGreaterThan(0);
   });
 
   test("com a leitura de disponibilidade falhando, o motivo não aparece", async () => {
     getSettings.mockRejectedValue(new Error("falha de rede"));
     renderBoard();
 
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByRole("region", { name: /^Agenda de/ });
     expect(screen.queryByText("você não atende neste dia")).toBeNull();
   });
 });

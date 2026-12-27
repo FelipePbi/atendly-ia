@@ -222,8 +222,8 @@ describe("1 — a barra mostra mês e ano do dia focado", () => {
   });
 });
 
-describe("2 — o Dia é uma lista cronológica", () => {
-  test("ordem de início, horário, nome, 'serviço · duração' e estado; sem eixo de horas; textos do quadro", async () => {
+describe("2 — o Dia em ordem cronológica, na grade (D-240)", () => {
+  test("ordem de início, horário, nome, serviço e estado; textos do quadro", async () => {
     listAppointments.mockResolvedValue([
       appointmentFixture({
         customer: { id: "c2", name: "Bia Castro", phone: null },
@@ -261,11 +261,8 @@ describe("2 — o Dia é uma lista cronológica", () => {
     renderBoard();
 
     await screen.findByText("Ana Paula");
-    const list = document.querySelector(".agenda-day-list") as HTMLElement;
+    const list = document.querySelector(".agenda-day-entries") as HTMLElement;
     expect(list).not.toBeNull();
-    expect(
-      document.querySelector(".agenda-time-grid, .agenda-day-hours"),
-    ).toBeNull();
 
     const titles = Array.from(
       list.querySelectorAll(
@@ -282,11 +279,10 @@ describe("2 — o Dia é uma lista cronológica", () => {
     ]);
 
     const ana = rowOf("Ana Paula");
-    expect(within(ana).getByText("10:00")).toBeVisible();
-    expect(ana).toHaveTextContent("Corte feminino · 1 h");
-    expect(ana).toHaveTextContent("Confirmado");
+    expect(ana).toHaveTextContent("10:00–11:00 · Corte feminino");
+    expect(ana).toHaveTextContent("Agendado");
     expect(rowOf("Carla Nunes")).toHaveTextContent("Não compareceu");
-    expect(rowOf("Bia Castro")).toHaveTextContent("Escova · 30 min");
+    expect(rowOf("Bia Castro")).toHaveTextContent("14:30–15:00 · Escova");
 
     expect(rowOf("Almoço")).toHaveTextContent("bloqueio · 1 h");
     expect(rowOf("Dentista")).toHaveTextContent("compromisso pessoal · 1 h");
@@ -307,7 +303,7 @@ describe("2 — o Dia é uma lista cronológica", () => {
     await screen.findByText("Ana Paula");
     const row = rowOf("Ana Paula");
     expect(row).toHaveTextContent("Concluído");
-    expect(row).toHaveTextContent("Corte feminino · 1 h");
+    expect(row).toHaveTextContent("08:00–09:00 · Corte feminino");
     expect(row).not.toHaveTextContent("R$");
   });
 
@@ -319,10 +315,10 @@ describe("2 — o Dia é uma lista cronológica", () => {
 
     await screen.findByText("Ana Paula");
     const meta = rowOf("Ana Paula").querySelector(".agenda-day-meta");
-    expect(meta?.textContent).toBe("Corte feminino · 1 h · R$ 90");
+    expect(meta?.textContent).toBe("22:00–23:00 · Corte feminino · R$ 90");
   });
 
-  test("com presenceConfirmedAt, a observação traz o texto do quadro; Concluído e Não compareceu não a mostram", async () => {
+  test("só com presenceConfirmedAt o estado é Confirmado; Concluído e Não compareceu mandam (D-242)", async () => {
     const confirmedAt = "2026-09-28T12:00:00.000Z";
     listAppointments.mockResolvedValue([
       appointmentFixture({ presenceConfirmedAt: confirmedAt }),
@@ -346,11 +342,9 @@ describe("2 — o Dia é uma lista cronológica", () => {
     renderBoard();
 
     await screen.findByText("Ana Paula");
-    expect(rowOf("Ana Paula")).toHaveTextContent(
-      "presença confirmada",
-    );
-    expect(rowOf("Bia Castro")).not.toHaveTextContent("presença confirmada");
-    expect(rowOf("Carla Nunes")).not.toHaveTextContent("presença confirmada");
+    expect(rowOf("Ana Paula")).toHaveTextContent("Confirmado");
+    expect(rowOf("Bia Castro")).not.toHaveTextContent("Confirmado");
+    expect(rowOf("Carla Nunes")).not.toHaveTextContent("Confirmado");
   });
 
   test("cancelado fica fora da lista", async () => {

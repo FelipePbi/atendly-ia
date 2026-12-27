@@ -235,7 +235,7 @@ Exceção na tela **Faturamento** (D-177): atendimento concluído sem valor fina
 
 ## Faturamento
 
-Faturado é a soma dos atendimentos **concluídos**; previsto é a soma dos **confirmados** que ainda não foram concluídos: os que vão acontecer e o que está em andamento. Confirmado que terminou há mais de 24 horas sem ser concluído foi esquecido e fica fora dos dois. Os dois nunca se somam. Falta e cancelamento não entram em nenhum dos dois: aparecem à parte, com o valor do acordo que deixou de entrar.
+Faturado é a soma dos atendimentos **concluídos**; previsto é a soma dos **agendados** (confirmados pela cliente ou não) que ainda não foram concluídos: os que vão acontecer e o que está em andamento. Agendado que terminou há mais de 24 horas sem ser concluído foi esquecido e fica fora dos dois. Os dois nunca se somam. Falta e cancelamento não entram em nenhum dos dois: aparecem à parte, com o valor do acordo que deixou de entrar.
 
 O preço é sempre o gravado no atendimento no dia em que foi confirmado (snapshot comercial): mudar o preço do serviço não muda o faturamento de períodos passados.
 

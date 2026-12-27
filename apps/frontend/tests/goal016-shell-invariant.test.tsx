@@ -417,7 +417,7 @@ describe("ShellConfigProvider + Detalhe do agendamento (ciclo de vida e históri
       await user.click(await screen.findByRole("button", { name: "Voltar" }));
     }
 
-    expect(await screen.findByText("Confirmado")).toBeVisible();
+    expect(await screen.findByText("Agendado")).toBeVisible();
     expect(
       screen.queryByRole("form", { name: "Não compareceu" }),
     ).not.toBeInTheDocument();

@@ -382,6 +382,7 @@ export const customerAppointmentSummarySchema = z.object({
   // Só no próximo atendimento do detalhe do cliente (2026-10-16), como no
   // quadro CL5: serviços, duração, total do acordo e quem marcou. Opcionais:
   // a lista de clientes e a resposta anterior seguem válidas sem eles.
+  presenceConfirmedAt: z.string().nullable().optional(),
   serviceNames: z.array(z.string()).optional(),
   title: z.string().nullable().optional(),
   durationMinutes: z.number().int().nonnegative().optional(),
@@ -528,16 +529,25 @@ export const appointmentSchema = z.object({
  * `SCHEDULED` foi normalizado para `CONFIRMED` na migração, mas uma resposta
  * idempotente gravada antes disso continua trazendo o valor antigo.
  */
-export const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
-  CANCELLED: "Cancelado",
-  COMPLETED: "Concluído",
-  CONFIRMED: "Confirmado",
-  NO_SHOW: "Não compareceu",
-  SCHEDULED: "Confirmado",
-};
-
-export function appointmentStatusLabel(status: string): string {
-  return APPOINTMENT_STATUS_LABELS[status.toUpperCase()] ?? "Confirmado";
+/**
+ * "Agendado" até alguém confirmar que a cliente vem — ela, pela IA, ou a
+ * profissional — e só então "Confirmado" (D-242). No servidor o horário marcado
+ * se chama `CONFIRMED`, e todo agendamento novo aparecia como confirmado.
+ */
+export function appointmentStatusLabel(appointment: {
+  presenceConfirmedAt?: string | null;
+  status: string;
+}): string {
+  switch (appointment.status.toUpperCase()) {
+    case "CANCELLED":
+      return "Cancelado";
+    case "COMPLETED":
+      return "Concluído";
+    case "NO_SHOW":
+      return "Não compareceu";
+    default:
+      return appointment.presenceConfirmedAt ? "Confirmado" : "Agendado";
+  }
 }
 
 /** Um atendimento cancelado ou com falta não ocupa mais a agenda. */
@@ -1243,6 +1253,8 @@ export const revenueAppointmentKindSchema = z.enum([
   "cancelled",
   "no_show",
   "unvalued",
+  // Os que a IA marcou, feitos e pela frente (D-241).
+  "ai_booked",
 ]);
 export type RevenueAppointmentKind = z.infer<
   typeof revenueAppointmentKindSchema
@@ -1308,6 +1320,9 @@ export const revenueAppointmentListSchema = z.object({
       bookedBy: revenueActorSchema,
       changedBy: revenueActorSchema.nullable(),
       note: z.string().nullable(),
+      status: z
+        .enum(["CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"])
+        .optional(),
       unvaluedReason: z
         .enum(["ON_REQUEST", "STARTING_AT", "NOT_INFORMED", "UNLISTED"])
         .nullable(),

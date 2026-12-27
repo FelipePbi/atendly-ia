@@ -1747,41 +1747,6 @@ button.week-bar:focus-visible,
 .agenda-day-row.is-buffer {
   cursor: default;
 }
-/* Espaço livre do dia (D-236): convite discreto, nunca parecido com um
-   atendimento. */
-.agenda-day-row.is-free {
-  align-items: center;
-}
-.agenda-day-row.is-free .agenda-day-time {
-  color: var(--at-color-ink-muted);
-  font-weight: 500;
-}
-.agenda-day-free {
-  min-height: 40px;
-  padding: 8px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border: 1px dashed var(--at-color-border-strong);
-  border-radius: 12px;
-  color: var(--at-color-ink-soft);
-  font-size: 13px;
-  transition:
-    background-color var(--at-duration-fast) var(--at-ease-standard),
-    border-color var(--at-duration-fast) var(--at-ease-standard);
-}
-.agenda-day-free strong {
-  font-weight: 600;
-}
-.agenda-day-free-action {
-  color: var(--at-color-primary-ink);
-  font-weight: 600;
-}
-.agenda-day-row.is-free:hover .agenda-day-free {
-  border-color: var(--at-color-primary);
-  background: var(--at-color-surface);
-}
 .agenda-new-sheet-slot {
   margin: -4px 0 12px;
   color: var(--at-color-ink-muted);
@@ -1929,33 +1894,310 @@ button.week-bar:focus-visible,
 .agenda-day-buffer-text {
   grid-column: 3;
 }
-.agenda-day-now {
+/* A grade das 24 horas do Dia (D-240): o eixo à esquerda, um atendimento no
+   lugar e no tamanho dele, e qualquer hora vazia tocável. */
+.agenda-day-allday {
+  border-bottom: 1px solid var(--at-color-border);
+}
+.agenda-day-scroll {
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Só a grade rola: a página não sobra embaixo dela. */
+.agenda-page:has(.agenda-day-scroll) {
+  padding-bottom: 0;
+}
+/* Abaixo de 1024 px o botão "Novo" flutua sobre o fim da grade. */
+@media (max-width: 1023px) {
+  .agenda-day-scroll::after {
+    content: "";
+    height: 88px;
+    display: block;
+  }
+}
+.agenda-day-grid {
+  --hour-h: 72px;
   position: relative;
-  height: 0;
+  height: calc(24 * var(--hour-h));
+  display: flex;
+}
+.agenda-day-axis {
+  position: relative;
+  width: 58px;
+  flex: none;
+}
+.agenda-day-axis > span {
+  position: absolute;
+  top: calc(var(--start) * var(--hour-h) - 8px);
+  right: 10px;
+  color: var(--at-color-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+.agenda-day-canvas {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  border-left: 1px solid var(--at-color-border);
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--at-color-border) 0 1px,
+    transparent 1px var(--hour-h)
+  );
+}
+.agenda-day-off {
+  position: absolute;
+  top: calc(var(--start) * var(--hour-h));
+  right: 0;
+  left: 0;
+  height: calc(var(--span) * var(--hour-h));
+  opacity: 0.55;
+  background: var(--at-color-surface-active);
+  /* A linha da hora continua visível no sombreado. */
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+html[data-theme="dark"] .agenda-day-off {
+  mix-blend-mode: normal;
+  opacity: 0.35;
+}
+.agenda-day-entries {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
-.agenda-day-now-label {
+.agenda-day-entries .agenda-day-item {
   position: absolute;
-  left: 0;
-  top: -7px;
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  z-index: 2;
+  top: calc(var(--start) * var(--hour-h) + 1px);
+  left: calc(4px + (100% - 16px) * var(--lane, 0) / var(--lanes, 1));
+  width: calc((100% - 16px) / var(--lanes, 1));
+  height: calc(var(--span) * var(--hour-h) - 2px);
+  min-height: 24px;
+  padding-right: 3px;
+  border: 0;
 }
-.agenda-day-now-line {
+.agenda-day-entries .agenda-day-row {
+  height: 100%;
+  min-height: 0;
+  padding: 6px 10px 6px 0;
+  overflow: hidden;
+  border: 1px solid var(--at-color-border);
+  border-radius: 10px;
+  grid-template-columns: 4px minmax(0, 1fr);
+  background: var(--at-color-surface);
+  transition:
+    border-color var(--at-duration-fast) var(--at-ease-standard),
+    box-shadow var(--at-duration-fast) var(--at-ease-standard);
+}
+.agenda-day-entries .agenda-day-row:not(.is-readonly):not(.is-buffer):hover {
+  border-color: var(--at-color-border-hover);
+}
+.agenda-day-entries .agenda-day-stripe {
+  margin: -6px 0;
+}
+.agenda-day-entries .agenda-day-stripe-part {
+  border-radius: 0;
+}
+.agenda-day-entries .agenda-day-name,
+.agenda-day-entries .agenda-day-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-day-entries .agenda-day-name {
+  font-size: 14px;
+}
+.agenda-day-entries .agenda-day-main {
+  gap: 1px;
+}
+/* O estado fica no canto, e a linha do serviço usa a largura toda. */
+.agenda-day-entries .agenda-day-item {
+  container-type: inline-size;
+}
+.agenda-day-entries .agenda-day-row {
+  position: relative;
+}
+.agenda-day-entries .agenda-day-main {
+  width: 100%;
+}
+.agenda-day-entries .is-appointment .agenda-day-name {
+  max-width: calc(100% - 92px);
+}
+.agenda-day-entries .agenda-day-status {
   position: absolute;
-  left: 44px;
+  top: 7px;
+  right: 10px;
+}
+@container (max-width: 210px) {
+  .agenda-day-entries .is-appointment .agenda-day-name {
+    max-width: calc(100% - 20px);
+  }
+  .agenda-day-entries .agenda-day-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Menos de 40 minutos: nome e serviço numa linha, e do estado só o ícone. */
+.agenda-day-entries .is-short .agenda-day-row {
+  padding-block: 0;
+  align-items: center;
+}
+.agenda-day-entries .is-short .agenda-day-stripe {
+  height: 100%;
+  margin: 0;
+}
+.agenda-day-entries .is-short .agenda-day-body {
+  align-items: center;
+}
+.agenda-day-entries .is-short .agenda-day-main {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+.agenda-day-entries .is-short .agenda-day-main {
+  padding-right: 20px;
+}
+.agenda-day-entries .is-short .agenda-day-status {
+  top: calc(50% - 6px);
+}
+.agenda-day-entries .is-short.is-appointment .agenda-day-name {
+  flex: none;
+  max-width: 60%;
+  font-size: 13px;
+}
+.agenda-day-entries .is-short .agenda-day-meta {
+  min-width: 0;
+  font-size: 12px;
+}
+.agenda-day-entries .is-short .agenda-day-note {
+  display: none;
+}
+.agenda-day-entries .is-short .agenda-day-status-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.agenda-day-entries .agenda-day-row.is-selected {
+  width: 100%;
+  margin: 0;
+  padding-inline: 0 10px;
+  border-color: var(--at-color-primary);
+  border-radius: 10px;
+  background: var(--at-color-surface);
+  box-shadow: 0 0 0 1px var(--at-color-primary);
+}
+/* Bloqueio, compromisso e intervalo dentro da grade. */
+.agenda-day-entries .agenda-day-time {
+  display: none;
+}
+.agenda-day-entries :is(.is-block, .is-personal, .is-exception-unavailable) > .agenda-day-row {
+  padding: 0;
+  display: block;
+}
+.agenda-day-entries .agenda-day-row > span:empty {
+  display: none;
+}
+.agenda-day-entries .agenda-day-pill,
+.agenda-day-entries .agenda-day-personal {
+  height: 100%;
+  padding: 4px 10px;
+  align-items: flex-start;
+  border-radius: 9px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.agenda-day-entries .is-short :is(.agenda-day-pill, .agenda-day-personal) {
+  padding-block: 0;
+  align-items: center;
+}
+.agenda-day-entries :is(.agenda-day-pill, .agenda-day-personal) svg {
+  flex: none;
+}
+.agenda-day-entries :is(.agenda-day-pill-title, .agenda-day-personal-title) {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.agenda-day-entries .agenda-day-row.is-buffer {
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  border: 1px dashed var(--at-color-border-strong);
+  background: transparent;
+  font-size: 11px;
+  pointer-events: none;
+}
+.agenda-day-entries .is-buffer {
+  min-height: 0;
+}
+.agenda-day-slot {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--start) * var(--hour-h));
   right: 0;
-  top: 0;
+  left: 0;
+  height: var(--hour-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.agenda-day-slot-aim {
+  position: absolute;
+  top: calc(var(--start) * var(--hour-h) + 1px);
+  right: 12px;
+  left: 4px;
+  height: calc(var(--hour-h) / 4 - 1px);
+  min-height: 17px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  opacity: 0;
+  background: color-mix(in srgb, var(--at-color-primary) 14%, var(--at-color-surface));
+  color: var(--at-color-primary-ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-day-slot:active .agenda-day-slot-aim,
+.agenda-day-slot:focus-visible .agenda-day-slot-aim {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .agenda-day-slot:hover .agenda-day-slot-aim {
+    opacity: 1;
+  }
+}
+.agenda-day-slot:focus-visible {
+  outline-offset: -2px;
+}
+.agenda-day-now {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--start) * var(--hour-h));
+  right: 0;
+  left: -4px;
   height: 1.5px;
   background: var(--accent);
+  pointer-events: none;
 }
-.agenda-day-now-dot {
+.agenda-day-now::before {
+  content: "";
   position: absolute;
-  left: 40px;
   top: -3px;
+  left: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -5594,17 +5836,34 @@ button.agenda-new-hint:focus-visible {
   align-self: flex-start;
 }
 
-/* A cliente respondeu ao lembrete (D-238). */
-.agenda-appt-presence {
-  margin-top: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--at-color-success-ink);
-  font-size: 13px;
-  font-weight: 600;
+/* Agendado, à espera da confirmação da cliente (D-242). */
+.agenda-appt-status.is-waiting {
+  background: var(--at-color-surface-active);
+  color: var(--at-color-ink-soft);
 }
-.agenda-appt-presence svg {
-  width: 14px;
-  height: 14px;
+.agenda-appt-status.is-waiting .agenda-appt-status-dot,
+.agenda-day-status.is-waiting .agenda-day-status-dot {
+  background: var(--at-color-ink-muted);
+}
+.agenda-day-status.is-waiting {
+  color: var(--at-color-ink-soft);
+}
+.agenda-appt-presence {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  color: var(--at-color-ink-soft);
+  font-size: 14px;
+}
+.agenda-appt-presence button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-color-primary-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

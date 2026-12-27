@@ -120,7 +120,7 @@ export function CustomerNextAppointment({
             }
           >
             <span aria-hidden="true" className="resume-dot" />
-            {appointmentStatusLabel(appointment.status)}
+            {appointmentStatusLabel(appointment)}
           </span>
         </div>
       </div>

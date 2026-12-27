@@ -187,7 +187,7 @@ describe("pedido de 2026-10-12: cartão da Semana no celular", () => {
 
     const card = screen.getByRole("link", { name: /Felipe Borges/ });
     expect(card).toHaveAccessibleName(
-      "Atendimento: Felipe Borges, Corte feminino · 60 min, 10:00–11:00, Confirmado",
+      "Atendimento: Felipe Borges, Corte feminino · 60 min, 10:00–11:00, Agendado",
     );
     const label = within(card).getByText("Felipe B.");
     expect(label).toHaveClass("week-bar-label");

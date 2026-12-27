@@ -268,7 +268,7 @@ describe("ocupação honesta da grade", () => {
     const appointmentRow = (await screen.findByText("Ana Paula")).closest(
       ".agenda-day-row",
     );
-    expect(appointmentRow).toHaveTextContent("Corte feminino · 1 h");
+    expect(appointmentRow).toHaveTextContent("Corte feminino");
     expect(screen.getAllByText(/^intervalo · /)).toHaveLength(1);
     expect(screen.getByText("intervalo · 10 min")).toBeVisible();
     expect(
@@ -332,13 +332,14 @@ describe("ocupação honesta da grade", () => {
   });
 });
 
+/** A hora em que a entrada começa na grade. */
+function startOf(element: HTMLElement): string | undefined {
+  return element.closest("li")?.style.getPropertyValue("--start");
+}
+
 describe("Dia em ordem cronológica", () => {
-  /**
-   * Goal092: o Dia deixou de ser a grade de horas (`--start`/`--span`, uma
-   * hora por 72px) e virou a lista cronológica do quadro A1. A prova de
-   * posição passa a ser a ordem de início e o horário escrito em cada linha.
-   */
-  test("cada entrada do Dia é uma linha com o horário de início, em ordem de início", async () => {
+  /** D-240: o Dia voltou a ser a grade de horas, agora com as 24 inteiras. */
+  test("cada entrada do Dia fica no lugar do seu horário, em ordem de início", async () => {
     getCalendar.mockResolvedValue(calendarFixture());
     listAppointments.mockResolvedValue([appointmentFixture()]);
     listTimeBlocks.mockResolvedValue([timeBlockFixture()]);
@@ -351,16 +352,17 @@ describe("Dia em ordem cronológica", () => {
     const appointment = within(daySection).getByRole("link", {
       name: /Ana Paula/,
     });
-    expect(within(appointment).getByText("10:00")).toBeVisible();
+    expect(startOf(appointment)).toBe("10");
+    expect(appointment).toHaveTextContent("10:00–11:00");
     const block = within(daySection).getByRole("button", { name: /Almoço/ });
-    expect(within(block).getByText("12:00")).toBeVisible();
+    expect(startOf(block)).toBe("12");
     expect(
       appointment.compareDocumentPosition(block) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
-  test("evento fora do horário comercial entra na lista com o próprio horário, sem ser empurrado para a borda", async () => {
+  test("evento fora do horário comercial fica no próprio horário, sem ser empurrado para a borda", async () => {
     getCalendar.mockResolvedValue(calendarFixture());
     listAppointments.mockResolvedValue([
       appointmentFixture({ endTime: "07:00", startTime: "06:00" }),
@@ -374,10 +376,10 @@ describe("Dia em ordem cronológica", () => {
     const appointment = within(daySection).getByRole("link", {
       name: /Ana Paula/,
     });
-    expect(within(appointment).getByText("06:00")).toBeVisible();
+    expect(startOf(appointment)).toBe("6");
   });
 
-  test("entradas sobrepostas aparecem as duas, cada uma na sua linha e em ordem de início", async () => {
+  test("entradas sobrepostas dividem a largura, cada uma na sua faixa e em ordem de início", async () => {
     getCalendar.mockResolvedValue(calendarFixture());
     listAppointments.mockResolvedValue([
       appointmentFixture(),
@@ -460,7 +462,8 @@ describe("carregando, vazio e erro recuperável", () => {
     ).toBeInTheDocument();
   });
 
-  test("dia sem eventos mostra o vazio, não uma grade fabricada", async () => {
+  // D-240: o dia vazio é a grade inteira, tocável.
+  test("dia sem eventos convida a tocar num horário", async () => {
     getCalendar.mockResolvedValue(calendarFixture());
     listAppointments.mockResolvedValue([]);
     listTimeBlocks.mockResolvedValue([]);
@@ -468,10 +471,8 @@ describe("carregando, vazio e erro recuperável", () => {
 
     renderBoard();
 
-    // Goal069 §2: "Nenhum evento neste dia." virou "Nenhum atendimento neste
-    // dia.", a mesma copy do dia vazio com contexto de disponibilidade.
     expect(
-      await screen.findByText("Nenhum atendimento neste dia."),
+      await screen.findByText(/toque num horário para agendar|nenhum atendimento/),
     ).toBeVisible();
   });
 
@@ -497,7 +498,7 @@ describe("carregando, vazio e erro recuperável", () => {
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     expect(
-      await screen.findByText("Nenhum atendimento neste dia."),
+      await screen.findByText(/toque num horário para agendar|nenhum atendimento/),
     ).toBeVisible();
     expect(screen.queryByText("falha de rede")).toBeNull();
   });

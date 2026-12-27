@@ -206,7 +206,7 @@ describe("a grade consulta a fonte oficial antes de ler", () => {
   test("na Agenda Avenly a janela inteira é lida, bloqueios e exceções inclusive", async () => {
     renderPage(<AgendaPage />);
 
-    expect(await screen.findByText("Nenhum atendimento neste dia.")).toBeVisible();
+    expect(await screen.findByText(/toque num horário para agendar|nenhum atendimento/)).toBeVisible();
     expect(listTimeBlocks).toHaveBeenCalledTimes(1);
     expect(listAvailabilityExceptions).toHaveBeenCalledTimes(1);
   });

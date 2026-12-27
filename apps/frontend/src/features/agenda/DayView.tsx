@@ -3,15 +3,19 @@
 import clsx from "clsx";
 import Link from "next/link";
 import {
-  Fragment,
+  type CSSProperties,
+  type MouseEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
-import { type Appointment, type TimeBlock } from "@/data";
+import {
+type Appointment,   appointmentStatusLabel, type TimeBlock
+} from "@/data";
 import { swatchProps } from "@/shared/serviceColor";
 
 import { agendaDayHref, appointmentHref } from "./agendaLinks";
@@ -20,31 +24,34 @@ import {
   type AgendaEntry,
   appointmentServiceColors,
   type AvailabilityRuleLike,
+  BOOKING_STEP_MINUTES,
   datesWithActiveAppointment,
   daySummaryHeading,
   describeEntry,
   entriesForDate,
   formatDate,
   formatDuration,
-  freeRanges,
   isClosedDay,
+  isFullDayClosure,
   isoDate,
   minutesToTime,
+  outsideHoursRanges,
   parseDate,
   type ServiceColorMap,
   startOfWeek,
-  statusLabel,
 } from "./occupancy";
+import { entryPlacement, layoutDayEntries } from "./timeGrid";
 
 const WEEKDAY_LABELS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
 
 /**
- * Dia: lista cronológica (quadro A1). Cada linha é um horário, o traço da cor
- * do serviço e o que acontece ali; a grade de horas é da Semana (`timeGrid`).
+ * Dia: a grade das 24 horas (D-240, pedido de 2026-12-27: "como no Google
+ * Agenda"). Cada atendimento ocupa o lugar e o tamanho dele no tempo, e tocar
+ * em qualquer horário vazio abre o "Novo" ali, também no dia sem nada marcado e
+ * fora do expediente, que fica sombreado.
  */
 export function DayView({
   availabilityRules = null,
-  canCreateAppointment = false,
   currentAppointmentId,
   date,
   entries,
@@ -58,10 +65,8 @@ export function DayView({
   selectedBlockId,
   serviceColors,
 }: {
-  /** O expediente: dele saem os espaços livres do dia (D-236). */
+  /** O expediente: fora dele a grade fica sombreada, e continua tocável. */
   availabilityRules?: AvailabilityRuleLike[] | null;
-  /** Governa a ação "Criar agendamento" do dia vazio (Goal069 AG-03). */
-  canCreateAppointment?: boolean;
   /** Agendamento aberto ao lado (coluna da Agenda, D-110): a linha dele leva `aria-current="page"`. */
   currentAppointmentId?: string | null;
   date: string;
@@ -69,7 +74,7 @@ export function DayView({
   /** `null` quando a disponibilidade não pôde ser lida: o motivo some, o resto continua. */
   hasAvailability?: boolean | null;
   hiddenWeekdays?: number[];
-  /** Espaço livre abre o "Novo" nesse dia e hora; ausente sem permissão de criar. */
+  /** Horário vazio abre o "Novo" nesse dia e hora; ausente sem permissão de criar. */
   onCreateAt?: (date: string, time: string) => void;
   /** Presente só a partir de 1024px (duas colunas): seleciona em vez de navegar. */
   onSelectAppointment?: (appointment: Appointment) => void;
@@ -99,23 +104,8 @@ export function DayView({
   const closedDay = rows.length === 0 && hasAvailability === false;
   const weekStart = startOfWeek(parseDate(date));
   const activeDates = datesWithActiveAppointment(entries);
-  // O dia vazio já tem o próprio "Criar agendamento"; no passado não se marca.
-  const free =
-    onCreateAt && rows.length > 0 && date >= today
-      ? freeRanges(
-          availabilityRules,
-          dayEntries,
-          parseDate(date).getDay(),
-          isToday ? nowMinutes : 0,
-        )
-      : [];
-  const items = [
-    ...rows.map((entry) => ({ entry, range: null, start: entry.startMinutes })),
-    ...free.map((range) => ({ entry: null, range, start: range[0] })),
-  ].sort((left, right) => left.start - right.start);
-  const nowIndex = isToday
-    ? items.findIndex((item) => item.start > nowMinutes)
-    : -1;
+  // No passado não se marca; hoje, só do próximo quarto de hora em diante.
+  const createFrom = !onCreateAt || date < today ? null : isToday ? nowMinutes : 0;
 
   return (
     <section
@@ -139,72 +129,35 @@ export function DayView({
         <span>
           {closedDay
             ? "você não atende neste dia"
-            : daySummaryLabel(appointmentCount, blockCount, closedByOwner)}
+            : rows.length === 0 && createFrom !== null
+              ? "toque num horário para agendar"
+              : daySummaryLabel(appointmentCount, blockCount, closedByOwner)}
         </span>
       </div>
-      {rows.length === 0 ? (
-        <DayEmpty
-          canCreateAppointment={canCreateAppointment}
-          date={date > today ? date : null}
-          copy={
-            closedDay
-              ? closedDayCopy(parseDate(date).getDay(), canCreateAppointment)
-              : openDayCopy(canCreateAppointment)
-          }
-        />
-      ) : (
-        <ul className="agenda-day-list">
-          {items.map(({ entry, range }, index) => {
-            return (
-              <Fragment key={entry?.key ?? `livre-${range?.[0]}`}>
-                {isToday && nowIndex === index && (
-                  <NowMarker minutes={nowMinutes} />
-                )}
-                <li
-                  className={clsx("agenda-day-item", range && "is-free")}
-                >
-                  {range && (
-                    <FreeRow
-                      onCreate={() =>
-                        onCreateAt?.(date, minutesToTime(range[0]))
-                      }
-                      range={range}
-                    />
-                  )}
-                  {entry && (
-                  <DayRow
-                    currentAppointmentId={currentAppointmentId}
-                    entry={entry}
-                    returnTo={agendaDayHref(date)}
-                    isPast={isPast(entry, date, today, nowMinutes)}
-                    onSelectAppointment={onSelectAppointment}
-                    onSelectBlock={onSelectBlock}
-                    selectedAppointmentId={selectedAppointmentId}
-                    selectedBlockId={selectedBlockId}
-                    serviceColors={serviceColors}
-                  />
-                  )}
-                </li>
-              </Fragment>
-            );
-          })}
-          {isToday && nowIndex === -1 && <NowMarker minutes={nowMinutes} />}
-        </ul>
-      )}
+      <DayGrid
+        createFrom={createFrom}
+        date={date}
+        nowMinutes={isToday ? nowMinutes : null}
+        offHours={closedDay ? [[0, MINUTES_PER_DAY]] : offHours(availabilityRules, date, dayEntries)}
+        onCreate={(minutes) => onCreateAt?.(date, minutesToTime(minutes))}
+        renderEntry={(entry) => (
+          <DayRow
+            currentAppointmentId={currentAppointmentId}
+            entry={entry}
+            isPast={isPast(entry, date, today, nowMinutes)}
+            onSelectAppointment={onSelectAppointment}
+            onSelectBlock={onSelectBlock}
+            returnTo={agendaDayHref(date)}
+            selectedAppointmentId={selectedAppointmentId}
+            selectedBlockId={selectedBlockId}
+            serviceColors={serviceColors}
+          />
+        )}
+        rows={rows}
+      />
     </section>
   );
 }
-
-/** Dia da semana no plural, com a preposição que o quadro A2 usa ("aos domingos"). */
-const WEEKDAY_PLURAL = [
-  "aos domingos",
-  "às segundas",
-  "às terças",
-  "às quartas",
-  "às quintas",
-  "às sextas",
-  "aos sábados",
-];
 
 function closedDayHeading(date: string, isToday: boolean): string {
   if (isToday) return daySummaryHeading(date, true);
@@ -215,57 +168,252 @@ function closedDayHeading(date: string, isToday: boolean): string {
   return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${parsed.getDate()}`;
 }
 
-/** Frase do quadro A2: o dia da semana não tem horário de atendimento. */
-function closedDayCopy(weekday: number, canCreateAppointment: boolean): string {
-  const reason = `A IA não marca horários ${WEEKDAY_PLURAL[weekday]}`;
-  return canCreateAppointment
-    ? `${reason}, mas você pode criar um atendimento por conta própria.`
-    : `${reason}.`;
+const MINUTES_PER_DAY = 24 * 60;
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+/** Onde a grade abre quando nada no dia diz outra coisa. */
+const DEFAULT_OPEN_MINUTES = 8 * 60;
+/** Espaço acima do horário em que a grade abre. */
+const LEAD_MINUTES = 20;
+
+/** Fora do expediente, descontado o horário extra liberado para a data. */
+function offHours(
+  rules: AvailabilityRuleLike[] | null,
+  date: string,
+  entries: AgendaEntry[],
+): Array<[number, number]> {
+  let ranges = outsideHoursRanges(
+    rules,
+    parseDate(date).getDay(),
+    0,
+    MINUTES_PER_DAY,
+  );
+  for (const extra of entries) {
+    if (extra.kind !== "exception-extra") continue;
+    ranges = ranges.flatMap(([from, to]): Array<[number, number]> => [
+      [from, Math.min(to, extra.startMinutes)],
+      [Math.max(from, extra.endMinutes), to],
+    ]);
+  }
+  return ranges.filter(([from, to]) => to > from);
+}
+
+/** Dia inteiro e horário extra não disputam lugar na grade: ficam no topo. */
+function isAllDay(entry: AgendaEntry): boolean {
+  return isFullDayClosure(entry) || entry.kind === "exception-extra";
+}
+
+function DayGrid({
+  createFrom,
+  date,
+  nowMinutes,
+  offHours: off,
+  onCreate,
+  renderEntry,
+  rows,
+}: {
+  /** Primeiro minuto em que se pode marcar; `null` esconde os horários tocáveis. */
+  createFrom: number | null;
+  date: string;
+  /** Agora, se o dia é hoje. */
+  nowMinutes: number | null;
+  offHours: Array<[number, number]>;
+  onCreate: (minutes: number) => void;
+  renderEntry: (entry: AgendaEntry) => ReactNode;
+  rows: AgendaEntry[];
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const allDay = rows.filter(isAllDay);
+  const timed = rows.filter((entry) => !isAllDay(entry));
+  useFillHeight(scrollRef);
+
+  // Abre onde o dia começa: hoje, uma hora antes de agora; nos outros, no
+  // primeiro atendimento ou na abertura, o que vier antes.
+  const opening = off[0]?.[0] === 0 && off[0][1] < MINUTES_PER_DAY ? off[0][1] : DEFAULT_OPEN_MINUTES;
+  const openAt =
+    nowMinutes === null
+      ? Math.min(opening, ...timed.map((entry) => entry.startMinutes))
+      : nowMinutes - 60;
+  const openAtRef = useRef(openAt);
+  useLayoutEffect(() => {
+    openAtRef.current = openAt;
+  });
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const pixelsPerMinute = (element.firstElementChild?.clientHeight ?? 0) / MINUTES_PER_DAY;
+    element.scrollTop = Math.max(
+      0,
+      (openAtRef.current - LEAD_MINUTES) * pixelsPerMinute,
+    );
+  }, [date]);
+
+  return (
+    <>
+      {allDay.length > 0 && (
+        <ul className="agenda-day-list agenda-day-allday">
+          {allDay.map((entry) => (
+            <li className="agenda-day-item" key={entry.key}>
+              {renderEntry(entry)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div
+        aria-label="Horários do dia"
+        className="agenda-day-scroll"
+        ref={scrollRef}
+        role="region"
+        // Sem horário tocável, a região ainda rola pelo teclado.
+        tabIndex={createFrom === null ? 0 : undefined}
+      >
+        <div className="agenda-day-grid">
+          <div aria-hidden="true" className="agenda-day-axis">
+            {HOURS.slice(1).map((hour) => (
+              <span key={hour} style={at(hour * 60)}>
+                {minutesToTime(hour * 60)}
+              </span>
+            ))}
+          </div>
+          <div className="agenda-day-canvas">
+            {off.map(([from, to]) => (
+              <span
+                aria-hidden="true"
+                className="agenda-day-off"
+                data-testid="day-off-hours"
+                key={from}
+                style={at(from, to)}
+              />
+            ))}
+            {timed.length > 0 && (
+              <ul className="agenda-day-entries">
+                {layoutDayEntries(timed).map(({ entry, lane }) => (
+                  <li
+                    className={clsx(
+                      "agenda-day-item",
+                      `is-${entry.kind}`,
+                      entry.endMinutes - entry.startMinutes < 40 && "is-short",
+                    )}
+                    key={entry.key}
+                    style={entryPlacement(entry, 0, lane)}
+                  >
+                    {renderEntry(entry)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {createFrom !== null &&
+              HOURS.filter((hour) => (hour + 1) * 60 > createFrom).map((hour) => (
+                <HourSlot
+                  date={date}
+                  from={Math.max(hour * 60, nextStep(createFrom))}
+                  hour={hour}
+                  key={hour}
+                  onCreate={onCreate}
+                />
+              ))}
+            {nowMinutes !== null && (
+              <span
+                className="agenda-day-now"
+                data-testid="day-now"
+                style={at(nowMinutes)}
+              >
+                <span className="sr-only">Agora, {minutesToTime(nowMinutes)}</span>
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function at(from: number, to?: number): CSSProperties {
+  return {
+    "--span": to === undefined ? undefined : (to - from) / 60,
+    "--start": from / 60,
+  } as CSSProperties;
+}
+
+function nextStep(minutes: number): number {
+  return Math.ceil(minutes / BOOKING_STEP_MINUTES) * BOOKING_STEP_MINUTES;
 }
 
 /**
- * Dia que atende (ou cuja disponibilidade não foi lida) e está vazio. O quadro
- * A2 só desenha o dia fechado; a frase aqui não afirma regra de horário, só
- * de onde vêm os atendimentos (IA ou agendamento manual, vault Agenda).
+ * Uma hora vazia é um botão só, grande para o dedo, e o toque cai no quarto de
+ * hora em que foi dado, como na Semana (D-236). O horário aparece sob o mouse e
+ * enquanto o dedo está na tela. Pelo teclado não há posição: vale o começo.
  */
-function openDayCopy(_canCreateAppointment: boolean): string {
-  // Texto escolhido pelo usuario em 2026-10-12; o link "Criar agendamento"
-  // aparece a parte, so com permissao.
-  return "Seu dia está livre. Quando a IA marcar um horário, ele aparece aqui.";
+function HourSlot({
+  date,
+  from,
+  hour,
+  onCreate,
+}: {
+  date: string;
+  /** O começo da hora, ou o próximo quarto de hora se ela já começou. */
+  from: number;
+  hour: number;
+  onCreate: (minutes: number) => void;
+}) {
+  const [aimed, setAimed] = useState(from);
+  function aim(event: MouseEvent<HTMLElement>): number {
+    const { height, top } = event.currentTarget.getBoundingClientRect();
+    if (event.detail === 0 && event.type === "click") return from;
+    if (height <= 0) return from;
+    const quarter = Math.min(
+      3,
+      Math.max(0, Math.floor(((event.clientY - top) / height) * 4)),
+    );
+    return Math.max(from, hour * 60 + quarter * BOOKING_STEP_MINUTES);
+  }
+  const day = new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    weekday: "long",
+  }).format(parseDate(date));
+  // Faltam menos de quinze minutos para a hora acabar: a seguinte assume.
+  if (from >= (hour + 1) * 60) return null;
+  return (
+    <button
+      aria-label={`Novo às ${minutesToTime(from)}, ${day}`}
+      className="agenda-day-slot"
+      onClick={(event) => onCreate(aim(event))}
+      onMouseMove={(event) => setAimed(aim(event))}
+      onPointerDown={(event) => setAimed(aim(event))}
+      style={at(hour * 60)}
+      type="button"
+    >
+      <span
+        aria-hidden="true"
+        className="agenda-day-slot-aim"
+        style={at(Math.max(from, aimed) - hour * 60)}
+      >
+        {minutesToTime(Math.max(from, aimed))}
+      </span>
+    </button>
+  );
 }
 
-/** Dia sem atendimento, aberto ou fechado: o vazio do quadro A2. */
-function DayEmpty({
-  canCreateAppointment,
-  copy,
-  date,
-}: {
-  canCreateAppointment: boolean;
-  copy: string;
-  /** O dia aberto, para o agendamento nascer nele; `null` em hoje e no passado. */
-  date: string | null;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  // No quadro A2 o vazio é `flex: 1` até o fim da tela: no celular a barra
-  // inferior fica por cima dele; no tablet ela vem depois, no fluxo. Mede o
-  // topo da caixa e a estica até a borda de baixo (ou até a barra, no tablet).
+/**
+ * A grade rola dentro do espaço que sobra na tela, e os dias da semana ficam à
+ * vista. Mede o topo dela e a estica até a borda de baixo, ou até a barra
+ * inferior onde ela fica no fluxo (tablet).
+ */
+function useFillHeight(ref: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     function fit() {
       if (!element) return;
       const top = element.getBoundingClientRect().top + window.scrollY;
-      const navHeight =
-        window.innerWidth >= 768
-          ? Math.max(
-              0,
-              ...Array.from(
-                document.querySelectorAll('nav[class*="bottom-nav"]'),
-                (nav) => nav.getBoundingClientRect().height,
-              ),
-            )
-          : 0;
-      element.style.minHeight = `${Math.max(0, window.innerHeight - top - navHeight)}px`;
+      const navHeight = Math.max(
+        0,
+        ...Array.from(
+          document.querySelectorAll('nav[class*="bottom-nav"]'),
+          (nav) => nav.getBoundingClientRect().height,
+        ),
+      );
+      element.style.height = `${Math.max(MIN_GRID_HEIGHT, window.innerHeight - top - navHeight)}px`;
     }
     fit();
     // O aviso da casca e outras faixas acima podem entrar depois: qualquer
@@ -287,42 +435,11 @@ function DayEmpty({
       resizes?.disconnect();
       mutations.disconnect();
     };
-  }, []);
-  return (
-    <div className="agenda-day-empty" ref={ref}>
-      <div aria-hidden="true" className="agenda-day-empty-art">
-        <span />
-        <span />
-        <span className="agenda-day-empty-slot" />
-        <span />
-        <span />
-      </div>
-      <p className="agenda-day-empty-title">Nenhum atendimento neste dia.</p>
-      <p className="agenda-day-empty-copy">{copy}</p>
-      {canCreateAppointment && (
-        <Link
-          className="agenda-day-empty-create"
-          href={date ? `/agenda/novo?date=${date}` : "/agenda/novo"}
-        >
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="16"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2.25"
-            viewBox="0 0 24 24"
-            width="16"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Criar agendamento
-        </Link>
-      )}
-    </div>
-  );
+  }, [ref]);
 }
+
+/** Celular deitado: a grade nunca some, e a página rola. */
+const MIN_GRID_HEIGHT = 320;
 
 /** Intervalo só aparece depois do atendimento a que pertence. */
 function isListedEntry(entry: AgendaEntry): boolean {
@@ -356,42 +473,6 @@ function useNow(): Date {
     return () => window.clearInterval(id);
   }, []);
   return now;
-}
-
-/**
- * Espaço livre entre os atendimentos (D-236, pedido de 2026-12-27: "como no
- * Google Agenda"). Tocar abre o "Novo" já nesse horário.
- */
-function FreeRow({
-  onCreate,
-  range: [from, to],
-}: {
-  onCreate: () => void;
-  range: [number, number];
-}) {
-  return (
-    <button className="agenda-day-row is-free" onClick={onCreate} type="button">
-      <span className="agenda-day-time">{minutesToTime(from)}</span>
-      <span aria-hidden="true" />
-      <span className="agenda-day-free">
-        <span>
-          <strong>Livre</strong> até {minutesToTime(to)} ·{" "}
-          {formatDuration(to - from)}
-        </span>
-        <span className="agenda-day-free-action">Agendar</span>
-      </span>
-    </button>
-  );
-}
-
-function NowMarker({ minutes }: { minutes: number }) {
-  return (
-    <li className="agenda-day-now">
-      <span className="agenda-day-now-label">{minutesToTime(minutes)}</span>
-      <span aria-hidden="true" className="agenda-day-now-line" />
-      <span aria-hidden="true" className="agenda-day-now-dot" />
-    </li>
-  );
 }
 
 function WeekStrip({
@@ -500,7 +581,6 @@ function DayRow({
         appointment={appointment}
         isPast={isPast}
         serviceColors={serviceColors}
-        time={time}
         title={presentation.title}
       />
     );
@@ -566,13 +646,11 @@ function AppointmentContent({
   appointment,
   isPast,
   serviceColors,
-  time,
   title,
 }: {
   appointment: Appointment;
   isPast: boolean;
   serviceColors?: ServiceColorMap;
-  time: string;
   title: string;
 }) {
   const status = appointment.status.toUpperCase();
@@ -582,18 +660,18 @@ function AppointmentContent({
   );
   const parts = colors.length > 0 ? colors : [null];
   const meta = [
+    `${appointment.startTime}–${appointment.endTime}`,
     serviceLabel(appointment),
-    formatDuration(appointment.durationMinutes),
     isPast ? null : priceLabel(appointment),
   ].filter((part): part is string => Boolean(part));
-  const confirmedPresence =
-    Boolean(appointment.presenceConfirmedAt) &&
+  // Agendado, e ninguém confirmou ainda que a cliente vem (D-242).
+  const waiting =
     status !== "COMPLETED" &&
-    status !== "NO_SHOW";
+    status !== "NO_SHOW" &&
+    !appointment.presenceConfirmedAt;
 
   return (
     <>
-      <span className="agenda-day-time">{time}</span>
       <span aria-hidden="true" className="agenda-day-stripe">
         {parts.map((color, index) => (
           <span
@@ -607,30 +685,27 @@ function AppointmentContent({
         <span className="agenda-day-main">
           <strong className="agenda-day-name">{title}</strong>
           <span className="agenda-day-meta">{meta.join(" · ")}</span>
-          {/* Sem dizer "pelo lembrete": a própria dona também confirma, pelo
-              "•••", e a leitura não traz quem foi (revisão de 2026-12-25). */}
-          {confirmedPresence && (
-            <span className="agenda-day-note">
-              <CheckIcon size={11} strokeWidth={3} />
-              presença confirmada
-            </span>
-          )}
         </span>
         <span
           className={clsx(
             "agenda-day-status",
             status === "NO_SHOW" && "is-no-show",
             status === "COMPLETED" && "is-completed",
+            waiting && "is-waiting",
           )}
         >
           {status === "NO_SHOW" ? (
             <BanIcon size={12} strokeWidth={2.25} />
           ) : status === "COMPLETED" ? (
             <CheckIcon size={12} strokeWidth={3} />
-          ) : (
+          ) : waiting ? (
             <span aria-hidden="true" className="agenda-day-status-dot" />
+          ) : (
+            <CheckIcon size={12} strokeWidth={3} />
           )}
-          {statusLabel(appointment.status)}
+          <span className="agenda-day-status-text">
+            {appointmentStatusLabel(appointment)}
+          </span>
         </span>
       </span>
     </>
@@ -725,7 +800,9 @@ function daySummaryLabel(
   closed: boolean,
 ): string {
   const parts = [
-    `${appointmentCount} ${appointmentCount === 1 ? "atendimento" : "atendimentos"}`,
+    appointmentCount === 0
+      ? "nenhum atendimento"
+      : `${appointmentCount} ${appointmentCount === 1 ? "atendimento" : "atendimentos"}`,
   ];
   if (blockCount > 0) {
     parts.push(`${blockCount} ${blockCount === 1 ? "bloqueio" : "bloqueios"}`);

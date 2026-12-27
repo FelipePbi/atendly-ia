@@ -87,7 +87,6 @@ import {
   sourceLabel,
   startOfMonth,
   startOfWeek,
-  statusLabel,
   timeBlockKindLabel,
   visibleDaysLabel,
 } from "./occupancy";
@@ -107,7 +106,6 @@ export {
   requestError,
   serviceNames,
   sourceLabel,
-  statusLabel,
 };
 
 type AgendaView = "day" | "week" | "month";
@@ -898,9 +896,6 @@ export function AgendaBoard({
                   <div className="agenda-day-layout">
                     <DayView
                       availabilityRules={availabilityRules}
-                      canCreateAppointment={
-                        calendar.capabilities.createAppointments
-                      }
                       date={isoDate(cursor)}
                       entries={entries}
                       hasAvailability={hasAvailability}

@@ -324,6 +324,7 @@ describe("appointmentHighlights (Goal075, blocker 1 da rodada 1)", () => {
           title: null,
           startAt: new Date("2026-06-15T02:45:00.000Z"),
           endAt: new Date("2026-06-15T03:30:00.000Z"),
+          presenceConfirmedAt: new Date("2026-06-14T12:00:00.000Z"),
           items: [
             {
               serviceNameSnapshot: "Corte feminino",
@@ -345,6 +346,7 @@ describe("appointmentHighlights (Goal075, blocker 1 da rodada 1)", () => {
         startTime: "23:45",
         status: "CONFIRMED",
         // O que o perfil mostra junto da hora (2026-10-16, quadro CL5).
+        presenceConfirmedAt: "2026-06-14T12:00:00.000Z",
         serviceNames: ["Corte feminino"],
         title: null,
         durationMinutes: 45,

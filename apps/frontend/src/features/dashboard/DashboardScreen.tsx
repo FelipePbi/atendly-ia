@@ -572,9 +572,9 @@ function OperationalBand({
   );
 }
 
-function AgendaStatus({ status }: { status: string }) {
-  const label = appointmentStatusLabel(status);
-  if (status.toUpperCase() === "COMPLETED") {
+function AgendaStatus({ appointment }: { appointment: Appointment }) {
+  const label = appointmentStatusLabel(appointment);
+  if (appointment.status.toUpperCase() === "COMPLETED") {
     return (
       <span className="agenda-status is-completed">
         <CheckMark />
@@ -671,10 +671,10 @@ function AgendaRow({
             {amount !== null && (
               <span className="agenda-amount">{homeMoney(amount)}</span>
             )}
-            <AgendaStatus status={appointment.status} />
+            <AgendaStatus appointment={appointment} />
           </div>
         ) : (
-          <AgendaStatus status={appointment.status} />
+          <AgendaStatus appointment={appointment} />
         )}
       </div>
     </Link>

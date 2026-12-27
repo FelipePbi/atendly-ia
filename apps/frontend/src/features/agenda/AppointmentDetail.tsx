@@ -13,6 +13,7 @@ import {
 import {
   type Appointment,
   type AppointmentLifecycle,
+  appointmentStatusLabel,
   type CalendarState,
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
@@ -58,7 +59,6 @@ import {
   parseDate,
   type ServiceColorMap,
   serviceColorMap,
-  statusLabel,
 } from "./occupancy";
 import { defaultDurationNote } from "./ServiceDurationStepper";
 
@@ -449,7 +449,10 @@ export function AppointmentDetailBody({
         {lifecycle.panel}
         <div className="agenda-appt-columns">
           <div className="agenda-appt-main">
-            <AppointmentWhen appointment={appointment} />
+            <AppointmentWhen
+              appointment={appointment}
+              onConfirm={lifecycle.confirmPresence}
+            />
             <AppointmentCustomer
               appointment={appointment}
               key={appointment.customerId ?? ""}
@@ -607,7 +610,14 @@ function AppointmentDetailSkeleton() {
   );
 }
 
-function AppointmentWhen({ appointment }: { appointment: Appointment }) {
+function AppointmentWhen({
+  appointment,
+  onConfirm,
+}: {
+  appointment: Appointment;
+  /** Ausente quando não há o que confirmar. */
+  onConfirm: (() => void) | null;
+}) {
   const status = appointment.status.toUpperCase();
   return (
     <div className="agenda-appt-when">
@@ -625,18 +635,24 @@ function AppointmentWhen({ appointment }: { appointment: Appointment }) {
             status === "COMPLETED" && "is-completed",
             status === "NO_SHOW" && "is-no-show",
             status === "CANCELLED" && "is-cancelled",
+            status === "CONFIRMED" &&
+              !appointment.presenceConfirmedAt &&
+              "is-waiting",
           )}
         >
           <span aria-hidden="true" className="agenda-appt-status-dot" />
           {status === "COMPLETED" && appointment.completionOrigin === "AUTO"
             ? "Concluído automaticamente"
-            : statusLabel(appointment.status)}
+            : appointmentStatusLabel(appointment)}
         </span>
       </div>
-      {status === "CONFIRMED" && appointment.presenceConfirmedAt && (
-        <span className="agenda-appt-presence">
-          <Icon name="check" />A cliente confirmou que vem
-        </span>
+      {onConfirm && (
+        <p className="agenda-appt-presence">
+          Esperando a cliente confirmar.
+          <button onClick={onConfirm} type="button">
+            Confirmar presença
+          </button>
+        </p>
       )}
     </div>
   );

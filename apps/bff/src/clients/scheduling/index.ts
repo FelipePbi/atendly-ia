@@ -64,6 +64,7 @@ const customerAppointmentSummarySchema = z.object({
   startTime: z.string(),
   status: z.string(),
   // Só no próximo atendimento do detalhe do cliente (2026-10-16, D-174).
+  presenceConfirmedAt: z.string().nullable().optional(),
   serviceNames: z.array(z.string()).optional(),
   title: z.string().nullable().optional(),
   durationMinutes: z.number().int().nonnegative().optional(),

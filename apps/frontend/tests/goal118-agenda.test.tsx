@@ -137,11 +137,11 @@ async function renderBoard() {
 
 async function goToWednesday(user: ReturnType<typeof setup>) {
   await user.click(await screen.findByRole("button", { name: "Próximo dia" }));
-  await screen.findByText("Nenhum atendimento neste dia.");
+  await screen.findByText("Quarta, 30");
 }
 
-describe("A2 — dia vazio num dia em que o negócio não atende", () => {
-  test("o resumo diz '{Dia}, {d} · você não atende neste dia' e o corpo cita o dia da semana no plural", async () => {
+describe("A2 — dia vazio, com a grade inteira tocável (D-240)", () => {
+  test("dia em que não atende: o resumo diz, a grade fica sombreada e ainda dá para marcar", async () => {
     const user = setup();
     await renderBoard();
     await goToWednesday(user);
@@ -149,100 +149,36 @@ describe("A2 — dia vazio num dia em que o negócio não atende", () => {
     const summary = document.querySelector(".agenda-day-summary");
     expect(summary).toHaveTextContent("Quarta, 30");
     expect(summary).toHaveTextContent("você não atende neste dia");
-    expect(summary).not.toHaveTextContent("atendimentos");
+    expect(screen.getAllByTestId("day-off-hours")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /^Novo às 10:00/ }));
     expect(
-      screen.getByText(
-        "A IA não marca horários às quartas, mas você pode criar um atendimento por conta própria.",
-      ),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Criar agendamento" }),
-    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-30");
+      await screen.findByRole("link", { name: "Agendamento" }),
+    ).toHaveAttribute("href", "/agenda/novo?date=2026-09-30&time=10%3A00");
   });
 
-  test("sábado leva 'aos'", async () => {
-    const user = setup();
-    await renderBoard();
-    await goToWednesday(user);
-    for (let i = 0; i < 3; i += 1) {
-      await user.click(screen.getByRole("button", { name: "Próximo dia" }));
-    }
-
-    expect(
-      await screen.findByText(/^A IA não marca horários aos sábados, mas/),
-    ).toBeVisible();
-  });
-
-  test("sem createAppointments a frase termina sem 'mas você pode criar…' e o botão some", async () => {
+  test("sem permissão de criar nem bloquear, não há horário tocável", async () => {
     getCalendar.mockResolvedValue(
-      calendarFixture({ createAppointments: false }),
+      calendarFixture({ createAppointments: false, manageAvailability: false }),
     );
     const user = setup();
     await renderBoard();
     await goToWednesday(user);
-
-    expect(
-      screen.getByText("A IA não marca horários às quartas."),
-    ).toBeVisible();
-    expect(screen.queryByText(/mas você pode criar/)).toBeNull();
-    expect(
-      screen.queryByRole("link", { name: "Criar agendamento" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Novo às/ })).toBeNull();
   });
 
-  test("com disponibilidade no dia o corpo fica como antes, sem o motivo", async () => {
-    getSettings.mockResolvedValue(rulesFor(1, 3));
+  test.each([
+    ["com disponibilidade", () => getSettings.mockResolvedValue(rulesFor(1, 3))],
+    ["ainda não lida", () => getSettings.mockReturnValue(new Promise(() => undefined))],
+    ["com a leitura falhada", () => getSettings.mockRejectedValue(new Error("falha de rede"))],
+  ])("%s: convida a tocar, sem dizer que não atende", async (_name, given) => {
+    given();
     const user = setup();
     await renderBoard();
     await goToWednesday(user);
-
     expect(screen.queryByText(/você não atende/)).toBeNull();
-    expect(screen.queryByText(/A IA não marca horários/)).toBeNull();
     expect(document.querySelector(".agenda-day-summary")).toHaveTextContent(
-      "0 atendimentos",
+      "toque num horário para agendar",
     );
-    expect(
-      screen.getByRole("link", { name: "Criar agendamento" }),
-    ).toBeVisible();
-  });
-
-  test("com a disponibilidade ainda não lida o corpo fica como antes, sem o motivo", async () => {
-    getSettings.mockReturnValue(new Promise(() => undefined));
-    const user = setup();
-    await renderBoard();
-    await goToWednesday(user);
-
-    expect(screen.queryByText(/você não atende/)).toBeNull();
-    expect(screen.queryByText(/A IA não marca horários/)).toBeNull();
-    expect(document.querySelector(".agenda-day-summary")).toHaveTextContent(
-      "0 atendimentos",
-    );
-    expect(
-      screen.getByRole("link", { name: "Criar agendamento" }),
-    ).toBeVisible();
-  });
-
-  test("com a leitura da disponibilidade falhada o corpo fica como antes, sem o motivo", async () => {
-    getSettings.mockRejectedValue(new Error("falha de rede"));
-    const user = setup();
-    await renderBoard();
-    await goToWednesday(user);
-    await waitFor(() => expect(getSettings).toHaveBeenCalled());
-
-    expect(screen.queryByText(/você não atende/)).toBeNull();
-    expect(screen.queryByText(/A IA não marca horários/)).toBeNull();
-    expect(document.querySelector(".agenda-day-summary")).toHaveTextContent(
-      "Quarta, 30",
-    );
-    expect(document.querySelector(".agenda-day-summary")).toHaveTextContent(
-      "0 atendimentos",
-    );
-    expect(document.querySelector(".agenda-day-empty")).toHaveTextContent(
-      "Nenhum atendimento neste dia.",
-    );
-    expect(
-      screen.getByRole("link", { name: "Criar agendamento" }),
-    ).toBeVisible();
   });
 
   test("a partir de 1024 px o painel de detalhe do dia fechado fica vazio, como no quadro", async () => {
@@ -263,32 +199,6 @@ describe("A2 — dia vazio num dia em que o negócio não atende", () => {
     expect(
       screen.getByRole("complementary", { name: "Detalhe do agendamento" }),
     ).toBeEmptyDOMElement();
-  });
-
-  test("a frase da IA nomeia cada dia da semana, de domingo a sábado", async () => {
-    getSettings.mockResolvedValue(rulesFor());
-    const user = setup();
-    await renderBoard();
-    // Terça 29 (hoje) e os seis dias seguintes, até a segunda 05/10.
-    const expected = [
-      "às terças",
-      "às quartas",
-      "às quintas",
-      "às sextas",
-      "aos sábados",
-      "aos domingos",
-      "às segundas",
-    ];
-    for (const [index, weekday] of expected.entries()) {
-      if (index > 0) {
-        await user.click(screen.getByRole("button", { name: "Próximo dia" }));
-      }
-      expect(
-        await screen.findByText(
-          `A IA não marca horários ${weekday}, mas você pode criar um atendimento por conta própria.`,
-        ),
-      ).toBeVisible();
-    }
   });
 });
 

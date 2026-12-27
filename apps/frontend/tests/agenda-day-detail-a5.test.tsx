@@ -164,7 +164,7 @@ describe("painel do Dia a partir de 1024 px mostra o corpo do quadro A5 (D-165)"
       await panel.findByRole("heading", { name: "Ana Paula" }),
     ).toBeVisible();
     expect(panel.getByText("10:00")).toBeVisible();
-    expect(panel.getByText("Confirmado")).toBeVisible();
+    expect(panel.getByText("Agendado")).toBeVisible();
     expect(panel.getByRole("heading", { name: "Serviços" })).toBeVisible();
     expect(panel.getByRole("heading", { name: "Histórico" })).toBeVisible();
     expect(panel.getByRole("link", { name: "Remarcar" })).toHaveAttribute(

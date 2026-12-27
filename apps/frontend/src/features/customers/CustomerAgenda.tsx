@@ -355,7 +355,7 @@ function AgendaRow({
           ) : active ? (
             <span aria-hidden="true" className="customer-appt-status-dot" />
           ) : null}
-          {appointmentStatusLabel(appointment.status)}
+          {appointmentStatusLabel(appointment)}
         </span>
       </span>
     </Link>

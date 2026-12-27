@@ -260,7 +260,12 @@ export function useLifecycleMenu({
 }: {
   appointment: Appointment | null;
   onUpdated: (lifecycle: AppointmentLifecycle) => void;
-}): { menuItems: PushedBarMenuItem[]; panel: ReactNode } {
+}): {
+  /** Confirma que a cliente vem; `null` quando já confirmou ou não cabe. */
+  confirmPresence: (() => void) | null;
+  menuItems: PushedBarMenuItem[];
+  panel: ReactNode;
+} {
   const operations = useLifecycleOperations(appointment, onUpdated);
   const { busy, error, setError } = operations;
   const [open, setOpen] = useState<"final-value" | "no-show" | null>(null);
@@ -393,7 +398,17 @@ export function useLifecycleMenu({
     </>
   );
 
-  return { menuItems, panel };
+  return {
+    confirmPresence:
+      operations.canConfirmPresence &&
+      busy === null &&
+      appointment !== null &&
+      !appointmentHasStarted(appointment)
+        ? () => void operations.confirmPresence()
+        : null,
+    menuItems,
+    panel,
+  };
 }
 
 function formatReminderInstant(value: string): string {

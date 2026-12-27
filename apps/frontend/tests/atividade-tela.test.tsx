@@ -62,6 +62,18 @@ class FakeObserver {
   }
 }
 
+/** Espera o rodapé estar observando; antes disso o aviso se perdia. */
+async function reachEnd() {
+  await waitFor(() =>
+    expect(
+      FakeObserver.instances.some(
+        (observer) => !observer.disconnected && observer.targets.size > 0,
+      ),
+    ).toBe(true),
+  );
+  act(() => FakeObserver.reachEnd());
+}
+
 function row(
   index: number,
   overrides: Partial<ActivityEntry> = {},
@@ -158,7 +170,7 @@ describe("tela de atividade", () => {
     await screen.findByRole("heading", { name: "Hoje" });
     expect(screen.queryByText(/registros?$/)).toBeNull();
 
-    act(() => FakeObserver.reachEnd());
+    await reachEnd();
     expect(await screen.findByText("3 registros")).toBeVisible();
   });
 
@@ -388,7 +400,7 @@ describe("tela de atividade", () => {
     await screen.findByText("Você cadastrou Cliente 11");
     expect(screen.queryByText("A IA cadastrou Cliente 40")).toBeNull();
 
-    act(() => FakeObserver.reachEnd());
+    await reachEnd();
 
     await screen.findByText("A IA cadastrou Cliente 40");
     expect(activityList).toHaveBeenLastCalledWith(

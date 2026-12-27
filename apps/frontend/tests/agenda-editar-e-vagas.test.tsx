@@ -3,10 +3,10 @@
  * Ajustes da Agenda pedidos em 2026-12-27 (D-236):
  *
  * 1. editar um agendamento: serviço, duração, dia e hora num ato só;
- * 2. o Dia mostra os espaços livres, e tocar num deles leva dia e hora;
+ * 2. o Dia é a grade das 24 horas, e tocar num horário leva dia e hora (D-240);
  * 3. o bloqueio que já existe é editado, e não só movido ou removido.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -15,7 +15,6 @@ import { DayView } from "@/features/agenda/DayView";
 import {
   type AgendaEntry,
   appointmentEntries,
-  freeRanges,
   timeBlockEntries,
 } from "@/features/agenda/occupancy";
 import { OccurrenceActions } from "@/features/agenda/OccurrenceActions";
@@ -110,60 +109,110 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("espaços livres do Dia", () => {
+describe("a grade do Dia (D-240)", () => {
   const entries: AgendaEntry[] = [
     ...appointmentEntries([appointment()]),
     ...timeBlockEntries([block("12:00", "13:00")], TZ),
   ];
 
-  test("sai do expediente o que está ocupado; trecho menor que 15 min não conta", () => {
-    expect(freeRanges(RULES, entries, 2)).toEqual([
-      [580, 720],
-      [780, 1080],
-    ]);
-    const almost = appointmentEntries([
-      appointment({ endTime: "17:50", startTime: "09:00" }),
-    ]);
-    expect(freeRanges(RULES, almost, 2)).toEqual([]);
-  });
-
-  test("hoje, só daqui em diante, no próximo quarto de hora", () => {
-    expect(freeRanges(RULES, entries, 2, 14 * 60 + 7)).toEqual([[855, 1080]]);
-  });
-
-  test("sem as regras, ou em dia que não atende, nada é dito livre", () => {
-    expect(freeRanges(null, entries, 2)).toEqual([]);
-    expect(freeRanges(RULES, entries, 0)).toEqual([]);
-  });
-
-  test("tocar no espaço livre leva o dia e a hora; no passado não há espaço", async () => {
-    const onCreateAt = vi.fn();
-    const { container, rerender } = render(
+  function renderDay(props: Partial<Parameters<typeof DayView>[0]> = {}) {
+    return render(
       <DayView
         availabilityRules={RULES}
         date={DAY}
         entries={entries}
-        onCreateAt={onCreateAt}
         onSelectDay={() => undefined}
+        {...props}
       />,
     );
-    const free = screen.getByRole("button", { name: /13:00.*Livre até 18:00/ });
-    await userEvent.click(free);
-    expect(onCreateAt).toHaveBeenCalledWith(DAY, "13:00");
-    await expectNoA11yViolations(container);
+  }
 
-    vi.setSystemTime(new Date("2027-02-05T12:00:00-03:00"));
-    rerender(
-      <DayView
-        availabilityRules={RULES}
-        date={DAY}
-        entries={[...entries]}
-        key="depois"
-        onCreateAt={onCreateAt}
-        onSelectDay={() => undefined}
-      />,
-    );
-    expect(screen.queryByText("Livre")).toBeNull();
+  test("o dia inteiro é tocável, antes, entre e depois dos atendimentos", async () => {
+    const onCreateAt = vi.fn();
+    const { container } = renderDay({ onCreateAt });
+    expect(screen.getAllByRole("button", { name: /^Novo às/ })).toHaveLength(24);
+    for (const time of ["06:00", "10:00", "22:00"]) {
+      const slot = screen.getByRole("button", {
+        name: new RegExp(`^Novo às ${time}`),
+      });
+      slot.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(onCreateAt).toHaveBeenLastCalledWith(DAY, time);
+    }
+    await expectNoA11yViolations(container);
+  });
+
+  test("o toque cai no quarto de hora em que foi dado", () => {
+    const onCreateAt = vi.fn();
+    renderDay({ onCreateAt });
+    const slot = screen.getByRole("button", { name: /^Novo às 14:00/ });
+    vi.spyOn(slot, "getBoundingClientRect").mockReturnValue({
+      height: 72,
+      top: 100,
+    } as DOMRect);
+    fireEvent.click(slot, { clientY: 100 + 40, detail: 1 });
+    expect(onCreateAt).toHaveBeenCalledWith(DAY, "14:30");
+  });
+
+  test("dia sem nada marcado também tem a grade", () => {
+    renderDay({ entries: [], onCreateAt: vi.fn() });
+    expect(screen.getAllByRole("button", { name: /^Novo às/ })).toHaveLength(24);
+    expect(screen.getByText("toque num horário para agendar")).toBeVisible();
+  });
+
+  test("fora do expediente fica sombreado; horário extra abre a sombra", () => {
+    const { unmount } = renderDay();
+    expect(
+      screen.getAllByTestId("day-off-hours").map((item) => [
+        item.style.getPropertyValue("--start"),
+        item.style.getPropertyValue("--span"),
+      ]),
+    ).toEqual([
+      ["0", "9"],
+      ["18", "6"],
+    ]);
+    unmount();
+    renderDay({
+      entries: [
+        {
+          date: DAY,
+          endMinutes: 20 * 60,
+          key: "extra",
+          kind: "exception-extra",
+          startMinutes: 18 * 60,
+        },
+      ],
+    });
+    expect(
+      screen.getAllByTestId("day-off-hours")[1]?.style.getPropertyValue("--start"),
+    ).toBe("20");
+  });
+
+  test("hoje, só daqui em diante; no passado, nenhum horário", () => {
+    vi.setSystemTime(new Date(`${DAY}T14:07:00`));
+    const { unmount } = renderDay({ onCreateAt: vi.fn() });
+    const slots = screen.getAllByRole("button", { name: /^Novo às/ });
+    expect(slots[0]).toHaveAccessibleName(/^Novo às 14:15/);
+    expect(slots).toHaveLength(10);
+    expect(screen.getByTestId("day-now")).toHaveTextContent("Agora, 14:07");
+    unmount();
+    vi.setSystemTime(new Date("2027-02-05T12:00:00"));
+    renderDay({ onCreateAt: vi.fn() });
+    expect(screen.queryByRole("button", { name: /^Novo às/ })).toBeNull();
+  });
+
+  test("quem se sobrepõe divide a largura", () => {
+    renderDay({
+      entries: appointmentEntries([
+        appointment(),
+        appointment({ endTime: "10:00", id: "appt-2", startTime: "09:20" }),
+      ]),
+    });
+    expect(
+      Array.from(document.querySelectorAll<HTMLElement>(".agenda-day-entries > li")).map(
+        (item) => item.style.getPropertyValue("--lanes"),
+      ),
+    ).toEqual(["2", "2"]);
   });
 });
 

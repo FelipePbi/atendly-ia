@@ -71,6 +71,18 @@ class FakeObserver {
   }
 }
 
+/** Espera o rodapé estar observando; antes disso o aviso se perdia. */
+async function reachEnd() {
+  await waitFor(() =>
+    expect(
+      FakeObserver.instances.some(
+        (observer) => !observer.disconnected && observer.targets.size > 0,
+      ),
+    ).toBe(true),
+  );
+  FakeObserver.reachEnd();
+}
+
 const TOTAL = 40;
 const PEOPLE = Array.from({ length: TOTAL }, (_, index) => ({
   id: `c${index + 1}`,
@@ -142,7 +154,7 @@ describe("Clientes — scroll infinito", () => {
     expect(screen.getByText("40")).toBeVisible();
     expect(screen.getByText("clientes")).toBeInTheDocument();
 
-    FakeObserver.reachEnd();
+    await reachEnd();
     await waitFor(() => expect(rows()).toHaveLength(30));
     expect(customersList.mock.calls[1]?.[0]).toMatchObject({
       cursor: "15",
@@ -152,7 +164,7 @@ describe("Clientes — scroll infinito", () => {
     expect(screen.getAllByText(/^C$/)).toHaveLength(1);
     expect(screen.queryByText("Fim da lista")).not.toBeInTheDocument();
 
-    FakeObserver.reachEnd();
+    await reachEnd();
     await waitFor(() => expect(rows()).toHaveLength(40));
     expect(await screen.findByText("Fim da lista")).toBeVisible();
 
@@ -172,7 +184,7 @@ describe("Clientes — scroll infinito", () => {
     renderList();
     await screen.findByRole("list", { name: "Clientes" });
 
-    FakeObserver.reachEnd();
+    await reachEnd();
     // Folga para a suíte inteira rodando em paralelo (era instável a 1 s).
     await waitFor(() => expect(rows()).toHaveLength(30), { timeout: 4000 });
     expect(screen.getAllByRole("link", { name: /Cliente 15/ })).toHaveLength(1);
@@ -194,7 +206,7 @@ describe("Clientes — scroll infinito", () => {
     const { container } = renderList();
     await screen.findByRole("list", { name: "Clientes" });
 
-    FakeObserver.reachEnd();
+    await reachEnd();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Não foi possível carregar mais clientes.");
     expect(rows()).toHaveLength(15);

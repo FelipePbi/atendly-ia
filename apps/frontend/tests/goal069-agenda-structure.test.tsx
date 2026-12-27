@@ -96,7 +96,7 @@ describe("/agenda troca cabeçalho técnico e botões soltos por uma barra únic
 
   test("existe um só controle de criação ('+ Novo')", async () => {
     renderPage(<AgendaPage />);
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByRole("region", { name: /^Agenda de/ });
 
     expect(screen.getAllByRole("button", { name: "Novo" })).toHaveLength(1);
   });
@@ -106,7 +106,7 @@ describe("/agenda troca cabeçalho técnico e botões soltos por uma barra únic
   test("o menu '+ Novo' lista Agendamento e Bloquear horário, cada um com seu destino", async () => {
     const user = userEvent.setup();
     renderPage(<AgendaPage />);
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByRole("region", { name: /^Agenda de/ });
 
     await user.click(screen.getByRole("button", { name: "Novo" }));
     const menu = screen.getByRole("dialog", { name: SHEET });
@@ -123,7 +123,7 @@ describe("/agenda troca cabeçalho técnico e botões soltos por uma barra únic
   test("Escape fecha o menu e devolve o foco ao botão 'Novo'", async () => {
     const user = userEvent.setup();
     renderPage(<AgendaPage />);
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByRole("region", { name: /^Agenda de/ });
 
     const trigger = screen.getByRole("button", { name: "Novo" });
     await user.click(trigger);
@@ -148,7 +148,7 @@ describe("/agenda troca cabeçalho técnico e botões soltos por uma barra únic
     );
     const user = userEvent.setup();
     renderPage(<AgendaPage />);
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByRole("region", { name: /^Agenda de/ });
 
     await user.click(screen.getByRole("button", { name: "Novo" }));
     const menu = screen.getByRole("dialog", { name: SHEET });
@@ -173,7 +173,7 @@ describe("/agenda troca cabeçalho técnico e botões soltos por uma barra únic
       }),
     );
     renderPage(<AgendaPage />);
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByRole("region", { name: /^Agenda de/ });
 
     expect(screen.queryByRole("button", { name: "Novo" })).toBeNull();
   });

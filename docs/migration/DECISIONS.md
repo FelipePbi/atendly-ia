@@ -8905,3 +8905,55 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Decisão sobre o sandbox.** A mensagem retida mostra "Não enviada: modo sandbox ligado" na conversa, e o lembrete é dispensado com o motivo `AI_SANDBOX`. Muda a parte de D-199 que igualava os dois.
 
 **Prova:** `connection_supervisor_test.go`, `status_stanza_test.go`, `notification-delivery.test.ts` e `message-parts-preview.test.tsx`. Com número real, o status preso sumiu na conexão seguinte, e os dois números voltaram sozinhos depois de 95 segundos sem rede.
+
+## D-240 — O Dia mostra a grade das 24 horas, e qualquer horário é clicável
+
+**Data:** 2026-12-27. **Pedido do usuário**, com o Google Agenda como referência. Substitui a parte de D-236 que mostrava espaços livres só entre atendimentos.
+
+**Contexto.** Os blocos livres só apareciam entre atendimentos. Depois do último, ou num dia vazio, não havia onde tocar.
+
+**Decisão.**
+
+- O Dia é uma grade de 24 horas com 72 px por hora. O toque num vazio cai no quarto de hora e abre a criação com dia e hora preenchidos.
+- Fora do expediente a grade fica sombreada, e continua clicável: a profissional pode marcar ali.
+- Só a grade rola. Ela abre uma hora antes de agora ou no começo do dia. Dia inteiro e horário extra ficam no topo.
+- No passado não se marca. A tela de dia vazio com desenho saiu.
+
+**Prova:** `goal092-agenda-dia.test.tsx`, `agenda-editar-e-vagas.test.tsx` e capturas em celular, tablet e computador.
+
+## D-241 — "O que a IA fez por você" abre a lista do que ela marcou
+
+**Data:** 2026-12-27. **Pedido do usuário.**
+
+**Decisão.** O cartão do Faturamento inteiro é clicável e abre "Marcados pela IA", com os grupos "Pela frente" e "Já atendidos". A lista usa o mesmo recorte do cartão: concluídos e agendados não esquecidos com origem na IA. `GET /v1/revenue/appointments` ganha `kind=ai_booked` e `status` em cada item.
+
+**Prova:** `revenue-appointments.test.ts` e `faturamento-ia.test.tsx`.
+
+## D-242 — Agendamento novo é "Agendado"; "Confirmado" é quando a cliente confirma
+
+**Data:** 2026-12-27. **Pedido do usuário.** Muda o rótulo da resposta 52 (Confirmado, concluído, cancelado, não compareceu).
+
+**Contexto.** O servidor chama de `CONFIRMED` o horário que está marcado, e a tela repetia "Confirmado" em todo agendamento novo. A confirmação de presença já era um campo à parte, `presenceConfirmedAt`.
+
+**Decisão.**
+
+- O estado na tela sai dos dois campos: "Agendado" sem `presenceConfirmedAt`, "Confirmado" com ele. Vale na Agenda, no Início, no cliente e na conversa. O enum do banco não muda.
+- Confirma a cliente, respondendo ao lembrete, ou a profissional, em "Confirmar presença", agora à vista no detalhe e não só no menu.
+- Mudar o dia ou a hora volta para "Agendado".
+- Nas somas do Faturamento, "confirmados" virou "agendados".
+
+**Prova:** `estado-agendado-confirmado.test.ts` e `goal092-agenda-dia.test.tsx`.
+
+## D-243 — Sem WhatsApp confirmado, nenhuma tela diz que a IA está ativa
+
+**Data:** 2026-12-27. **Pedido do usuário.**
+
+**Contexto.** Com o WhatsApp desconectado as telas já mostravam a IA parada. Um número desvinculado, porém, respondia erro na consulta de estado, a conexão ficava "desconhecida", e o cartão seguia em "IA ativa".
+
+**Decisão.**
+
+- Conexão desconhecida também para a IA na tela: cartão da casca, Configurações, IA e conversas. O texto diz "WhatsApp não confirmado", com o caminho para verificar.
+- A escolha de ligar a IA não muda. Quando a conexão volta, ela aparece ativa sozinha.
+- Uma leitura isolada que falha mantém a última resposta. Só a terceira seguida muda a tela.
+
+**Prova:** `ia-parada-sem-whatsapp.test.tsx` e `goal085-shell-states.test.tsx`.

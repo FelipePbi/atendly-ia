@@ -68,12 +68,13 @@ A IA só cria um agendamento após uma confirmação final clara do cliente.
 
 Estados principais do atendimento:
 
+- Agendado
 - Confirmado
 - Concluído
 - Cancelado
 - Não compareceu
 
-A confirmação de lembrete é um estado separado da situação do agendamento.
+Todo agendamento nasce **Agendado**. Vira **Confirmado** quando a cliente confirma que vem, respondendo ao lembrete, ou quando a profissional confirma por ela ([[../../migration/DECISIONS#D-242|D-242]]). Remarcar volta para Agendado. No servidor, os dois são o mesmo horário marcado, com a confirmação de presença num campo separado.
 
 ## Snapshot comercial
 

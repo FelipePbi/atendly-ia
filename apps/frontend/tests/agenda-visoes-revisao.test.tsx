@@ -141,12 +141,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("o dia aberto acompanha a pessoa", () => {
-  test("'Novo' e 'Criar agendamento' levam o dia aberto; em hoje, nada", async () => {
+  test("'Novo' e o toque na grade levam o dia aberto", async () => {
     const user = setup();
     await renderBoard("2026-10-14");
+    await user.click(
+      await screen.findByRole("button", { name: /^Novo às 10:00/ }),
+    );
     expect(
-      await screen.findByRole("link", { name: "Criar agendamento" }),
-    ).toHaveAttribute("href", "/agenda/novo?date=2026-10-14");
+      await screen.findByRole("link", { name: "Agendamento" }),
+    ).toHaveAttribute("href", "/agenda/novo?date=2026-10-14&time=10%3A00");
+    await user.keyboard("{Escape}");
 
     await user.click(screen.getByRole("button", { name: "Novo" }));
     const sheet = await screen.findByRole("dialog");
@@ -203,7 +207,7 @@ describe("a Agenda aberta se mantém em dia", () => {
   test("o que a IA marcou aparece sozinho, sem esqueleto e com a folha aberta no lugar", async () => {
     const user = setup();
     await renderBoard();
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByText(/toque num horário para agendar|nenhum atendimento|você não atende/);
     await user.click(screen.getByRole("button", { name: "Novo" }));
     await screen.findByRole("dialog");
 
@@ -434,7 +438,7 @@ describe("a coluna do dia ao lado dos fluxos", () => {
   test.each([
     ["sem a barra (novo, remarcar, cancelar)", false, 0],
     ["com a barra (detalhe)", true, 1],
-  ])("%s: o convite para criar", async (_name, bar, links) => {
+  ])("%s: os horários tocáveis", async (_name, bar, slots) => {
     window.innerWidth = 1440;
     render(
       <AgendaDayColumn
@@ -446,9 +450,9 @@ describe("a coluna do dia ao lado dos fluxos", () => {
         <p>fluxo</p>
       </AgendaDayColumn>,
     );
-    await screen.findByText("Nenhum atendimento neste dia.");
+    await screen.findByText(/toque num horário para agendar|nenhum atendimento/);
     expect(
-      screen.queryAllByRole("link", { name: "Criar agendamento" }),
-    ).toHaveLength(links);
+      screen.queryAllByRole("button", { name: /^Novo às 10:00/ }),
+    ).toHaveLength(slots);
   });
 });

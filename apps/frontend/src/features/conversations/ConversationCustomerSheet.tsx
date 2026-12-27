@@ -294,7 +294,7 @@ function CustomerSection({
                   aria-hidden="true"
                   className="customer-sheet-status-dot"
                 />
-                {appointmentStatusLabel(next.summary.status)}
+                {appointmentStatusLabel(next.summary)}
               </span>
             </div>
           )}
@@ -309,7 +309,7 @@ function CustomerSection({
                     last.value,
                     last.summary.status.toUpperCase() === "COMPLETED"
                       ? null
-                      : appointmentStatusLabel(last.summary.status),
+                      : appointmentStatusLabel(last.summary),
                   ]
                     .filter(Boolean)
                     .join(" · ")}

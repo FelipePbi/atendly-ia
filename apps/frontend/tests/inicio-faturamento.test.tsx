@@ -374,7 +374,7 @@ describe("1b · Painel do dia no celular", () => {
     );
     expect(text(region)).toContain("+12%que ontem a esta hora (R$ 410)");
     expect(text(region)).toContain("R$ 1.100 no dia, se tudo confirmar");
-    expect(text(region)).toContain("A entrarR$ 6403 confirmados");
+    expect(text(region)).toContain("A entrarR$ 6403 agendados");
     // Sem ticket médio (pedido de 2026-10-18): dois indicadores dividem a linha.
     expect(text(region)).not.toMatch(/ticket/i);
     expect(within(region).getAllByRole("term")).toHaveLength(2);
@@ -421,7 +421,7 @@ describe("1b · Painel do dia no celular", () => {
         name: /^quinta, 15 de outubro: R\$\s460 faturado, R\$\s640 a entrar$/,
       }),
     ).toBeInTheDocument();
-    expect(text(region)).toContain("A entrarR$ 2.77018 confirmados até sábado");
+    expect(text(region)).toContain("A entrarR$ 2.77018 agendados até sábado");
     expect(text(region)).toContain("Pela IAR$ 1.18044% do faturado");
   });
 

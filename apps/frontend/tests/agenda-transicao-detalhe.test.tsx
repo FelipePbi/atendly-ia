@@ -490,7 +490,7 @@ describe("3 — o voltar do detalhe leva ao dia de onde a pessoa saiu (2026-10-1
 
   test("a Agenda aberta com ?dia=2026-10-13 mostra o dia 13, e o atendimento dele leva a origem no link", async () => {
     renderBoard("2026-10-13");
-    expect(await screen.findByRole("button", { name: /13/ })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: /^ter.*13$/i })).toHaveAttribute(
       "aria-current",
       "date",
     );
@@ -566,7 +566,7 @@ describe("3 — o voltar do detalhe leva ao dia de onde a pessoa saiu (2026-10-1
   test("a Agenda ignora ?dia= inválido e abre em hoje", async () => {
     renderBoard("2026-99-99");
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /12/ })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: /^\w{3}12$/i })).toHaveAttribute(
         "aria-current",
         "date",
       ),

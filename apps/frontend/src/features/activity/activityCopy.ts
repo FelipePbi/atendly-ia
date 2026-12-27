@@ -124,7 +124,7 @@ function phoneValue(value: string): string {
 
 const CHOICES: Record<string, Record<string, string>> = {
   status: {
-    CONFIRMED: "Confirmado",
+    CONFIRMED: "Agendado",
     CANCELLED: "Cancelado",
     COMPLETED: "Concluído",
     NO_SHOW: "Falta",

@@ -215,7 +215,7 @@ function DayFacts({
   layout: HomeViewport;
 }) {
   const ai = aiDayFact(report);
-  const confirmed = `${report.expected.count} ${report.expected.count === 1 ? "confirmado" : "confirmados"}`;
+  const confirmed = `${report.expected.count} ${report.expected.count === 1 ? "agendado" : "agendados"}`;
   // Dia só com serviço sem preço fixo: a IA marcou, mas não há valor a somar.
   const aiCaption =
     ai.count === 0
@@ -478,7 +478,7 @@ export function PanelPhone({
           <WeekColumns barHeight={44} report={report} />
           <dl className="hm-facts hm-reveal" style={reveal(0.26)}>
             <Fact
-              caption={`${report.expected.count} ${report.expected.count === 1 ? "confirmado" : "confirmados"}${lastExpectedWeekday(report) ? ` até ${lastExpectedWeekday(report)}` : ""}`}
+              caption={`${report.expected.count} ${report.expected.count === 1 ? "agendado" : "agendados"}${lastExpectedWeekday(report) ? ` até ${lastExpectedWeekday(report)}` : ""}`}
               label="A entrar"
               value={homeMoney(report.expected.amount)}
             />

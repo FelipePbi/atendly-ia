@@ -699,7 +699,7 @@ describe("o cliente na folha", () => {
       within(dialog).getByText(/15:30 · Escova, Hidratação/),
     ).toBeVisible();
     expect(within(dialog).queryByText(/Escova, Hidratação.*R\$/)).toBeNull();
-    expect(within(dialog).getByText("Confirmado")).toBeVisible();
+    expect(within(dialog).getByText("Agendado")).toBeVisible();
     expect(within(dialog).getByText("Último")).toBeVisible();
     expect(within(dialog).getByText(/Corte feminino · R\$\s90/)).toBeVisible();
   });

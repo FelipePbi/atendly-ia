@@ -568,7 +568,7 @@ describe("3. detalhe (A5)", () => {
     expect(
       await screen.findByText("10:00", { selector: ".agenda-appt-hero" }),
     ).toBeVisible();
-    expect(screen.getByText("Confirmado")).toBeVisible();
+    expect(screen.getByText("Agendado")).toBeVisible();
     expect(screen.getByText("Ana Paula")).toBeVisible();
     // Telefone formatado (D-099) e contagem lida do cliente.
     expect(

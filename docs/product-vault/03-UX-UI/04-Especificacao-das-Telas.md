@@ -91,7 +91,7 @@ O Início mostra o dinheiro por trás de cada número, na mesma ordem de leitura
 
 **Painel do dia** (padrão):
 
-- logo abaixo da faixa da IA, um painel no tom claro da cor de destaque (acompanha o tema escolhido e o escuro, como as barras e destaques de faturamento) com o faturado de hoje em número grande, "N de M atendimentos", a variação contra **ontem a esta hora** e o total do dia se tudo confirmar, numa barra do que já entrou e do que ainda vem; abaixo, dois indicadores que dividem a largura em partes iguais: "A entrar" (confirmados pela frente) e "Pela IA" (marcado pela IA, faturado e a entrar, com a parte do dia). O ticket médio do quadro saiu a pedido do usuário (D-201);
+- logo abaixo da faixa da IA, um painel no tom claro da cor de destaque (acompanha o tema escolhido e o escuro, como as barras e destaques de faturamento) com o faturado de hoje em número grande, "N de M atendimentos", a variação contra **ontem a esta hora** e o total do dia se tudo confirmar, numa barra do que já entrou e do que ainda vem; abaixo, dois indicadores que dividem a largura em partes iguais: "A entrar" (agendados pela frente) e "Pela IA" (marcado pela IA, faturado e a entrar, com a parte do dia). O ticket médio do quadro saiu a pedido do usuário (D-201);
 - no celular, **Hoje** e **Semana** alternam de verdade (a escolha fica lembrada); a semana mostra o faturado, a variação contra a semana passada até o mesmo dia e hora, uma coluna por dia (o faturado embaixo, o a entrar em cima, o valor escrito e "hoje" no dia corrente), "A entrar" e "Pela IA". O rodapé do painel é o mês, que abre o Faturamento;
 - no tablet e no desktop o painel abre em três zonas lado a lado — hoje, semana e mês — sem alternar nada; entre 768 e 1023 px o mês desce para baixo das outras duas;
 - abaixo do painel: no celular e no tablet, só os **Próximos** atendimentos; no desktop, a agenda de hoje inteira, com os concluídos rebaixados e o marcador "agora". No tablet e no desktop, ao lado, o bloco **O que a IA fez por você** da semana, com a manchete "A IA marcou R$ X dos seus R$ Y nesta semana." e os destaques de [[#Faturamento]]; no desktop também "Desde que você começou…".
@@ -124,10 +124,10 @@ Regras das duas direções:
 
 ### Agenda — visualização Dia
 
-Entre os atendimentos, o Dia mostra os espaços livres do expediente ("Livre até 11:00 · 30 min"), e tocar num deles abre a criação com dia e hora preenchidos. Na Semana, o toque no vazio cai no quarto de hora ([[../../migration/DECISIONS#D-236|D-236]]).
+O Dia é uma grade das 24 horas, como numa agenda de papel: tocar em qualquer espaço vazio abre a criação com dia e hora preenchidos, no quarto de hora tocado. Fora do expediente a grade fica sombreada, mas continua clicável. Só a grade rola ([[../../migration/DECISIONS#D-240|D-240]]). Na Semana, o toque no vazio cai no quarto de hora ([[../../migration/DECISIONS#D-236|D-236]]).
 
 - seletor de data;
-- lista cronológica;
+- atendimentos na altura do horário, com o estado "Agendado" até a cliente confirmar ([[../../migration/DECISIONS#D-242|D-242]]);
 - prioridade e default no mobile;
 - solução adequada a espaços estreitos, sem comprimir a grade das telas maiores;
 - o atendimento aberto ao lado (painel ou detalhe) fica destacado na lista, não só pela cor.
@@ -415,6 +415,8 @@ Gráficos:
 - "Desde que você começou, a IA trouxe 12 clientes novos, que já faturaram R$ 3.200,00." — o histórico inteiro desses clientes, mesmo as visitas que você marcou;
 - no gráfico, a parte do faturado que a IA marcou fica na base de cada barra, em tom escuro, com a legenda "Marcado pela IA", e o leitor de tela diz o valor;
 - com a IA desligada (status confirmado) e nada dela no período, a faixa vira convite: "Neste mês, 18 mensagens de clientes chegaram fora do seu horário de atendimento." e "Ligar a IA"; uma hora só conta como fora do horário quando nenhum minuto dela está dentro do horário daquele dia. Com o status incerto ou sem mensagem fora do horário, a faixa não aparece.
+
+Tocar na faixa abre "Marcados pela IA", com os atendimentos pela frente e os já atendidos ([[../../migration/DECISIONS#D-241|D-241]]).
 
 No **Início**, o bloco da semana aparece no tablet e no desktop (ver [[#Faturamento no Início]]).
 

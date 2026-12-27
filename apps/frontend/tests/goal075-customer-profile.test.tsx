@@ -772,7 +772,7 @@ describe("Resumo — o próximo atendimento vem do detalhe do backend", () => {
     });
     expect(next).toHaveTextContent("02/10");
     expect(next).toHaveTextContent("15:30");
-    expect(next).toHaveTextContent("Confirmado");
+    expect(next).toHaveTextContent("Agendado");
   });
 
   test("com nextAppointment null, o Resumo não inventa próximo atendimento", async () => {

@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import {
@@ -308,7 +309,7 @@ export function AgendaDayColumnSkeleton({ days }: { days?: number }) {
                       Serviço · 1 h · R$ 00
                     </span>
                   </span>
-                  <span className="agenda-day-status">Confirmado</span>
+                  <span className="agenda-day-status">Agendado</span>
                 </span>
               </span>
             </li>
@@ -372,6 +373,7 @@ function AgendaDayColumnContent({
   cursor: Date;
   onChangeDay: (date: Date) => void;
 }) {
+  const router = useRouter();
   const weekStart = isoDate(startOfWeek(cursor));
   const source = calendar.source;
   const [loaded, setLoaded] = useState<ColumnWeek | null>(() =>
@@ -512,9 +514,13 @@ function AgendaDayColumnContent({
   return (
     <div className={clsx(afterSkeleton && "agenda-reveal")}>
       <DayView
-        canCreateAppointment={canCreate}
         currentAppointmentId={appointmentId ?? null}
         date={isoDate(cursor)}
+        onCreateAt={
+          canCreate
+            ? (day, time) => router.push(`/agenda/novo?date=${day}&time=${time}`)
+            : undefined
+        }
         entries={entries}
         hiddenWeekdays={hiddenWeekdays}
         onSelectDay={onChangeDay}

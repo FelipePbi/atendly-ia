@@ -195,6 +195,17 @@ describe("Goal085 prova 1: a tabela do cartão da IA", () => {
       return;
     }
 
+    // D-243: sem confirmar a conexão, a IA não aparece ativa.
+    if (whatsapp === "unknown" && ai === "active") {
+      expect(card).toEqual({
+        action: { href: "/configuracoes/whatsapp", label: "Verificar" },
+        support: "não dá para saber se a IA está atendendo",
+        title: "WhatsApp não confirmado",
+        tone: "warning",
+      });
+      return;
+    }
+
     expect(card.title).toBe(AI_COPY[ai]);
     expect(card.tone).toBe(AI_TONE[ai]);
     expect(card.support).toBe(ai === "active" ? "atendendo pelo WhatsApp" : null);
@@ -220,7 +231,7 @@ describe("Goal085 prova 1: a tabela do cartão da IA", () => {
       expect(card.title === "WhatsApp desconectado").toBe(whatsapp === "off");
       expect(card.action?.label === "Reconectar").toBe(whatsapp === "off");
       expect(card.action?.label === "Pausar").toBe(
-        ai === "active" && whatsapp !== "off",
+        ai === "active" && whatsapp !== "off" && whatsapp !== "unknown",
       );
     }
   });

@@ -29,7 +29,10 @@ import {
   resolveMessageDelivery,
 } from "@/shared/messages/messageParts";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
-import { useOptionalSystemStatus } from "@/shared/runtime/systemStatus";
+import {
+  useOptionalSystemStatus,
+  whatsappKeepsAiOut,
+} from "@/shared/runtime/systemStatus";
 import { MessageBubbles } from "@/shared/ui/ChatPhone";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Skeleton } from "@/shared/ui/States";
@@ -88,7 +91,7 @@ export function AiSettings({
   // reconectar. Ao reconectar ela volta sozinha — a escolha gravada não muda
   // (pedido de 2026-10-16, R11-302).
   const status = useOptionalSystemStatus();
-  const whatsappDown = status?.whatsappView === "off";
+  const whatsappDown = whatsappKeepsAiOut(status);
   const enabledSetting = settings.ai.enabled;
   const pausedByWhatsapp = enabledSetting && whatsappDown;
   const enabled = enabledSetting && !whatsappDown;
@@ -349,7 +352,9 @@ export function AiSettings({
               </h2>
               <p>
                 {pausedByWhatsapp
-                  ? "O WhatsApp está desconectado, então a IA não está atendendo. Quando ele reconectar, ela volta a atender sozinha."
+                  ? status?.whatsappView === "off"
+                    ? "O WhatsApp está desconectado, então a IA não está atendendo. Quando ele reconectar, ela volta a atender sozinha."
+                    : "Não conseguimos confirmar a conexão do WhatsApp. Sem ele, a IA não atende. Quando a conexão voltar, ela volta sozinha."
                   : activationCopy(enabled, read, hasProof)}
               </p>
             </div>
@@ -367,7 +372,9 @@ export function AiSettings({
           <div className="ai-state-actions">
             {pausedByWhatsapp ? (
               <Link className="btn btn-primary" href="/configuracoes/whatsapp">
-                Reconectar WhatsApp
+                {status?.whatsappView === "off"
+                  ? "Reconectar WhatsApp"
+                  : "Verificar WhatsApp"}
               </Link>
             ) : enabled ? null : read.phase === "error" ? (
               <button

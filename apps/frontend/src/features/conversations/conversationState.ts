@@ -1,6 +1,9 @@
 import type { Conversation } from "@/data";
 import type { IconName } from "@/shared/icons/Icon";
-import { useOptionalSystemStatus } from "@/shared/runtime/systemStatus";
+import {
+  useOptionalSystemStatus,
+  whatsappKeepsAiOut,
+} from "@/shared/runtime/systemStatus";
 
 /**
  * Os seis estados de linguagem interna do vault
@@ -54,12 +57,12 @@ function hasLiveSession(conversation: Conversation): boolean {
 }
 
 /**
- * A IA está de fato no ar para o negócio? Só a queda confirmada conta: status
- * carregando ou sem leitura não muda o que a conversa diz.
+ * A IA está de fato no ar para o negócio? Status carregando ou sem leitura não
+ * muda o que a conversa diz; WhatsApp fora ou não confirmado muda.
  */
 export function useAiRunning(): boolean {
   const status = useOptionalSystemStatus();
-  return status?.aiView !== "off" && status?.whatsappView !== "off";
+  return status?.aiView !== "off" && !whatsappKeepsAiOut(status);
 }
 
 /**

@@ -70,8 +70,9 @@ export type AiCardView = {
  * O que o cartão da IA na sidebar mostra (Goal085, quadro H3). A desconexão
  * confirmada do WhatsApp vem antes de qualquer estado da IA — "IA ativa" com o
  * número fora do ar seria mentira — e é a mesma prioridade da faixa da Home e
- * do banner da casca. WhatsApp `unknown` ou `loading` não muda o cartão: só a
- * desconexão confirmada muda.
+ * do banner da casca. Sem conseguir confirmar a conexão, o cartão também não
+ * diz "IA ativa": com o número fora do ar e a leitura falhando, a tela mostrava
+ * a IA no comando (pedido de 2026-12-27, D-243).
  */
 export function aiCardView(
   ai: StatusView,
@@ -85,6 +86,14 @@ export function aiCardView(
       support: "a IA não está atendendo",
       title: "WhatsApp desconectado",
       tone: "danger",
+    };
+  }
+  if (whatsapp === "unknown" && ai === "active") {
+    return {
+      action: { href: "/configuracoes/whatsapp", label: "Verificar" },
+      support: "não dá para saber se a IA está atendendo",
+      title: "WhatsApp não confirmado",
+      tone: "warning",
     };
   }
   switch (ai) {
@@ -124,6 +133,21 @@ export function aiCardView(
         tone: paused ? "warning" : "danger",
       };
   }
+}
+
+/**
+ * O WhatsApp está fora, ou respondemos sem conseguir confirmar que está no ar?
+ * Nos dois casos nenhuma tela diz que a IA está atendendo (D-243). Falha geral
+ * de leitura não entra: quem avisa dela é a faixa de conexão.
+ */
+export function whatsappKeepsAiOut(
+  status: Pick<UseSystemStatusResult, "phase" | "whatsappView"> | null,
+): boolean {
+  if (!status) return false;
+  return (
+    status.whatsappView === "off" ||
+    (status.phase === "loaded" && status.whatsappView === "unknown")
+  );
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -222,6 +246,7 @@ function useSystemStatusPolling(): UseSystemStatusResult {
   useEffect(() => {
     let cancelled = false;
     let failures = 0;
+    let doubts = 0;
     const controller = new AbortController();
 
     function load() {
@@ -232,7 +257,15 @@ function useSystemStatusPolling(): UseSystemStatusResult {
         .then((result) => {
           if (cancelled) return;
           failures = 0;
-          setData(result);
+          doubts = result.whatsapp.status === "UNKNOWN" ? doubts + 1 : 0;
+          // Uma leitura do número que falha não derruba o que a tela diz: vale
+          // a última resposta, como na falha do status inteiro.
+          const keep = doubts > 0 && doubts < FAILURES_TO_DOUBT;
+          setData((current) =>
+            keep && current
+              ? { ...result, whatsapp: current.whatsapp }
+              : result,
+          );
           setPhase("loaded");
         })
         .catch(() => {

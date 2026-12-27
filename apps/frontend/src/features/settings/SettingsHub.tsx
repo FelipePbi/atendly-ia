@@ -22,6 +22,7 @@ import {
   aiCardView,
   useSystemStatus,
   type UseSystemStatusResult,
+  whatsappKeepsAiOut,
 } from "@/shared/runtime/systemStatus";
 import { useAppearanceSummary } from "@/shared/theme/AppearanceProvider";
 
@@ -141,6 +142,8 @@ function aiDetail(
   // R11-302). Nunca ligada, segue "Desligada".
   if (ai.enabled && status.whatsappView === "off")
     return "Pausada · WhatsApp desconectado";
+  if (ai.enabled && whatsappKeepsAiOut(status))
+    return "Pausada · WhatsApp não confirmado";
   const state =
     status.aiView === "active"
       ? "Ativa"
@@ -157,6 +160,7 @@ function aiDetail(
 
 function whatsappDetail(status: UseSystemStatusResult): string | null {
   if (status.whatsappView === "off") return "Desconectado";
+  if (whatsappKeepsAiOut(status)) return "Não confirmado";
   if (status.whatsappView !== "active") return null;
   const phone = status.whatsapp?.phoneNumber
     ? formatBrazilianPhone(status.whatsapp.phoneNumber, "plus")
@@ -188,7 +192,7 @@ function hubGroups(
         {
           detail: aiDetail(status, settings.ai),
           href: "/configuracoes/ia",
-          iaActive: status.aiView === "active" && status.whatsappView !== "off",
+          iaActive: status.aiView === "active" && !whatsappKeepsAiOut(status),
           icon: "ia",
           title: "IA",
         },

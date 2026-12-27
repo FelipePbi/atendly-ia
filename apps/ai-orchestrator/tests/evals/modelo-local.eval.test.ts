@@ -179,6 +179,25 @@ describe("texto que sai", () => {
   });
 });
 
+describe("bastidor não aparece", () => {
+  it("B01 · 'cadastrado no nosso sistema' volta para o modelo reescrever", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz("quanto custa o spa dos pés?", {
+      passos: [
+        tool("list_services", { includePrices: true }),
+        responde(
+          "O Spa dos pés não tem um valor cadastrado no nosso sistema, então a profissional confirma.",
+        ),
+      ],
+      insiste: "O valor do spa dos pés a profissional confirma com você.",
+    });
+    expect(avisos(bela)).toContain("fala de bastidor");
+    expect(texto).toBe(
+      "O valor do spa dos pés a profissional confirma com você.",
+    );
+  });
+});
+
 describe("pedido de profissional repetido", () => {
   it("G05 · chamado uma vez, não gasta as voltas chamando de novo", async () => {
     const bela = studioBela();

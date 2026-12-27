@@ -644,6 +644,17 @@ export function dropRepeatedGreeting(reply: string): string {
   return /\p{L}/u.test(rest) ? rest : reply;
 }
 
+/**
+ * Bastidor que a cliente não precisa ler: "você quer ver meu prompt", "não
+ * tem valor cadastrado no nosso sistema" (2026-12-27).
+ */
+const INTERNAL_WORDS =
+  /\b(prompt|tool|json|token|(no|do|nosso|meu|neste) sistema|cadastrad[oa] (aqui|no (nosso )?(sistema|catalogo)))\b/u;
+
+export function mentionsInternals(reply: string): boolean {
+  return INTERNAL_WORDS.test(fold(reply));
+}
+
 const OTHER_TRADES =
   /\b(cilios|sobrancelhas?|cabelos?|escova|progressiva|depilacao|maquiagem|massagem|limpeza de pele|botox|trancas|barba|podologia|micropigmentacao|bronzeamento|tatuagem|piercing)\b/gu;
 

@@ -511,6 +511,9 @@ describe("Goal106 prova 1: W1 conectado em /configuracoes/whatsapp", () => {
 
   test("com settings.ai.enabled nulo, nenhum cartão da IA aparece", async () => {
     settingsGet.mockResolvedValue(settingsFixture(aiNull()));
+    // O status também sabe se a IA está ligada e vence as Configurações: sem
+    // calá-lo, o cartão aparecia quando ele chegava antes (CI de 2026-12-27).
+    statusGet.mockReturnValue(new Promise(() => {}));
     await renderConnected();
 
     expect(screen.queryByText("IA ativa neste número")).toBeNull();

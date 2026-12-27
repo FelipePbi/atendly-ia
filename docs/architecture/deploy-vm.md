@@ -129,10 +129,10 @@ dele. `SERVICE_FQDN_*` e `SERVICE_URL_*` são geradas pelo próprio Coolify.
 | IA | `OPENAI_API_KEY`, `OPENAI_MODEL` | preenchidas |
 | E-mail | `RESEND_API_KEY`, `EMAIL_FROM` | preenchidas; seção "E-mail" |
 | Documentos legais | `AVENLY_*` (razão social, CNPJ, endereço, e-mails, encarregado, fornecedores, retenção, foro) | preenchidas; Termos e Privacidade sem marcadores e indexáveis (`AVENLY_LEGAL_REVIEW_APPROVED` e `AVENLY_LEGAL_INDEXABLE` em `true`) |
-| Número oficial | `PLATFORM_WHATSAPP_INSTANCE_ID`, `PLATFORM_WHATSAPP_CREDENTIAL`, `PLATFORM_WHATSAPP_NUMBER` | **vazias**: falta conectar o chip da Avenly (seção "Número oficial da plataforma") |
-| Filtro da IA | `AI_REPLY_ONLY_PHONES` | só o número do dono, para testar o fluxo em produção sem a IA responder clientes; esvaziar para liberar a IA a todos |
+| Número oficial | `PLATFORM_WHATSAPP_INSTANCE_ID`, `PLATFORM_WHATSAPP_CREDENTIAL`, `PLATFORM_WHATSAPP_NUMBER` | preenchidas, com o número final 9817; se a sessão cair, reconecte pelo QR (seção "Número oficial da plataforma") |
+| Filtro da IA | `AI_REPLY_ONLY_PHONES` | o número do dono e o número oficial, sem o qual o teste real não recebe resposta e a IA não liga; esvaziar para liberar a IA a todos |
 | Ajustes com padrão no código | `KNOWLEDGE_SEARCH_MIN_SCORE` (0,3), `CALENDAR_WRITE_MAX_ATTEMPTS` (8), `PLATFORM_WHATSAPP_CHECK_*`, `POSTAL_CODE_LOOKUP_ENABLED` | não precisam ser preenchidas; se `KNOWLEDGE_SEARCH_MIN_SCORE=0.65` estiver no ambiente, apague |
-| Minha Agenda | `MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL` | **vazia**: a importação da Minha Agenda fica indisponível |
+| Minha Agenda | `MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL` | preenchida |
 
 ## Cuidados
 
@@ -290,9 +290,6 @@ provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
 
 ## Pendências
 
-- Conectar o número oficial da plataforma e preencher as `PLATFORM_WHATSAPP_*`.
-- `MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL`, se a importação da Minha Agenda for
-  oferecida.
 - Uma segunda cópia do backup fora da Oracle (por exemplo, R2 da Cloudflare),
   para cobrir a perda da conta.
 - Alerta externo de e-mail (A-05/A-06) segue sem implementação (U-03).

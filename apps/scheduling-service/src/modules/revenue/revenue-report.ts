@@ -47,7 +47,7 @@ const MINUTE_MS = 60_000;
 const AUTO_COMPLETE_GRACE_MS = 30 * MINUTE_MS;
 
 /** Confirmado que terminou há mais que isto foi esquecido, não está em andamento. */
-const FORGOTTEN_AFTER_MS = 24 * 60 * MINUTE_MS;
+export const FORGOTTEN_AFTER_MS = 24 * 60 * MINUTE_MS;
 
 /** Nome do grupo dos atendimentos avulsos, sem serviço do catálogo. */
 export const UNLISTED_SERVICE_NAME = "Outros atendimentos";
@@ -287,7 +287,7 @@ export function previousRevenueRange(
   return { start, end: addDays(lastDay, 1), partial: true };
 }
 
-function endOf(row: RevenueAppointmentRow): Date {
+export function endOf(row: RevenueAppointmentRow): Date {
   return row.endAt ?? row.startAt;
 }
 

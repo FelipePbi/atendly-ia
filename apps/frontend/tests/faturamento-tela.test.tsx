@@ -163,7 +163,7 @@ describe("Faturamento", () => {
     ).toBeVisible();
     expect(within(summary).getByText("R$ 450,00")).toBeVisible();
     // Sem "pela frente": o que está em andamento também conta (2026-12-25).
-    expect(within(summary).getByText("3 confirmados")).toBeVisible();
+    expect(within(summary).getByText("3 agendados")).toBeVisible();
     expect(
       within(summary).getByText(/2 atendimentos concluídos sem valor/),
     ).toBeVisible();

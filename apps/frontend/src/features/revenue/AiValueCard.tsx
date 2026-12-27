@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 
@@ -18,9 +19,12 @@ import { aiValueView } from "./aiValue";
  */
 export function AiValueCard({
   aiOff,
+  onOpenList,
   report,
 }: {
   aiOff: boolean;
+  /** Abre os agendamentos que ela marcou no período (D-241). */
+  onOpenList: () => void;
   report: RevenueReport;
 }) {
   const view = aiValueView(report, aiOff);
@@ -52,8 +56,12 @@ export function AiValueCard({
   }
 
   const share = view.share;
+  const booked = report.ai.billed.count + report.ai.expected.count;
   return (
-    <section aria-labelledby="revenue-ai-title" className="card revenue-ai">
+    <section
+      aria-labelledby="revenue-ai-title"
+      className={clsx("card revenue-ai", booked > 0 && "is-open")}
+    >
       <header className="revenue-ai-head">
         <span aria-hidden="true" className="revenue-ai-icon">
           <Icon name="spark" />
@@ -109,6 +117,18 @@ export function AiValueCard({
         </ul>
       )}
       {view.since && <p className="revenue-ai-since">{view.since}</p>}
+      {/* O botão cobre o cartão inteiro: tocar em qualquer parte abre a lista. */}
+      {booked > 0 && (
+        <button
+          aria-haspopup="dialog"
+          className="revenue-ai-open"
+          onClick={onOpenList}
+          type="button"
+        >
+          {booked === 1 ? "Ver o agendamento" : `Ver os ${booked} agendamentos`}
+          <Icon name="chevron-right" />
+        </button>
+      )}
     </section>
   );
 }

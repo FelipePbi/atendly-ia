@@ -115,7 +115,7 @@ describe("frases do que a IA fez", () => {
 describe("bloco no Faturamento", () => {
   test("mostra a parte da IA no faturado e só os destaques que aconteceram", async () => {
     const { container } = render(
-      <AiValueCard aiOff={false} report={WITH_AI} />,
+      <AiValueCard onOpenList={() => undefined} aiOff={false} report={WITH_AI} />,
     );
     const block = screen.getByRole("region", {
       name: "O que a IA fez por você",
@@ -151,7 +151,7 @@ describe("bloco no Faturamento", () => {
 
   test("IA desligada e mensagens fora do horário: convite para ligar a IA", () => {
     render(
-      <AiValueCard
+      <AiValueCard onOpenList={() => undefined}
         aiOff
         report={report({ messages: { total: 30, outsideHours: 18 } })}
       />,
@@ -171,7 +171,7 @@ describe("bloco no Faturamento", () => {
   // convite, só "A IA ainda não marcou atendimentos concluídos".
   test("IA desligada por quem já usou: convite do mesmo jeito", () => {
     render(
-      <AiValueCard
+      <AiValueCard onOpenList={() => undefined}
         aiOff
         report={report({
           ai: { ...NO_AI, acquired: { customers: 12, amount: 3200 } },
@@ -198,20 +198,20 @@ describe("bloco no Faturamento", () => {
 
   test("status incerto ou nenhuma mensagem fora do horário: nenhum convite", () => {
     const { container, rerender } = render(
-      <AiValueCard
+      <AiValueCard onOpenList={() => undefined}
         aiOff={false}
         report={report({ messages: { total: 30, outsideHours: 18 } })}
       />,
     );
     expect(container).toBeEmptyDOMElement();
     rerender(
-      <AiValueCard
+      <AiValueCard onOpenList={() => undefined}
         aiOff
         report={report({ messages: { total: 30, outsideHours: 0 } })}
       />,
     );
     expect(container).toBeEmptyDOMElement();
-    rerender(<AiValueCard aiOff report={report()} />);
+    rerender(<AiValueCard onOpenList={() => undefined} aiOff report={report()} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

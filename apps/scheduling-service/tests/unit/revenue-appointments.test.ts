@@ -45,6 +45,27 @@ function row(
 
 const month = { period: "month" as const, date: "2026-10-16", timeZone };
 
+describe("marcados pela IA (D-241)", () => {
+  it("traz os feitos e os que vêm pela frente, só dela, como no cartão", () => {
+    const list = buildRevenueAppointmentList(
+      [
+        row({ id: "feito", source: "AI", status: "COMPLETED", startAt: at("2026-10-05") }),
+        row({ id: "longe", source: "AI", status: "CONFIRMED", startAt: at("2026-10-28") }),
+        row({ id: "perto", source: "AI", status: "CONFIRMED", startAt: at("2026-10-20") }),
+        row({ id: "esquecido", source: "AI", status: "CONFIRMED", startAt: at("2026-10-01") }),
+        row({ id: "dela", source: "USER", status: "CONFIRMED", startAt: at("2026-10-20") }),
+        row({ id: "cancelado", source: "AI", status: "CANCELLED", startAt: at("2026-10-20") }),
+      ],
+      { ...month, kind: "ai_booked", now: at("2026-10-16") },
+    );
+    expect(list.items.map((item) => [item.id, item.status, item.amount])).toEqual([
+      ["perto", "CONFIRMED", 150],
+      ["longe", "CONFIRMED", 150],
+      ["feito", "COMPLETED", 150],
+    ]);
+  });
+});
+
 describe("cancelados e faltas", () => {
   it("lista só o tipo pedido, do período, do mais recente para o mais antigo, com quem fez", () => {
     const list = buildRevenueAppointmentList(

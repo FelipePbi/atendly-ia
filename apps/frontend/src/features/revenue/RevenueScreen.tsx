@@ -102,6 +102,7 @@ export function RevenueScreen() {
   const [pending, setPending] = useState(!report);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [aiListOpen, setAiListOpen] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const aiOff = useOptionalSystemStatus()?.aiView === "off";
 
@@ -240,7 +241,16 @@ export function RevenueScreen() {
           </button>
         </div>
       )}
-      <AiValueCard aiOff={aiOff} report={report} />
+      <AiValueCard
+        aiOff={aiOff}
+        onOpenList={() => setAiListOpen(true)}
+        report={report}
+      />
+      <RevenueAppointmentsDialog
+        kind={aiListOpen ? "ai_booked" : null}
+        onClose={() => setAiListOpen(false)}
+        report={report}
+      />
       <RevenueBody onOpen={openBar} report={report} />
     </div>
   );
@@ -359,7 +369,7 @@ function RevenueBody({
       <StatePanel
         description={
           report.today < report.start
-            ? "Ainda não há atendimentos confirmados neste período."
+            ? "Ainda não há atendimentos agendados neste período."
             : "Quando você concluir atendimentos, o valor de cada um aparece aqui, somado por dia, semana, mês e ano."
         }
         icon="calendar"
@@ -451,8 +461,8 @@ function SummaryCard({
               />
               <span className="revenue-stat-sub">
                 {expected.count === 0
-                  ? "nenhum confirmado"
-                  : countLabel(expected.count, "confirmado", "confirmados")}
+                  ? "nenhum agendado"
+                  : countLabel(expected.count, "agendado", "agendados")}
               </span>
             </dd>
           </div>

@@ -91,6 +91,62 @@ function report(overrides: Partial<RevenueReport> = {}): RevenueReport {
   };
 }
 
+// Pedido de 2026-12-27 (D-241): o aviso da IA abre o que ela marcou.
+describe("o cartão da IA", () => {
+  const booked = (id: string, status: "COMPLETED" | "CONFIRMED") => ({
+    id,
+    date: "2026-10-20",
+    time: "10:00",
+    customerId: id,
+    customerName: `Cliente ${id}`,
+    services: ["Cílios 5D"],
+    amount: 150,
+    bookedBy: "AI" as const,
+    changedBy: null,
+    note: null,
+    status,
+    unvaluedReason: null,
+  });
+
+  test("tocar abre os agendamentos dela, pela frente primeiro, e cada um leva ao atendimento", async () => {
+    forget("revenue");
+    revenueGet.mockResolvedValue(
+      report({
+        ai: { ...NO_AI, expected: { amount: 150, count: 1 }, billed: { amount: 150, count: 1 } },
+      }),
+    );
+    revenueAppointments.mockResolvedValue({
+      kind: "ai_booked",
+      start: "2026-10-01",
+      end: "2026-10-31",
+      total: 2,
+      items: [booked("a", "CONFIRMED"), booked("b", "COMPLETED")],
+    });
+    const user = userEvent.setup();
+    render(
+      <ShellConfigProvider>
+        <RevenueScreen />
+      </ShellConfigProvider>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Ver os 2 agendamentos" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Marcados pela IA" });
+    const ahead = await within(dialog).findByRole("region", { name: "Pela frente" });
+    expect(
+      within(ahead).getByRole("link", { name: /Cliente a/ }),
+    ).toHaveAttribute("href", "/agenda/agendamento?id=a");
+    expect(
+      within(dialog).getByRole("region", { name: "Já atendidos" }),
+    ).toHaveTextContent("Cliente b");
+    expect(revenueAppointments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "ai_booked" }),
+      expect.any(AbortSignal),
+    );
+    await expectNoA11yViolations(dialog);
+  });
+});
+
 const CANCELLED: RevenueAppointmentList = {
   kind: "cancelled",
   start: "2026-10-01",

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
   BffHttpError,
@@ -108,6 +108,7 @@ const TITLES: Record<RevenueAppointmentKind, string> = {
   cancelled: "Cancelamentos",
   no_show: "Faltas",
   unvalued: "Atendimentos sem valor",
+  ai_booked: "Marcados pela IA",
 };
 
 const ACTOR_BY_KIND: Record<"cancelled" | "no_show", Record<string, string>> = {
@@ -174,6 +175,7 @@ function ListBody({
       <p className="revenue-list-status">Nenhum atendimento neste período.</p>
     );
   }
+  if (kind === "ai_booked") return <AiBookedList list={list} />;
   const summary = kind === "unvalued" ? null : actorSummary(list.items);
   return (
     <>
@@ -187,24 +189,17 @@ function ListBody({
       )}
       <ul className="revenue-list-items">
         {list.items.map((item) => (
-          <li key={item.id}>
-            <Link
-              className="revenue-list-item"
-              href={`/agenda/agendamento?id=${encodeURIComponent(item.id)}`}
-            >
-              <span className="revenue-list-when">
-                <span className="revenue-list-day">{dayLabel(item.date)}</span>
-                <span className="revenue-list-time">{item.time}</span>
-              </span>
-              <span className="revenue-list-copy">
-                <span className="revenue-list-name">
-                  {item.customerName ?? "Cliente sem nome"}
-                </span>
-                <span className="revenue-list-services">
-                  {item.services.length > 0
-                    ? item.services.join(" + ")
-                    : "Atendimento avulso"}
-                </span>
+          <ItemRow
+            amount={
+              kind === "unvalued"
+                ? "Registrar valor"
+                : item.amount !== null
+                  ? formatMoney(item.amount)
+                  : "sem valor"
+            }
+            item={item}
+            key={item.id}
+          >
                 <span className="revenue-list-tags">
                   {kind === "unvalued" ? (
                     <span className="revenue-list-tag">
@@ -219,7 +214,9 @@ function ListBody({
                       }
                     >
                       {item.changedBy
-                        ? ACTOR_BY_KIND[kind][item.changedBy]
+                        ? ACTOR_BY_KIND[kind === "no_show" ? kind : "cancelled"][
+                            item.changedBy
+                          ]
                         : "Sem registro de quem fez"}
                     </span>
                   )}
@@ -232,25 +229,104 @@ function ListBody({
                 {item.note && (
                   <span className="revenue-list-note">“{item.note}”</span>
                 )}
-              </span>
-              <span className="revenue-list-amount">
-                {kind === "unvalued"
-                  ? "Registrar valor"
-                  : item.amount !== null
-                    ? formatMoney(item.amount)
-                    : "sem valor"}
-                <Icon name="chevron-right" />
-              </span>
-            </Link>
-          </li>
+          </ItemRow>
         ))}
       </ul>
-      {list.total > list.items.length && (
-        <p className="revenue-list-hint">
-          Mostrando os {list.items.length} mais recentes de{" "}
-          {countLabel(list.total, "atendimento", "atendimentos")}.
-        </p>
-      )}
+      <Truncated list={list} />
+    </>
+  );
+}
+
+/** Uma linha da lista: quando, quem, o quê e quanto; abre o atendimento. */
+function ItemRow({
+  amount,
+  children,
+  item,
+}: {
+  amount: string;
+  children?: ReactNode;
+  item: Item;
+}) {
+  return (
+    <li>
+      <Link
+        className="revenue-list-item"
+        href={`/agenda/agendamento?id=${encodeURIComponent(item.id)}`}
+      >
+        <span className="revenue-list-when">
+          <span className="revenue-list-day">{dayLabel(item.date)}</span>
+          <span className="revenue-list-time">{item.time}</span>
+        </span>
+        <span className="revenue-list-copy">
+          <span className="revenue-list-name">
+            {item.customerName ?? "Cliente sem nome"}
+          </span>
+          <span className="revenue-list-services">
+            {item.services.length > 0
+              ? item.services.join(" + ")
+              : "Atendimento avulso"}
+          </span>
+          {children}
+        </span>
+        <span className="revenue-list-amount">
+          {amount}
+          <Icon name="chevron-right" />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function Truncated({ list }: { list: RevenueAppointmentList }) {
+  if (list.total <= list.items.length) return null;
+  return (
+    <p className="revenue-list-hint">
+      Mostrando {list.items.length} de{" "}
+      {countLabel(list.total, "atendimento", "atendimentos")}.
+    </p>
+  );
+}
+
+/**
+ * O que a IA marcou no período (D-241): o que está pela frente, do mais
+ * próximo, e depois o que já aconteceu.
+ */
+function AiBookedList({ list }: { list: RevenueAppointmentList }) {
+  const groups = [
+    {
+      items: list.items.filter((item) => item.status === "CONFIRMED"),
+      title: "Pela frente",
+    },
+    {
+      items: list.items.filter((item) => item.status !== "CONFIRMED"),
+      title: "Já atendidos",
+    },
+  ].filter((group) => group.items.length > 0);
+  return (
+    <>
+      {groups.map((group) => (
+        <section
+          aria-label={group.title}
+          className="revenue-list-group"
+          key={group.title}
+        >
+          <h3 className="revenue-list-heading">
+            {group.title} · {group.items.length}
+          </h3>
+          <ul className="revenue-list-items">
+            {group.items.map((item) => (
+              <ItemRow
+                amount={
+                  item.amount !== null ? formatMoney(item.amount) : "sem valor"
+                }
+                item={item}
+                key={item.id}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+      <Truncated list={list} />
     </>
   );
 }

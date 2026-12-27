@@ -7,6 +7,8 @@ import {
 import {
   agreementCents,
   appointmentValueCents,
+  endOf,
+  FORGOTTEN_AFTER_MS,
   type RevenueAppointmentRow,
   type RevenuePeriod,
   revenuePeriodRange,
@@ -24,6 +26,7 @@ export const REVENUE_APPOINTMENT_KINDS = [
   "cancelled",
   "no_show",
   "unvalued",
+  "ai_booked",
 ] as const;
 export type RevenueAppointmentKind = (typeof REVENUE_APPOINTMENT_KINDS)[number];
 
@@ -50,6 +53,8 @@ export interface RevenueAppointmentItem {
   changedBy: string | null;
   /** O motivo escrito no cancelamento ou na falta, quando houver. */
   note: string | null;
+  /** `CONFIRMED` ainda vai acontecer; os demais dizem o que houve. */
+  status: string;
   /** Só em `unvalued`: por que ficou sem valor. */
   unvaluedReason: UnvaluedReason | null;
 }
@@ -68,11 +73,14 @@ export interface RevenueAppointmentRowWithChange extends RevenueAppointmentRow {
   change: { source: string; reason: string | null } | null;
 }
 
-const STATUS_BY_KIND: Record<RevenueAppointmentKind, string> = {
-  cancelled: "CANCELLED",
-  no_show: "NO_SHOW",
-  unvalued: "COMPLETED",
-};
+const STATUSES_BY_KIND = {
+  cancelled: ["CANCELLED"],
+  no_show: ["NO_SHOW"],
+  unvalued: ["COMPLETED"],
+  // O mesmo recorte de "O que a IA fez por você": o que já aconteceu e o que
+  // está pela frente (D-241).
+  ai_booked: ["CONFIRMED", "COMPLETED"],
+} as const satisfies Record<RevenueAppointmentKind, readonly string[]>;
 
 export function unvaluedReasonOf(row: RevenueAppointmentRow): UnvaluedReason {
   if (row.items.length === 0) return "UNLISTED";
@@ -91,18 +99,34 @@ export function buildRevenueAppointmentList(
     period: RevenuePeriod;
     date: string;
     timeZone: string;
+    now?: Date;
   },
 ): RevenueAppointmentList {
   const range = revenuePeriodRange(input.period, input.date);
-  const status = STATUS_BY_KIND[input.kind];
+  const statuses: readonly string[] = STATUSES_BY_KIND[input.kind];
+  const now = (input.now ?? new Date()).getTime();
   const matching = rows
     .filter((row) => {
-      if (row.status !== status) return false;
+      if (!statuses.includes(row.status)) return false;
       const date = instantToLocalDateTime(row.startAt, input.timeZone).date;
       if (date < range.start || date >= range.end) return false;
-      return input.kind !== "unvalued" || appointmentValueCents(row) === null;
+      if (input.kind === "unvalued") return appointmentValueCents(row) === null;
+      if (input.kind !== "ai_booked") return true;
+      return (
+        row.source === "AI" &&
+        // O confirmado esquecido também fica fora da conta do cartão.
+        (row.status !== "CONFIRMED" ||
+          now - endOf(row).getTime() <= FORGOTTEN_AFTER_MS)
+      );
     })
-    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+    .sort((a, b) => {
+      const ahead = (row: RevenueAppointmentRow) =>
+        input.kind === "ai_booked" && row.status === "CONFIRMED";
+      // Primeiro o que vem pela frente, do mais próximo; depois o que já foi.
+      if (ahead(a) !== ahead(b)) return ahead(a) ? -1 : 1;
+      const order = a.startAt.getTime() - b.startAt.getTime();
+      return ahead(a) ? order : -order;
+    });
 
   return {
     kind: input.kind,
@@ -111,7 +135,12 @@ export function buildRevenueAppointmentList(
     total: matching.length,
     items: matching.slice(0, REVENUE_APPOINTMENTS_LIMIT).map((row) => {
       const local = instantToLocalDateTime(row.startAt, input.timeZone);
-      const agreement = agreementCents(row);
+      // Do que a IA marcou vale o mesmo valor do cartão, já com o valor final.
+      const agreement =
+        input.kind === "ai_booked"
+          ? appointmentValueCents(row)
+          : agreementCents(row);
+      const changed = input.kind === "cancelled" || input.kind === "no_show";
       return {
         id: row.id,
         date: local.date,
@@ -124,9 +153,9 @@ export function buildRevenueAppointmentList(
             ? null
             : agreement / 100,
         bookedBy: row.source ?? "USER",
-        changedBy:
-          input.kind === "unvalued" ? null : (row.change?.source ?? null),
-        note: input.kind === "unvalued" ? null : (row.change?.reason ?? null),
+        changedBy: changed ? (row.change?.source ?? null) : null,
+        note: changed ? (row.change?.reason ?? null) : null,
+        status: row.status,
         unvaluedReason:
           input.kind === "unvalued" ? unvaluedReasonOf(row) : null,
       };
@@ -149,7 +178,8 @@ export async function loadRevenueAppointmentList(
   const rows = await prisma.appointment.findMany({
     where: {
       tenantId,
-      status: STATUS_BY_KIND[input.kind],
+      status: { in: [...STATUSES_BY_KIND[input.kind]] },
+      ...(input.kind === "ai_booked" ? { source: "AI" as const } : {}),
       startAt: {
         gte: localDateTimeToInstant(range.start, "00:00", input.timeZone),
         lt: localDateTimeToInstant(range.end, "00:00", input.timeZone),
@@ -159,6 +189,7 @@ export async function loadRevenueAppointmentList(
       id: true,
       status: true,
       startAt: true,
+      endAt: true,
       source: true,
       customerId: true,
       finalValue: true,
@@ -186,6 +217,7 @@ export async function loadRevenueAppointmentList(
       id: row.id,
       status: row.status,
       startAt: row.startAt,
+      endAt: row.endAt,
       source: row.source,
       customerId: row.customerId,
       customerName: row.customer.name,

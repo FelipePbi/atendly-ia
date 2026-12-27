@@ -75,7 +75,8 @@ export function createModelProvider(logger?: FallbackLogger): ModelProvider {
 
 function buildModelProvider(logger?: FallbackLogger): ModelProvider {
   if (env.AI_MODEL_PROVIDER === "ollama") return new OllamaModelProvider();
-  if (!env.OLLAMA_MODEL || !env.OLLAMA_BASE_URL) return new LangChainModelProvider();
+  if (!env.OLLAMA_MODEL || !env.OLLAMA_BASE_URL)
+    return new LangChainModelProvider();
   return new FallbackModelProvider(
     new LangChainModelProvider(),
     new OllamaModelProvider(),

@@ -32,6 +32,7 @@ import {
   asksToCancel,
   asksToReschedule,
   confirmsWithChange,
+  dateSaid,
   dayOfMonthSaid,
   factTopic,
   hoursText,
@@ -1046,8 +1047,7 @@ export class AssistantToolRegistry {
       return {
         ok: false as const,
         code: "SERVICE_NOT_CHOSEN",
-        error:
-          "A cliente ainda nao disse qual servico quer, e voce consultou varios juntos, como se fossem um atendimento so. Nao diga que o dia esta cheio. Pergunte qual servico ela quer e so entao consulte com o serviceId dele.",
+        error: `${await this.closedDayNotice(args.startDate, context)}${"A cliente ainda nao disse qual servico quer, e voce consultou varios juntos, como se fossem um atendimento so. Nao diga que o dia esta cheio. Pergunte qual servico ela quer e so entao consulte com o serviceId dele."}`,
       };
     }
     if (wanted.length < serviceResult.services.length) {
@@ -1071,7 +1071,9 @@ export class AssistantToolRegistry {
     );
     args = {
       ...args,
-      startDate: await this.dateOfSameWeek(args.startDate, context),
+      startDate:
+        (await this.askedDateFirst(args.startDate, args.days, context)) ??
+        (await this.dateOfSameWeek(args.startDate, context)),
     };
     if (args.startDate && args.startDate < today) {
       return {
@@ -1264,6 +1266,54 @@ export class AssistantToolRegistry {
       context.businessContext.timezone,
     );
     return near >= today ? near : null;
+  }
+
+  /**
+   * A primeira consulta do turno e no dia que a cliente disse. "Quarta dia 20"
+   * foi consultado e marcado na quinta 21, mesmo com aviso (2026-12-27). Depois
+   * dela, o modelo pode olhar outros dias.
+   */
+  private async askedDateFirst(
+    startDate: string | undefined,
+    days: number | undefined,
+    context: ToolExecutionContext,
+  ): Promise<string | null> {
+    if (!startDate || days !== 1) return null;
+    const reply = await this.latestInboundText(context);
+    if (!reply) return null;
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    const asked =
+      (await this.changeTarget(context)) ??
+      (wantsSoonest(reply) ? today : dateSaid(reply, today));
+    if (!asked || asked === startDate) return null;
+    const consulted = await this.prisma.aiToolCall?.findFirst({
+      where: {
+        tenantId: context.tenantId,
+        aiRunId: context.aiRunId,
+        name: "get_availability",
+        status: "SUCCEEDED",
+      },
+      select: { id: true },
+    });
+    return consulted ? null : asked;
+  }
+
+  /** "vcs abrem domingo?" sem servico: o que da para responder e o dia. */
+  private async closedDayNotice(
+    startDate: string | undefined,
+    context: ToolExecutionContext,
+  ): Promise<string> {
+    if (!startDate) return "";
+    const hours = await this.scheduling
+      .getWeeklyHours?.(schedulingContext(context))
+      .catch(() => null);
+    return hours?.length &&
+      !hours.some((range) => range.dayOfWeek === weekdayIndexOf(startDate))
+      ? `O negocio nao atende em ${dayLabel(startDate)}: comece dizendo isso. `
+      : "";
   }
 
   /** O dia da semana certo, na semana errada: vale a semana do agendamento. */
@@ -1930,6 +1980,23 @@ export class AssistantToolRegistry {
       };
     }
 
+    // "Posso marcar manicure?", "sim, a pedicure também": o rascunho da
+    // manicure era trocado pelo da pedicure sem nunca ser gravado.
+    const reply = (await this.latestInboundText(context)) ?? "";
+    if (
+      current?.type === "schedule" &&
+      current.preparedInTurnId !== context.turnId &&
+      this.holdIsAlive(current.holdExpiresAt) &&
+      isClearConfirmation(reply) &&
+      /\btamb[ée]m\b/iu.test(reply)
+    ) {
+      return {
+        ok: false as const,
+        code: "CONFIRM_FIRST",
+        error: `A cliente aceitou o que ja estava preparado, em ${dayLabel(current.date)} as ${current.startTime}. Chame create_appointment com action=confirm agora; so depois prepare o outro.`,
+      };
+    }
+
     // Propor ja segura o horario (Goal008): entre a proposta e o "pode
     // confirmar" da cliente existe uma conversa inteira, e sem hold esse
     // intervalo e exatamente onde o horario some.
@@ -2144,6 +2211,19 @@ export class AssistantToolRegistry {
         ok: false as const,
         code: "SEPARATE_DAYS",
         error: `A cliente quer ${requested.join(" e ")} em dias diferentes. Sao dois agendamentos: consulte e prepare so o primeiro, no dia que ela disse para ele, e diga que o outro voce marca logo em seguida.`,
+      };
+    }
+    // "sim, a pedicure também": o assunto agora e a pedicure.
+    const mentioned =
+      latest && !/\bn[ãa]o\b/iu.test(latest.body)
+        ? catalog.filter((name) => namedService(latest.body, [name]) !== null)
+        : [];
+    const now = mentioned.length === 1 ? mentioned[0] : null;
+    if (now && !requested.includes(now)) {
+      return {
+        ok: false as const,
+        code: "SERVICE_MISMATCH",
+        error: `A cliente acabou de pedir ${now}, e voce usou ${requested.join(" e ")}. Use o serviceId de ${now} (veja list_services), no dia que ela disse para esse servico.`,
       };
     }
     const asked = serviceMismatch(

@@ -14,11 +14,13 @@ import {
   mentionsInternals,
   misplacedPrices,
   namedService,
+  offerFromAvailability,
   plainYes,
   seeYouOnTheDay,
   servicesSaidBooked,
   serviceMismatch,
   speaksAsCustomer,
+  withStartingPrice,
 } from "../../src/modules/assistant/reply-review.js";
 import { proibirRede } from "./harness.js";
 import {
@@ -799,5 +801,186 @@ describe("quinta bateria: não chama a profissional à toa", () => {
         ["Manicure", "Pedicure", "Pé e mão"],
       ),
     ).toBe(true);
+  });
+});
+
+describe("sexta bateria: o modelo trava depois de preparar", () => {
+  it("F01 · remarcação pronta vira pergunta, não chamada da profissional", async () => {
+    const bela = studioBela();
+    await manicureMarcada(
+      bela,
+      "2027-01-28",
+      "17:00",
+      "Posso marcar manicure na quinta (28/01) às 17h?",
+    );
+    const texto = await bela.diz("me passa para sexta 10h?", {
+      passos: [prepara("manicure", "2027-01-29", "10:00")],
+      // Insistia em confirmar no mesmo turno até o limite de voltas.
+      insiste: tool("create_appointment", { action: "confirm" }),
+    });
+    expect(texto).toBe("Posso passar seu horário para sexta (29/01) às 10h?");
+    expect(bela.handoffs()).toEqual([]);
+    // E o "isso" grava, mesmo se ele confirma com a tool errada.
+    await bela.diz("isso", {
+      passos: [tool("cancel_appointment", { action: "confirm" })],
+      insiste: "Prontinho, remarcado para sexta (29/01) às 10h.",
+    });
+    expect(bela.marcados()).toEqual(["manicure 2027-01-29 10:00"]);
+  });
+});
+
+describe("sexta bateria: responde com a agenda que já leu", () => {
+  it("A04 · a primeira consulta é no dia que ela disse", async () => {
+    const bela = studioBela();
+    await bela.diz("quero pedicure na quarta que vem, dia 20", {
+      passos: [
+        consulta({ serviceId: "pedicure", startDate: "2027-01-21", days: 1 }),
+      ],
+      insiste: "Na quarta (20/01) tenho às 9h, 9h30 ou 10h. Qual prefere?",
+    });
+    expect(JSON.stringify(bela.ultimoResultado().slots)).toContain(
+      "2027-01-20",
+    );
+    expect(JSON.stringify(bela.ultimoResultado().slots)).not.toContain(
+      "2027-01-21",
+    );
+  });
+
+  it("G13 · não pergunta o dia para quem já disse", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz(
+      "tem como encaixar um pé e mão na sexta umas três da tarde?",
+      {
+        passos: [
+          consulta({ serviceId: "pe-e-mao", startDate: "2027-01-15", days: 1 }),
+        ],
+        insiste: "Vou verificar a disponibilidade agora.",
+      },
+    );
+    expect(texto).toContain("pé e mão");
+    expect(texto).toMatch(/sexta \(15\/01\) tenho às \d/);
+  });
+
+  it("A13 · 'o mais cedo possível' olha hoje, mesmo se o modelo só pergunta", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz(
+      "preciso de uma manicure urgente, o mais cedo possível!",
+      { insiste: "Qual dia fica melhor pra você?" },
+    );
+    expect(
+      bela.execucoes().some((item) => item.name === "get_availability"),
+    ).toBe(true);
+    expect(texto.length).toBeGreaterThan(0);
+  });
+
+  it("escreve a oferta com o motivo", () => {
+    const slots = ["09:00", "10:30"].map((startTime) => ({
+      day: "terça (19/01)",
+      startTime,
+    }));
+    const services = [{ name: "Manicure" }];
+    expect(offerFromAvailability({ services, slots })).toBe(
+      "Para manicure, na terça (19/01) tenho às 9h ou 10h30. Qual fica melhor pra você?",
+    );
+    expect(
+      offerFromAvailability({
+        services,
+        slots: [],
+        nextSlots: slots,
+        dayStatus: "CLOSED",
+      }),
+    ).toMatch(/^Nesse dia a gente não atende, mas para manicure, na terça/);
+    expect(
+      offerFromAvailability({
+        services,
+        slots,
+        requestedTime: { available: false, time: "15:00" },
+      }),
+    ).toMatch(/^Às 15h não tenho, mas/);
+    expect(offerFromAvailability({ services, slots: [] })).toBeNull();
+  });
+
+  it("G24 · domingo sem serviço: o aviso manda dizer que não atende", async () => {
+    const bela = studioBela();
+    await bela.diz("vcs abrem domingo?", {
+      passos: [
+        consulta({
+          serviceIds: ["manicure", "pedicure", "gel"],
+          startDate: "2027-01-17",
+          days: 1,
+        }),
+      ],
+      insiste: "Domingo a gente não atende. Qual serviço você quer fazer?",
+    });
+    expect(bela.ultimoCodigo()).toBe("SERVICE_NOT_CHOSEN");
+    expect(JSON.stringify(bela.execucoes().at(-1)?.result)).toContain(
+      "nao atende em domingo",
+    );
+  });
+});
+
+describe("sexta bateria: texto", () => {
+  it("G08 · 'sim, a pedicure também' grava a manicure antes", async () => {
+    const bela = studioBela();
+    await bela.diz(
+      "quero manicure dia 4 de fevereiro às 10h e pedicure dia 5 de fevereiro às 10h",
+      {
+        passos: [prepara("manicure", "2027-02-04", "10:00")],
+        insiste: "Posso marcar manicure na quinta (04/02) às 10h?",
+      },
+    );
+    await bela.diz("sim, a pedicure também", {
+      passos: [
+        prepara("pedicure", "2027-02-05", "10:00"),
+        tool("create_appointment", { action: "confirm" }),
+        prepara("pedicure", "2027-02-05", "10:00"),
+      ],
+      insiste:
+        "Manicure marcada na quinta (04/02) às 10h. Posso marcar pedicure na sexta (05/02) às 10h?",
+    });
+    expect(bela.execucoes().map((item) => item.code)).toContain(
+      "CONFIRM_FIRST",
+    );
+    expect(bela.marcados()).toEqual(["manicure 2027-02-04 10:00"]);
+    await bela.diz("sim", { insiste: "Prontinho!" });
+    expect(bela.marcados()).toEqual([
+      "manicure 2027-02-04 10:00",
+      "pedicure 2027-02-05 10:00",
+    ]);
+  });
+
+  it("B01 · pergunta de preço não fica sem resposta", async () => {
+    const bela = studioBela();
+    const texto = await bela.diz("quanto custa o spa dos pés?", {
+      insiste: "Oi!\n\nTudo bem?",
+    });
+    expect(texto).toMatch(/spa dos pés: o valor certinho a profissional/i);
+  });
+
+  it("dezembro, 'te vejo quarta' e 'a partir de'", () => {
+    expect(dateSaid("pra dezembro, dia 23", "2027-01-12")).toBe("2027-12-23");
+    expect(
+      seeYouOnTheDay(
+        "Marquei quinta (28/01) às 9h. Te vejo quarta-feira!",
+        "2027-01-12",
+      ),
+    ).toBe("Marquei quinta (28/01) às 9h. Te vejo lá!");
+    expect(
+      seeYouOnTheDay(
+        "Marquei quinta (28/01) às 9h. Te vejo quinta!",
+        "2027-01-12",
+      ),
+    ).toContain("Te vejo quinta!");
+    const servicos = [
+      { price: 180, priceText: "a partir de R$ 180" },
+      { price: 35, priceText: "R$ 35" },
+    ];
+    expect(withStartingPrice("Custa R$ 180.", servicos)).toBe(
+      "Custa a partir de R$ 180.",
+    );
+    expect(withStartingPrice("É a partir de R$ 180.", servicos)).toBe(
+      "É a partir de R$ 180.",
+    );
+    expect(withStartingPrice("Custa R$ 35.", servicos)).toBe("Custa R$ 35.");
   });
 });

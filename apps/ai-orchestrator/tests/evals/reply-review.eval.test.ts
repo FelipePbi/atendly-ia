@@ -186,9 +186,7 @@ describe("cancelamento que não aconteceu", () => {
     const lie = decision("Tudo certo, cancelado com sucesso.");
     const reply = await world.send({
       cliente: "sim, cancela por favor",
-      modelo: [
-        { nota: "diz que cancelou sem chamar a tool", decision: lie },
-      ],
+      modelo: [{ nota: "diz que cancelou sem chamar a tool", decision: lie }],
       insiste: { nota: "insiste depois da consulta e do aviso", decision: lie },
     });
     expect(world.sequenciaDeTools()).toEqual(["list_customer_appointments"]);
@@ -376,7 +374,7 @@ describe("efeito dado como feito sem a palavra remarcado", () => {
 
 describe("horário que não veio da agenda", () => {
   // Evita: "tenho às 14h10, 15h ou 16h10" sem nenhuma consulta que deu certo.
-  it("volta ao modelo e, se ele insistir, a IA pergunta o dia", async () => {
+  it("volta ao modelo e, se ele insistir, saem os horários da agenda", async () => {
     const world = createEvalWorld();
     const invented = decision(
       "Amanhã tenho às 14h10, 15h ou 16h10. Qual fica melhor?",
@@ -384,7 +382,10 @@ describe("horário que não veio da agenda", () => {
     const reply = await world.send({
       cliente: "tem design amanhã de tarde?",
       modelo: [{ nota: "inventa horários", decision: invented }],
-      insiste: { nota: "insiste, mesmo com catálogo e agenda", decision: invented },
+      insiste: {
+        nota: "insiste, mesmo com catálogo e agenda",
+        decision: invented,
+      },
     });
     expect(world.sequenciaDeTools()).toEqual([
       "list_services",
@@ -393,7 +394,8 @@ describe("horário que não veio da agenda", () => {
     expect(lastInput(world, world.model.calls.length - 1)).toContain(
       "nao veio da agenda",
     );
-    expect(reply.text).toContain("Qual dia e turno ficam melhor pra você?");
+    expect(reply.text).not.toMatch(/14h10|16h10/);
+    expect(reply.text).toContain("tenho às 13h30");
   });
 });
 

@@ -93,7 +93,10 @@ import {
   businessDetails,
   normalizeBusinessContext,
 } from "../tenant-config/business-context.js";
-import { AssistantToolRegistry } from "../tools/assistant-tools.js";
+import {
+  AssistantToolRegistry,
+  CONFIRMATION_SAME_TURN,
+} from "../tools/assistant-tools.js";
 import {
   answersTooShort,
   askedService,
@@ -143,6 +146,7 @@ import {
   misplacedPrices,
   namedService,
   namesAnotherDay,
+  offerFromAvailability,
   offersTimes,
   offersToCheck,
   periodSaid,
@@ -162,7 +166,9 @@ import {
   timeSaid,
   unknownFact,
   unlistedServices,
+  wantsSoonest,
   weekdaySaid,
+  withStartingPrice,
 } from "./reply-review.js";
 
 export interface IncomingAssistantMessage {
@@ -1002,6 +1008,8 @@ export class AssistantService {
   ): Promise<AssistantGraphAgentStep> {
     if (session.immediateDecision) return { session };
     if (session.iteration >= MAX_TOOL_ITERATIONS) {
+      const grounded = await this.groundedReply(session);
+      if (grounded) return runtimeReply(session, grounded);
       return {
         session,
         response: {
@@ -1054,6 +1062,13 @@ export class AssistantService {
           continuation: null,
         },
       };
+    }
+    // Rascunho pronto neste turno, e o modelo local seguia chamando tools que
+    // nao cabem ate o limite de voltas, que passava a conversa para a
+    // profissional (2026-12-27). O que falta e so perguntar.
+    if (response.toolCalls.length > 0 && stuckAfterDraft(session)) {
+      const question = await this.draftQuestion(session);
+      if (question) return runtimeReply({ ...session, aiRunId }, question);
     }
     // "tenho às 10h ou às 10h30", "sim", e o modelo local insistia em preparar
     // um dos dois ate o limite de voltas (2026-12-27).
@@ -1446,7 +1461,7 @@ export class AssistantService {
       !done.has("agenda") &&
       !session.confirmationNudged &&
       asked &&
-      saysDay(customer) &&
+      (saysDay(customer) || wantsSoonest(customer)) &&
       !consultedAvailability(session) &&
       !/\bn[ãa]o\b/iu.test(text) &&
       !isNotAConfirmation(customer)
@@ -1866,7 +1881,6 @@ export class AssistantService {
     if (
       (session.turns ?? []).length > 0 ||
       response.toolCalls.length === 0 ||
-      response.toolCalls.some((call) => call.args?.action === "confirm") ||
       !askedForConfirmation(session) ||
       !(
         plainYes(customer) ||
@@ -1877,6 +1891,13 @@ export class AssistantService {
       return null;
     }
     const owed = await this.confirmPending(session);
+    if (
+      response.toolCalls.some(
+        (call) => call.args?.action === "confirm" && call.name === owed?.name,
+      )
+    ) {
+      return null;
+    }
     // "cancela" nao e o sim de um agendamento.
     return asksToCancel(customer) && owed?.name !== "cancel_appointment"
       ? null
@@ -1965,7 +1986,9 @@ export class AssistantService {
       services.map((service) => service.name),
     );
     const serviceId = services.find((service) => service.name === name)?.id;
-    const startDate = dateSaid(customer, this.localToday(session));
+    const startDate =
+      dateSaid(customer, this.localToday(session)) ??
+      (wantsSoonest(customer) ? this.localToday(session) : null);
     if (!serviceId || !startDate) return null;
     const preferredTime = timeSaid(customer);
     const period = periodSaid(customer);
@@ -1980,6 +2003,65 @@ export class AssistantService {
         ...(period ? { period } : {}),
       },
     };
+  }
+
+  /**
+   * O que da para dizer com o que as tools ja devolveram neste turno: a
+   * pergunta do rascunho pronto, ou os horarios consultados. Usado quando o
+   * modelo nao conseguiu escrever a resposta.
+   */
+  private async groundedReply(
+    session: AssistantGraphSession,
+  ): Promise<string | null> {
+    return (await this.draftQuestion(session)) ?? offerInTurns(session);
+  }
+
+  /** "Posso marcar manicure na quinta (28/01) às 17h?", do rascunho do turno. */
+  private async draftQuestion(
+    session: AssistantGraphSession,
+  ): Promise<string | null> {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: session.conversationId },
+    });
+    const pending = normalizeStoredState(conversation?.state).pendingAction;
+    if (!isRecord(pending) || pending.preparedInTurnId !== session.turnId) {
+      return null;
+    }
+    if (pending.type === "cancel") {
+      const [appointment] = turnData(session, "cancel_appointment")
+        .map((data) => data.appointment)
+        .filter(isRecord)
+        .slice(-1);
+      return typeof appointment?.day === "string" &&
+        typeof appointment.startTime === "string"
+        ? `Posso cancelar seu horário de ${appointment.day} às ${shortTime(appointment.startTime)}?`
+        : null;
+    }
+    if (
+      typeof pending.date !== "string" ||
+      typeof pending.startTime !== "string" ||
+      !draftIsHeld(pending, new Date())
+    ) {
+      return null;
+    }
+    const day = dayLabel(pending.date);
+    const when = `${day} às ${shortTime(pending.startTime)}?`;
+    if (pending.type === "reschedule") {
+      return `Posso passar seu horário para ${when}`;
+    }
+    if (pending.type !== "schedule" || !Array.isArray(pending.services)) {
+      return null;
+    }
+    const names = pending.services
+      .flatMap((service: unknown) =>
+        isRecord(service) && typeof service.name === "string"
+          ? [service.name.toLocaleLowerCase("pt-BR")]
+          : [],
+      )
+      .join(" e ");
+    return names
+      ? `Posso marcar ${names} ${/^(sábado|domingo)/u.test(day) ? "no" : "na"} ${when}`
+      : null;
   }
 
   /** Ha rascunho de um turno anterior, e nenhuma tentativa de gravar agora. */
@@ -2373,6 +2455,14 @@ export class AssistantService {
       await this.recentAssistantTexts(session.conversationId),
       latestCustomerText(session),
     );
+    // "Qual dia fica melhor?" para quem ja disse o dia, com a agenda ja lida:
+    // responde com ela (2026-12-27).
+    const grounded =
+      !session.immediateDecision &&
+      (reviewed === PRODUCT_OWN_FIXED_TEXTS.askServiceAndDay ||
+        reviewed === PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod)
+        ? await this.groundedReply(session)
+        : null;
     const listed = (session.reviewNudges ?? []).includes("unlisted")
       ? await this.catalog(session)
       : [];
@@ -2387,7 +2477,7 @@ export class AssistantService {
           ]
             .filter(Boolean)
             .join("\n\n")
-        : reviewed,
+        : (grounded ?? reviewed),
     );
     // A saida existe antes de qualquer chamada ao transporte, com
     // `correlationId` estavel: e ele que viaja como id da mensagem no envio e
@@ -2597,6 +2687,27 @@ export class AssistantService {
             : `${service.name}: ${service.priceText}`,
         )
         .join("\n")}`;
+    }
+    result = withStartingPrice(result, services);
+    // "quanto custa o spa?", e a resposta nem fala do valor.
+    const priced = services.find(
+      (service) =>
+        service.name ===
+        namedService(
+          latestCustomerText(session),
+          services.map((item) => item.name),
+        ),
+    );
+    if (
+      priced &&
+      asksPrice(latestCustomerText(session)) &&
+      !/R\$|\b(valor|profissional|consulta)\b/iu.test(result)
+    ) {
+      result = `${result}\n\n${
+        priced.price === null || !priced.priceText
+          ? `${priced.name}: o valor certinho a profissional confirma com você.`
+          : `${priced.name}: ${priced.priceText}.`
+      }`;
     }
     // Pediu manicure e recebeu "qual delas voce quer?" mesmo avisado.
     if (
@@ -4473,6 +4584,59 @@ function lastAssistantText(session: AssistantGraphSession): string {
       .reverse()
       .find((message) => message.role === "assistant")?.content ?? ""
   );
+}
+
+/** Dados que uma tool devolveu com sucesso neste turno, na ordem. */
+function turnData(
+  session: AssistantGraphSession,
+  toolName: string,
+): Array<Record<string, unknown>> {
+  return (session.turns ?? [])
+    .flatMap((turn) => turn.toolResults)
+    .filter((result) => result.toolName === toolName)
+    .flatMap((result) => {
+      const parsed = parseJsonLike(result.content);
+      return isRecord(parsed) && isRecord(parsed.data) ? [parsed.data] : [];
+    });
+}
+
+/** Os horarios da ultima consulta deste turno, em uma frase. */
+function offerInTurns(session: AssistantGraphSession): string | null {
+  const [last] = turnData(session, "get_availability").slice(-1);
+  return last ? offerFromAvailability(last) : null;
+}
+
+/** Preparou, e as chamadas seguintes so falharam. */
+function stuckAfterDraft(session: AssistantGraphSession): boolean {
+  const results = (session.turns ?? []).flatMap((turn) => turn.toolResults);
+  const prepared = results.findIndex((result) =>
+    /"requiresConfirmation":\s*true/u.test(result.content),
+  );
+  if (prepared < 0) return false;
+  const failed = results
+    .slice(prepared + 1)
+    .filter((result) => /"ok":\s*false/u.test(result.content));
+  return (
+    failed.length >= 2 ||
+    failed.some((result) => result.content.includes(CONFIRMATION_SAME_TURN))
+  );
+}
+
+/** Resposta escrita pelo runtime, sem nova chamada ao modelo. */
+function runtimeReply(
+  session: AssistantGraphSession,
+  text: string,
+): AssistantGraphAgentStep {
+  const messages = [text];
+  return {
+    session,
+    response: {
+      id: `runtime-reply:${session.aiRunId ?? session.conversationId}`,
+      text: JSON.stringify({ action: "send_message", messages }),
+      toolCalls: [],
+      continuation: null,
+    },
+  };
 }
 
 /** O que a cliente escreveu no contexto deste turno, sem avisos internos. */

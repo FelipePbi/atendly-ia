@@ -362,7 +362,10 @@ export function dateSaid(reply: string, today: string): string | null {
       .slice(0, 10);
   const day = dayOfMonthSaid(reply);
   if (day !== null) {
-    const month = MONTHS.findIndex((name) => text.includes(` de ${name}`));
+    // "dezembro, dia 23" virava 23 de janeiro (2026-12-27).
+    const month = MONTHS.findIndex((name) =>
+      new RegExp(`\\b${name}\\b`, "u").test(text),
+    );
     for (let ahead = 0; ahead < 366; ahead += 1) {
       const date = plus(ahead);
       if (
@@ -779,7 +782,85 @@ export function seeYouOnTheDay(reply: string, today: string): string {
   ) {
     return reply;
   }
-  return reply.replace(/\b(te vejo) (mais tarde|hoje)\b/giu, "$1 lá");
+  const later = reply.replace(/\b(te vejo) (mais tarde|hoje)\b/giu, "$1 lá");
+  // "quinta (28/01) às 9h. Te vejo quarta-feira" (2026-12-27).
+  const [only, ...others] = [...new Set(dates.map((match) => match[0]))];
+  if (!only || others.length > 0) return later;
+  const [saidDay, saidMonth] = only.split("/");
+  const year =
+    Number(today.slice(0, 4)) +
+    (`${saidMonth}-${saidDay}` < today.slice(5) ? 1 : 0);
+  const weekday = new Date(
+    `${year}-${saidMonth}-${saidDay}T00:00:00Z`,
+  ).getUTCDay();
+  return later.replace(
+    /\b(te vejo)( n[ao])? (segunda|ter[cç]a|quarta|quinta|sexta|s[áa]bado|domingo)(-feira)?/giu,
+    (whole, see: string, _on, name: string) =>
+      WEEKDAY_NAMES[weekday] === fold(name) ? whole : `${see} lá`,
+  );
+}
+
+/** "sai por R$ 180" para um valor que é "a partir de R$ 180". */
+export function withStartingPrice(
+  reply: string,
+  services: ReadonlyArray<{ price: number | null; priceText: string }>,
+): string {
+  return services
+    .filter((service) => /^a partir de /u.test(service.priceText))
+    .filter(
+      (service) =>
+        services.filter((other) => other.price === service.price).length === 1,
+    )
+    .reduce((text, service) => {
+      const amount = service.priceText.replace(/^a partir de /u, "");
+      const literal = amount.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      return text.replace(
+        new RegExp(`(?<!partir de )${literal}(?![\\d,.]\\d)`, "giu"),
+        service.priceText,
+      );
+    }, reply);
+}
+
+/** Oferta escrita a partir da consulta, quando o modelo não soube escrever. */
+export function offerFromAvailability(data: {
+  dayStatus?: string;
+  nextSlots?: ReadonlyArray<{ day: string; startTime: string }>;
+  otherPeriods?: ReadonlyArray<{ day: string; startTime: string }>;
+  requestedTime?: { available: boolean; time: string };
+  services?: ReadonlyArray<{ name: string }>;
+  slots?: ReadonlyArray<{ day: string; startTime: string }>;
+}): string | null {
+  const inTheDay = data.slots?.length ? data.slots : data.otherPeriods;
+  const slots = inTheDay?.length ? inTheDay : (data.nextSlots ?? []);
+  const day = slots[0]?.day;
+  if (!day) return null;
+  const hours = [
+    ...new Set(
+      slots
+        .filter((slot) => slot.day === day)
+        .map((slot) => shortTime(slot.startTime)),
+    ),
+  ].slice(0, 3);
+  const last = hours.pop();
+  const times = hours.length > 0 ? `${hours.join(", ")} ou ${last}` : last;
+  const on = /^(sábado|domingo)/u.test(day) ? "no" : "na";
+  const services = (data.services ?? [])
+    .map((service) => service.name.toLocaleLowerCase("pt-BR"))
+    .join(" e ");
+  const before = !inTheDay?.length
+    ? data.dayStatus === "CLOSED"
+      ? "Nesse dia a gente não atende, mas "
+      : "Nesse dia não tenho horário, mas "
+    : data.requestedTime && !data.requestedTime.available
+      ? `Às ${shortTime(data.requestedTime.time)} não tenho, mas `
+      : "";
+  const offer = `${services ? `para ${services}, ` : ""}${on} ${day} tenho às ${times}. ${
+    hours.length > 0 ? "Qual fica melhor pra você?" : "Fica bom pra você?"
+  }`;
+  return (
+    before +
+    (before ? offer : offer[0].toLocaleUpperCase("pt-BR") + offer.slice(1))
+  );
 }
 
 export function mentionsInternals(reply: string): boolean {

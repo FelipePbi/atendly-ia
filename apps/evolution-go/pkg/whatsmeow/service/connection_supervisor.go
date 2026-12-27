@@ -24,7 +24,8 @@ const (
 
 var reconnectDelays = []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 
-var errNotPaired = errors.New("no active session found")
+// ErrNotPaired means the instance has no linked device: only a QR code helps.
+var ErrNotPaired = errors.New("no active session found")
 
 // connectionWatch decides when a dropped connection is due for another attempt.
 type connectionWatch struct {
@@ -72,10 +73,7 @@ func (w whatsmeowService) superviseConnections(clientName string) {
 			}
 			client := w.clientPointer[instance.Id]
 			healthy := client != nil && client.IsConnected() && client.IsLoggedIn()
-			if !watch.due(healthy, now) || w.isBanned(instance.Id, now) {
-				continue
-			}
-			if paired, err := w.isPaired(instance.Id); err != nil || !paired {
+			if !w.reconnectIsDue(instance.Id, watch, healthy, now) {
 				continue
 			}
 			w.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Paired number is down, reconnect attempt %d", instance.Id, watch.attempts)
@@ -91,6 +89,23 @@ func (w whatsmeowService) superviseConnections(clientName string) {
 			}
 		}
 	}
+}
+
+// reconnectIsDue ignores a number that is not linked and forgets how long it has
+// been down: right after a QR code is scanned the client reconnects by itself,
+// and a stale watch would restart it in the middle of the pairing.
+func (w whatsmeowService) reconnectIsDue(instanceId string, watch *connectionWatch, healthy bool, now time.Time) bool {
+	if !healthy {
+		paired, err := w.isPaired(instanceId)
+		if err != nil {
+			return false
+		}
+		if !paired {
+			*watch = connectionWatch{}
+			return false
+		}
+	}
+	return watch.due(healthy, now) && !w.isBanned(instanceId, now)
 }
 
 func (w whatsmeowService) isBanned(instanceId string, now time.Time) bool {
@@ -128,7 +143,7 @@ func (w whatsmeowService) ResumeInstance(instanceId string) error {
 		return err
 	}
 	if !paired {
-		return errNotPaired
+		return ErrNotPaired
 	}
 	return w.StartInstance(instanceId)
 }

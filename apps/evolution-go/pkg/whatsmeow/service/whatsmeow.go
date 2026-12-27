@@ -169,7 +169,7 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 	if paired, err := w.isPaired(instanceId); err != nil {
 		return err
 	} else if !paired {
-		return errNotPaired
+		return ErrNotPaired
 	}
 
 	w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Starting reconnection process - simulating restart", instanceId)

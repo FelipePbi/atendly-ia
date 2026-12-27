@@ -2,6 +2,7 @@ package instance_service
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/EvolutionAPI/evolution-go/pkg/config"
@@ -43,6 +44,30 @@ func TestStatusStructSerializesConnectedPhoneJID(t *testing.T) {
 	}
 	if decoded.Name != status.Name {
 		t.Fatalf("name = %q, want %q", decoded.Name, status.Name)
+	}
+}
+
+// 2026-12-27: the status of an unlinked number answered with an error, and the
+// owner could not open the screen that shows the QR code.
+func TestStatusOfAnUnlinkedNumberIsDisconnectedNotAnError(t *testing.T) {
+	const instanceId = "33333333-3333-4333-8333-333333333333"
+	testConfig := &config.Config{LogDirectory: t.TempDir(), LogMaxSize: 1, LogMaxBackups: 1, LogMaxAge: 1}
+	loggerWrapper := logger_wrapper.NewLoggerManager(testConfig)
+	t.Cleanup(func() { _ = loggerWrapper.GetLogger(instanceId).Close() })
+	svc := instances{
+		clientPointer:    map[string]*whatsmeow.Client{},
+		whatsmeowService: &fakeWhatsmeowService{resumeErr: whatsmeow_service.ErrNotPaired},
+		loggerWrapper:    loggerWrapper,
+	}
+
+	status, err := svc.Status(&instance_model.Instance{Id: instanceId})
+	if err != nil || status == nil || status.Connected || status.LoggedIn {
+		t.Fatalf("Status() = %+v, %v; want a disconnected status", status, err)
+	}
+
+	svc.whatsmeowService = &fakeWhatsmeowService{resumeErr: errors.New("database is down")}
+	if _, err := svc.Status(&instance_model.Instance{Id: instanceId}); err == nil {
+		t.Fatal("a real failure must stay an error")
 	}
 }
 
@@ -185,6 +210,7 @@ func (f *fakeInstanceRepository) UpdateAdvancedSettings(instanceId string, setti
 }
 
 type fakeWhatsmeowService struct {
+	resumeErr          error
 	updatedSettingsFor string
 }
 
@@ -197,7 +223,7 @@ func (f *fakeWhatsmeowService) StartInstance(instanceId string) error {
 }
 
 func (f *fakeWhatsmeowService) ResumeInstance(instanceId string) error {
-	return nil
+	return f.resumeErr
 }
 
 func (f *fakeWhatsmeowService) ReconnectClient(instanceId string) error {

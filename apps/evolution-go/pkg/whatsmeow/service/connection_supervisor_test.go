@@ -106,14 +106,37 @@ func TestOnlyAPairedNumberIsResumed(t *testing.T) {
 // A status poll of an unlinked number used to start a pairing in the background.
 func TestUnlinkedNumberProducesNoQRCodeByItself(t *testing.T) {
 	svc, _ := newPairedService(t, "5511999999999:13@s.whatsapp.net")
-	if err := svc.ResumeInstance(startTestInstanceId); !errors.Is(err, errNotPaired) {
-		t.Fatalf("ResumeInstance() = %v, want errNotPaired", err)
+	if err := svc.ResumeInstance(startTestInstanceId); !errors.Is(err, ErrNotPaired) {
+		t.Fatalf("ResumeInstance() = %v, want ErrNotPaired", err)
 	}
-	if err := svc.ReconnectClient(startTestInstanceId); !errors.Is(err, errNotPaired) {
-		t.Fatalf("ReconnectClient() = %v, want errNotPaired", err)
+	if err := svc.ReconnectClient(startTestInstanceId); !errors.Is(err, ErrNotPaired) {
+		t.Fatalf("ReconnectClient() = %v, want ErrNotPaired", err)
 	}
 	if svc.clientPointer[startTestInstanceId] != nil {
 		t.Fatal("a client was started for an unlinked number")
+	}
+}
+
+func TestSupervisorDoesNotInterruptAPairing(t *testing.T) {
+	const jid = "5511999999999:13@s.whatsapp.net"
+	svc, _ := newPairedService(t, jid)
+	watch := &connectionWatch{}
+	now := time.Now()
+	for range 40 {
+		now = now.Add(superviseInterval)
+		if svc.reconnectIsDue(startTestInstanceId, watch, false, now) {
+			t.Fatal("an unlinked number must not be reconnected")
+		}
+	}
+	if _, err := svc.authDB.Exec("INSERT INTO whatsmeow_device (jid) VALUES ($1)", jid); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(superviseInterval)
+	if svc.reconnectIsDue(startTestInstanceId, watch, false, now) {
+		t.Fatal("a number that was just linked must get the grace period")
+	}
+	if !svc.reconnectIsDue(startTestInstanceId, watch, false, now.Add(disconnectGrace)) {
+		t.Fatal("a linked number that stays down must be reconnected")
 	}
 }
 

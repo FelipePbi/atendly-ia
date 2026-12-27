@@ -122,6 +122,9 @@ func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client,
 	if client == nil {
 		logger.LogInfo("[%s] No client found, attempting to start new instance", instanceId)
 		err := i.whatsmeowService.ResumeInstance(instanceId)
+		if errors.Is(err, whatsmeow_service.ErrNotPaired) {
+			return nil, err
+		}
 		if err != nil {
 			logger.LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")
@@ -372,6 +375,11 @@ func (i instances) Logout(instance *instance_model.Instance) (*instance_model.In
 
 func (i instances) Status(instance *instance_model.Instance) (*StatusStruct, error) {
 	client, err := i.ensureClientConnected(instance.Id)
+	// An unlinked number is a state, not a failure: answering with an error kept
+	// the owner from reaching the screen that shows the QR code (2026-12-27).
+	if errors.Is(err, whatsmeow_service.ErrNotPaired) {
+		return &StatusStruct{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

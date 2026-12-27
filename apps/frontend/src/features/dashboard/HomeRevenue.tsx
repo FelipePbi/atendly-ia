@@ -12,6 +12,8 @@ import {
 
 import type { RevenueReport } from "@/data";
 import { aiValueView } from "@/features/revenue/aiValue";
+import { AnimatedNumber } from "@/shared/motion/AnimatedNumber";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { recall, remember } from "@/shared/runtime/sessionMemory";
 
@@ -22,6 +24,7 @@ import {
   type HomeChange,
   homeChange,
   homeMoney,
+  homeMoneyFormat,
   lastExpectedWeekday,
   monthTitle,
   percent,
@@ -91,9 +94,8 @@ export function reveal(delay: number): CSSProperties {
 }
 
 /**
- * Número grande que sobe até o valor na entrada (easing cúbico, 0,9 s após
- * 0,25 s). Sem entrada — leitura lembrada — ou com movimento reduzido, já
- * nasce no valor.
+ * Número grande que sobe até o valor na entrada e rola de um valor para o
+ * outro depois. Sem entrada — leitura lembrada — já nasce no valor.
  */
 export function CountUp({
   animate,
@@ -104,45 +106,14 @@ export function CountUp({
   className?: string;
   to: number;
 }) {
-  // Nulo: o número parado no valor final.
-  const [shown, setShown] = useState<number | null>(() =>
-    animate && !prefersReducedMotion() ? 0 : null,
-  );
-
-  useEffect(() => {
-    if (!animate || prefersReducedMotion()) return;
-    if (typeof requestAnimationFrame !== "function") return;
-    const duration = 900;
-    const delay = 250;
-    let raf = 0;
-    let start: number | undefined;
-    const step = (time: number) => {
-      if (start === undefined) start = time;
-      const progress = Math.min(1, (time - start - delay) / duration);
-      if (progress >= 1) {
-        setShown(null);
-        return;
-      }
-      if (progress >= 0) setShown(Math.round(to * (1 - (1 - progress) ** 3)));
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [animate, to]);
-
   return (
-    <span className={className}>
-      <span aria-hidden="true">{homeMoney(shown ?? to)}</span>
-      <span className="sr-only">{homeMoney(to)}</span>
-    </span>
-  );
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    <AnimatedNumber
+      className={className}
+      countUp={animate}
+      format={homeMoneyFormat(to)}
+      text={homeMoney(to)}
+      value={to}
+    />
   );
 }
 
@@ -451,7 +422,7 @@ export function PanelPhone({
     >
       <div className="hm-panel-head">
         <h2 id={titleId}>Faturamento</h2>
-        <div aria-label="Ver por" className="hm-seg" role="group">
+        <GlideGroup aria-label="Ver por" className="hm-seg" role="group">
           {(
             [
               ["day", "Hoje"],
@@ -470,7 +441,7 @@ export function PanelPhone({
               {label}
             </button>
           ))}
-        </div>
+        </GlideGroup>
       </div>
 
       {report && shown === "day" && (

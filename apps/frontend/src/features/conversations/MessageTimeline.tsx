@@ -11,6 +11,7 @@ import {
 
 import type { ConversationEvent, Message } from "@/data";
 import { Icon, type IconName } from "@/shared/icons/Icon";
+import { LoadMoreButton } from "@/shared/ui/Loading";
 
 import {
   DEFAULT_BUSINESS_TIMEZONE,
@@ -244,14 +245,9 @@ export function MessageTimeline({
     >
       {older && (
         <div className="message-older">
-          <button
-            className="btn btn-secondary"
-            disabled={older.busy}
-            onClick={older.onLoad}
-            type="button"
-          >
-            {older.busy ? "Carregando…" : "Ver anteriores"}
-          </button>
+          <LoadMoreButton loading={older.busy} onClick={older.onLoad}>
+            Ver anteriores
+          </LoadMoreButton>
           {older.error && <p role="alert">{older.error}</p>}
         </div>
       )}

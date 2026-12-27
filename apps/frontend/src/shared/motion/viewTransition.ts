@@ -43,11 +43,15 @@ export type ViewTransitionOptions = {
    * que o CSS anima apenas com opacidade no bloco de movimento reduzido.
    */
   fadeOnReducedMotion?: boolean;
+  /** Desiste da animação: a página volta a responder e a troca segue sem ela. */
+  signal?: AbortSignal;
   types?: ViewTransitionType[];
 };
 
 type StartViewTransition = (update: () => void | Promise<void>) => {
   finished: Promise<void>;
+  ready?: Promise<void>;
+  skipTransition?: () => void;
 };
 
 function startViewTransitionOf(target: Document): StartViewTransition | null {
@@ -99,6 +103,13 @@ export function runViewTransition(
       updating = false;
     }
   });
+  // Pular rejeita `ready`; sem isto, vira erro solto no console.
+  transition.ready?.catch(() => undefined);
+  options.signal?.addEventListener(
+    "abort",
+    () => transition.skipTransition?.(),
+    { once: true },
+  );
   return transition.finished
     .catch(() => {
       /* Transição pulada (outra começou, nome repetido): o estado já mudou. */

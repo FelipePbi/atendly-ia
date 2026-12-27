@@ -365,7 +365,9 @@
 .conversation-group.is-waiting .conversation-group-label {
   color: var(--at-color-warning-ink);
 }
-.conversation-group.is-continued > .conversation-row:first-of-type {
+.conversation-group.is-continued
+  > .conversation-group-rows
+  > .conversation-row:first-of-type {
   border-top: 1px solid var(--at-color-border);
 }
 .conversation-row.is-inbox {

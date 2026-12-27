@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BffHttpError, type RevenueCustomerList } from "@/data";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { BrandLoader } from "@/shared/ui/Brand";
@@ -104,7 +105,7 @@ export function RevenueCustomersScreen() {
       )}
       {list && (
         <section className="card revenue-card">
-          <div
+          <GlideGroup
             aria-label="Ordenar por"
             className="revenue-period-tabs revenue-customers-order"
             role="group"
@@ -128,7 +129,7 @@ export function RevenueCustomersScreen() {
                 {label}
               </button>
             ))}
-          </div>
+          </GlideGroup>
           {customers.length === 0 ? (
             <p className="revenue-empty-line">
               Nenhum cliente com atendimento concluído neste período.

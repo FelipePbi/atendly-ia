@@ -7,6 +7,7 @@ import { BffHttpError, type SettingsState } from "@/data";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useSystemStatus } from "@/shared/runtime/systemStatus";
+import { Loading } from "@/shared/ui/Loading";
 
 const ACCOUNT_HREF = "/configuracoes/conta";
 const DELETION_DAYS = 7;
@@ -184,9 +185,7 @@ export function AccountDeletionScreen({
         <div className="deletion-screen">
           <div className="deletion-body">
             {!redirecting && !accountDeletion && phase === "loading" ? (
-              <p aria-hidden="true" className="deletion-state">
-                Carregando o estado da exclusão...
-              </p>
+              <Loading label="Carregando o estado da exclusão" />
             ) : !redirecting ? (
               <p className="deletion-state" role="alert">
                 Não foi possível carregar o estado da exclusão agora. Atualize a

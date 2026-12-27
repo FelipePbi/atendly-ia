@@ -7,6 +7,8 @@ import { subscribeToasts, type ToastItem } from "./toastBus";
 
 /** Quanto o aviso fica na tela. */
 export const TOAST_DURATION_MS = 3500;
+/** A saída, dentro desse tempo (`--at-duration-fast`). */
+const TOAST_LEAVE_MS = 160;
 /** Mais que isso empilhado é ruído: o mais antigo sai. */
 const MAX_TOASTS = 3;
 
@@ -17,12 +19,21 @@ const MAX_TOASTS = 3;
  * focável: some sozinho.
  */
 export function ToastHost() {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [toasts, setToasts] = useState<(ToastItem & { leaving?: boolean })[]>(
+    [],
+  );
 
   useEffect(
     () =>
       subscribeToasts((toast) => {
         setToasts((current) => [...current, toast].slice(-MAX_TOASTS));
+        window.setTimeout(() => {
+          setToasts((current) =>
+            current.map((item) =>
+              item.id === toast.id ? { ...item, leaving: true } : item,
+            ),
+          );
+        }, TOAST_DURATION_MS - TOAST_LEAVE_MS);
         window.setTimeout(() => {
           setToasts((current) =>
             current.filter((item) => item.id !== toast.id),
@@ -36,7 +47,12 @@ export function ToastHost() {
   return (
     <div aria-hidden="true" className="toast-stack">
       {toasts.map((toast) => (
-        <Toast key={toast.id} message={toast.message} tone={toast.tone} />
+        <Toast
+          key={toast.id}
+          leaving={toast.leaving}
+          message={toast.message}
+          tone={toast.tone}
+        />
       ))}
     </div>
   );

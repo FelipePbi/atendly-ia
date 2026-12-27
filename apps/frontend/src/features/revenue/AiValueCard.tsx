@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 
 import type { RevenueReport } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
+import { AnimatedNumber } from "@/shared/motion/AnimatedNumber";
 
 import { aiValueView } from "./aiValue";
 
@@ -69,7 +70,11 @@ export function AiValueCard({
         {share !== null && (
           <p className="revenue-ai-share">
             <span className="revenue-ai-share-value">
-              {Math.round(share * 100)}%
+              <AnimatedNumber
+                suffix="%"
+                text={`${Math.round(share * 100)}%`}
+                value={Math.round(share * 100)}
+              />
             </span>
             <span className="revenue-ai-share-label">do faturado</span>
           </p>

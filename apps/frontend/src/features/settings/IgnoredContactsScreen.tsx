@@ -12,9 +12,11 @@ import type {
 import { BffHttpError } from "@/data";
 import { schedulingRefusalCode } from "@/data/http/schedulingRefusal";
 import { Icon } from "@/shared/icons/Icon";
+import { MotionList } from "@/shared/motion/MotionList";
 import { formatBrazilianPhone, isDialablePhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { searchText } from "@/shared/searchText";
+import { Loading, LoadMoreButton } from "@/shared/ui/Loading";
 
 import { dayMonthLabel } from "./dayMonth";
 import { SettingsPage } from "./shared/SettingsPage";
@@ -501,7 +503,7 @@ export function IgnoredContactsScreen({
               className="wa-ignored-area"
             >
               {status === "loading" && (
-                <p className="wa-ignored-state">Carregando contatos…</p>
+                <Loading label="Carregando contatos" />
               )}
               {status === "error" && (
                 <div className="wa-ignored-state">
@@ -520,7 +522,7 @@ export function IgnoredContactsScreen({
               )}
               {status === "ready" && items.length > 0 && (
                 <>
-                  <ul className="wa-ignored-card wa-ignored-rows">
+                  <MotionList className="wa-ignored-card wa-ignored-rows">
                     {items.map((contact) => {
                       const displayName = contact.displayName?.trim() || null;
                       const name =
@@ -566,16 +568,15 @@ export function IgnoredContactsScreen({
                         </li>
                       );
                     })}
-                  </ul>
+                  </MotionList>
                   {total > items.length && (
-                    <button
+                    <LoadMoreButton
                       className="wa-ignored-link"
-                      disabled={loadingMore}
-                      type="button"
+                      loading={loadingMore}
                       onClick={() => void loadMore()}
                     >
-                      {loadingMore ? "Carregando..." : "Carregar mais"}
-                    </button>
+                      Carregar mais
+                    </LoadMoreButton>
                   )}
                   {moreError && (
                     <p className="wa-ignored-hint is-error" role="alert">

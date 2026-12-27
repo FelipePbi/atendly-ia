@@ -22,13 +22,12 @@ import {
   whatsappDownCopy,
 } from "@/features/notifications/notificationViews";
 import { Icon } from "@/shared/icons/Icon";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
+import { useLeaveGhost } from "@/shared/motion/leaveGhost";
 import {
-  anchorOf,
-  isPlainLeftClick,
-  pushWithViewTransition,
-  useSettleNavigation,
-} from "@/shared/motion/PageTransition";
-import { supportsViewTransition } from "@/shared/motion/viewTransition";
+  useScreenArrival,
+  useScreenTransitions,
+} from "@/shared/motion/screenTransitions";
 import {
   ConversationAlertsProvider,
   useConversationAlerts,
@@ -110,6 +109,7 @@ function AppShellChrome({
   action,
   active,
   children,
+  loading = false,
   mainClassName,
   module,
   pushed = false,
@@ -123,7 +123,7 @@ function AppShellChrome({
   const showBottomNav = showBottomNavConfig && !hideTabBar;
   const router = useRouter();
   const pathname = usePathname();
-  useSectionTransitions(pathname, router);
+  useScreenTransitions(pathname, router);
   const { session, setUnauthenticated } = useProductRuntime();
   const status = useSystemStatus();
   const notificationsDrawer = useNotificationsDrawer();
@@ -137,6 +137,8 @@ function AppShellChrome({
   const isCurrent = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountPanelRef = useRef<HTMLDivElement>(null);
+  useLeaveGhost(accountPanelRef, accountOpen);
   // O menu da conta fecha ao clicar fora dele (pedido de 2026-10-16), como
   // fecha pelo próprio botão e pelo Esc.
   useEffect(() => {
@@ -149,6 +151,7 @@ function AppShellChrome({
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [accountOpen]);
   const mainRef = useRef<HTMLElement>(null);
+  useScreenArrival({ loading, mainRef, pathname });
   const frameRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
 
@@ -266,7 +269,11 @@ function AppShellChrome({
           <div className="sidebar-brand">
             <Brand signature="check" />
           </div>
-          <nav className="nav" aria-label="Navegação principal">
+          <GlideGroup
+            aria-label="Navegação principal"
+            as="nav"
+            className="nav"
+          >
             {SIDEBAR_DESTINATIONS.map((item) => (
               <Link
                 className={clsx(
@@ -283,7 +290,11 @@ function AppShellChrome({
                 <span>{item.label}</span>
                 {item.section === "conversas" && conversationsBadge && (
                   <>
-                    <span aria-hidden="true" className="badge-count">
+                    <span
+                      aria-hidden="true"
+                      className="badge-count"
+                      key={conversationsBadge}
+                    >
                       {conversationsBadge}
                     </span>
                     <span className="sr-only">
@@ -349,7 +360,7 @@ function AppShellChrome({
                 </>
               )}
             </Link>
-          </nav>
+          </GlideGroup>
           <div className="sidebar-bottom">
             <IaCard
               aiView={status.aiView}
@@ -386,7 +397,7 @@ function AppShellChrome({
                 </span>
               </button>
               {accountOpen && (
-                <div className="menu" id="account-menu">
+                <div className="menu" id="account-menu" ref={accountPanelRef}>
                   <Link
                     className="menu-item"
                     href="/configuracoes/conta"
@@ -526,7 +537,11 @@ function AppShellChrome({
                 )}
                 {item.section === "conversas" && conversationsBadge && (
                   <>
-                    <span aria-hidden="true" className="bottom-nav-badge">
+                    <span
+                      aria-hidden="true"
+                      className="bottom-nav-badge"
+                      key={conversationsBadge}
+                    >
                       {conversationsBadge}
                     </span>
                     <span className="sr-only">
@@ -564,54 +579,6 @@ function AppShellChrome({
       </Dialog>
     </>
   );
-}
-
-/** A seção de uma rota: o primeiro trecho (`/clientes/detalhes` → `clientes`). */
-function sectionOf(path: string): string {
-  return path.split("/").filter(Boolean)[0] ?? "";
-}
-
-/**
- * Trocar de tela pelo menu principal (barra lateral, barra inferior e folha
- * "Mais") anima a área de conteúdo (pedido de 2026-10-16): a tela que sai
- * sobe um pouco e some, a nova entra subindo com fade; a casca fica parada.
- * Só entre seções diferentes — dentro de uma seção, quem anima é a própria
- * tela (troca de cliente, de conversa, de agendamento). Com movimento
- * reduzido, só o fade (D-173).
- */
-function useSectionTransitions(
-  pathname: string,
-  router: ReturnType<typeof useRouter>,
-): void {
-  useSettleNavigation(pathname);
-  useEffect(() => {
-    function handleClick(event: MouseEvent) {
-      if (!isPlainLeftClick(event)) return;
-      const anchor = anchorOf(event.target);
-      if (
-        !anchor?.closest('nav[aria-label="Navegação principal"], .more-sheet')
-      )
-        return;
-      if (anchor.target && anchor.target !== "_self") return;
-      const url = new URL(anchor.href, window.location.href);
-      if (url.origin !== window.location.origin) return;
-      const current = window.location.pathname;
-      if (sectionOf(url.pathname) === sectionOf(current)) return;
-      if (!supportsViewTransition()) return;
-      event.preventDefault();
-      void pushWithViewTransition(
-        router,
-        `${url.pathname}${url.search}${url.hash}`,
-        {
-          fadeOnReducedMotion: true,
-          types: ["section"],
-        },
-      );
-    }
-    // Na captura, antes do `onClick` do `<Link>`: ele respeita `defaultPrevented`.
-    document.addEventListener("click", handleClick, true);
-    return () => document.removeEventListener("click", handleClick, true);
-  }, [router]);
 }
 
 /** Os atalhos em destaque no topo da folha "Mais" do celular. */

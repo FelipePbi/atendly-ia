@@ -25,6 +25,7 @@ import { ListDetailLayout } from "@/shared/layout/ListDetail";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { runViewTransition } from "@/shared/motion/viewTransition";
 import { formatBrazilianPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -509,7 +510,7 @@ export function CustomerProfile({
             />
           )}
 
-          <div
+          <GlideGroup
             aria-label="Seções do perfil"
             className="directory-tabs tab-list"
             role="tablist"
@@ -545,7 +546,7 @@ export function CustomerProfile({
                 {item.label}
               </button>
             ))}
-          </div>
+          </GlideGroup>
 
           {tab === "resumo" && (
             <div

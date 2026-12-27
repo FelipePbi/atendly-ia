@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { Icon } from "@/shared/icons/Icon";
+import { useLeaveGhost } from "@/shared/motion/leaveGhost";
 
 import { cycleFocus, FOCUSABLE_SELECTOR } from "./focusCycle";
 
@@ -30,7 +31,9 @@ export function Dialog({
 }: DialogProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
+  useLeaveGhost(overlayRef, open, ".modal");
 
   // O último `onClose`, fora das dependências do efeito que põe o foco: quem
   // passa uma função nova a cada renderização fazia o foco pular do campo para
@@ -70,6 +73,7 @@ export function Dialog({
   return createPortal(
     <div
       className="overlay"
+      ref={overlayRef}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();

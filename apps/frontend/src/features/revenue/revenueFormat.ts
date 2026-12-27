@@ -6,10 +6,9 @@ import type { RevenuePeriod, RevenueReport } from "@/data";
  * participação de cada serviço para fechar em 100%.
  */
 
-const currency = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
+/** O formato de `formatMoney`, para o número animado escrever igual. */
+export const MONEY_FORMAT = { style: "currency", currency: "BRL" } as const;
+const currency = new Intl.NumberFormat("pt-BR", MONEY_FORMAT);
 
 /**
  * `R$ 1.234,50`. O Intl já separa "R$" do valor com espaço não separável:

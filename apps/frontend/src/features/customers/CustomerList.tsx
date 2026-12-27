@@ -23,6 +23,7 @@ import { Icon } from "@/shared/icons/Icon";
 import { ListDetailEmpty, ListDetailLayout } from "@/shared/layout/ListDetail";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { formatBrazilianPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -328,7 +329,7 @@ export function CustomerListPanelView({
       )}
       {!searching && !error && (
         <div className="customer-panel-view">
-          <div
+          <GlideGroup
             aria-label="Mostrar clientes"
             className="customer-status-tabs"
             role="group"
@@ -352,7 +353,7 @@ export function CustomerListPanelView({
                 {label}
               </button>
             ))}
-          </div>
+          </GlideGroup>
           <button
             aria-haspopup="dialog"
             className="customer-sort-button"

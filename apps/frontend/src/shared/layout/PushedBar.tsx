@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Icon } from "@/shared/icons/Icon";
+import { useLeaveGhost } from "@/shared/motion/leaveGhost";
 import { useSwipeBack } from "@/shared/motion/swipeBack";
 
 export type PushedBarMenuItem = {
@@ -56,6 +57,8 @@ export function PushedBar({
   useSwipeBack({ enabled: swipeBack, href: backHref });
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLeaveGhost(menuRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -116,7 +119,7 @@ export function PushedBar({
             <Icon name="dots" />
           </button>
           {open && (
-            <div className="menu" id={menuId} role="menu">
+            <div className="menu" id={menuId} ref={menuRef} role="menu">
               {menuItems.map((item) => (
                 <button
                   className="menu-item"

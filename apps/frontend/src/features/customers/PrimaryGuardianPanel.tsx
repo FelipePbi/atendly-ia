@@ -9,7 +9,7 @@ import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { matchesPerson } from "@/shared/searchText";
 import { Field } from "@/shared/ui/Field";
 import { ListItem } from "@/shared/ui/ListItem";
-import { Spinner } from "@/shared/ui/Spinner";
+import { Loading } from "@/shared/ui/Loading";
 
 type Guardian = CustomerDetail["primaryGuardian"];
 
@@ -168,7 +168,7 @@ export function PrimaryGuardianPanel({
             value={query}
           />
           {!candidates ? (
-            <Spinner label="Carregando clientes" />
+            <Loading label="Carregando clientes" />
           ) : filtered.length === 0 ? (
             <p className="muted small">Nenhum cliente encontrado.</p>
           ) : (

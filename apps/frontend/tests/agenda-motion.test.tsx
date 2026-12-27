@@ -334,7 +334,9 @@ describe("PageTransition (template da seção)", () => {
     stub.restore();
   });
 
-  test("com movimento reduzido o link não é interceptado", () => {
+  // Até 2026-12-27 a Agenda trocava seca enquanto as outras seções faziam o
+  // fade: em quem usa o computador sem animações, só ela parecia travada.
+  test("com movimento reduzido a troca acontece, só com fade (D-235)", () => {
     stubMatchMedia(true);
     const stub = stubViewTransition();
     render(
@@ -344,8 +346,11 @@ describe("PageTransition (template da seção)", () => {
     );
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     screen.getByRole("link", { name: "Abrir" }).dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
-    expect(stub.calls).toHaveLength(0);
+    expect(event.defaultPrevented).toBe(true);
+    expect(stub.calls).toHaveLength(1);
+    expect(reducedMotionBlock(motionCss)).toMatch(
+      /::view-transition-new\(page-content\) \{\s*animation: motion-fade-in/,
+    );
     stub.restore();
   });
 });

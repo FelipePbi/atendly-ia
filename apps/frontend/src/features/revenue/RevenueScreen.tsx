@@ -18,6 +18,8 @@ import {
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
+import { AnimatedNumber } from "@/shared/motion/AnimatedNumber";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { recall, remember } from "@/shared/runtime/sessionMemory";
@@ -39,6 +41,7 @@ import {
   cutTime,
   formatMoney,
   isCurrentPeriod,
+  MONEY_FORMAT,
   PERIOD_OPTIONS,
   periodRange,
   periodTitle,
@@ -268,7 +271,7 @@ function PeriodControls({
   const current = isCurrentPeriod(shown);
   return (
     <section aria-label="Período" className="revenue-controls">
-      <div className="revenue-period-tabs" role="group" aria-label="Ver por">
+      <GlideGroup className="revenue-period-tabs" role="group" aria-label="Ver por">
         {PERIOD_OPTIONS.map((option) => (
           <button
             aria-pressed={option.value === shown.period}
@@ -283,7 +286,7 @@ function PeriodControls({
             {option.label}
           </button>
         ))}
-      </div>
+      </GlideGroup>
       <div className="revenue-period-nav">
         <button
           aria-label={STEP_LABELS[shown.period][0]}
@@ -402,7 +405,13 @@ function SummaryCard({
       <h2 className="revenue-eyebrow" id="revenue-billed">
         Faturado
       </h2>
-      <p className="revenue-total">{formatMoney(billed.amount)}</p>
+      <p className="revenue-total">
+        <AnimatedNumber
+          format={MONEY_FORMAT}
+          text={formatMoney(billed.amount)}
+          value={billed.amount}
+        />
+      </p>
       <p className="revenue-note">
         Atendimentos concluídos, pelo preço combinado ou pelo valor final que
         você registrou.
@@ -427,13 +436,19 @@ function SummaryCard({
       <dl className="revenue-stats">
         <div className="revenue-stat">
           <dt title="Atendimentos concluídos">Concluídos</dt>
-          <dd>{billed.count}</dd>
+          <dd>
+            <AnimatedNumber text={String(billed.count)} value={billed.count} />
+          </dd>
         </div>
         {(expected.count > 0 || isCurrentPeriod(report)) && (
           <div className="revenue-stat is-expected">
             <dt>Previsto</dt>
             <dd>
-              {formatMoney(expected.amount)}
+              <AnimatedNumber
+                format={MONEY_FORMAT}
+                text={formatMoney(expected.amount)}
+                value={expected.amount}
+              />
               <span className="revenue-stat-sub">
                 {expected.count === 0
                   ? "nenhum confirmado"

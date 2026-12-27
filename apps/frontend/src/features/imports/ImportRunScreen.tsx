@@ -6,6 +6,7 @@ import { BffHttpError } from "@/data";
 import { schedulingRefusalCode } from "@/data/http/schedulingRefusal";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Dialog } from "@/shared/ui/Dialog";
+import { Loading } from "@/shared/ui/Loading";
 import { StatePanel } from "@/shared/ui/States";
 
 import { newIdempotencyKey } from "./idempotency";
@@ -623,7 +624,7 @@ function FailedItems({
             ))}
           </ul>
           {loading && (
-            <p className="imports-pending-why">Carregando registros…</p>
+            <Loading label="Carregando registros" />
           )}
           {error && (
             <p className="imports-pending-why" role="status">

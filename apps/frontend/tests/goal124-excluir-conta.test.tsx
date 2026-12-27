@@ -513,7 +513,7 @@ describe("Goal124 C2: os estados da rota", () => {
     await renderDeletion();
 
     expect(
-      await screen.findByText("Carregando o estado da exclusão..."),
+      await screen.findByText("Carregando o estado da exclusão"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: H1 })).toBeNull();
     expect(screen.queryByLabelText("Confirme com sua senha")).toBeNull();

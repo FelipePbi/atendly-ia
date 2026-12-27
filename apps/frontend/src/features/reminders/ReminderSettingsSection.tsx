@@ -14,6 +14,7 @@ import {
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { resolveMessageDelivery } from "@/shared/messages/messageParts";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { MessageBubbles } from "@/shared/ui/ChatPhone";
@@ -344,7 +345,7 @@ export function ReminderSettingsSection({
           <span className="rules-label" id={priceLabelId}>
             Mostrar preço no lembrete
           </span>
-          <div className="reminders-segmented">
+          <GlideGroup className="reminders-segmented">
             <button
               aria-pressed={pricePolicy === "NEVER"}
               className={`reminders-segment${pricePolicy === "NEVER" ? " is-active" : ""}`}
@@ -361,7 +362,7 @@ export function ReminderSettingsSection({
             >
               Só quando for fixo
             </button>
-          </div>
+          </GlideGroup>
         </div>
         <section aria-labelledby={previewLabelId} className="reminders-preview">
           <div className="reminders-preview-head">

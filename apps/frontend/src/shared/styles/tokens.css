@@ -285,6 +285,8 @@
   --at-duration-slow: 320ms;
   --at-ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
   --at-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* Percurso: o destaque que viaja, a tela que empurra (D-235). */
+  --at-ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
   --at-ease-linear: linear;
 }
 

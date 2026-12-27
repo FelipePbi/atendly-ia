@@ -9,8 +9,9 @@ import {
   type CustomerMemoryOrigin,
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
+import { MotionList } from "@/shared/motion/MotionList";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
-import { Spinner } from "@/shared/ui/Spinner";
+import { Loading } from "@/shared/ui/Loading";
 import { StatePanel } from "@/shared/ui/States";
 
 import { AuthorizationControl } from "./AuthorizationControl";
@@ -222,11 +223,11 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
       )}
 
       {!entries && !loadError ? (
-        <Spinner label="Carregando preferências" />
+        <Loading label="Carregando preferências" />
       ) : entries && entries.length === 0 && !creating ? (
         <p className="muted small">Nenhuma preferência registrada.</p>
       ) : entries ? (
-        <div className="resume-pref-list">
+        <MotionList as="div" className="resume-pref-list">
           {entries.map((entry) => (
             <article className="resume-pref" key={entry.id}>
               <div className="resume-pref-line">
@@ -254,7 +255,7 @@ export function CustomerMemory({ customerId }: CustomerMemoryProps) {
               </div>
             </article>
           ))}
-        </div>
+        </MotionList>
       ) : null}
     </section>
   );

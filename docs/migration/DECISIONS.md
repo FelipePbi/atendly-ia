@@ -8820,3 +8820,21 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 6. "Sim, mas troca pra pé e mão" mantém a hora combinada. "Não essa quinta, a outra" vale em toda consulta do turno.
 
 **Prova:** `tests/evals/conversa-real.eval.test.ts` e a seção do gpt-6-luna em `tests/evals/modelo-local.eval.test.ts`.
+
+## D-235 — Um movimento só para a área logada inteira: troca de tela em toda seção, destaque que desliza, saída de diálogo, um carregamento e duas bibliotecas pequenas
+
+**Data:** 2026-12-27. **Pedido do usuário:** microanimações que deem aspecto mais premium e navegação fluida, com criatividade, mas padronizadas ("se alterar o loading de alguma tela, deve refletir em todos os locais").
+
+**Contexto.** A linguagem de D-168 existia, mas só a Agenda empurrava as próprias telas; abrir um cliente, um serviço ou uma configuração no celular trocava seco. O destaque das abas pulava, os 30 diálogos do `Dialog` entravam animados e sumiam de uma vez, e havia cinco jeitos de dizer "carregando".
+
+**Decisão.**
+
+- Tudo mora em `apps/frontend/src/shared/motion` e em `avenly-motion.css`, com os tempos em `tokens.css`. A casca liga; tela nova já nasce com o movimento.
+- `screenTransitions.ts` decide a troca de tela de todas as seções. No celular é um empurrão opaco de largura inteira, igual ao voltar arrastando (D-198). Muda o "16 px" de D-168 no celular e o "32 px" máximo; continua nada elástico e nada acima de 320 ms.
+- `GlideGroup` é o único destaque que desliza; `leaveGhost`, a única saída de diálogo e menu; `Loading` e `LoadMoreButton`, o único carregamento de parte de tela; `MotionList`, a única lista que se reordena; `AnimatedNumber`, o único número que rola (substitui a contagem do Início).
+- A espera pela rota cai de 1.200 para 350 ms: durante uma View Transition o navegador não pinta nada, e uma rota lenta congelava a tela.
+- Movimento reduzido segue D-173: só fade, sem deslocamento.
+
+**Bibliotecas.** Entraram `@number-flow/react` (algarismos que rolam) e `@formkit/auto-animate` (reordenar lista), ambas MIT e sem configuração por tela. Ficaram de fora: Motion (Framer Motion), que faria com ~33 kB o que a View Transition nativa e a Web Animations API já fazem aqui; GSAP, de licença própria e voltada a cena; `next-view-transitions`, que repete o que `pushWithViewTransition` já faz.
+
+**Prova.** `tests/movimento-padrao.test.tsx`, que também falha se uma tela voltar a desenhar o próprio carregamento. Conferido quadro a quadro no navegador em 390, 820 e 1366 px.

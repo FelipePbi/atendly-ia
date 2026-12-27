@@ -58,6 +58,7 @@ export function Icon({ name, label, className, ...props }: IconProps) {
     <svg
       aria-hidden={label ? undefined : true}
       aria-label={label}
+      data-icon={name}
       className={className ? `icon ${className}` : "icon"}
       role={label ? "img" : undefined}
       {...props}

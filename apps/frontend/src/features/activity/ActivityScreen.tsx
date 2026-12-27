@@ -20,6 +20,7 @@ import { BrandLoader } from "@/shared/ui/Brand";
 import { Button } from "@/shared/ui/Button";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Field } from "@/shared/ui/Field";
+import { Loading } from "@/shared/ui/Loading";
 import { StatePanel } from "@/shared/ui/States";
 
 import {
@@ -665,14 +666,7 @@ function ActivityMore({ pages }: { pages: ActivityPages }) {
   return (
     <div className="activity-more">
       <div aria-hidden="true" className="activity-sentinel" ref={sentinel} />
-      <p className="sr-only" role="status">
-        {loadingMore ? "Carregando mais atividade" : ""}
-      </p>
-      {loadingMore && (
-        <p aria-hidden="true" className="activity-more-loading">
-          Carregando…
-        </p>
-      )}
+      {loadingMore && <Loading label="Carregando mais atividade" />}
       {moreError && (
         <div className="activity-more-error" role="alert">
           <p>Não foi possível carregar mais atividade.</p>

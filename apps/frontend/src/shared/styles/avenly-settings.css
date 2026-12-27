@@ -4597,7 +4597,6 @@ html.vt-settings-swap::view-transition-new(settings-panel) {
 .activity-sentinel {
   height: 1px;
 }
-.activity-more-loading,
 .activity-end {
   margin: 0;
   padding: 4px 16px;

@@ -18,6 +18,7 @@ import { ListDetailLayout } from "@/shared/layout/ListDetail";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { runViewTransition } from "@/shared/motion/viewTransition";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
@@ -575,7 +576,7 @@ export function ServiceForm({
     priceTypeOptions.find((option) => option.value === priceType)?.label ??
     "Fixo";
   const priceTypeControl = (
-    <div className="directory-segmented">
+    <GlideGroup className="directory-segmented">
       {priceTypeOptions.map((option) => (
         <label key={option.value}>
           <input
@@ -592,7 +593,7 @@ export function ServiceForm({
           <span>{option.label}</span>
         </label>
       ))}
-    </div>
+    </GlideGroup>
   );
   const priceInput = (
     <CurrencyInput

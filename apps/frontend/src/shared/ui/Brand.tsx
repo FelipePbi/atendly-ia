@@ -144,11 +144,14 @@ export function Brand({
  * respiração do símbolo não recomeçar no meio.
  */
 export function BrandLoader({
+  compact = false,
   inline = false,
   label,
   leaving = false,
   onlyIfSignedIn = false,
 }: {
+  /** Dentro de um cartão, diálogo ou lista (`Loading`): símbolo menor. */
+  compact?: boolean;
   /**
    * Dentro da área do conteúdo, com a casca (sidebar, barras) à vista: o
    * carregamento de uma tela depois do splash (2026-10-16). Sem `inline`, é a
@@ -166,6 +169,7 @@ export function BrandLoader({
         "brand-loader-screen",
         onlyIfSignedIn && "is-if-signed-in",
         inline && "is-inline",
+        compact && "is-compact",
         leaving && "is-leaving",
       ]
         .filter(Boolean)

@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useState } from "react";
 
 import { type AvailabilityException, type CalendarState } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
+import { MotionList } from "@/shared/motion/MotionList";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Button } from "@/shared/ui/Button";
 import { DateField, TimeField } from "@/shared/ui/pickers/PickerFields";
@@ -208,7 +209,7 @@ export function AvailabilityExceptions() {
                 <p>Nenhum horário extra ou dia fechado daqui para a frente.</p>
               </div>
             ) : (
-              <ol className="agenda-exceptions-list">
+              <MotionList as="ol" className="agenda-exceptions-list">
                 {exceptions.map((exception) => (
                   <li
                     className={clsx(
@@ -259,7 +260,7 @@ export function AvailabilityExceptions() {
                     </Button>
                   </li>
                 ))}
-              </ol>
+              </MotionList>
             )}
           </section>
         )}

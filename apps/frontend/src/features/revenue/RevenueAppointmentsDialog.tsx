@@ -10,9 +10,9 @@ import {
   type RevenueReport,
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
-import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Dialog } from "@/shared/ui/Dialog";
+import { Loading } from "@/shared/ui/Loading";
 
 import {
   countLabel,
@@ -74,7 +74,6 @@ export function RevenueAppointmentsDialog({
 
   const current = state?.key === key ? state : null;
   const loading = Boolean(kind) && !current;
-  const showLoading = useDeferredLoading(loading);
 
   return (
     <Dialog
@@ -85,11 +84,7 @@ export function RevenueAppointmentsDialog({
     >
       <div aria-busy={loading || undefined} className="revenue-list">
         {loading ? (
-          showLoading ? (
-            <p className="revenue-list-status" role="status">
-              Carregando os atendimentos…
-            </p>
-          ) : null
+          <Loading label="Carregando os atendimentos" />
         ) : current?.error ? (
           <div className="revenue-list-error" role="alert">
             <p>{current.error}</p>

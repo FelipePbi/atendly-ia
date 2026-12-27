@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import type { RetentionDays, RetentionSettings } from "@/data";
 import { ChatSheetShell } from "@/features/conversations/ConversationActionsSheet";
 import { Icon } from "@/shared/icons/Icon";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useLeaveGuard } from "@/shared/runtime/useLeaveGuard";
 import { Skeleton } from "@/shared/ui/States";
@@ -324,7 +325,7 @@ function RetentionGroup({
         </span>
         <span className="retention-group-hint">{hint}</span>
       </div>
-      <div
+      <GlideGroup
         aria-labelledby={labelId}
         className="retention-segments"
         role="radiogroup"
@@ -349,7 +350,7 @@ function RetentionGroup({
             </label>
           );
         })}
-      </div>
+      </GlideGroup>
     </div>
   );
 }

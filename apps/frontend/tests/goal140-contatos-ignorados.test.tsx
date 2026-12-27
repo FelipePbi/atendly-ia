@@ -198,11 +198,11 @@ describe("Goal140 a lista", () => {
     );
     renderScreen();
 
-    const text = screen.getByText("Carregando contatos…");
+    const text = screen.getByText("Carregando contatos");
     expect(text.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
     resolve(list([MAE]));
     await screen.findByText("Mãe");
-    expect(screen.queryByText("Carregando contatos…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Carregando contatos")).not.toBeInTheDocument();
     expect(document.querySelector("[aria-busy]")).toBeNull();
   });
 

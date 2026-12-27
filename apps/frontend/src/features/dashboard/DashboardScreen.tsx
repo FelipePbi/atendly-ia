@@ -50,6 +50,7 @@ import {
 import { unreadNotificationsLabel } from "@/features/notifications/notificationViews";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import { takeEarly } from "@/shared/runtime/earlyRead";
 import {
@@ -1558,7 +1559,7 @@ function VariantSwitch({
   value: HomeVariant;
 }) {
   return (
-    <div aria-label="Como ver o faturamento" className="hm-switch" role="group">
+    <GlideGroup aria-label="Como ver o faturamento" className="hm-switch" role="group">
       <button
         aria-label="Faturamento em painel"
         aria-pressed={value === "painel"}
@@ -1605,7 +1606,7 @@ function VariantSwitch({
           <path d="M4 6h.01M4 12h.01M4 18h.01" />
         </svg>
       </button>
-    </div>
+    </GlideGroup>
   );
 }
 

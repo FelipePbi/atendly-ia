@@ -14,16 +14,23 @@ import {
  * projeção, o mês mostra o que já entrou e o que está confirmado pela frente.
  */
 
-const whole = new Intl.NumberFormat("pt-BR", {
+const wholeFormat = {
   style: "currency",
   currency: "BRL",
   maximumFractionDigits: 0,
-});
-const cents = new Intl.NumberFormat("pt-BR", {
+} as const;
+const centsFormat = {
   style: "currency",
   currency: "BRL",
   minimumFractionDigits: 2,
-});
+} as const;
+const whole = new Intl.NumberFormat("pt-BR", wholeFormat);
+const cents = new Intl.NumberFormat("pt-BR", centsFormat);
+
+/** O formato de `homeMoney`, para o número animado escrever igual. */
+export function homeMoneyFormat(amount: number) {
+  return Number.isInteger(amount) ? wholeFormat : centsFormat;
+}
 
 /** "R$ 1.180"; com centavos só quando existem ("R$ 52,50"). */
 export function homeMoney(amount: number): string {

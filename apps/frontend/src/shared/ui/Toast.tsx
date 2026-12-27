@@ -5,6 +5,8 @@ import { Icon } from "@/shared/icons/Icon";
 export type ToastTone = "neutral" | "success" | "danger";
 
 type ToastProps = {
+  /** Sumindo: some com fade antes de sair da pilha. */
+  leaving?: boolean;
   message: string;
   tone?: ToastTone;
   onDismiss?: () => void;
@@ -22,9 +24,18 @@ const toneIcon: Record<ToastTone, "check" | "alert" | "info"> = {
   danger: "alert",
 };
 
-export function Toast({ message, tone = "neutral", onDismiss }: ToastProps) {
+export function Toast({
+  leaving = false,
+  message,
+  tone = "neutral",
+  onDismiss,
+}: ToastProps) {
   return (
-    <div className={clsx(toneClassName[tone])} role="status" aria-live="polite">
+    <div
+      className={clsx(toneClassName[tone], leaving && "is-leaving")}
+      role="status"
+      aria-live="polite"
+    >
       <Icon name={toneIcon[tone]} />
       <span>{message}</span>
       {onDismiss && (

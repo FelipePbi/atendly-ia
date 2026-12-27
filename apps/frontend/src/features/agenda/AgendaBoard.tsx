@@ -24,6 +24,7 @@ import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { AGENDA_SPLIT_MIN_WIDTH } from "@/shared/layout/useWideLayout";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
 import { useSplashPresenting } from "@/shared/motion/splash";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
 import {
@@ -791,7 +792,7 @@ export function AgendaBoard({
                   className="agenda-view-tabs"
                   role="tablist"
                 >
-                  <div className="tab-list">
+                  <GlideGroup className="tab-list">
                     <ViewTab
                       active={activeView === "day"}
                       onClick={() => changeView("day")}
@@ -810,7 +811,7 @@ export function AgendaBoard({
                     >
                       Mês
                     </ViewTab>
-                  </div>
+                  </GlideGroup>
                 </div>
                 {view !== "day" && (
                   <button

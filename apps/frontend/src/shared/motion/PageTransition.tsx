@@ -4,7 +4,6 @@ import clsx from "clsx";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
-import { prefersReducedMotion } from "./reducedMotion";
 import {
   runViewTransition,
   supportsViewTransition,
@@ -31,20 +30,45 @@ import {
  * Não intercepta: clique com modificador ou botão secundário, `target`,
  * `download`, outra origem, link fora da seção (`scope`), link que só muda
  * a query (o template não remonta e a tela não "troca"), e nada quando a
- * API não existe ou o sistema pede menos movimento — nesses casos a
- * navegação é a de sempre, sem animação.
+ * API não existe — nesse caso a navegação é a de sempre, sem animação. Com
+ * movimento reduzido, a troca é só um fade (D-173, D-235).
  */
 type Direction = "back" | "fade" | "forward";
 
 /** A tela nova avisa que montou; a transição em voo espera por isso. */
 let settleCommit: (() => void) | null = null;
 
-/** Se a navegação não trouxer tela nova (bloqueada, falhou), a foto antiga não pode ficar parada. */
-const COMMIT_TIMEOUT_MS = 1200;
+/**
+ * Quanto a foto antiga pode segurar a tela. Enquanto a transição espera a tela
+ * nova, o navegador não pinta nada: numa rede lenta o app parecia travado por
+ * mais de um segundo (2026-12-27). Passou disso, a transição desiste, a tela
+ * antiga volta a responder com a linha de espera no topo, e a nova entra com
+ * fade quando chegar (`useScreenArrival`).
+ */
+export const COMMIT_TIMEOUT_MS = 350;
+/** A linha de espera não fica para sempre se a navegação falhar. */
+const WAITING_LIMIT_MS = 10_000;
+export const ROUTE_WAITING_CLASS = "is-route-waiting";
+let waitingTimer: number | undefined;
 
-function waitForCommit(): Promise<void> {
+function setRouteWaiting(waiting: boolean): void {
+  window.clearTimeout(waitingTimer);
+  document.documentElement.classList.toggle(ROUTE_WAITING_CLASS, waiting);
+  if (waiting) {
+    waitingTimer = window.setTimeout(
+      () => setRouteWaiting(false),
+      WAITING_LIMIT_MS,
+    );
+  }
+}
+
+function waitForCommit(onLate: () => void): Promise<void> {
   return new Promise((resolve) => {
-    const timer = window.setTimeout(done, COMMIT_TIMEOUT_MS);
+    const timer = window.setTimeout(() => {
+      onLate();
+      setRouteWaiting(true);
+      done();
+    }, COMMIT_TIMEOUT_MS);
     function done() {
       window.clearTimeout(timer);
       if (settleCommit === done) settleCommit = null;
@@ -64,19 +88,25 @@ export function pushWithViewTransition(
   href: string,
   options: Omit<ViewTransitionOptions, "flush"> = {},
 ): Promise<void> {
+  // A tela antiga pode estar rolada, e a nova abre no topo: a foto antiga sobe
+  // essa diferença (`avenly-motion.css`) para sair de onde a pessoa a via.
+  const root = document.documentElement;
+  root.style.setProperty("--vt-scroll", `${window.scrollY}px`);
+  const late = new AbortController();
   return runViewTransition(
     () => {
-      const commit = waitForCommit();
+      const commit = waitForCommit(() => late.abort());
       router.push(href);
       return commit;
     },
-    { ...options, flush: false },
-  );
+    { ...options, flush: false, signal: late.signal },
+  ).finally(() => root.style.removeProperty("--vt-scroll"));
 }
 
 /** A tela nova está no DOM: a transição que a esperava pode fotografá-la. */
 export function useSettleNavigation(pathname: string): void {
   useLayoutEffect(() => {
+    setRouteWaiting(false);
     settleCommit?.();
   }, [pathname]);
 }
@@ -141,7 +171,7 @@ export function PageTransition({
       const current = window.location.pathname;
       if (url.pathname === current) return;
       if (!current.startsWith(scope) || !url.pathname.startsWith(scope)) return;
-      if (!supportsViewTransition() || prefersReducedMotion()) return;
+      if (!supportsViewTransition()) return;
 
       const direction: Direction =
         hint === "forward" || hint === "back" || hint === "fade"
@@ -152,7 +182,8 @@ export function PageTransition({
       void pushWithViewTransition(
         router,
         `${url.pathname}${url.search}${url.hash}`,
-        { types: [`nav-${direction}`] },
+        // Com movimento reduzido, só o fade, como nas outras seções (D-235).
+        { fadeOnReducedMotion: true, types: [`nav-${direction}`] },
       );
     }
     // Na captura, antes do `onClick` do `<Link>`: ele respeita `defaultPrevented`.

@@ -15,7 +15,8 @@ import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useWideLayout } from "@/shared/layout/useWideLayout";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useSystemStatus } from "@/shared/runtime/systemStatus";
-import { Skeleton, StatePanel } from "@/shared/ui/States";
+import { Loading, LoadMoreButton } from "@/shared/ui/Loading";
+import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
 import { NotificationPreferenceSection } from "./NotificationPreferenceSection";
@@ -291,9 +292,7 @@ export function NotificationsDrawerContent({
 function NotificationsLoading() {
   return (
     <div aria-busy="true" className="notifications-panel">
-      <Skeleton style={{ width: "60%", height: 20 }} />
-      <Skeleton style={{ width: "100%", height: 72 }} />
-      <Skeleton style={{ width: "100%", height: 72 }} />
+      <Loading label="Carregando notificações" />
     </div>
   );
 }
@@ -390,15 +389,13 @@ function NotificationHistory({
             </section>
           ))}
           {list.total > items.length && (
-            <button
-              aria-busy={list.loadingOlder || undefined}
+            <LoadMoreButton
               className="btn btn-secondary notifications-older"
-              disabled={list.loadingOlder}
+              loading={list.loadingOlder}
               onClick={() => void list.loadOlder()}
-              type="button"
             >
-              {list.loadingOlder ? "Carregando…" : "Ver mais antigas"}
-            </button>
+              Ver mais antigas
+            </LoadMoreButton>
           )}
         </div>
       )}

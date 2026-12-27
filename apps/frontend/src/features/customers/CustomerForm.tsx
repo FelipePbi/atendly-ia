@@ -13,7 +13,7 @@ import { displayPhone } from "@/shared/phone";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Field } from "@/shared/ui/Field";
 import { ListItem } from "@/shared/ui/ListItem";
-import { Spinner } from "@/shared/ui/Spinner";
+import { Loading } from "@/shared/ui/Loading";
 import { StatePanel } from "@/shared/ui/States";
 
 import { CustomerListPanel } from "./CustomerList";
@@ -154,7 +154,7 @@ export function CustomerForm({
         />
       ) : !calendar ? (
         <div className="customer-form-loading">
-          <Spinner label="Carregando agenda" />
+          <Loading label="Carregando agenda" />
         </div>
       ) : !calendar.capabilities.manageCustomers ? (
         <StatePanel

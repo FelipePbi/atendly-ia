@@ -5,9 +5,12 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import type { Conversation } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
+import { GlideGroup } from "@/shared/motion/GlideGroup";
+import { MotionList } from "@/shared/motion/MotionList";
 import { formatBrazilianPhone } from "@/shared/phone";
 import { useProductRuntime } from "@/shared/runtime/ProductRuntime";
 import { useSystemStatus } from "@/shared/runtime/systemStatus";
+import { LoadMoreButton } from "@/shared/ui/Loading";
 import { StatePanel } from "@/shared/ui/States";
 
 import { ConversationRow } from "./ConversationRow";
@@ -350,25 +353,32 @@ export function ConversationListColumn({
                       {group.label}
                     </h2>
                   )}
-                  {group.conversations.map((conversation) => (
-                    <ConversationRow
-                      conversation={conversation}
-                      key={conversation.id}
-                      selected={conversation.id === selectedId}
-                      timezone={timezone}
-                    />
-                  ))}
+                  {/* Quem recebe mensagem sobe até o lugar novo; trocar de aba
+                      é outra lista. */}
+                  <MotionList
+                    as="div"
+                    className="conversation-group-rows"
+                    key={`${lens}:${searching}`}
+                  >
+                    {group.conversations.map((conversation) => (
+                      <ConversationRow
+                        conversation={conversation}
+                        key={conversation.id}
+                        selected={conversation.id === selectedId}
+                        timezone={timezone}
+                      />
+                    ))}
+                  </MotionList>
                 </div>
               ))}
             {showRows && hasMore && (
-              <button
+              <LoadMoreButton
                 className="btn btn-secondary conversation-list-more"
-                disabled={loadingMore}
+                loading={loadingMore}
                 onClick={showMore}
-                type="button"
               >
-                {loadingMore ? "Carregando…" : "Mostrar mais"}
-              </button>
+                Mostrar mais
+              </LoadMoreButton>
             )}
             {showRows && isCapped && (
               <p className="conversation-list-capped">
@@ -433,7 +443,7 @@ function InboxTabs({
   const focusable = current === -1 ? 0 : current;
 
   return (
-    <div
+    <GlideGroup
       aria-label="Categorias de conversa"
       className="conversation-tabs"
       role="tablist"
@@ -483,7 +493,7 @@ function InboxTabs({
           </button>
         );
       })}
-    </div>
+    </GlideGroup>
   );
 }
 

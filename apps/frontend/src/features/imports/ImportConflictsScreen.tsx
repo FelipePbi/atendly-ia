@@ -9,6 +9,7 @@ import {
 } from "@/features/services/serviceFormatting";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Badge } from "@/shared/ui/Badge";
+import { Loading, LoadMoreButton } from "@/shared/ui/Loading";
 import { StatePanel } from "@/shared/ui/States";
 
 import { newIdempotencyKey } from "./idempotency";
@@ -266,9 +267,7 @@ export function ImportConflictsScreen({
             </p>
           )}
           {loading && (
-            <p aria-busy="true" className="imports-note">
-              Carregando itens…
-            </p>
+            <Loading label="Carregando itens" />
           )}
           {allFailed && (
             <StatePanel
@@ -298,14 +297,13 @@ export function ImportConflictsScreen({
             </ul>
           )}
           {moreCategory && (
-            <button
+            <LoadMoreButton
               className="imports-text-action imports-conflicts-more"
-              disabled={loadingMore}
-              type="button"
+              loading={loadingMore}
               onClick={() => void loadMore(moreCategory)}
             >
-              {loadingMore ? "Carregando..." : "Carregar mais"}
-            </button>
+              Carregar mais
+            </LoadMoreButton>
           )}
         </div>
         <div className="imports-conflicts-footer">

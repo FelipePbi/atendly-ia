@@ -39,6 +39,10 @@
   --motion-shift-xs: 4px;
   --motion-shift-sm: 8px;
   --motion-shift-md: 16px;
+  --motion-shift-lg: 32px;
+  --motion-shift-back: 16px;
+  --motion-push-opacity: 0;
+  --motion-recede-opacity: 0;
   --motion-scale-press: 0.98;
   --motion-scale-dialog: 0.96;
 }
@@ -323,25 +327,6 @@ html.vt-nav-back::view-transition-new(page-content) {
   animation: motion-rise-in var(--at-duration-moderate) var(--at-ease-standard)
     both;
 }
-@media (max-width: 1023px) {
-  html.vt-nav-forward::view-transition-old(page-content) {
-    animation: motion-slide-out-to-left var(--at-duration-fast)
-      var(--at-ease-exit) both;
-  }
-  html.vt-nav-forward::view-transition-new(page-content) {
-    animation: motion-slide-in-from-right var(--at-duration-moderate)
-      var(--at-ease-standard) both;
-  }
-  html.vt-nav-back::view-transition-old(page-content) {
-    animation: motion-slide-out-to-right var(--at-duration-fast)
-      var(--at-ease-exit) both;
-  }
-  html.vt-nav-back::view-transition-new(page-content) {
-    animation: motion-slide-in-from-left var(--at-duration-moderate)
-      var(--at-ease-standard) both;
-  }
-}
-
 /* Trocar de seção pelo menu principal (pedido de 2026-10-16): só a área de
    conteúdo se move, a casca fica parada. A tela que sai sobe 6 px e some
    (160 ms) enquanto a nova entra subindo 14 px com fade (240 ms). O que
@@ -350,6 +335,14 @@ html.vt-nav-back::view-transition-new(page-content) {
    parado. */
 html.vt-section #main-content {
   view-transition-name: app-main;
+}
+html.vt-screen:not(.vt-screen-panel) #main-content {
+  view-transition-name: app-main;
+}
+html.vt-screen
+  #main-content
+  *:not(.shell-status-banner, .shell-sandbox-chip, .list-detail-panel) {
+  view-transition-name: none !important;
 }
 html.vt-section #main-content *:not(.shell-status-banner, .shell-sandbox-chip) {
   view-transition-name: none !important;
@@ -360,15 +353,169 @@ html.vt-section #main-content *:not(.shell-status-banner, .shell-sandbox-chip) {
 ::view-transition-image-pair(app-main) {
   isolation: auto;
 }
+/* A nova espera meia saída: com as duas no meio do caminho, os textos se
+   liam um por cima do outro (2026-12-27). */
 ::view-transition-old(app-main) {
-  animation: motion-section-out var(--at-duration-fast) var(--at-ease-exit) both;
+  animation: motion-section-out var(--at-duration-instant) var(--at-ease-exit)
+    both;
   mix-blend-mode: normal;
 }
 ::view-transition-new(app-main) {
   animation: motion-section-in var(--at-duration-moderate)
-    var(--at-ease-standard) both;
+    var(--at-ease-standard) calc(var(--at-duration-instant) / 2) both;
   mix-blend-mode: normal;
 }
+/* A tela antiga pode sair rolada, e a nova abre no topo: a foto antiga sobe o
+   que estava rolado (`--vt-scroll`, de `pushWithViewTransition`) para sair de
+   onde a pessoa a via, e não do começo da página. */
+::view-transition-old(app-main),
+::view-transition-old(page-content) {
+  top: calc(-1 * var(--vt-scroll, 0px));
+}
+
+/* Ir mais fundo e voltar, em qualquer seção (D-235). No celular a tela nova
+   empurra: entra inteira e opaca pela direita, por cima, e a antiga recua um
+   quarto do caminho; voltar é o espelho, como no arrastar da borda (D-198). No
+   tablet o percurso é curto, com fade. No desktop é a troca do menu. */
+@media (max-width: 1023px) {
+  html:is(.vt-screen-forward, .vt-nav-forward)::view-transition-old(app-main),
+  html:is(
+      .vt-screen-forward,
+      .vt-nav-forward
+    )::view-transition-old(page-content) {
+    animation: motion-recede-left var(--at-duration-fast) var(--at-ease-exit)
+      both;
+  }
+  html:is(.vt-screen-forward, .vt-nav-forward)::view-transition-new(app-main),
+  html:is(
+      .vt-screen-forward,
+      .vt-nav-forward
+    )::view-transition-new(page-content) {
+    animation: motion-push-from-right var(--at-duration-slow)
+      var(--at-ease-glide) both;
+  }
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-old(app-main),
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-old(page-content) {
+    animation: motion-recede-right var(--at-duration-fast) var(--at-ease-exit)
+      both;
+  }
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-new(app-main),
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-new(page-content) {
+    animation: motion-push-from-left var(--at-duration-slow)
+      var(--at-ease-glide) both;
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  html:is(.vt-screen-forward, .vt-screen-back) #main-content,
+  html:is(.vt-nav-forward, .vt-nav-back) .motion-page {
+    min-height: 100dvh;
+    background: var(--bg);
+  }
+  html:is(
+      .vt-screen-forward,
+      .vt-screen-back,
+      .vt-nav-forward,
+      .vt-nav-back
+    ) {
+    /* Além da borda, para a sombra não aparecer parada nela. */
+    --motion-shift-lg: calc(100% + 24px);
+    --motion-shift-back: 25%;
+    --motion-push-opacity: 1;
+    --motion-recede-opacity: 0.6;
+  }
+  /* As duas andam juntas, no mesmo tempo: uma saindo mais cedo abriria um vão. */
+  html:is(
+      .vt-screen-forward,
+      .vt-screen-back,
+      .vt-nav-forward,
+      .vt-nav-back
+    )::view-transition-old(app-main),
+  html:is(
+      .vt-screen-forward,
+      .vt-screen-back,
+      .vt-nav-forward,
+      .vt-nav-back
+    )::view-transition-old(page-content) {
+    animation-duration: var(--at-duration-slow);
+    animation-timing-function: var(--at-ease-glide);
+  }
+  /* A de cima leva a sombra na borda: na ida, a nova; na volta, a antiga. */
+  html:is(.vt-screen-forward, .vt-nav-forward)::view-transition-new(app-main),
+  html:is(
+      .vt-screen-forward,
+      .vt-nav-forward
+    )::view-transition-new(page-content),
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-old(app-main),
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-old(page-content) {
+    z-index: 1;
+    box-shadow: -12px 0 24px rgb(var(--at-shadow-rgb) / 0.12);
+  }
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-old(app-main),
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-old(page-content) {
+    animation-name: motion-push-out;
+  }
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-new(app-main),
+  html:is(.vt-screen-back, .vt-nav-back)::view-transition-new(page-content) {
+    animation-name: motion-return-from-left;
+  }
+}
+@keyframes motion-push-from-right {
+  from {
+    opacity: var(--motion-push-opacity);
+    transform: translateX(var(--motion-shift-lg));
+  }
+}
+@keyframes motion-push-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--motion-shift-lg)));
+  }
+}
+@keyframes motion-push-out {
+  to {
+    transform: translateX(var(--motion-shift-lg));
+  }
+}
+@keyframes motion-return-from-left {
+  from {
+    opacity: 0.6;
+    transform: translateX(calc(-1 * var(--motion-shift-back)));
+  }
+}
+@keyframes motion-recede-left {
+  to {
+    opacity: var(--motion-recede-opacity);
+    transform: translateX(calc(-1 * var(--motion-shift-back)));
+  }
+}
+@keyframes motion-recede-right {
+  to {
+    opacity: 0;
+    transform: translateX(var(--motion-shift-back));
+  }
+}
+
+/* Com a lista ao lado, abrir um item troca só o painel: a lista não se mexe. */
+html.vt-screen-panel .list-detail-panel {
+  view-transition-name: screen-panel !important;
+}
+::view-transition-group(screen-panel) {
+  animation: none;
+}
+::view-transition-image-pair(screen-panel) {
+  isolation: auto;
+}
+::view-transition-old(screen-panel) {
+  animation: motion-fade-out var(--at-duration-instant) var(--at-ease-exit)
+    both;
+  mix-blend-mode: normal;
+}
+::view-transition-new(screen-panel) {
+  animation: motion-rise-in var(--at-duration-moderate) var(--at-ease-standard)
+    calc(var(--at-duration-instant) / 2) both;
+  mix-blend-mode: normal;
+}
+
 /* A barra inferior fica por cima da troca de seção (D-209). Ela vai na foto
    do root, e todo grupo nomeado é desenhado acima do root; a foto de
    `#main-content` é a do elemento inteiro, mais alta que a janela quando a
@@ -797,6 +944,179 @@ html.is-view-transition .motion-enter-back {
   user-select: none;
 }
 
+/* Tela nova demorando: a de agora continua viva, com a mesma linha fina no
+   topo da área de conteúdo. */
+html.is-route-waiting #main-content::before {
+  content: "";
+  position: fixed;
+  z-index: var(--at-z-toast);
+  top: 0;
+  left: 0;
+  width: 25%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: motion-waiting-bar 1s var(--at-ease-linear) infinite;
+  pointer-events: none;
+}
+
+/* --- Microinterações (D-235) ----------------------------------------------
+   Uma regra por gesto, para o app inteiro. */
+
+/* O destaque que desliza (`GlideGroup`). Em repouso só cria o contexto de
+   empilhamento; enquanto a cópia anda, a opção fica sem fundo próprio. */
+[data-glide] {
+  position: relative;
+  isolation: isolate;
+}
+.motion-glide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+[data-gliding] :is(a, button, label, span),
+[data-gliding] :is(a, button)::after {
+  transition: none !important;
+}
+[data-gliding="run"]
+  :is(
+    .is-active,
+    .is-selected,
+    [aria-selected="true"],
+    input:checked + span
+  ) {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+[data-gliding="run"] :is(.is-active, [aria-selected="true"])::after {
+  background-color: transparent !important;
+}
+
+/* Pressionar encolhe um pouco, em todo controle que se toca. */
+.icon-btn,
+.fab,
+.bottom-nav-item .icon,
+.pushed-bar-back,
+.pushed-bar-more,
+.chip,
+.menu-item {
+  transition:
+    transform var(--at-duration-instant) var(--at-ease-standard),
+    color var(--at-duration-fast) var(--at-ease-standard),
+    background-color var(--at-duration-fast) var(--at-ease-standard),
+    border-color var(--at-duration-fast) var(--at-ease-standard);
+}
+.icon-btn:active,
+.fab:active,
+.pushed-bar-back:active,
+.pushed-bar-more:active {
+  transform: scale(0.94);
+}
+.bottom-nav-item {
+  transition: color var(--at-duration-fast) var(--at-ease-standard);
+}
+.bottom-nav-item:active .icon {
+  transform: scale(0.88);
+}
+
+/* O destino escolhido na barra inferior e o número que muda no contador
+   chegam crescendo. */
+@keyframes motion-grow-in {
+  from {
+    transform: scale(0.8);
+  }
+}
+.bottom-nav-item.is-active .icon,
+.badge-count,
+.bottom-nav-badge {
+  animation: motion-grow-in var(--at-duration-slow) var(--at-ease-glide);
+}
+.fab {
+  animation: motion-fab-in var(--at-duration-slow) var(--at-ease-glide);
+}
+@keyframes motion-fab-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* A seta da linha aponta para onde ela leva. */
+[data-icon="chevron-right"] {
+  transition: transform var(--at-duration-fast) var(--at-ease-standard);
+}
+@media (hover: hover) {
+  :is(a, button):hover > [data-icon="chevron-right"]:not(:only-child) {
+    transform: translateX(3px);
+  }
+}
+
+/* Interruptor: o botão estica para o lado aonde vai. */
+.switch-track::after {
+  transition:
+    transform var(--at-duration-moderate) var(--at-ease-glide),
+    width var(--at-duration-fast) var(--at-ease-standard);
+}
+.switch:active input:not(:disabled) + .switch-track::after {
+  width: 26px;
+}
+.switch:active input:checked:not(:disabled) + .switch-track::after {
+  transform: translateX(16px);
+}
+
+/* O anel de espera do botão (`.btn > .spinner`, em avenly.css). */
+@keyframes motion-spinner-in {
+  from {
+    width: 0;
+    margin-right: calc(-1 * var(--s2));
+    opacity: 0;
+  }
+}
+
+/* O número que rola (`AnimatedNumber`) reserva 0,25em em cima e embaixo para
+   os algarismos sumirem nela; a margem devolve o espaço, e a tela em repouso
+   fica como com o texto simples. */
+.motion-number {
+  --number-flow-mask-height: 0.25em;
+
+  margin-block: calc(-1 * var(--number-flow-mask-height));
+}
+
+/* Gráficos e barras do Faturamento: crescem ao nascer e vão ao tamanho novo
+   quando o período muda. */
+@keyframes motion-bar-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes motion-bar-across {
+  from {
+    transform: scaleX(0);
+  }
+}
+.revenue-bar-fill,
+.revenue-weekday-track > span {
+  transform-origin: bottom;
+  transition: height var(--at-duration-slow) var(--at-ease-glide);
+  animation: motion-bar-up var(--at-duration-slow) var(--at-ease-glide) both;
+}
+.revenue-service-bar > span,
+.revenue-ai-meter-fill {
+  transform-origin: left;
+  transition: width var(--at-duration-slow) var(--at-ease-glide);
+  animation: motion-bar-across var(--at-duration-slow) var(--at-ease-glide)
+    both;
+}
+
+/* Aviso do canto: entra descendo, sai com fade. */
+.toast-stack .toast.is-leaving {
+  animation: motion-fade-out var(--at-duration-fast) var(--at-ease-exit) both;
+}
+
 /* --- Movimento reduzido --------------------------------------------------
    Sem movimento: o conteúdo troca no mesmo quadro. `tokens.css` já zera
    duração de toda animação e transição; aqui o desligamento é explícito para
@@ -844,11 +1164,16 @@ html.is-view-transition .motion-enter-back {
     animation: none;
   }
   /* A linha de espera fica parada, ocupando a largura toda. */
+  html.is-route-waiting #main-content::before,
   .agenda-content.is-waiting::before {
     width: 100%;
     animation: none;
   }
-  .motion-press:active {
+  .motion-press:active,
+  :is(.btn, .chip, .fab, .icon-btn, .menu-item):active,
+  :is(.pushed-bar-back, .pushed-bar-more):active,
+  .bottom-nav-item:active .icon,
+  :is(a, button):hover > [data-icon="chevron-right"] {
     transform: none;
   }
   ::view-transition-group(*),
@@ -870,8 +1195,24 @@ html.is-view-transition .motion-enter-back {
   html.vt-appointment-swap::view-transition-old(agenda-panel),
   html.vt-settings-swap::view-transition-old(settings-panel),
   html.vt-customer-tab::view-transition-old(customer-tab-panel),
+  html.vt-screen::view-transition-old(app-main),
+  html.vt-screen::view-transition-old(screen-panel),
+  html:is(.vt-nav-forward, .vt-nav-back, .vt-nav-fade)::view-transition-old(page-content),
   html.vt-section::view-transition-old(app-main) {
     display: block !important;
+  }
+  /* Toda troca de tela (D-235): o mesmo fade da troca de seção. */
+  html.vt-screen::view-transition-old(app-main),
+  html.vt-screen::view-transition-old(screen-panel),
+  html:is(.vt-nav-forward, .vt-nav-back, .vt-nav-fade)::view-transition-old(page-content) {
+    animation: motion-fade-out var(--at-duration-instant) var(--at-ease-exit)
+      both !important;
+  }
+  html.vt-screen::view-transition-new(app-main),
+  html.vt-screen::view-transition-new(screen-panel),
+  html:is(.vt-nav-forward, .vt-nav-back, .vt-nav-fade)::view-transition-new(page-content) {
+    animation: motion-fade-in var(--at-duration-moderate)
+      var(--at-ease-standard) calc(var(--at-duration-instant) / 2) both !important;
   }
   html.vt-customer-tab::view-transition-old(customer-tab-panel) {
     animation: motion-fade-out var(--at-duration-fast) var(--at-ease-exit) both !important;
@@ -882,11 +1223,12 @@ html.is-view-transition .motion-enter-back {
   }
   /* Troca de seção com movimento reduzido: só o fade, sem subir. */
   html.vt-section::view-transition-old(app-main) {
-    animation: motion-fade-out var(--at-duration-fast) var(--at-ease-exit) both !important;
+    animation: motion-fade-out var(--at-duration-instant) var(--at-ease-exit)
+      both !important;
   }
   html.vt-section::view-transition-new(app-main) {
     animation: motion-fade-in var(--at-duration-moderate)
-      var(--at-ease-standard) both !important;
+      var(--at-ease-standard) calc(var(--at-duration-instant) / 2) both !important;
   }
   /* Exceção pedida pelo usuário (D-173, 2026-10-16): o item que abre no
      painel ao lado da lista (cliente, conversa, serviço) troca com fade

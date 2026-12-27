@@ -394,7 +394,7 @@ describe("leitura", () => {
     listImportItems.mockReturnValue(new Promise(() => undefined));
     const { unmount } = renderScreen();
 
-    expect(screen.getByText("Carregando itens…")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Carregando itens")).toHaveAttribute("aria-busy", "true");
     const signal = listImportItems.mock.calls[0][3] as AbortSignal;
     expect(signal.aborted).toBe(false);
     unmount();

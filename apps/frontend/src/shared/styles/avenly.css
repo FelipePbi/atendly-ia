@@ -252,6 +252,24 @@ html:not([data-signed-in]) .brand-loader-screen.is-if-signed-in {
   z-index: auto;
   min-height: min(70dvh, 560px);
   background: transparent;
+  animation: motion-fade-in var(--at-duration-moderate) var(--at-ease-standard)
+    both;
+}
+/* Dentro de cartão, diálogo ou lista (`Loading`): o mesmo símbolo, menor. */
+.brand-loader-screen.is-compact {
+  min-height: 128px;
+}
+.brand-loader-screen.is-compact .brand-loader-mark {
+  width: 64px;
+  height: 64px;
+}
+.brand-loader-screen.is-compact .brand-loader-mark::before,
+.brand-loader-screen.is-compact .brand-loader-mark::after {
+  inset: 18px;
+}
+.brand-loader-screen.is-compact .brand-loader {
+  width: 32px;
+  height: 32px;
 }
 /* Saída: some em 160 ms (token) e deixa a tela de baixo se apresentar. */
 .brand-loader-screen.is-leaving {
@@ -403,7 +421,7 @@ p {
   background: var(--surface-interactive);
 }
 .btn:active {
-  transform: translateY(1px);
+  transform: scale(var(--motion-scale-press));
 }
 .btn-primary {
   background: var(--accent);
@@ -472,11 +490,11 @@ p {
 .spinner-accent {
   color: var(--accent);
 }
-.spinner-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
+/* O anel de espera do botão abre o próprio lugar, sem empurrar de uma vez. */
+.btn > .spinner {
+  animation:
+    spin 0.7s linear infinite,
+    motion-spinner-in var(--at-duration-base) var(--at-ease-standard);
 }
 .icon-btn {
   flex: none;
@@ -932,9 +950,8 @@ p {
   background: var(--surface-secondary);
 }
 .chip:active,
-.tab:active,
 .menu-item:active {
-  transform: translateY(1px);
+  transform: scale(var(--motion-scale-press));
 }
 .chip.is-active {
   background: var(--accent-soft);

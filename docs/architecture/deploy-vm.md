@@ -290,9 +290,6 @@ provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
 
 ## Pendências
 
-- `ACCOUNT_PURGE_ENABLED` segue `false`. Antes de ligar, confira as linhas
-  `SCHEDULED` vencidas em `AccountDeletion`: a primeira passada apaga essas
-  contas sem volta. Em 2026-12-26 havia uma, com dados reais.
 - Conectar o número oficial da plataforma e preencher as `PLATFORM_WHATSAPP_*`.
 - `MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL`, se a importação da Minha Agenda for
   oferecida.

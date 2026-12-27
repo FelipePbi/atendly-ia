@@ -53,6 +53,7 @@ type WhatsmeowService interface {
 	StartClient(clientData *ClientData)
 	ConnectOnStartup(clientName string)
 	StartInstance(instanceId string) error
+	ResumeInstance(instanceId string) error
 	ReconnectClient(instanceId string) error
 	ClearInstanceCache(instanceId string, token string) error
 	CallWebhook(instance *instance_model.Instance, queueName string, jsonData []byte)
@@ -81,7 +82,11 @@ type whatsmeowService struct {
 	clientPointer      map[string]*whatsmeow.Client
 	myClientPointer    map[string]*MyClient
 	// Instances whose client is starting right now. See claimStart.
-	startingClients   *sync.Map
+	startingClients *sync.Map
+	// Instances being reconnected right now, and until when a temporary ban
+	// forbids trying. See connection_supervisor.go.
+	reconnecting      *sync.Map
+	bannedUntil       *sync.Map
 	rabbitmqProducer  producer_interfaces.Producer
 	webhookProducer   producer_interfaces.Producer
 	websocketProducer producer_interfaces.Producer
@@ -122,6 +127,7 @@ type MyClient struct {
 	natsProducer       producer_interfaces.Producer
 	loggerWrapper      *logger_wrapper.LoggerManager
 	qrcodeCount        int
+	bannedUntil        *sync.Map
 }
 
 type ClientData struct {
@@ -152,6 +158,20 @@ type ProxyConfig struct {
 }
 
 func (w whatsmeowService) ReconnectClient(instanceId string) error {
+	// A dropped connection, the supervisor and a failed send can all ask at once.
+	if _, running := w.reconnecting.LoadOrStore(instanceId, struct{}{}); running {
+		return nil
+	}
+	defer w.reconnecting.Delete(instanceId)
+
+	// Without a paired device a restart would only produce QR codes nobody asked
+	// for, or kill the QR code that is on the owner's screen.
+	if paired, err := w.isPaired(instanceId); err != nil {
+		return err
+	} else if !paired {
+		return errNotPaired
+	}
+
 	w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Starting reconnection process - simulating restart", instanceId)
 
 	// Passo 1: Limpar conexão existente se houver
@@ -176,14 +196,10 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 	// Passo 2: Limpar todos os recursos da instância
 	w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Cleaning up resources", instanceId)
 
-	// Enviar sinal de kill se o canal existir
+	// Fechado, e não sinalizado: a goroutine do cliente antigo sai sem mexer nos
+	// ponteiros, que já são do cliente novo.
 	if killChan, exists := w.killChannel[instanceId]; exists {
-		select {
-		case killChan <- true:
-			w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Kill signal sent", instanceId)
-		default:
-			// Canal pode estar bloqueado, continua
-		}
+		close(killChan)
 	}
 
 	// Remover das estruturas
@@ -303,6 +319,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		return
 	}
 	defer releaseStart()
+
+	// Captured once: the map entry belongs to the next client after a reconnect.
+	killChan := w.killChannel[cd.Instance.Id]
 
 	w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("Starting websocket connection to Whatsapp for user '%s'", cd.Instance.Id)
 
@@ -496,6 +515,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		natsProducer:       w.natsProducer,
 		loggerWrapper:      w.loggerWrapper,
 		qrcodeCount:        0,
+		bannedUntil:        w.bannedUntil,
 	}
 
 	mycli.eventHandlerID = mycli.WAClient.AddEventHandler(mycli.myEventHandler)
@@ -716,7 +736,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 					w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] QR timeout killing channel", cd.Instance.Id)
 					delete(w.clientPointer, cd.Instance.Id)
 					delete(w.myClientPointer, cd.Instance.Id)
-					w.killChannel[cd.Instance.Id] <- true
+					delete(w.killChannel, cd.Instance.Id)
 
 					postMap := make(map[string]interface{})
 
@@ -755,19 +775,22 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		}
 	}
 
-	// The kill signal below restarts the client from inside this goroutine.
 	releaseStart()
 
-	// Removed auto-reconnect logic to prevent infinite loops
-
+	// Reconnecting is the job of ReconnectClient and of the supervisor.
 	for {
 		select {
-		case <-w.killChannel[cd.Instance.Id]:
+		case _, signalled := <-killChan:
+			if !signalled {
+				return
+			}
 			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("Received kill signal for user '%s'", cd.Instance.Id)
 			client.Disconnect()
 
-			delete(w.clientPointer, cd.Instance.Id)
-			delete(w.myClientPointer, cd.Instance.Id)
+			if w.clientPointer[cd.Instance.Id] == client {
+				delete(w.clientPointer, cd.Instance.Id)
+				delete(w.myClientPointer, cd.Instance.Id)
+			}
 
 			// Limpar cache de userInfo para esta instância
 			w.userInfoCache.Delete(cd.Instance.Token)
@@ -811,12 +834,10 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 				go mycli.service.SendToGlobalQueues(postMap["event"].(string), values, mycli.userID)
 			}
 
-			// restart client
-			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Restarting client", cd.Instance.Id)
-			w.StartClient(cd)
+			// No restart: a number that was logged out would only produce QR codes
+			// nobody asked for, and the QR limit would overwrite the real reason.
+			// The next QR code comes from the owner, in GET /instance/qr.
 			return
-		default:
-			time.Sleep(1000 * time.Millisecond)
 		}
 	}
 }
@@ -888,6 +909,7 @@ func processPresenceUpdates(mycli *MyClient) {
 }
 
 func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
+	mycli.recordConnectionEvent(rawEvt)
 	userID := mycli.userID
 	postMap := make(map[string]interface{})
 	postMap["data"] = rawEvt
@@ -1044,7 +1066,19 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 
 		postMap["data"] = dataMap
 	case *events.StreamReplaced:
-		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Received StreamReplaced event", mycli.userID)
+		// O supervisor reconecta: antes, o número ficava fora do ar até alguém agir.
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Received StreamReplaced event", mycli.userID)
+		return
+	case *events.KeepAliveTimeout:
+		// Conexão morta sem aviso: o socket segue "aberto" e nada mais chega.
+		if evt.ErrorCount == deadConnectionPings {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] No answer to %d pings, reconnecting", mycli.userID, evt.ErrorCount)
+			go func() {
+				if err := mycli.service.ReconnectClient(mycli.userID); err != nil {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to reconnect after dead connection: %v", mycli.userID, err)
+				}
+			}()
+		}
 		return
 	case *events.TemporaryBan:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] User received temporary ban for %s", mycli.userID, evt.Code.String())
@@ -1834,7 +1868,10 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 		}
 
 		// Agora mata o canal DEPOIS de enviar o evento
-		mycli.killChannel[mycli.userID] <- true
+		select {
+		case mycli.killChannel[mycli.userID] <- true:
+		case <-time.After(5 * time.Second):
+		}
 	case *events.ChatPresence:
 		doWebhook = true
 		postMap["event"] = "ChatPresence"
@@ -2325,6 +2362,8 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 }
 
 func (w whatsmeowService) ConnectOnStartup(clientName string) {
+	defer func() { go w.superviseConnections(clientName) }()
+
 	w.loggerWrapper.GetLogger(clientName).LogInfo("Connecting all instances on startup")
 	instances, err := w.instanceRepository.GetAll(clientName)
 	if err != nil {
@@ -2771,6 +2810,8 @@ func NewWhatsmeowService(
 		clientPointer:      clientPointer,
 		myClientPointer:    make(map[string]*MyClient),
 		startingClients:    &sync.Map{},
+		reconnecting:       &sync.Map{},
+		bannedUntil:        &sync.Map{},
 		rabbitmqProducer:   rabbitmqProducer,
 		webhookProducer:    webhookProducer,
 		websocketProducer:  websocketProducer,

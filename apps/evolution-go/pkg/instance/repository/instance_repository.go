@@ -1,6 +1,8 @@
 package instance_repository
 
 import (
+	"time"
+
 	"fmt"
 
 	instance_model "github.com/EvolutionAPI/evolution-go/pkg/instance/model"
@@ -23,6 +25,7 @@ type InstanceRepository interface {
 	GetInstanceByName(name string) (*instance_model.Instance, error)
 	Update(*instance_model.Instance) error
 	UpdateConnected(userId string, status bool, disconnectReason string) error
+	RecordConnectionEvent(instanceId string, event string, reason string) error
 	UpdateQrcode(userId string, qr string) error
 	UpdateProxy(userId string, proxy string) error
 	UpdateJid(userId string, jid string) error
@@ -102,6 +105,16 @@ func (i *instanceRepository) Update(instance *instance_model.Instance) error {
 
 func (i *instanceRepository) UpdateConnected(userId string, status bool, disconnectReason string) error {
 	return i.db.Model(&instance_model.Instance{}).Where("id = ?", userId).Update("connected", status).Update("disconnect_reason", disconnectReason).Error
+}
+
+// connectionEventRetention bounds the connection history.
+const connectionEventRetention = 90 * 24 * time.Hour
+
+func (i *instanceRepository) RecordConnectionEvent(instanceId string, event string, reason string) error {
+	if err := i.db.Where("created_at < ?", time.Now().Add(-connectionEventRetention)).Delete(&instance_model.ConnectionEvent{}).Error; err != nil {
+		return err
+	}
+	return i.db.Create(&instance_model.ConnectionEvent{InstanceId: instanceId, Event: event, Reason: reason}).Error
 }
 
 func (i *instanceRepository) UpdateQrcode(userId string, qr string) error {

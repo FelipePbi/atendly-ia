@@ -123,7 +123,7 @@ var expectedOffRelaySources = []carrierWriteExpectation{
 	{Location: "pkg/sendMessage/service/send_service.go:2844", MessageType: "VideoMessage", FieldName: "URL", Category: SourceLibraryComputedValue},
 	{Location: "pkg/sendMessage/service/send_service.go:2845", MessageType: "VideoMessage", FieldName: "DirectPath", Category: SourceLibraryComputedValue},
 	{Location: "pkg/sendMessage/service/send_service.go:2847", MessageType: "VideoMessage", FieldName: "Mimetype", Category: SourceBranchDependent},
-	{Location: "pkg/whatsmeow/service/whatsmeow.go:1857", MessageType: "ExtendedTextMessage", FieldName: "Text", Category: SourceInstanceConfig},
+	{Location: "pkg/whatsmeow/service/whatsmeow.go:1894", MessageType: "ExtendedTextMessage", FieldName: "Text", Category: SourceInstanceConfig},
 }
 
 // relativeToModuleRoot renders an absolute source position the way the
@@ -214,7 +214,7 @@ func TestTheInstanceConfigurationSourceIsTheRejectCallMessage(t *testing.T) {
 
 	only := configured[0]
 	location := positionRelativeToModuleRoot(t, only.File, only.Line)
-	const expectedLocation = "pkg/whatsmeow/service/whatsmeow.go:1857"
+	const expectedLocation = "pkg/whatsmeow/service/whatsmeow.go:1894"
 	if location != expectedLocation {
 		t.Errorf("the instance configuration source moved: expected %s, found %s", expectedLocation, location)
 	}

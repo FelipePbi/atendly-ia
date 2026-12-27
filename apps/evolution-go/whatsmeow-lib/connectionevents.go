@@ -39,7 +39,8 @@ func (cli *Client) handleStreamError(ctx context.Context, node *waBinary.Node) {
 		}()
 	case code == "401" && conflictType == "device_removed":
 		cli.expectDisconnect()
-		cli.Log.Infof("Got device removed stream error, sending LoggedOut event and deleting session")
+		// Avenly: the raw node is the only lead on who removed the device.
+		cli.Log.Warnf("Got device removed stream error, sending LoggedOut event and deleting session: %s", node.XMLString())
 		go cli.dispatchEvent(&events.LoggedOut{OnConnect: false, Reason: events.ConnectFailureLoggedOut})
 		err := cli.Store.Delete(ctx)
 		if err != nil {
@@ -124,7 +125,7 @@ func (cli *Client) handleConnectFailure(ctx context.Context, node *waBinary.Node
 		)
 	}
 	if reason.IsLoggedOut() {
-		cli.Log.Infof("Got %s connect failure, sending LoggedOut event and deleting session", reason)
+		cli.Log.Warnf("Got %s connect failure, sending LoggedOut event and deleting session: %s", reason, node.XMLString())
 		go cli.dispatchEvent(&events.LoggedOut{OnConnect: true, Reason: reason})
 		err := cli.Store.Delete(ctx)
 		if err != nil {

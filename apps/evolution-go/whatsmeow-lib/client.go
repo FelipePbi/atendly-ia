@@ -273,6 +273,7 @@ func NewClient(deviceStore *store.Device, log waLog.Logger) *Client {
 	}
 	cli.nodeHandlers = map[string]nodeHandler{
 		"message":      cli.handleEncryptedMessage,
+		"status":       cli.handleStatusStanza,
 		"appdata":      cli.handleEncryptedMessage,
 		"receipt":      cli.handleReceipt,
 		"call":         cli.handleCallEvent,
@@ -828,7 +829,9 @@ func (cli *Client) handleFrame(ctx context.Context, data []byte) {
 			}()
 		}
 	} else if node.Tag != "ack" {
-		cli.Log.Debugf("Didn't handle WhatsApp node %s", node.Tag)
+		// Avenly: a node the server expects an ack for closes the stream later, so
+		// an unknown one must be visible in production logs.
+		cli.Log.Warnf("Didn't handle WhatsApp node %s", node.Tag)
 	}
 }
 

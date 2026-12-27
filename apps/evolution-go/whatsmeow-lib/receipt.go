@@ -181,6 +181,17 @@ func (cli *Client) sendAck(ctx context.Context, node *waBinary.Node, error int) 
 	}
 }
 
+// handleStatusStanza acknowledges a status (story) that arrives as a <status>
+// node instead of <message>, and drops it: Avenly has no use for statuses.
+//
+// Without the ack the server closes the stream every 50 minutes with
+// <stream:error><ack class="status" .../></stream:error> and delivers the same
+// status again on the next connection (observed on 2026-12-25). Upstream handles
+// the node since 2026-07-20; this copy is older than that.
+func (cli *Client) handleStatusStanza(ctx context.Context, node *waBinary.Node) {
+	cli.maybeDeferredAck(ctx, node)()
+}
+
 // MarkRead sends a read receipt for the given message IDs including the given timestamp as the read at time.
 //
 // The first JID parameter (chat) must always be set to the chat ID (user ID in DMs and group ID in group chats).

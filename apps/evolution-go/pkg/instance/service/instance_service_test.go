@@ -144,6 +144,10 @@ func (f *fakeInstanceRepository) UpdateConnected(userId string, status bool, dis
 	return nil
 }
 
+func (f *fakeInstanceRepository) RecordConnectionEvent(instanceId string, event string, reason string) error {
+	return nil
+}
+
 func (f *fakeInstanceRepository) UpdateQrcode(userId string, qr string) error {
 	return nil
 }
@@ -189,6 +193,10 @@ func (f *fakeWhatsmeowService) StartClient(clientData *whatsmeow_service.ClientD
 func (f *fakeWhatsmeowService) ConnectOnStartup(clientName string) {}
 
 func (f *fakeWhatsmeowService) StartInstance(instanceId string) error {
+	return nil
+}
+
+func (f *fakeWhatsmeowService) ResumeInstance(instanceId string) error {
 	return nil
 }
 

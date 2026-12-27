@@ -186,6 +186,11 @@ operacional"), conectar o chip dedicado pelo QR code e preencher as três
 variáveis com o ID da instância, o token dela e o número só com dígitos. A
 instância só envia, então não precisa de webhook.
 
+Para saber quando e por que um número caiu, consulte a tabela
+`connection_events` do banco `evogo_users` (90 dias, sobrevive à publicação):
+`LoggedOut` é o aparelho removido pelo celular ou pelo WhatsApp e só volta com
+QR novo; as demais quedas o servidor refaz sozinho (D-239).
+
 O serviço de IA confere essa sessão a cada 5 minutos
 (`PLATFORM_WHATSAPP_CHECK_ENABLED`, `PLATFORM_WHATSAPP_CHECK_INTERVAL_MS`).
 Se ela cair, o log ganha `"alert":"PLATFORM_WHATSAPP_OFFLINE"`, e o teste real

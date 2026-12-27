@@ -125,6 +125,10 @@ Trocar o número não apaga clientes, agenda nem conversas armazenadas.
 
 Visualmente, a experiência histórica continua unificada; o usuário não precisa distinguir conversas por “número antigo”.
 
+## Conexão
+
+O número fica conectado até o próprio dono desconectar ([[../../migration/DECISIONS#D-239|D-239]]). Queda de rede, reinício e publicação se refazem sozinhos. Só pede QR de novo quando o aparelho é removido no celular ou pelo WhatsApp.
+
 ## Relacionado
 
 - [[01-Regras/03-IA-e-Conversas]]

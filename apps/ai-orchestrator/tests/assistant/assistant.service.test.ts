@@ -1345,8 +1345,9 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
     };
     expect(counts).toEqual({
       quoted_literal: 0,
-      fixed_text_reference: 7,
-      dynamic_turn_value_with_fixed_text_fallback: 1,
+      fixed_text_reference: 8,
+      // 0 desde 2026-12-27: JSON quebrado fica sem texto e volta ao modelo.
+      dynamic_turn_value_with_fixed_text_fallback: 0,
       style_greeting_builder: 1,
     });
   });

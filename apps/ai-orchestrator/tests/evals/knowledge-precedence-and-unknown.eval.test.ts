@@ -68,7 +68,7 @@ describe("pergunta desconhecida sem trecho cadastrado", () => {
 
     await world.send({
       // Sem as palavras que ja vao direto para a profissional (alergia).
-      cliente: "Estou gravida, posso fazer esse procedimento?",
+      cliente: "Uso marca-passo, posso fazer esse procedimento?",
       knowledgeRequested: true,
       retrievedKnowledge: [],
       modelo: [
@@ -80,7 +80,7 @@ describe("pergunta desconhecida sem trecho cadastrado", () => {
               name: "request_human_handoff",
               args: {
                 reason: "duvida de seguranca sem informacao cadastrada",
-                summary: "Cliente gravida perguntou se pode fazer o procedimento.",
+                summary: "Cliente com marca-passo perguntou se pode fazer o procedimento.",
               },
             },
           ],

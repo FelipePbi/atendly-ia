@@ -57,7 +57,10 @@ export class OllamaModelProvider implements ModelProvider {
 
     const body = (await response.json()) as { message?: OllamaMessage };
     if (!body.message) throw new Error("Ollama answered without a message.");
-    const message = withoutNullCharacters(body.message);
+    const message = decisionInsteadOfTool(
+      withoutNullCharacters(body.message),
+      request,
+    );
     return {
       id: randomUUID(),
       text: (message.content ?? "").trim(),
@@ -74,6 +77,38 @@ export class OllamaModelProvider implements ModelProvider {
     };
   }
 }
+
+/**
+ * O modelo local trata a resposta final como se fosse ferramenta: chama
+ * `send_message`, que nao existe, ouve a recusa e insiste ate o limite de
+ * voltas, e a conversa caia na profissional (bateria local de 2026-12-27).
+ * O que ele quis dizer esta nos argumentos: vira a decisao em texto.
+ */
+function decisionInsteadOfTool(
+  message: OllamaMessage,
+  request: ModelRequest,
+): OllamaMessage {
+  const call = message.tool_calls?.[0]?.function;
+  if (!call || request.tools.some((tool) => tool.name === call.name)) {
+    return message;
+  }
+  const args = call.arguments ?? {};
+  const messages = [args.messages, args.message, args.text, args.content]
+    .flat()
+    .filter((value): value is string => typeof value === "string");
+  if (messages.length === 0 && !DECISION_ACTIONS.has(call.name)) return message;
+  return {
+    role: "assistant",
+    content: JSON.stringify({ ...args, action: call.name, messages }),
+  };
+}
+
+const DECISION_ACTIONS = new Set([
+  "send_message",
+  "handoff_human",
+  "pause_ai",
+  "do_nothing",
+]);
 
 function toOllamaMessages(request: ModelRequest): OllamaMessage[] {
   return [

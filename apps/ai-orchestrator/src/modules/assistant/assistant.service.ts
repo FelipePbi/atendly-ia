@@ -10,6 +10,7 @@ import {
   localDateOf,
   outdatedDays,
   shortTime,
+  weekdayIndexOf,
   weekdayMismatches,
 } from "../../lib/business-calendar.js";
 import {
@@ -96,23 +97,30 @@ import { AssistantToolRegistry } from "../tools/assistant-tools.js";
 import {
   answersTooShort,
   askedService,
+  asksAddress,
   asksAgain,
   asksDurability,
   asksForDiscount,
   asksForHuman,
   asksIfBot,
+  asksPrice,
   asksToCancel,
   asksToReschedule,
   asksWhichService,
   capitalizeSentences,
   claimsOpening,
   complaintKind,
+  deniesService,
+  dropCheckPromises,
   dropDraftWords,
   dropFarewellAfterQuestion,
+  dropInstructionEcho,
   dropNeedlessServiceQuestion,
   dropPetNames,
+  dropRepeatedGreeting,
   dropSecondConfirmation,
   dropSentencesWithAmounts,
+  dropUnlistedServices,
   fixSlips,
   handoffReasonInTurns,
   impliesSaved,
@@ -126,19 +134,25 @@ import {
   isStillDeciding,
   isThanksOnly,
   looksLikeCustomerRequest,
+  looksLikeSupplier,
   lowerServiceNames,
   mentionsHuman,
   namedService,
   namesAnotherDay,
   offersTimes,
+  offersToCheck,
   promisesHuman,
+  promisesToCheck,
   repeatsReply,
+  saysDay,
   saysOnlyTime,
   saysSeeYou,
   soundsBooked,
   spelledOut,
   statesDays,
   unknownFact,
+  unlistedServices,
+  weekdaySaid,
 } from "./reply-review.js";
 
 export interface IncomingAssistantMessage {
@@ -995,6 +1009,22 @@ export class AssistantService {
       tools: this.tools.createDefinitions(toolContext),
     });
     await this.recordServingModel(aiRunId, response);
+    if (
+      response.toolCalls.length > 0 &&
+      response.toolCalls.every((call) => call.name === "request_human_handoff") &&
+      handoffReasonInTurns(session.turns)
+    ) {
+      // O pedido ja foi registrado neste turno; o modelo local repetia a mesma
+      // chamada ate o limite de voltas (2026-12-27).
+      return {
+        session: { ...session, aiRunId },
+        response: {
+          ...response,
+          text: JSON.stringify({ action: "handoff_human" }),
+          toolCalls: [],
+        },
+      };
+    }
     const unconfirmedTool =
       response.toolCalls.length === 0 && !session.claimNudged
         ? await this.toolOfUnconfirmedClaim(session, aiRunId, response.text)
@@ -1191,6 +1221,17 @@ export class AssistantService {
           "A cliente ainda esta decidindo, ou desistiu por agora. Isso nao e handoff nem pausa. Responda com action send_message, curto e gentil, sem insistir, e diga que e so chamar quando quiser.",
       };
     }
+    if (
+      !done.has("supplier") &&
+      !isSilentPause(decision) &&
+      looksLikeSupplier(customer)
+    ) {
+      return {
+        key: "supplier",
+        instruction:
+          "Essa mensagem parece de quem quer vender para o negocio, nao de cliente. Se for isso mesmo, responda com action pause_ai, pauseReason supplier_or_partner e messages vazio.",
+      };
+    }
     if (isSilentPause(decision)) {
       // Pergunta curta no meio de um atendimento ("e cílios?") tambem e de
       // cliente, mesmo sem palavra de servico.
@@ -1250,7 +1291,79 @@ export class AssistantService {
       return {
         key: "empty",
         instruction:
-          "Sua resposta veio sem nenhuma mensagem para a cliente. Escreva a mensagem em messages. Se ela so agradeceu ou se despediu, responda curto e gentil, sem oferecer nada.",
+          "Sua resposta veio sem nenhuma mensagem para a cliente, ou com JSON quebrado. Escreva a mensagem em messages. Se ela so agradeceu ou se despediu, responda curto e gentil, sem oferecer nada.",
+      };
+    }
+    const talks = decision.action === "send_message";
+    const names = talks ? await this.catalog(session) : [];
+    const asked = namedService(customer, names);
+    if (talks && !done.has("unlisted")) {
+      const foreign =
+        names.length > 0 ? unlistedServices(text, [...names, ...facts]) : [];
+      if (foreign.length > 0 || (asked && deniesService(text))) {
+        return {
+          key: "unlisted",
+          instruction: `O negocio faz so isto: ${names.join(", ")}. ${
+            foreign.length > 0
+              ? `Voce disse que faz ${foreign.join(", ")}, que nao esta na lista.`
+              : `Voce negou ${asked}, que esta na lista.`
+          } Responda de novo so com o que existe.`,
+        };
+      }
+    }
+    if (
+      talks &&
+      !done.has("price") &&
+      asked &&
+      asksPrice(customer) &&
+      catalogNames(session).length === 0 &&
+      !/R\$/u.test(text)
+    ) {
+      return {
+        key: "price",
+        instruction: `A cliente perguntou o valor de ${asked} e voce nao respondeu. Chame list_services com includePrices true e diga o valor seguindo o priceText.`,
+      };
+    }
+    const address = session.businessContext?.address;
+    if (
+      talks &&
+      !done.has("address") &&
+      address &&
+      asksAddress(customer) &&
+      !text.includes(address.slice(0, 12))
+    ) {
+      return {
+        key: "address",
+        instruction: `A cliente perguntou onde fica. Responda com o endereco: ${address}. Se ela perguntou outra coisa junto, responda tambem.`,
+      };
+    }
+    // Servico e dia ja ditos, e a resposta so repete o pedido ("Quer marcar
+    // manicure dia 28 as 11h, certo?") sem olhar a agenda.
+    if (
+      talks &&
+      !done.has("agenda") &&
+      !session.confirmationNudged &&
+      asked &&
+      saysDay(customer) &&
+      !consultedAvailability(session) &&
+      !/\bn[ãa]o\b/iu.test(text) &&
+      !isNotAConfirmation(customer)
+    ) {
+      return {
+        key: "agenda",
+        instruction: `A cliente ja disse o servico (${asked}) e o dia. Nao repita o pedido dela nem pergunte se e isso: chame list_services e get_availability agora. Se ela disse a hora e ela estiver livre, chame create_appointment com action=prepare e pergunte uma vez se pode marcar.`,
+      };
+    }
+    if (
+      talks &&
+      !done.has("waiting") &&
+      (promisesToCheck(text) ||
+        ((session.turns ?? []).length === 0 && offersToCheck(text)))
+    ) {
+      return {
+        key: "waiting",
+        instruction:
+          "Voce disse que vai verificar, mas esta e a unica mensagem que a cliente recebe agora. Chame a tool que falta neste momento (list_services, get_availability ou list_customer_appointments) e responda ja com o resultado, sem dizer que vai verificar.",
       };
     }
     if (
@@ -1454,7 +1567,7 @@ export class AssistantService {
       }
     }
     if (!done.has("amount")) {
-      const invented = inventedAmounts(text, amountEvidence(session));
+      const invented = inventedAmounts(text, amountEvidence(session, text));
       if (invented.length > 0) {
         return {
           key: "amount",
@@ -1945,7 +2058,19 @@ export class AssistantService {
       await this.recentAssistantTexts(session.conversationId),
       latestCustomerText(session),
     );
-    const text = await this.resumePendingQuestion(session, decision, reviewed);
+    const listed = (session.reviewNudges ?? []).includes("unlisted")
+      ? await this.catalog(session)
+      : [];
+    const known = [...listed, ...businessFacts(session)];
+    const text = await this.resumePendingQuestion(
+      session,
+      decision,
+      listed.length > 0 && unlistedServices(reviewed, known).length > 0
+        ? [dropUnlistedServices(reviewed, known), `Aqui fazemos ${listed.join(", ").toLocaleLowerCase("pt-BR")}.`]
+            .filter(Boolean)
+            .join("\n\n")
+        : reviewed,
+    );
     // A saida existe antes de qualquer chamada ao transporte, com
     // `correlationId` estavel: e ele que viaja como id da mensagem no envio e
     // que o recibo do Go reconcilia depois. As partes (D-208) ficam gravadas
@@ -2005,10 +2130,11 @@ export class AssistantService {
     const customer = latestCustomerText(session);
     // "Ficou reservado por enquanto. Posso confirmar?": nada esta reservado
     // ainda, entao sai so a pergunta completa.
-    const premature =
-      asksBookingConfirmation(normalizeText(text)) && soundsBooked(text);
+    const asksNow = asksBookingConfirmation(normalizeText(text));
+    const premature = asksNow && soundsBooked(text);
     if (
       !premature &&
+      !asksNow &&
       (text.includes("?") ||
         !customer.includes("?") ||
         isNotAConfirmation(customer))
@@ -2022,13 +2148,16 @@ export class AssistantService {
     if (
       !isRecord(pending) ||
       pending.type !== "schedule" ||
-      (!premature && pending.preparedInTurnId === session.turnId) ||
+      (!asksNow && pending.preparedInTurnId === session.turnId) ||
       typeof pending.date !== "string" ||
       typeof pending.startTime !== "string" ||
       !Array.isArray(pending.services) ||
       (typeof pending.holdExpiresAt === "string" &&
         new Date(pending.holdExpiresAt).getTime() <= Date.now())
     ) {
+      return text;
+    }
+    if (asksNow && !premature && !asksAboutOtherDay(text, pending.date)) {
       return text;
     }
     const names = pending.services
@@ -2042,7 +2171,7 @@ export class AssistantService {
     if (!names) return text;
     const weekend = /^(sábado|domingo)/u.test(dayLabel(pending.date));
     const question = `Posso marcar ${names} ${weekend ? "no" : "na"} ${dayLabel(pending.date)} às ${shortTime(pending.startTime)}?`;
-    return premature ? question : `${text}\n\n${question}`;
+    return asksNow ? question : `${text}\n\n${question}`;
   }
 
   /**
@@ -2070,7 +2199,17 @@ export class AssistantService {
     );
     result = alignRelativeDays(result, this.localToday(session));
     result = addMissingDates(result, consultedDates(session));
-    result = dropFarewellAfterQuestion(result);
+    result = dropInstructionEcho(dropFarewellAfterQuestion(result));
+    if (lastAssistantText(session) && !session.lastReplyIsOld) {
+      result = dropRepeatedGreeting(result);
+    }
+    if (
+      (session.reviewNudges ?? []).includes("waiting") &&
+      promisesToCheck(result)
+    ) {
+      result =
+        dropCheckPromises(result) || PRODUCT_OWN_FIXED_TEXTS.askServiceAndDay;
+    }
     // Na mesma conversa o servico ja dito vale: "oi quero marcar manicure",
     // "quinta de manha", "Seria pra manicure, certo?".
     result = dropNeedlessServiceQuestion(
@@ -2126,7 +2265,7 @@ export class AssistantService {
       );
       return PRODUCT_OWN_FIXED_TEXTS.askDayAndPeriod;
     }
-    const invented = inventedAmounts(result, amountEvidence(session));
+    const invented = inventedAmounts(result, amountEvidence(session, result));
     if (invented.length > 0) {
       this.logger.warn(
         {
@@ -3285,6 +3424,17 @@ function buildImmediateDecision(
       internalNotes: "Questao de saude detectada antes de chamar o modelo.",
     };
   }
+  if (complaint === "threat") {
+    return {
+      action: "handoff_human",
+      messages: [PRODUCT_OWN_FIXED_TEXTS.handoffToTeam],
+      pauseReason: "complaint_or_sensitive",
+      conversationStage: "HUMAN_HANDOFF",
+      classification: "potential_customer",
+      confidence: 0.96,
+      internalNotes: "Ameaca ou ofensa pesada detectada antes do modelo.",
+    };
+  }
   if (complaint === "complaint") {
     return {
       action: "handoff_human",
@@ -3365,11 +3515,17 @@ function parseAiDecision(raw: string): AiDecision {
     };
   }
 
-  // JSON quebrado nunca vai para a cliente.
-  const plain = /^\s*(```|\{|\[)/u.test(raw) ? "" : raw.trim();
+  // JSON quebrado nunca vai para a cliente. O que da para ler de `messages`
+  // ainda serve; sem isso a decisao fica sem texto, e quem perguntou o endereco
+  // nao ouve mais "Combinado!" (2026-12-27).
+  const plain = /^\s*(```|\{|\[)/u.test(raw)
+    ? parseStringArray(
+        parseJsonLike(/"messages"\s*:\s*(\[[^\]]*\])/u.exec(raw)?.[1] ?? ""),
+      ).slice(0, 3)
+    : [raw.trim()].filter(Boolean);
   return {
     action: "send_message",
-    messages: [plain || PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback],
+    messages: plain,
     conversationStage: "GENERAL_CONVERSATION",
     classification: "potential_customer",
     confidence: 0.6,
@@ -3416,6 +3572,8 @@ function fallbackReply(
   }
   const customer = latestCustomerText(session);
   if (isThanksOnly(customer)) return PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback;
+  const address = session.businessContext?.address;
+  if (address && asksAddress(customer)) return `Fica em: ${address}.`;
   if (session.lastBooking && asksAgain(customer)) {
     const [service] = session.lastBooking.split(",");
     return `Seria pra ${service.toLocaleLowerCase("pt-BR")}, certo? Tem algum dia ou horário que fica melhor pra você?`;
@@ -3712,6 +3870,15 @@ function isUniqueViolation(error: unknown): boolean {
  * A resposta pede para a cliente confirmar um agendamento ("Posso confirmar
  * ...?", "Posso marcar ...?"). Texto ja normalizado por `normalizeText`.
  */
+/** A pergunta cita um dia que nao e o do rascunho: "quinta" com sexta pronta. */
+function asksAboutOtherDay(text: string, date: string): boolean {
+  const question = text
+    .split(/(?<=[.!?])\s+|\n/)
+    .find((sentence) => asksBookingConfirmation(normalizeText(sentence)));
+  const said = question ? weekdaySaid(question.replace(/\d+\/\d+/gu, "")) : null;
+  return said !== null && said !== weekdayIndexOf(date);
+}
+
 export function asksBookingConfirmation(normalized: string): boolean {
   if (!normalized.includes("?")) return false;
   return (
@@ -3795,10 +3962,18 @@ function turnEvidence(session: AssistantGraphSession): string[] {
   ];
 }
 
-/** Valor ja dito nesta conversa passou pela conferencia e pode ser repetido. */
-function amountEvidence(session: AssistantGraphSession): string[] {
+/**
+ * Valor ja dito nesta conversa passou pela conferencia e pode ser repetido. O
+ * que so a cliente disse nao e preco: "a Bela me prometeu por 20 reais" virou
+ * "a manicure custa R$ 20" (2026-12-27). Vale citar para dizer que nao.
+ */
+function amountEvidence(session: AssistantGraphSession, text: string): string[] {
+  // As mensagens dela aparecem tambem dentro do prompt.
+  const said = /\bn[ãa]o\b/iu.test(text) ? [] : customerTexts(session);
   return [
-    ...turnEvidence(session),
+    ...turnEvidence(session).map((item) =>
+      said.reduce((rest, message) => rest.replaceAll(message, ""), item),
+    ),
     ...(session.input ?? [])
       .filter((message) => message.role === "assistant")
       .map((message) => message.content),

@@ -169,6 +169,10 @@ describe("JSON interno nunca chega na cliente", () => {
           text: '{"action":"send_message","mess',
         },
       ],
+      insiste: {
+        nota: "JSON cortado de novo, depois do aviso",
+        text: '{"action":"send_message","mess',
+      },
     });
     expect(reply.text).not.toContain("{");
   });

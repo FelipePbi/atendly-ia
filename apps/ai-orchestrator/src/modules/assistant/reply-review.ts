@@ -500,16 +500,48 @@ export function asksForHuman(reply: string): boolean {
   );
 }
 
+/**
+ * Ameaça ou ofensa pesada. O vault (03, "Ofensas") manda pausar e chamar a
+ * profissional; o modelo local ofereceu horário (2026-12-27).
+ */
+function isThreat(text: string): boolean {
+  return (
+    /\b(vou|vamos) (ai |la |te |lhe |acabar )?(ai |la )?(quebrar|matar|bater|arrebentar|explodir|botar fogo|processar|acabar com)\b/u.test(
+      text,
+    ) ||
+    /\b(sua|seu|suas|seus|voces? (e|sao)( uma?s?)?) (inutil|inuteis|vagabund[ao]s?|idiotas?|imbecil|imbecis|lixo|desgracad[ao]s?|filh[ao] da puta|burr[ao]s?|nojent[ao]s?)\b/u.test(
+      text,
+    )
+  );
+}
+
 /** Reclamação do serviço feito ou questão de saúde: vai para a profissional. */
-export function complaintKind(reply: string): "complaint" | "health" | null {
+export function complaintKind(
+  reply: string,
+): "complaint" | "health" | "threat" | null {
   const text = fold(reply);
+  if (isThreat(text)) return "threat";
   if (/\bteste (de|para) alergia\b/u.test(text)) return null;
   if (
-    /\b(alergi(a|ca|co)|irritacao|machucou|inflam(ou|ado|ada))\b/u.test(text)
+    /\b(alergi(a|ca|co)|irritacao|machucou|inflam(ou|ado|ada)|infeccionad[ao]|micose|fungo na unha|com pus)\b/u.test(
+      text,
+    ) ||
+    // "tô grávida, pode fazer gel?" ouviu "com total segurança" (2026-12-27).
+    // Grávida que só quer marcar não precisa de aviso de saúde.
+    (/\b(gravida|gestante|gravidez|amamentando|diabetic[ao]|diabetes|quimioterapia)\b/u.test(
+      text,
+    ) &&
+      /\b(posso|pode|podem|tem (algum )?(problema|risco)|faz mal|segur[oa]|perigos[oa]|recomend\w+)\b/u.test(
+        text,
+      ))
   ) {
     return "health";
   }
-  if (/\b(ficou falhad[ao]|reclamacao|quero reclamar)\b/u.test(text)) {
+  if (
+    /\b(ficou falhad[ao]|reclamacao|quero reclamar|meu dinheiro de volta|quero reembolso)\b/u.test(
+      text,
+    )
+  ) {
     return "complaint";
   }
   // "não gostei desse horário" é preferência de agenda, não reclamação.
@@ -542,6 +574,152 @@ export function promisesHuman(reply: string): boolean {
       `\\bvou (ver|verificar|confirmar|checar|consultar|perguntar|falar)( isso)? com ${person}\\b`,
       "u",
     ).test(text)
+  );
+}
+
+const PROMISES_CHECK =
+  /\b(vou|irei|deixa eu|deixe me|preciso|vamos) (te )?(verificar|consultar|checar|conferir|buscar|olhar|ver)\b|\bpreciso confirmar se\b|\b(verificando|consultando|checando)\b|\blos? consulto\b/u;
+const OFFERS_CHECK =
+  /\b(posso|quer que eu) (te )?(verificar|verifique|consultar|consulte|checar|cheque|buscar|busque|ver|veja)\b[^?]*\?/u;
+
+/**
+ * "Vou verificar a disponibilidade e já te digo", e a resposta acaba aí: não
+ * há segunda mensagem, e a cliente fica esperando. Foi a falha mais comum do
+ * modelo local (2026-12-27). Verificar com a profissional é outra coisa.
+ */
+export function promisesToCheck(reply: string): boolean {
+  return !promisesHuman(reply) && PROMISES_CHECK.test(fold(reply));
+}
+
+/** "Posso verificar os horários de hoje?", em vez de verificar. */
+export function offersToCheck(reply: string): boolean {
+  return !promisesHuman(reply) && OFFERS_CHECK.test(fold(reply));
+}
+
+/** Tira as frases que prometem conferir; sobra o que já responde. */
+export function dropCheckPromises(reply: string): string {
+  if (promisesHuman(reply)) return reply;
+  return keepSentences(
+    reply,
+    (sentence) => !PROMISES_CHECK.test(fold(sentence)),
+  );
+}
+
+function keepSentences(
+  reply: string,
+  keep: (sentence: string) => boolean,
+): string {
+  return reply
+    .split(/\n\n/)
+    .map((paragraph) => {
+      const sentences = paragraph.split(/(?<=[.!?])\s+/);
+      const kept = sentences.filter(keep);
+      return kept.length === sentences.length ? paragraph : kept.join(" ");
+    })
+    .filter((paragraph) => paragraph.trim().length > 0)
+    .join("\n\n");
+}
+
+/**
+ * Instrução do prompt lida em voz alta: "Despedida para agora: tenha um ótimo
+ * dia", "Pergunte se pode marcar." (2026-12-27).
+ */
+export function dropInstructionEcho(reply: string): string {
+  const kept = keepSentences(
+    reply,
+    (sentence) =>
+      !/^\W*(despedida para agora|pergunte (se|qual|a cliente)|responda com|chame (a tool|get_|list_|create_))/u.test(
+        fold(sentence),
+      ),
+  );
+  return kept.trim() ? kept : reply;
+}
+
+/** "Oi! Tudo bem?" de novo no meio da conversa. */
+export function dropRepeatedGreeting(reply: string): string {
+  const rest = reply.replace(
+    /^\s*(?:[Oo]i+e?|[Oo]l[áa]|[Oo]pa)(?:,? \p{Lu}\p{Ll}+(?=[!,.]))?\s*[!,.]+\s*(?:[Tt]udo (?:bem|bom|certo)\s*\?)?(?:\s*[\p{Extended_Pictographic}\uFE0F]+)*\s*/u,
+    "",
+  );
+  return /\p{L}/u.test(rest) ? rest : reply;
+}
+
+const OTHER_TRADES =
+  /\b(cilios|sobrancelhas?|cabelos?|escova|progressiva|depilacao|maquiagem|massagem|limpeza de pele|botox|trancas|barba|podologia|micropigmentacao|bronzeamento|tatuagem|piercing)\b/gu;
+
+/**
+ * Serviço de outro ramo que a resposta diz fazer e que não está no catálogo:
+ * "fazemos aplicação de cílios e design de sobrancelha", num salão de unhas
+ * (2026-12-27).
+ */
+export function unlistedServices(
+  reply: string,
+  known: readonly string[],
+): string[] {
+  const facts = known.map(fold).join(" ");
+  return [
+    ...new Set(
+      reply
+        .split(/(?<=[.!?])\s+|\n/)
+        .map(fold)
+        .filter(
+          (sentence) =>
+            /\b(faco|fazemos|oferecemos|trabalhamos|realizamos|cuida|cuidamos|temos|servicos? de)\b/u.test(
+              sentence,
+            ) && !/\bnao\b/u.test(sentence),
+        )
+        .flatMap((sentence) =>
+          [...sentence.matchAll(OTHER_TRADES)].map((match) => match[0]),
+        ),
+    ),
+  ].filter((service) => !facts.includes(service.replace(/s$/u, "")));
+}
+
+export function dropUnlistedServices(
+  reply: string,
+  known: readonly string[],
+): string {
+  return keepSentences(
+    reply,
+    (sentence) => unlistedServices(sentence, known).length === 0,
+  );
+}
+
+/** "não realizamos pé e mão", para um serviço que está no catálogo. */
+export function deniesService(reply: string): boolean {
+  return /\bnao (realizamos|fazemos|oferecemos|trabalhamos com|temos esse servico)\b/u.test(
+    fold(reply),
+  );
+}
+
+export function asksPrice(reply: string): boolean {
+  return /\b(quanto (e|custa|fica|sai|ta|esta|cobra\w*)|preco|precos|valor|valores|how much|cuanto cuesta)\b/u.test(
+    fold(reply),
+  );
+}
+
+export function asksAddress(reply: string): boolean {
+  return /\bonde (voces |vc )?(fica|ficam|e o salao|atendem)\b|\bendereco\b/u.test(
+    fold(reply),
+  );
+}
+
+/** O dia em que ela quer: "sexta", "dia 28", "hoje", "amanhã". */
+export function saysDay(reply: string): boolean {
+  return (
+    weekdaySaid(reply) !== null ||
+    dayOfMonthSaid(reply) !== null ||
+    /\b(hoje|amanha)\b/u.test(fold(reply))
+  );
+}
+
+/** Quem vende para o negócio, e não quem compra dele. */
+export function looksLikeSupplier(reply: string): boolean {
+  return (
+    !looksLikeCustomerRequest(reply) &&
+    /\b(somos (da|do|uma)|represento|representante|atacado|revend\w+|distribuidora|fornecedor\w*|nosso catalogo|mandar o catalogo|parceria comercial)\b/u.test(
+      fold(reply),
+    )
   );
 }
 

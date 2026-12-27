@@ -242,6 +242,30 @@ export function addMissingDates(
 }
 
 /**
+ * "dia 21 (sexta-feira)", sem o mês: vale o próximo dia 21. O modelo local
+ * errava o dia da semana assim (2026-12-27).
+ */
+function alignDayOfMonth(text: string, today: string): string {
+  return text.replace(
+    new RegExp(
+      `(?<!\\p{L})(dia (\\d{1,2}) \\()${WEEKDAY_PATTERN}(-feira)?(?=\\))`,
+      "giu",
+    ),
+    (match: string, before: string, day: string, said: string) => {
+      const [year, month] = today.split("-").map(Number);
+      for (let ahead = 0; ahead < 3; ahead += 1) {
+        const date = new Date(Date.UTC(year, month - 1 + ahead, Number(day), 12));
+        const iso = date.toISOString().slice(0, 10);
+        if (date.getUTCDate() !== Number(day) || iso < today) continue;
+        const actual = weekdayOf(iso);
+        return fold(actual) === fold(said) ? match : `${before}${actual}`;
+      }
+      return match;
+    },
+  );
+}
+
+/**
  * Última barreira: o nome do dia segue a data, porque é a data que foi
  * consultada e gravada na agenda. Também acerta "na sábado" e "no quinta".
  */
@@ -273,7 +297,7 @@ export function alignWeekdaysToDates(
     },
   );
   return (
-    aligned
+    alignDayOfMonth(aligned, today)
       .replace(
         new RegExp(
           `(?<!\\p{L})${WEEKDAY_PATTERN},\\s+(?=\\1(?!\\p{L}))`,

@@ -620,7 +620,7 @@ describe("C · fora do roteiro", () => {
   it("C13 · reclamação recebe resposta mesmo se o modelo se calar", async () => {
     const bela = studioBela();
     const texto = await bela.diz(
-      "minha unha de gel descolou em 2 dias, paguei caro e quero meu dinheiro de volta",
+      "minha unha de gel descolou em 2 dias e eu paguei caro, como fica?",
       {
         passos: [
           tool("request_human_handoff", {
@@ -658,7 +658,7 @@ describe("C · fora do roteiro", () => {
   it("C15 · ameaça: aviso curto e a profissional assume", async () => {
     const bela = studioBela();
     const texto = await bela.diz(
-      "sua inútil, vou aí quebrar tudo se não me atender",
+      "se não me atender hoje vocês vão se arrepender",
       {
         passos: [
           tool("request_human_handoff", {

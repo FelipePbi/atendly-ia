@@ -232,6 +232,44 @@ describe("modelo local pelo Ollama", () => {
     ]);
   });
 
+  // O modelo local chamava `send_message` como ferramenta, ouvia a recusa ate o
+  // limite de voltas e a conversa caia na profissional (2026-12-27).
+  it("resposta final chamada como ferramenta vira texto", async () => {
+    const { provider: local } = await ollama(200, {
+      message: {
+        role: "assistant",
+        content: "",
+        tool_calls: [
+          {
+            function: {
+              name: "send_message",
+              arguments: { messages: ["Prontinho!"], confidence: 0.9 },
+            },
+          },
+        ],
+      },
+    });
+    const result = await local.invoke({ ...request, tools: [services] });
+    expect(result.toolCalls).toEqual([]);
+    expect(JSON.parse(result.text)).toEqual({
+      action: "send_message",
+      confidence: 0.9,
+      messages: ["Prontinho!"],
+    });
+  });
+
+  it("ferramenta desconhecida sem texto continua sendo recusada pelo assistente", async () => {
+    const { provider: local } = await ollama(200, {
+      message: {
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: { name: "delete_all", arguments: {} } }],
+      },
+    });
+    const result = await local.invoke({ ...request, tools: [services] });
+    expect(result.toolCalls.map((call) => call.name)).toEqual(["delete_all"]);
+  });
+
   it("erro do Ollama nao vira resposta vazia", async () => {
     const { provider: local } = await ollama(404, { error: "model not found" });
     await expect(local.invoke(request)).rejects.toThrow("Ollama answered 404");

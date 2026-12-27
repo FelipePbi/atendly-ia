@@ -184,8 +184,10 @@ const MAIN_RULES = [
  * estilos com exemplo.
  * v14 (revisao de 2026-12-25): a regra 24 aceita a descricao do servico que
  * list_services devolve.
+ * v15 (D-234): jeito de conversar tirado de conversas reais: mensagens mais
+ * curtas, valor so quando perguntam, proposta com Pode ser?, despedida curta.
  */
-const PROMPT_TEMPLATE_VERSION = "v14";
+const PROMPT_TEMPLATE_VERSION = "v15";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em
@@ -457,7 +459,9 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ...buildCustomerMemoryPrompt(args.customerMemory ?? []),
     ...buildLastBookingPrompt(args.lastBooking ?? ""),
     "",
-    ...withBlankLine(buildReturnInvitationPrompt(args.returnInvitation ?? null)),
+    ...withBlankLine(
+      buildReturnInvitationPrompt(args.returnInvitation ?? null),
+    ),
     buildAiTonePromptSection(aiSettings),
     "",
     ...buildHandoffPrompt(),
@@ -465,7 +469,9 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     // Modo sugestao substitui o formato de saida e sobrepoe as instrucoes de
     // efeito acima: nenhuma tool de efeito e oferecida ao modelo neste modo,
     // entao agendar, cancelar, remarcar, pausar e handoff nao se aplicam.
-    ...(mode === "suggestion" ? buildSuggestionModePrompt() : buildResponsePrompt()),
+    ...(mode === "suggestion"
+      ? buildSuggestionModePrompt()
+      : buildResponsePrompt()),
     "",
     "Novas mensagens agrupadas:",
     args.groupedMessages || "[nao informado]",

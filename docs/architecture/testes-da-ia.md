@@ -10,7 +10,8 @@ conferências é a [D-216](../migration/DECISIONS.md).
 | --- | --- |
 | Testes e evals sem rede | verdes; cobrem as 59 conversas da OpenAI e os erros do modelo local |
 | Bateria com o modelo local | 86 conversas (as 59 e 27 adversas) nos três estilos; ver abaixo |
-| Bateria com a OpenAI | **parada**: o crédito acabou depois da rodada 21, em 25/12/2026 |
+| Bateria com a OpenAI | `gpt-6-luna`: 250 de 258 em 27/12/2026 (84, 82 e 84), cerca de US$ 0,49; antes, `gpt-5.4-mini`: 176 de 177 |
+| Depois da [D-234](../migration/DECISIONS.md) | só amostras de 16 conversas; falta repetir as 86 nos três estilos |
 
 ### Modelo local (`qwen3.5:4b`, reserva da [D-232](../migration/DECISIONS.md))
 
@@ -60,9 +61,8 @@ estilos, ler as respostas e atualizar esta seção. Sem crédito, o modelo respo
 `429 credit_balance_exhausted`; quem responde é a reserva local, onde houver, ou
 a cliente recebe só "A profissional vai continuar seu atendimento por aqui, tá?".
 
-O primeiro teste com crédito é o `gpt-6-luna` ([D-233](../migration/DECISIONS.md)):
-as 86 conversas nos três estilos e um áudio de verdade, comparados com os 176 de
-177 do `gpt-5.4-mini`.
+O `gpt-6-luna` ([D-233](../migration/DECISIONS.md)) já rodou as 86 conversas; a
+próxima rodada completa mede o efeito da D-234.
 
 ## Camada 1: testes e evals, sem rede e sem custo
 
@@ -72,7 +72,8 @@ segue um roteiro; o resto (assistente, ferramentas, conferências) é o de verda
 | Arquivo | O que prova |
 | --- | --- |
 | `tests/evals/conversas-simuladas.eval.test.ts` | cada conversa (A01 a F13), com a resposta errada que o modelo deu, palavra por palavra, insistida; confere o que chega na cliente e o que fica na agenda |
-| `tests/evals/modelo-local.eval.test.ts` | os erros do modelo local, do mesmo jeito: a resposta errada, insistida |
+| `tests/evals/modelo-local.eval.test.ts` | os erros do modelo local e do gpt-6-luna, do mesmo jeito: a resposta errada, insistida |
+| `tests/evals/conversa-real.eval.test.ts` | como cliente e profissional escrevem de verdade (D-234): o sim, o dia, a remarcação e o tamanho da resposta |
 | `tests/evals/cobertura-conversas.eval.test.ts` | nenhuma das 59 conversas ficou sem teste |
 | `tests/evals/respostas-aprovadas.eval.test.ts` | as 254 respostas boas da rodada 21 passam pelas conferências sem mudar uma letra |
 | `tests/evals/reply-review.eval.test.ts` | o aviso volta ao modelo uma vez e, se ele insistir, sai o texto seguro |

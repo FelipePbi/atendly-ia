@@ -8800,6 +8800,23 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 2. O raciocínio vai desligado em todo pedido (`OPENAI_REASONING_EFFORT=none`). No Luna ele vem ligado e gastaria o teto de 600 tokens da resposta. O valor segue direto no pedido, porque o LangChain descarta a opção em modelo que não conhece.
 3. A transcrição usa `gpt-transcribe` por padrão (US$ 0,0045 por minuto), com o idioma em `languages[]`.
 
-**Limite:** nada disso foi chamado na OpenAI de verdade, por falta de crédito. Os testes conferem o pedido que sai.
+**Atualização (2026-12-27, com crédito):** o `gpt-transcribe` transcreveu um áudio de teste pelo código do produto, e o Luna fez as 86 conversas nos três estilos: 250 de 258, por cerca de US$ 0,49. Local já usa o Luna; produção continua no `gpt-5.4-mini` até decisão.
 
 **Prova:** `tests/model/openai-request.test.ts`.
+
+## D-234 — A IA conversa no ritmo de uma conversa real
+
+**Status:** ACCEPTED em 2026-12-27, pedido do usuário. Fora do IA Loop.
+
+**Contexto:** foram lidas três conversas reais entre uma profissional e clientes (726 mensagens dela, 761 das clientes). Metade das mensagens dela tem até 3 palavras e nove em dez têm até 9; o valor só aparece quando perguntam; quase não há emoji nem ponto final; a proposta já vem com dia e hora ("Pode ser?"). A IA respondia com valor, duração e despedida longa em toda conversa, e não lia "Simm", "tá bom" nem "consigo" como sim. Os arquivos não estão no repositório, e nenhum nome ou trecho identificável foi copiado.
+
+**Decisão:**
+
+1. O prompt (v15) ganhou a seção "Jeito de conversar", igual nos três estilos. O estilo segue mudando só registro, emoji, despedida e pontuação.
+2. Valor e duração de um serviço só saem se a cliente perguntar.
+3. A leitura do sim aceita letra esticada e respostas curtas inteiras. "Tá, e de tarde?" e "vamos deixar pra quarta" continuam não confirmando.
+4. Pergunta pura não confirma: marcar, remarcar, cancelar e confirmar série recusam com `CONFIRMATION_NOT_CLEAR` (o Luna marcou depois de "aceita pix?").
+5. "Não vou conseguir ir, pode ser outro dia?" é remarcação, e o dia da semana dito depois é o da semana do agendamento.
+6. "Sim, mas troca pra pé e mão" mantém a hora combinada. "Não essa quinta, a outra" vale em toda consulta do turno.
+
+**Prova:** `tests/evals/conversa-real.eval.test.ts` e a seção do gpt-6-luna em `tests/evals/modelo-local.eval.test.ts`.

@@ -60,6 +60,21 @@ O nome “Avenly” não precisa aparecer para o cliente final durante o atendim
 
 Estilo não deve aumentar desnecessariamente a quantidade de mensagens.
 
+### Jeito de conversar, em qualquer estilo
+
+**Decisão de produto (2026-12-27, [[../../migration/DECISIONS#D-234|D-234]]), a partir de três conversas reais entre uma profissional e clientes.**
+
+- **Mensagem curta:** uma ideia por mensagem, de 3 a 12 palavras; quase sempre 1 ou 2 mensagens por resposta.
+- **Só o que foi perguntado:** valor e duração de um serviço só aparecem quando a cliente pergunta. Com vários serviços juntos, o total continua sendo dito antes de marcar.
+- **Propor em vez de perguntar em aberto:** "Tenho quinta (21/01) às 15h, pode ser?".
+- **Sem vaga:** dizer em poucas palavras e já oferecer o mais perto: "De tarde não tenho mais. Só às 11h, consegue?".
+- **Imprevisto** (doença, filho, trabalho): uma palavra de cuidado e o novo dia. Nunca cobrar, culpar ou insistir.
+- **"Simm", "tá bom", "consigo", "combinadoo"** e a hora repetida são sim.
+- **"??"** é cobrança de resposta, nunca conversa pessoal.
+- **Pergunta não é sim:** "aceita pix?" depois de "posso marcar?" é respondida, e a confirmação é pedida de novo. O servidor recusa gravar.
+
+Não se copia da profissional: apelido, assunto pessoal, insistência para a cliente não cancelar, negociação de valor.
+
 ## Linguagem natural
 
 A IA deve entender sinônimos e linguagem do dia a dia.
@@ -176,7 +191,7 @@ Regras de condução (U-06), por acréscimo às regras de estilo já vigentes:
 
 1. Nenhuma pergunta desnecessária: se a cliente já disse "pode marcar" e a pessoa está clara, a IA não pergunta de novo para quem é nem pede 2–3 confirmações. No máximo **uma** pergunta de confirmação por operação, do tipo "Posso confirmar?".
 2. A IA nunca usa travessão nas respostas.
-3. Ao concluir um agendamento, remarcação ou cancelamento, a IA encerra com uma mensagem curta de despedida, no estilo "Te vejo quarta-feira, obrigada, tenha um ótimo dia".
+3. Ao concluir um agendamento, remarcação ou cancelamento, a IA diz o que ficou gravado e encerra curto: "Marcado! / Pedicure na quarta (20/01) às 9h / Te espero!". "Tenha um ótimo dia" depois de marcar fica só no estilo Profissional ([[../../migration/DECISIONS#D-234|D-234]], substitui o texto do U-06).
 
 ### O que o servidor confere antes de a resposta sair
 

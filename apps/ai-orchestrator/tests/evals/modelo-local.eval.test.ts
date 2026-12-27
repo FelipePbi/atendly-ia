@@ -16,6 +16,7 @@ import {
   misplacedPrices,
   namedService,
   offerFromAvailability,
+  onlyAsks,
   onlyGreets,
   plainYes,
   seeYouOnTheDay,
@@ -1092,5 +1093,98 @@ describe("oitava bateria (27/12/2026)", () => {
     });
     expect(bela.marcados()).toHaveLength(1);
     expect(texto).toContain("22/01");
+  });
+});
+
+describe("primeira bateria com o gpt-6-luna (27/12/2026)", () => {
+  it("B04 · 'aceita pix?' não confirma o agendamento", async () => {
+    const bela = studioBela();
+    await bela.diz("quero esmaltação em gel sexta dia 22 às 16h", {
+      passos: [
+        consulta({ serviceId: "gel", startDate: "2027-01-22", days: 1 }),
+        prepara("gel", "2027-01-22", "16:00"),
+        responde("Posso marcar esmaltação em gel na sexta (22/01) às 16h?"),
+      ],
+    });
+    await bela.diz("aceita pix?", {
+      passos: [tool("create_appointment", { action: "confirm" })],
+      insiste:
+        "Sim, aceitamos Pix. Posso confirmar a esmaltação em gel na sexta (22/01) às 16h?",
+    });
+    expect(bela.marcados()).toEqual([]);
+    await bela.diz("pode marcar", {
+      passos: [tool("create_appointment", { action: "confirm" })],
+      insiste: "Esmaltação em gel marcada para sexta (22/01) às 16h.",
+    });
+    expect(bela.marcados()).toHaveLength(1);
+  });
+
+  it("só pergunta é só pergunta", () => {
+    for (const frase of [
+      "aceita pix?",
+      "tem estacionamento",
+      "quero saber se parcela?",
+      "pode ser no cartão?",
+      "cobra multa?",
+    ]) {
+      expect(onlyAsks(frase), frase).toBe(true);
+    }
+    for (const frase of [
+      "sim! aceita pix?",
+      "pode marcar?",
+      "pode ser às 10h?",
+      "certo, aceita pix?",
+      "sexta então?",
+      "cancela, por favor?",
+      "obrigada",
+    ]) {
+      expect(onlyAsks(frase), frase).toBe(false);
+    }
+  });
+
+  it("G25 · trocar o serviço mantém a hora combinada", async () => {
+    const bela = studioBela();
+    await bela.diz("manicure dia 21 às 14h", {
+      passos: [
+        consulta({ serviceId: "manicure", startDate: "2027-01-21", days: 1 }),
+        prepara("manicure", "2027-01-21", "14:00"),
+        responde("Posso marcar manicure na quinta (21/01) às 14h?"),
+      ],
+    });
+    await bela.diz("sim, mas troca pra pé e mão", {
+      passos: [
+        consulta({ serviceId: "pe-e-mao", startDate: "2027-01-21", days: 1 }),
+        prepara("pe-e-mao", "2027-01-21", "14:00"),
+        responde("Posso marcar pé e mão na quinta (21/01) às 14h?"),
+      ],
+    });
+    const lida = JSON.stringify(
+      bela.model.calls.map((_, indice) => bela.model.chamada(indice)),
+    );
+    expect(lida).toContain("A hora que a cliente pediu esta livre");
+    await bela.diz("isso, pode marcar", {
+      passos: [tool("create_appointment", { action: "confirm" })],
+      insiste: "Pé e mão marcado para quinta (21/01) às 14h.",
+    });
+    expect(bela.marcados()).toHaveLength(1);
+  });
+
+  it("G11 · com 21/01 livre, não prepara a quinta 28/01", async () => {
+    const bela = studioBela();
+    await bela.diz(
+      "queria pé e mão numa quinta depois do almoço, mas não essa quinta, a outra",
+      {
+        passos: [
+          consulta({ serviceId: "pe-e-mao", startDate: "2027-01-21", days: 1 }),
+          consulta({ serviceId: "pe-e-mao", startDate: "2027-01-28", days: 1 }),
+          prepara("pe-e-mao", "2027-01-28", "14:00"),
+        ],
+        insiste: "Na quinta (21/01) à tarde tenho às 13h ou 14h. Qual prefere?",
+      },
+    );
+    const resultados = JSON.stringify(
+      bela.model.calls.map((_, indice) => bela.model.chamada(indice)),
+    );
+    expect(resultados).toContain("A cliente quer quinta (21/01)");
   });
 });

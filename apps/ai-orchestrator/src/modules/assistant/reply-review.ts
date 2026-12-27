@@ -32,7 +32,14 @@ const SLANG: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bunhas? d\b/gu, "unha de"],
   [/\b(vcs|ces|voceis)\b/gu, "voces"],
   [/\b(vc|ce)\b/gu, "voce"],
+  [/\bsombrancelha/gu, "sobrancelha"],
+  [/\b(\d{1,2});(\d{2})\b/gu, "$1:$2"],
 ];
+
+/** Letra esticada: "simmm", "combinadoo", "taaa" (conversas reais, D-234). */
+function unstretch(text: string): string {
+  return text.replace(/(\p{L})\1+(?!\p{L})/gu, "$1");
+}
 
 function fold(value: string): string {
   const text = value
@@ -101,7 +108,7 @@ export function periodSaid(
     .replace(/\d{1,2}\s*(h|hs|horas)?\s*(da|de) (manha|tarde|noite)\b/gu, "");
   const said = [
     /\b(manha|manhazinha|cedinho|morning)\b/u.test(text) ? "morning" : "",
-    /\b((a|de|da|pela) tarde|tardinha|afternoon)\b/u.test(text)
+    /\b((a|de|da|pela) tarde|tardinha|tardezinha|afternoon)\b/u.test(text)
       ? "afternoon"
       : "",
     /\b((a|de|da|pela) noite|noitinha|evening|night)\b/u.test(text)
@@ -474,8 +481,46 @@ export function confirmsWithChange(reply: string): boolean {
   );
 }
 
+/**
+ * Só perguntou: "aceita pix?" depois de "posso marcar?" não é sim. O modelo
+ * gravou o agendamento assim mesmo (B04 com o gpt-6-luna, 2026-12-27).
+ */
+export function onlyAsks(reply: string): boolean {
+  const text = unstretch(fold(reply));
+  const asks =
+    text.includes("?") ||
+    /^(aceita|tem|qual|quais|quanto|onde|como|parcela|precisa|cobra)\b/u.test(
+      text,
+    );
+  if (!asks || /\d/u.test(text)) return false;
+  if (timeSaid(reply) !== null || weekdaySaid(reply) !== null) return false;
+  const rest = text
+    .replace(/\bquero saber\b/gu, "")
+    .replace(
+      /\bpode (pagar|parcelar|levar|ser (no|na|com|em|por) (pix|cartao|dinheiro|debito|credito))\b/gu,
+      "",
+    );
+  return !/\b(sim|s|yes|si|isso|pode|podemos|confirm\w*|marca|marcar|marque|agenda|agendar|reserva|reservar|ok|okay|claro|certo|fechad[oa]|fechou|combinado|perfeito|otimo|beleza|blz|bora|quero|vou|serve|bom|boa|cancela|cancelar|desmarca|desmarcar|remarca|remarcar|muda|mudar|passa|passar|troca|trocar)\b|👍/u.test(
+    rest,
+  );
+}
+
+/** Quer outro serviço no lugar do que está sendo confirmado. */
+export function swapsChoice(reply: string): boolean {
+  return confirmsWithChange(reply) || /\b(troca|trocar)\b/u.test(fold(reply));
+}
+
+/** "Não essa quinta, a outra": o dia certo, ou nulo quando não disse isso. */
+export function dateAfterSkipping(reply: string, today: string): string | null {
+  return weekdayAfterNext(fold(reply)) === null ? null : dateSaid(reply, today);
+}
+
+/** "Tá bem", "consigo", "show": sim inteiro, sem mais nada na frase. */
+const SHORT_YES =
+  /^(ta|ta (bom|bem|otimo|certo)|consigo|show|vamos|bora|de boa|vou|vou sim|entao vou sim|otimo|tudo certo|sem problemas?|marcado)( (sim|entao|obrigada))*(?:[\s.!,]|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f)*$/u;
+
 export function isClearConfirmation(reply: string): boolean {
-  const text = fold(reply);
+  const text = unstretch(fold(reply));
   if (
     !text ||
     text.includes("?") ||
@@ -485,6 +530,7 @@ export function isClearConfirmation(reply: string): boolean {
     return false;
   }
   return (
+    SHORT_YES.test(text) ||
     /^(sim|isso|pode|confirm(o|a|ado)|ok|okay|fech(ado|ou)|claro|bora|blz|beleza|perfeito|combinado|por favor|quero|👍)(?=\W|$)/u.test(
       text,
     ) ||
@@ -796,7 +842,10 @@ export function seeYouOnTheDay(reply: string, today: string): string {
   ) {
     return reply;
   }
-  const later = reply.replace(/\b(te vejo) (mais tarde|hoje)\b/giu, "$1 lá");
+  const later = reply.replace(
+    /\b(te vejo|te espero) (mais tarde|hoje)\b/giu,
+    "$1 lá",
+  );
   // "quinta (28/01) às 9h. Te vejo quarta-feira" (2026-12-27).
   const [only, ...others] = [...new Set(dates.map((match) => match[0]))];
   if (!only || others.length > 0) return later;
@@ -808,10 +857,18 @@ export function seeYouOnTheDay(reply: string, today: string): string {
     `${year}-${saidMonth}-${saidDay}T00:00:00Z`,
   ).getUTCDay();
   return later.replace(
-    /\b(te vejo)( n[ao])? (segunda|ter[cç]a|quarta|quinta|sexta|s[áa]bado|domingo)(-feira)?/giu,
+    /\b(te vejo|te espero)( n[ao])? (segunda|ter[cç]a|quarta|quinta|sexta|s[áa]bado|domingo)(-feira)?/giu,
     (whole, see: string, _on, name: string) =>
       WEEKDAY_NAMES[weekday] === fold(name) ? whole : `${see} lá`,
   );
+}
+
+/**
+ * Ninguém põe ponto no fim de cada balão do WhatsApp: em 726 mensagens reais
+ * de uma profissional, nenhuma (D-234). Reticências e abreviação ficam.
+ */
+export function withoutFinalDots(reply: string): string {
+  return reply.replace(/(?<=[\p{L}\d)])\.(?=[ \t]*(?:\n|$))/gu, "");
 }
 
 /** "sai por R$ 180" para um valor que é "a partir de R$ 180". */
@@ -969,11 +1026,11 @@ export function mentionsHuman(reply: string): boolean {
 }
 
 const FAREWELL =
-  /\s*(?:te vejo|nos vemos|at[eé] (?:a |o )?(?:segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|amanh[aã]|mais tarde|daqui a pouco|logo|l[aá]))\b[^?\n]*?(?=$|\n)/giu;
+  /\s*(?:te vejo|te espero|nos vemos|at[eé] (?:a |o )?(?:segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|amanh[aã]|mais tarde|daqui a pouco|logo|l[aá]))\b[^?\n]*?(?=$|\n)/giu;
 
 /** A resposta se despede como quem tem horário marcado. */
 export function saysSeeYou(reply: string): boolean {
-  return /\b(te vejo|nos vemos)\b/u.test(fold(reply));
+  return /\b(te vejo|te espero|nos vemos)\b/u.test(fold(reply));
 }
 
 /**
@@ -1130,7 +1187,7 @@ export function offersTimes(reply: string): boolean {
 export function soundsBooked(reply: string): boolean {
   const text = fold(reply);
   return (
-    /\b(ficou|esta|ta|deixei|foi)( \w+)? (reservad|agendad|marcad|confirmad|segurad)[oa]\b|\bja (preparei|segurad[oa]|reservei|marquei)\b/u.test(
+    /\b(ficou|esta|ta|deixei|foi)( \w+)? (reservad|agendad|marcad|confirmad|segurad)[oa]\b|\bficou (para|pra)\b|\bja (preparei|segurad[oa]|reservei|marquei)\b/u.test(
       text,
     ) && !/\b(ainda )?nao (ficou|esta|foi)\b/u.test(text)
   );
@@ -1178,7 +1235,11 @@ export function asksToReschedule(reply: string): boolean {
   const text = fold(reply);
   return (
     /\b(remarca|remarcar|reagenda|reagendar|adiar|antecipar)\b/u.test(text) ||
-    /\b(passa|passar|muda|mudar|troca|trocar|transferir|jogar)\b[^.!?]{0,40}\b(pra|para|pro|o horario|o dia|de dia|de horario|meu horario)\b/u.test(
+    // "não vou conseguir ir quarta, podemos marcar pra outro dia?" (R04).
+    /\bnao (vou |vai )?(conseguir|consigo|posso|poder|da)\b.{0,120}\b(outro dia|outra data|outro horario)\b/u.test(
+      text,
+    ) ||
+    /\b(passa|passar|muda|mudar|troca|trocar|transferir|jogar)\b[^.!?]{0,40}\b(pra|para|pro|o horario|o dia|de dia|de horario|(meu|nosso) horario)\b/u.test(
       text,
     )
   );

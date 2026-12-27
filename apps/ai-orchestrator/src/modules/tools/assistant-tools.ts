@@ -32,6 +32,7 @@ import {
   asksToCancel,
   asksToReschedule,
   confirmsWithChange,
+  dateAfterSkipping,
   dateSaid,
   dayOfMonthSaid,
   factTopic,
@@ -47,6 +48,7 @@ import {
   mentionsTwoPeople,
   namedService,
   namesAnyDay,
+  onlyAsks,
   periodSaid,
   priceText,
   reais,
@@ -54,6 +56,7 @@ import {
   saysTwoDays,
   serviceMismatch,
   spelledOut,
+  swapsChoice,
   timeSaid,
   wantsSoonest,
   weekdaySaid,
@@ -140,7 +143,7 @@ export type StructuredToolResult<T> =
  */
 /** Resposta da IA que da um horario como gravado: o assunto anterior acabou. */
 const RECORDED_REPLY =
-  /\b(remarcad|ficou marcad|(est[áa]|foi) marcad|confirmad|cancelad|agendad|agendei|marquei|remarquei|remarcei)/iu;
+  /\b(remarcad|(?<!n[ãa]o (?:est[áa]|ficou|foi) )marcad[oa]\b|confirmad|cancelad|agendad|agendei|marquei|remarquei|remarcei)/iu;
 
 export const CONFIRMATION_SAME_TURN = "CONFIRMATION_REQUIRED_SAME_TURN";
 /** Confirmar sem rascunho: nao ha o que confirmar, e nada tem efeito. */
@@ -715,6 +718,7 @@ export class AssistantToolRegistry {
             return this.run(
               context,
               async () =>
+                (await this.questionPending(context)) ??
                 (await this.draftMismatch(args, context)) ??
                 (await this.confirmSchedule(context)),
             );
@@ -754,8 +758,11 @@ export class AssistantToolRegistry {
       ),
       tool(
         (args) =>
-          this.run(context, () =>
-            this.confirmRecurringAppointments(args, context),
+          this.run(
+            context,
+            async () =>
+              (await this.questionPending(context)) ??
+              (await this.confirmRecurringAppointments(args, context)),
           ),
         {
           name: "confirm_recurring_appointments",
@@ -808,6 +815,7 @@ export class AssistantToolRegistry {
             return this.run(
               context,
               async () =>
+                (await this.questionPending(context)) ??
                 (await this.draftMismatch(args, context)) ??
                 (await this.rescheduleAppointment(context)),
             );
@@ -836,7 +844,12 @@ export class AssistantToolRegistry {
       tool(
         async (args) => {
           if (args.action === "confirm") {
-            return this.run(context, () => this.cancelAppointment(context));
+            return this.run(
+              context,
+              async () =>
+                (await this.questionPending(context)) ??
+                (await this.cancelAppointment(context)),
+            );
           }
           return this.run(context, () =>
             this.prepareCancel(
@@ -1102,7 +1115,7 @@ export class AssistantToolRegistry {
       (args.period
         ? undefined
         : (timeSaid((await this.latestInboundText(context)) ?? "") ??
-          undefined));
+          (await this.keptTime(args.startDate, period, context))));
     const wantsSpecific = Boolean(preferredTime || period);
     const accepted = await this.acceptedDraft(context);
     if (accepted) return accepted;
@@ -1289,6 +1302,10 @@ export class AssistantToolRegistry {
       this.now().toISOString(),
       context.businessContext.timezone,
     );
+    // "Não essa quinta, a outra": vale em toda consulta do turno. Depois de ver
+    // o dia certo, livre, o modelo foi para a semana seguinte (G11).
+    const skippedTo = dateAfterSkipping(reply, today);
+    if (skippedTo) return skippedTo;
     const asked =
       (await this.changeTarget(context)) ??
       (wantsSoonest(reply) ? today : dateSaid(reply, today));
@@ -2189,6 +2206,24 @@ export class AssistantToolRegistry {
     return services.map((service) => service.name);
   }
 
+  /**
+   * "Sim, mas troca pra pe e mao": muda o servico, a hora combinada continua.
+   * Sem isso a IA oferecia 9h, 13h e 16h30 a quem tinha pedido 14h (G25,
+   * 2026-12-27).
+   */
+  private async keptTime(
+    date: string | undefined,
+    period: string | undefined,
+    context: ToolExecutionContext,
+  ): Promise<string | undefined> {
+    if (period) return undefined;
+    const pending = await this.getPendingAction(context.conversationId);
+    if (pending?.type !== "schedule") return undefined;
+    if (date && date !== pending.date) return undefined;
+    const reply = (await this.latestInboundText(context)) ?? "";
+    return swapsChoice(reply) ? pending.startTime : undefined;
+  }
+
   /** Servico diferente do que a cliente pediu, ver `serviceMismatch`. */
   private async otherServiceAsked(
     services: ServiceSummary[],
@@ -2302,6 +2337,17 @@ export class AssistantToolRegistry {
         ok: false as const,
         code: "DATE_MISMATCH",
         error: `A cliente disse dia ${dayOfMonth}, e ${date} e ${dayLabel(date)}. Consulte get_availability no dia ${dayOfMonth} (veja o calendario) e so entao prepare.`,
+      };
+    }
+    const skippedTo = dateAfterSkipping(
+      reply,
+      localDateOf(this.now().toISOString(), context.businessContext.timezone),
+    );
+    if (skippedTo && skippedTo !== date) {
+      return {
+        ok: false as const,
+        code: "DATE_MISMATCH",
+        error: `A cliente quer ${dayLabel(skippedTo)}, nao ${dayLabel(date)}. Use os horarios de get_availability em ${skippedTo}; so passe para outro dia se esse estiver cheio, dizendo isso a ela.`,
       };
     }
     const unsaidDate = await this.dateNobodySaid(date, reply, context);
@@ -2508,6 +2554,19 @@ export class AssistantToolRegistry {
       recent.every((message) => message.body?.trim()) &&
       !recent.some((message) => mayWantToCancel(message.body))
     );
+  }
+
+  /** A última mensagem só perguntou: nada é gravado antes de um sim. */
+  private async questionPending(context: ToolExecutionContext) {
+    const reply = await this.latestInboundText(context);
+    if (!reply || !onlyAsks(reply)) return null;
+    if (!(await this.getPendingAction(context.conversationId))) return null;
+    return {
+      ok: false as const,
+      code: "CONFIRMATION_NOT_CLEAR",
+      error:
+        "A cliente fez uma pergunta e ainda nao confirmou. Nada foi gravado. Responda a pergunta dela e, na mesma mensagem, pergunte de novo se pode confirmar.",
+    };
   }
 
   private nextDateOn(weekday: number, context: ToolExecutionContext): string {

@@ -94,8 +94,9 @@ describe("oferta curta e agradecimento", () => {
     // minutos e R$ 35" e perguntou "Posso confirmar?" sem preparar; o "sim"
     // da cliente caiu em NO_PENDING_CONFIRMATION.
     expect(prompt).toContain("ofereca no maximo 3 por dia");
-    expect(prompt).toContain("se ja disse na conversa, nao repita");
-    expect(prompt).toContain("Para cliente recorrente (ja tem agendamento ou historico com o negocio) nao diga duracao nem valor");
+    expect(prompt).toContain("Ja disse na conversa, nao repita");
+    // D-234: em conversa real o valor so aparece quando a cliente pergunta.
+    expect(prompt).toContain("Nao diga duracao nem valor de um servico so sem a cliente perguntar");
     expect(prompt).toContain(
       "Nunca pergunte Posso marcar ou Posso confirmar sem um prepare com sucesso neste turno",
     );
@@ -119,7 +120,7 @@ describe("oferta curta e agradecimento", () => {
   it("agradece com obrigada, a voz da assistente", () => {
     expect(prompt).toContain("Agradeca sempre com obrigada, nunca obrigado");
     // Validacao de 2026-10-11: "tenha um otimo dia" as 23h54.
-    expect(prompt).toContain("Termine com a frase de Despedida para agora");
+    expect(prompt).toContain("a despedida e a frase de Despedida para agora");
     expect(prompt).toContain("nunca diga Te vejo hoje: diga Te vejo mais tarde, ou Ate daqui a pouco");
   });
 });

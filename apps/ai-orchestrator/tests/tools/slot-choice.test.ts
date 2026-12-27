@@ -67,7 +67,7 @@ describe("pergunta de confirmacao antes de confirmar", () => {
       "Depois de action=prepare o horario so esta segurado, nao marcado.",
     );
     expect(prompt).toContain("nunca diga reservado, agendado, marcado ou confirmado");
-    expect(prompt).toContain("Posso marcar Aplicacao 5D hoje as 8h (ate 9h40)?");
+    expect(prompt).toContain("Posso marcar Aplicacao 5D hoje as 8h?");
   });
 });
 

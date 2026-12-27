@@ -169,6 +169,7 @@ import {
   unlistedServices,
   wantsSoonest,
   weekdaySaid,
+  withoutFinalDots,
   withStartingPrice,
 } from "./reply-review.js";
 
@@ -2485,7 +2486,7 @@ export class AssistantService {
       ? await this.catalog(session)
       : [];
     const known = [...listed, ...businessFacts(session)];
-    const text = await this.resumePendingQuestion(
+    const composed = await this.resumePendingQuestion(
       session,
       decision,
       listed.length > 0 && unlistedServices(reviewed, known).length > 0
@@ -2497,6 +2498,8 @@ export class AssistantService {
             .join("\n\n")
         : (grounded ?? reviewed),
     );
+    const text =
+      session.tone === "CASUAL" ? withoutFinalDots(composed) : composed;
     // A saida existe antes de qualquer chamada ao transporte, com
     // `correlationId` estavel: e ele que viaja como id da mensagem no envio e
     // que o recibo do Go reconcilia depois. As partes (D-208) ficam gravadas
@@ -4384,13 +4387,17 @@ function normalizeText(text: string): string {
 }
 
 function isOnlyGenericGreeting(normalized: string): boolean {
-  const compact = normalized.replace(/[!.,?'"()[\]{}\-_/\\]+/g, "").trim();
+  // "??", "kkkk" e "oiii" também são só um chamado (G27, 2026-12-27).
+  const compact = normalized
+    .replace(/[!.,?'"()[\]{}\-_/\\]+/g, "")
+    .replace(/\bk{2,}\b/g, "")
+    .replace(/([a-z])\1+(?![a-z])/g, "$1")
+    .trim();
   if (!/[a-z0-9]/.test(compact)) return true;
   return [
     "oi",
     "ola",
     "oie",
-    "oii",
     "bom dia",
     "boa tarde",
     "boa noite",
@@ -4836,10 +4843,12 @@ function farewellAfterCancel(
   if (!cancelled) return text;
   // "Se quiser, é só me chamar para remarcar. Te vejo sexta": sai a segunda.
   if (/\bremarcar\b/iu.test(text)) {
-    return text.replace(/\b(te vejo|nos vemos)\b[^,.!\n]*,?\s*/giu, "").trim();
+    return text
+      .replace(/\b(te vejo|te espero|nos vemos)\b[^,.!\n]*,?\s*/giu, "")
+      .trim();
   }
   return text.replace(
-    /\b(te vejo|nos vemos)\b[^,.!\n]*/giu,
+    /\b(te vejo|te espero|nos vemos)\b[^,.!\n]*/giu,
     (match) =>
       `${match[0] === match[0].toUpperCase() ? "S" : "s"}e quiser remarcar é só me chamar`,
   );

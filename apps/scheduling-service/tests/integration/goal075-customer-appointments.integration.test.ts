@@ -303,6 +303,7 @@ describeWithDatabase(
         date: farSlot.date,
         startTime: "15:30",
         status: "CONFIRMED",
+        presenceConfirmedAt: null,
         serviceNames: [],
         title: "Corte",
         durationMinutes: 30,

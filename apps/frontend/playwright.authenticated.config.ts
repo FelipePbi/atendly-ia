@@ -50,6 +50,9 @@ export default defineConfig({
   ],
   use: {
     baseURL: BASE_URL,
+    // O dia semeado é o do negócio (São Paulo). Com o relógio em UTC do CI, das
+    // 21h à meia-noite a Agenda abria no dia seguinte, sem o atendimento.
+    timezoneId: "America/Sao_Paulo",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     // Same reason as the public gate: a fallback font measures differently,

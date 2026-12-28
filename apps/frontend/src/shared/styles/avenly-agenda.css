@@ -1959,10 +1959,6 @@ button.week-bar:focus-visible,
   mix-blend-mode: multiply;
   pointer-events: none;
 }
-html[data-theme="dark"] .agenda-day-off {
-  mix-blend-mode: normal;
-  opacity: 0.35;
-}
 .agenda-day-entries {
   margin: 0;
   padding: 0;

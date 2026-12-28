@@ -333,3 +333,9 @@ html[data-theme-switching] *::after {
 html[data-theme="dark"] [data-color="CUSTOM"][data-color] {
   --swatch: var(--swatch-custom-dark);
 }
+
+/* Fora do expediente na grade do Dia: no escuro, multiplicar apagaria tudo. */
+html[data-theme="dark"] .agenda-day-off {
+  mix-blend-mode: normal;
+  opacity: 0.35;
+}

@@ -343,8 +343,12 @@ const RATE_LIMIT_RESET_HEADER = "x-ratelimit-reset";
  * of them). Thirty is three times that, so a test that starts above this line
  * finishes well clear of zero even with the shell's 45s status poll landing
  * inside it.
+ *
+ * 30 → 60 (2026-12-27): the screens read more since then (questions, customer
+ * news, charges), and G-8, which walks two of them, started above 30 and ran
+ * out halfway. The gate waits earlier; nothing it measures changes.
  */
-const RATE_LIMIT_TEST_BUDGET = 30;
+const RATE_LIMIT_TEST_BUDGET = 60;
 
 /** The last budget the BFF declared, and how long its window still has. */
 let rateLimitRemaining: number | null = null;

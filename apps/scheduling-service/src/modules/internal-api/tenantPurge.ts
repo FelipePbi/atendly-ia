@@ -20,6 +20,8 @@ import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
  * tabelas.
  */
 export const TENANT_PURGE_TABLES = [
+  // Filha de Appointment e de Customer (CASCADE).
+  "Charge",
   // Filhos de Appointment (RESTRICT): o historico e os itens nunca somem por
   // efeito colateral, entao precisam sair antes do atendimento.
   "AppointmentEvent",
@@ -118,6 +120,7 @@ interface TableMeta {
 }
 
 const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
+  Charge: { sql: Prisma.sql`"Charge"`, idColumn: "id" },
   AppointmentEvent: { sql: Prisma.sql`"AppointmentEvent"`, idColumn: "id" },
   AppointmentItem: { sql: Prisma.sql`"AppointmentItem"`, idColumn: "id" },
   AppointmentNotificationIntent: {

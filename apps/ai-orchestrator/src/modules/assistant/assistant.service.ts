@@ -72,6 +72,7 @@ import {
   storedBodyParts,
 } from "../outbox/message-dispatch.js";
 import { loadOwnerQuestions } from "../owner-question/OwnerQuestionService.js";
+import { recentChargeText } from "../prompts/charge.js";
 import type { ReturnInvitationPromptItem } from "../prompts/customer-return.js";
 import type { ServiceInstructionPromptItem } from "../prompts/service-instructions.js";
 import { buildStyleGreeting } from "../prompts/style.js";
@@ -978,6 +979,7 @@ export class AssistantService {
       serviceInstructions: input.serviceInstructions,
       returnInvitation,
       ownerQuestions: ownerQuestions.questions,
+      chargeText: recentChargeText(recentMessages, new Date()),
       otherInfo,
       businessHours,
       lastBooking,

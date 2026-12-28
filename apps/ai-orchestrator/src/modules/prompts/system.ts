@@ -14,6 +14,7 @@ import {
   normalizeBusinessContext,
 } from "../tenant-config/business-context.js";
 import { buildAudioPrompt } from "./audio.js";
+import { buildChargePrompt } from "./charge.js";
 import { buildCustomerMemoryPrompt } from "./customer-memory.js";
 import {
   buildReturnInvitationPrompt,
@@ -74,6 +75,8 @@ export interface BuildSystemPromptInput {
   returnInvitation?: ReturnInvitationPromptItem | null;
   /** Perguntas feitas a profissional nesta conversa (D-237). */
   ownerQuestions?: readonly OwnerQuestionPromptItem[];
+  /** Ultima mensagem de cobranca enviada nesta conversa (D-244). */
+  chargeText?: string | null;
   /** "Outras informações importantes" do negócio, na íntegra. */
   otherInfo?: string;
   /** Último agendamento que este contato fez pela IA: serviço e dia. */
@@ -291,6 +294,7 @@ function buildStablePromptContent(style: AiConversationStyle): string {
     ...buildCustomerMemoryPrompt(STABLE_CUSTOMER_MEMORY_SAMPLE),
     ...buildReturnInvitationPrompt(STABLE_RETURN_INVITATION_SAMPLE),
     ...buildOwnerQuestionPrompt(STABLE_OWNER_QUESTION_SAMPLE),
+    ...buildChargePrompt("stable-sample"),
     buildAiTonePromptSection({ aiEnabled: true, tone: style }),
     ...buildHandoffPrompt(),
     ...buildResponsePrompt(),
@@ -471,6 +475,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
       buildReturnInvitationPrompt(args.returnInvitation ?? null),
     ),
     ...withBlankLine(buildOwnerQuestionPrompt(args.ownerQuestions ?? [])),
+    ...withBlankLine(buildChargePrompt(args.chargeText)),
     buildAiTonePromptSection(aiSettings),
     "",
     ...buildHandoffPrompt(),

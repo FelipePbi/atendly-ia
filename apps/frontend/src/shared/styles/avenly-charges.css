@@ -1,0 +1,520 @@
+/* Cobranças (D-244). */
+.charges-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  width: min(916px, 100%);
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+@media (min-width: 768px) {
+  .charges-page {
+    padding: 28px 28px 64px;
+  }
+}
+.charges-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.charges-header .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.charges-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+}
+.charges-header p {
+  margin: 4px 0 0;
+  color: var(--fg-soft);
+  font-size: 14px;
+}
+.charges-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--at-color-primary-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.charges-notice .icon {
+  width: 16px;
+  height: 16px;
+}
+.charges-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  color: var(--fg-soft);
+  font-size: 14px;
+}
+.charges-total strong {
+  color: var(--fg);
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.charges-total-late {
+  margin-left: auto;
+  color: var(--at-color-danger-ink);
+  font-weight: 600;
+}
+
+/* Os filtros correm na horizontal no celular, sem empurrar a página. */
+.charges-views {
+  display: flex;
+  gap: 8px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.charges-views::-webkit-scrollbar {
+  display: none;
+}
+.charges-view {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--at-color-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-soft);
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color var(--at-duration-fast) var(--at-ease-standard),
+    color var(--at-duration-fast) var(--at-ease-standard);
+}
+.charges-view span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.charges-view.is-active {
+  border-color: var(--at-color-primary);
+  background: var(--at-color-primary-tint-strong);
+  color: var(--at-color-primary-ink);
+}
+.charges-view.is-active span {
+  color: inherit;
+}
+.charges-view:focus-visible,
+.charges-open:focus-visible,
+.charges-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.charges-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.charges-search {
+  position: relative;
+  flex: 1 1 200px;
+}
+.charges-search .icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.charges-search .input {
+  width: 100%;
+  padding-left: 42px;
+}
+.charges-dates {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.charges-clear,
+.charge-links a,
+.charge-links button,
+.charge-notice button,
+.charge-notice a,
+.charge-picked button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-color-primary-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.charge-links a,
+.charge-notice a {
+  display: inline-flex;
+  align-items: center;
+}
+.charge-links .is-danger {
+  color: var(--at-color-danger-ink);
+}
+.charges-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding-inline: 14px;
+  color: var(--fg-soft);
+  font-size: 14px;
+  cursor: pointer;
+}
+.charges-page input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--at-color-primary);
+}
+.charges-list,
+.due-charges ul,
+.charge-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.charges-list {
+  overflow: hidden;
+  border: 1px solid var(--at-color-border);
+  border-radius: var(--at-radius-md);
+  background: var(--surface);
+}
+.charges-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px 6px 4px;
+  transition: background-color var(--at-duration-fast) var(--at-ease-standard);
+}
+.charges-row + .charges-row,
+.due-charges li + li,
+.charge-results li + li {
+  border-top: 1px solid var(--at-color-border);
+}
+.charges-row.is-selected {
+  background: var(--at-color-primary-tint);
+}
+.charges-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.charges-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.charges-open:hover {
+  background: var(--surface-interactive);
+}
+.charges-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.charges-copy > strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.charges-copy > span:not([class]) {
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.charges-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.charge-due {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--at-color-surface-active);
+  color: var(--at-color-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.charge-due.is-overdue {
+  background: var(--at-color-danger-tint);
+  color: var(--at-color-danger-ink);
+}
+.charge-due.is-today {
+  background: var(--at-color-warning-tint);
+  color: var(--at-color-warning-ink);
+}
+.charge-due.is-paid {
+  background: var(--at-color-primary-tint-strong);
+  color: var(--at-color-primary-ink);
+}
+.charge-reminded {
+  color: var(--muted);
+  font-size: 12px;
+}
+.charges-amount {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.charges-amount strong {
+  font-size: 15px;
+}
+.charges-amount span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* A barra acompanha a rolagem: a lista pode ser maior que a tela. */
+.charges-bar {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(var(--charges-bar-bottom, 0px) + 12px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--at-color-border-strong);
+  border-radius: var(--at-radius-md);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(var(--at-shadow-rgb) / 0.16);
+  animation: motion-rise-in var(--at-duration-base) var(--at-ease-standard) both;
+}
+.charges-bar > span {
+  display: flex;
+  flex-direction: column;
+  color: var(--fg-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.charges-bar strong {
+  color: var(--fg);
+  font-size: 14px;
+}
+@media (max-width: 1099px) {
+  .charges-bar {
+    --charges-bar-bottom: 72px;
+  }
+}
+@media (max-width: 479px) {
+  .charges-row > .btn {
+    display: none;
+  }
+  .charges-header {
+    align-items: center;
+  }
+  .charges-total-late {
+    margin-left: 0;
+  }
+}
+
+/* --- Janelas ------------------------------------------------------------ */
+.charge-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.charge-form .modal-actions {
+  margin-top: 4px;
+}
+.charge-form p {
+  margin: 0;
+}
+.charge-text {
+  min-height: 120px;
+  padding-block: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.charge-preview p {
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px;
+  background: var(--at-color-primary-tint-strong);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.charge-results li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.charge-results span {
+  color: var(--fg-soft);
+  text-align: right;
+}
+.charge-results .is-ok {
+  color: var(--at-color-primary-ink);
+}
+.charge-results .is-error {
+  color: var(--at-color-danger-ink);
+}
+.charge-detail-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.charge-detail-head .charges-amount {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.charge-detail-head .charges-amount strong {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 500;
+}
+.charge-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+}
+.charge-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.charge-facts dt {
+  flex: none;
+  color: var(--fg-soft);
+}
+.charge-facts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.charge-facts a {
+  color: var(--at-color-primary-ink);
+  font-weight: 600;
+}
+.charge-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 0;
+}
+.charge-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--at-radius-sm);
+  background: var(--at-color-danger-tint);
+  font-size: 14px;
+}
+.charge-confirm p {
+  flex-basis: 100%;
+}
+.charge-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+
+/* --- Agendamento, perfil e Início --------------------------------------- */
+.charge-block-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 15px;
+}
+.charge-block-note {
+  margin: 4px 0 0;
+  color: var(--fg-soft);
+  font-size: 14px;
+}
+.charge-notice {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--at-radius-sm);
+  background: var(--at-color-warning-tint);
+  color: var(--fg);
+  font-size: 14px;
+}
+.charge-notice > .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--at-color-warning-ink);
+}
+.charge-notice > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
+.charge-notice p {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.charge-notice p span {
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.due-charges .dashboard-link {
+  flex: none;
+  white-space: nowrap;
+}
+.due-charges li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.due-charges .charges-copy {
+  flex: 1;
+}

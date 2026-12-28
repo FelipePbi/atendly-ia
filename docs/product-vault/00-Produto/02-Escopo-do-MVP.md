@@ -56,7 +56,8 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 - recorrência orientada pela configuração do serviço;
 - status e histórico operacional;
 - valor final cobrado opcional;
-- faturamento dos atendimentos (D-177): quanto foi atendido por dia, semana, mês e ano, por serviço, sem cobrança, pagamento ou caixa.
+- faturamento dos atendimentos (D-177): quanto foi atendido por dia, semana, mês e ano, por serviço, sem cobrança, pagamento ou caixa;
+- cobranças ([[../../migration/DECISIONS#D-244|D-244]]): quem ficou devendo, quanto e até quando, com lembrete pelo WhatsApp ([[02-Fluxos/07-Cobrancas]]).
 
 ### IA e WhatsApp
 
@@ -122,7 +123,7 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 - reativação automática de clientes;
 - aniversário;
 - pedido automático de avaliação;
-- pagamentos;
+- receber pagamentos pelo Avenly;
 - cobrança de sinal;
 - módulo financeiro (despesas, recebimentos, caixa — o Faturamento só soma atendimentos);
 - multi-profissional;

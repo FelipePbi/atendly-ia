@@ -7,6 +7,7 @@ import { BffActivationTestService } from "./BffActivationTestService";
 import { BffActivityService } from "./BffActivityService";
 import { BffAuthService } from "./BffAuthService";
 import { BffCalendarService } from "./BffCalendarService";
+import { BffChargeService } from "./BffChargeService";
 import { BffConversationService } from "./BffConversationService";
 import { BffCustomerReturnService } from "./BffCustomerReturnService";
 import { BffCustomerService } from "./BffCustomerService";
@@ -37,6 +38,7 @@ export interface BffServiceRegistry {
   migration: BffMigrationService;
   notifications: BffNotificationService;
   onboarding: BffOnboardingService;
+  charges: BffChargeService;
   ownerQuestions: BffOwnerQuestionService;
   retention: BffRetentionService;
   revenue: BffRevenueService;
@@ -75,6 +77,7 @@ export function createBffServiceRegistry(
     migration: new BffMigrationService(http),
     notifications: new BffNotificationService(http),
     onboarding: new BffOnboardingService(http),
+    charges: new BffChargeService(http),
     ownerQuestions: new BffOwnerQuestionService(http),
     retention: new BffRetentionService(http),
     revenue: new BffRevenueService(http),

@@ -16,6 +16,7 @@ import {
   appointmentStatusLabel,
   type CalendarState,
 } from "@/data";
+import { AppointmentCharge } from "@/features/charges/CustomerCharges";
 import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { SkeletonSettle } from "@/shared/motion/SkeletonSettle";
@@ -53,6 +54,7 @@ import {
 } from "./bookingRules";
 import { AppointmentReminder, useLifecycleMenu } from "./LifecycleActions";
 import {
+  appointmentHasStarted,
   appointmentServiceColors,
   customerLabel,
   formatDuration,
@@ -499,6 +501,14 @@ export function AppointmentDetailBody({
                 upcoming={canChangeBooking(appointment.status)}
               />
             )}
+            {lifecycleAvailable && canCharge(appointment) && (
+              <AppointmentCharge
+                appointmentId={appointment.id}
+                customerName={customerLabel(appointment)}
+                key={`charge-${appointment.id}`}
+                total={appointment.finalValue ?? appointment.totalPrice}
+              />
+            )}
             <AppointmentComments
               appointment={appointment}
               key={appointment.id}
@@ -607,6 +617,14 @@ function AppointmentDetailSkeleton() {
         </div>
       </div>
     </SkeletonSettle>
+  );
+}
+
+/** Só o que já começou e não foi cancelado nem perdido pode ficar devendo. */
+function canCharge(appointment: Appointment): boolean {
+  return (
+    ["COMPLETED", "CONFIRMED"].includes(appointment.status.toUpperCase()) &&
+    appointmentHasStarted(appointment)
   );
 }
 

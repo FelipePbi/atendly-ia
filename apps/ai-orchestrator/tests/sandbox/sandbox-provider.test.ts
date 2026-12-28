@@ -503,6 +503,7 @@ describe("D-199: todo envio a cliente passa pelo sandbox", () => {
       "modules/activation-test/ActivationTestReplySender.ts",
       "modules/channel/inbound-processor-factory.ts",
       "modules/channel/platform/PlatformWhatsAppSender.ts",
+      "modules/charges/ChargeMessageService.ts",
       "modules/customer-return/ReturnDeliveryService.ts",
       "modules/internal/routes.ts",
       "modules/owner-question/OwnerQuestionService.ts",
@@ -510,6 +511,7 @@ describe("D-199: todo envio a cliente passa pelo sandbox", () => {
     ]);
     for (const customerSender of [
       "modules/channel/inbound-processor-factory.ts",
+      "modules/charges/ChargeMessageService.ts",
       "modules/customer-return/ReturnDeliveryService.ts",
       "modules/internal/routes.ts",
       "modules/owner-question/OwnerQuestionService.ts",

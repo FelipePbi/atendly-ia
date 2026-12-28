@@ -48,6 +48,7 @@ import { AssistantService } from "../assistant/assistant.service.js";
 import { EvolutionProvider } from "../channel/adapters/evolution/EvolutionProvider.js";
 import { ChannelConnectionService } from "../channel/ChannelConnectionService.js";
 import { PlatformWhatsAppSender } from "../channel/platform/PlatformWhatsAppSender.js";
+import { ChargeMessageService } from "../charges/ChargeMessageService.js";
 import { deriveConversationEvents } from "../conversations/conversation-events.js";
 import { countInboundMessagesByWeekHour } from "../conversations/inbound-hours.js";
 import {
@@ -212,6 +213,16 @@ const answerOwnerQuestionSchema = z.object({
     })
     .optional(),
 });
+
+const chargeMessageSchema = z
+  .object({
+    chargeId: z.string().min(1).max(128),
+    sequence: z.number().int().min(0).max(10_000),
+    customerName: z.string().trim().max(200).nullable(),
+    phone: z.string().min(1).max(40),
+    text: z.string().trim().min(1).max(1_000),
+  })
+  .strict();
 
 const awaitingHumanQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -968,6 +979,23 @@ export async function registerInternalRoutes(
         id,
         answeredBy: userId,
         ...body,
+      }),
+    );
+  });
+
+  /** Entrega a mensagem de cobranca que a profissional mandou (D-244). */
+  app.post("/internal/charges/messages", async (request) => {
+    const { tenantId } = trustedTenantContext(request);
+    const body = parseOrThrow(chargeMessageSchema, request.body);
+    return internalData(
+      request,
+      await new ChargeMessageService(prisma, { logger: app.log }).remind({
+        tenantId,
+        chargeId: body.chargeId,
+        sequence: body.sequence,
+        customerName: body.customerName,
+        phone: body.phone,
+        text: body.text,
       }),
     );
   });
@@ -2608,6 +2636,9 @@ export function requiredScope(request: FastifyRequest): InternalScope {
     return "conversations:read";
   }
   if (/^\/internal\/owner-questions\/[^/]+\/answer$/u.test(path)) {
+    return "messages:send";
+  }
+  if (path === "/internal/charges/messages" && method === "POST") {
     return "messages:send";
   }
   if (path.startsWith("/internal/conversations")) {

@@ -1214,6 +1214,21 @@ Regra do valor: atendimento `COMPLETED` vale o valor final registrado; sem ele, 
 
 `GET /v1/revenue/appointments` (D-179), mesmo escopo: os atendimentos por trás dos números. Query: `period` e `date` como acima, e `kind` obrigatório (`cancelled`, `no_show`, `unvalued` ou `ai_booked`); fora disso, `400 VALIDATION_ERROR` sem chamar o Scheduling. Responde `{ kind, start, end, total, items }`, do mais recente para o mais antigo, no máximo 200 itens (`total` diz quantos havia). Cada item: `{ id, date, time, customerId, customerName, services, amount, bookedBy, changedBy, note, unvaluedReason }` — `amount` é o valor do acordo (nulo sem preço fixo e sempre nulo em `unvalued`); `bookedBy` é quem marcou; `changedBy` e `note` vêm do último evento de cancelamento ou falta (nulos sem evento e em `unvalued`); `unvaluedReason` (`ON_REQUEST`, `STARTING_AT`, `NOT_INFORMED`, `UNLISTED`) só em `unvalued`. `ai_booked` (D-241) traz o que a IA marcou, pela frente primeiro, e `status` diz se cada um ainda vai acontecer (`CONFIRMED`) ou já foi atendido (`COMPLETED`).
 
+## Cobranças (D-244)
+
+Todas sob `requireTenantContext`, no negócio da sessão. A dívida mora no Scheduling; a mensagem sai pela IA.
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /v1/charges` | `status` (`open`, padrão, ou `paid`), `customerId` e `appointmentId`. Responde `{ today, total, items }`: em aberto, a que vence primeiro no alto; no máximo 500 |
+| `POST /v1/charges` | `{ amount, dueDate?, note? }` e **um** entre `appointmentId` e `customerId`. `201` com a cobrança |
+| `PATCH /v1/charges/:id` | `amount`, `dueDate` e `note` |
+| `POST /v1/charges/:id/payments` | `{ amount }`: baixa; ao completar o valor, `status` vira `PAID` |
+| `POST /v1/charges/:id/cancel` | tira da lista |
+| `POST /v1/charges/:id/message` | `{ text }`: manda para a cliente e responde `{ outcome, conversationId, charge }`. `outcome`: `SENT`, `HELD` (sandbox), `NOT_ALLOWED` (número fora da lista de teste) ou `FAILED`. Só `SENT` soma em `remindCount` |
+
+Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CHARGE_CHANGED`, `CHARGE_PAYMENT_ABOVE_REMAINING`, `CHARGE_AMOUNT_BELOW_PAID`, `CHARGE_APPOINTMENT_NOT_ATTENDED`, `CHARGE_INVALID_PHONE` e `CHANNEL_NOT_CONNECTED`.
+
 ## Central de notificações e alertas persistentes (Goal022/WU-04)
 
 Quatro rotas, todas sob `requireTenantContext` e escopadas pelo tenant da sessão; nenhuma aceita `tenantId` no corpo ou na query — um valor estranho ali é simplesmente ignorado, o escopo vem sempre da sessão. A reconciliação das espécies que dependem dos donos (`CUSTOMER_WAITING_HUMAN`, `REMINDER_FAILED`, `IMPORT_COMPLETED`, `AI_APPOINTMENT_CREATED`, `SETUP_INCOMPLETE`) roda dentro de `GET /v1/notifications` e `GET /v1/notifications/summary`, sob o throttle persistido do motor (`NOTIFICATIONS_RECONCILE_MIN_INTERVAL_SECONDS`); as condições de canal (`WHATSAPP_DISCONNECTED`, `AI_UNAVAILABLE`) reconciliam dentro de `GET /v1/status` (Goal022/WU-03). Fonte indisponível nunca vira `500`: a leitura responde `200` com o que está gravado.

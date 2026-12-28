@@ -721,6 +721,15 @@ export function activitySentence(entry: ActivityEntry): string {
     case "customer.memory_removed":
       return `${who} apagou uma preferência de ${person}`;
 
+    case "charge.created":
+      return `${who} anotou uma cobrança de ${person}`;
+    case "charge.paid":
+      return `${who} registrou parte do pagamento de ${person}`;
+    case "charge.settled":
+      return `${who} registrou que ${person} pagou`;
+    case "charge.cancelled":
+      return `${who} cancelou a cobrança de ${person}`;
+
     case "service.created":
       return `${who} criou ${service}`;
     case "service.updated":

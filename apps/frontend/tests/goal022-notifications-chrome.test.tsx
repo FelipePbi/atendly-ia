@@ -138,6 +138,7 @@ describe("entrada de Notificações", () => {
       "Retorno",
       "Serviços",
       "Faturamento",
+      "Cobranças",
       expect.stringMatching(/^Notificações/),
       "Configurações",
     ]);
@@ -158,7 +159,7 @@ describe("entrada de Notificações", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  test("na barra inferior, entra a partir de 768 px (D-194), com o contador", async () => {
+  test("na barra inferior, entra a partir de 960 px (D-194, D-244), com o contador", async () => {
     notificationsSummary.mockResolvedValue({
       byLevel: { INFO: 1, ATTENTION: 0, CRITICAL: 0 },
       unreadCount: 1,
@@ -171,12 +172,12 @@ describe("entrada de Notificações", () => {
       .getAllByRole("navigation", { name: "Navegação principal" })
       .find((nav) => within(nav).queryByRole("button", { name: "Mais" }));
     expect(bottomNav).toBeDefined();
-    // O CSS esconde o item abaixo de 768 px (`data-bottom-from`): no celular
+    // O CSS esconde o item abaixo de 960 px (`data-bottom-from`): no celular
     // ele não é uma quinta aba, e sim um atalho do "Mais".
     const item = within(bottomNav as HTMLElement).getByRole("link", {
       name: /^Notificações/,
     });
-    expect(item).toHaveAttribute("data-bottom-from", "768");
+    expect(item).toHaveAttribute("data-bottom-from", "960");
     expect(await within(item).findByText("1")).toBeVisible();
   });
 });

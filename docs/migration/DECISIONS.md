@@ -8957,3 +8957,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - Uma leitura isolada que falha mantém a última resposta. Só a terceira seguida muda a tela.
 
 **Prova:** `ia-parada-sem-whatsapp.test.tsx` e `goal085-shell-states.test.tsx`.
+
+## D-244 — Cobranças: quem ficou devendo, quanto e até quando
+
+**Data:** 2026-12-27. **Pedido do usuário.** Traz para o produto uma parte do que o escopo do MVP deixava fora ("pagamentos"): só o caderno de quem deve. Receber pelo Avenly, sinal e caixa continuam fora.
+
+**Decisão.**
+
+- Item próprio no menu (`/cobrancas`), depois de Faturamento. A profissional anota no atendimento que já começou ("Marcar que ficou devendo") ou direto na tela, para uma dívida sem atendimento. Valor, prazo prometido e observação; um atendimento tem no máximo uma cobrança.
+- "Recebi" baixa tudo ou uma parte. O que completa o valor quita. Cancelar tira da lista sem mexer no atendimento.
+- A cobrança não muda faturamento nem valor final: são perguntas diferentes, "quanto atendi" e "quem ainda me deve".
+- Ela aparece também no Início (vence hoje ou já passou), no perfil da cliente e ao escolher a cliente num novo agendamento, sem impedir de marcar.
+- A mensagem de cobrança é decisão da profissional, nunca automática por data. Ela seleciona quem quiser, vê e edita o texto, e o app manda uma por vez, com intervalo. O texto não passa pelo modelo. Valem o sandbox e a lista de números liberados, e só conta como lembrada a que chegou ao WhatsApp.
+- A IA conduz a resposta sabendo do que se trata. Ela nunca confirma pagamento, negocia ou insiste: promessa e "já paguei" viram pergunta à profissional (D-237), e contestação passa para ela.
+- A IA não lê nem cria cobranças: as rotas internas recusam a credencial dela.
+- Com dez destinos, a barra inferior só mostra todos a partir de 960 px (eram 900), e Notificações fica no "Mais" abaixo disso.
+
+**Dados:** tabela `Charge` no Scheduling, apagada com a conta.
+
+**Prova:** `charges.integration.test.ts`, `charge-message.test.ts`, `cobrancas-routes.test.ts` e `cobrancas.test.tsx`. Com o modelo real, seis conversas de resposta à cobrança, seis certas.

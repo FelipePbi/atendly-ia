@@ -2931,7 +2931,7 @@ p {
 }
 :where(.app-frame > nav) .bottom-nav-item[data-bottom-from="600"],
 :where(.app-frame > nav) .bottom-nav-item[data-bottom-from="768"],
-:where(.app-frame > nav) .bottom-nav-item[data-bottom-from="900"] {
+:where(.app-frame > nav) .bottom-nav-item[data-bottom-from="960"] {
   display: none;
 }
 @media (min-width: 600px) {
@@ -2957,11 +2957,11 @@ p {
     display: flex;
   }
 }
-@media (min-width: 900px) {
-  :where(.app-frame > nav) .bottom-nav-item[data-bottom-from="900"] {
+@media (min-width: 960px) {
+  :where(.app-frame > nav) .bottom-nav-item[data-bottom-from="960"] {
     display: flex;
   }
-  :where(.app-frame > nav) .bottom-nav-item[data-bottom-until="900"] {
+  :where(.app-frame > nav) .bottom-nav-item[data-bottom-until="960"] {
     display: none;
   }
 }

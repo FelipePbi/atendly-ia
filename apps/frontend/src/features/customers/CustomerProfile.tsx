@@ -19,6 +19,7 @@ import {
   rememberCustomer,
   rememberServiceCatalog,
 } from "@/features/agenda/agendaMemory";
+import { CustomerChargeNotice } from "@/features/charges/CustomerCharges";
 import { CustomerReturnMessages } from "@/features/customer-return/CustomerReturnMessages";
 import { Icon } from "@/shared/icons/Icon";
 import { ListDetailLayout } from "@/shared/layout/ListDetail";
@@ -438,6 +439,12 @@ export function CustomerProfile({
                 timezone={calendar?.timezone ?? "America/Sao_Paulo"}
               />
             )}
+            <CustomerChargeNotice
+              customerId={customer.id}
+              key={customer.id}
+              linked
+              name={firstName(customer.name) ?? "Esta cliente"}
+            />
             <div
               className={clsx(
                 "directory-detail-actions",

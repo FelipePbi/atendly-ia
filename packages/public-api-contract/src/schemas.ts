@@ -2192,3 +2192,42 @@ export type ActivationTestMilestoneName = z.infer<
 export type ActivationTestMilestone = ActivationTestRun["milestones"][number];
 export type ActivationTestResidueItem =
   ActivationTestRun["cleanupResidue"][number];
+
+// Cobranças (D-244): quem ficou devendo, quanto e até quando prometeu pagar.
+export const chargeSchema = z.object({
+  id: z.string(),
+  customerId: z.string(),
+  customerName: z.string().nullable(),
+  customerPhone: z.string().nullable(),
+  /** Nulo quando a dívida não veio de um atendimento da agenda. */
+  appointmentId: z.string().nullable(),
+  appointmentDate: z.string().nullable(),
+  services: z.array(z.string()),
+  amount: z.number(),
+  paidAmount: z.number(),
+  remaining: z.number(),
+  dueDate: z.string().nullable(),
+  note: z.string().nullable(),
+  status: z.enum(["CANCELLED", "OPEN", "PAID"]),
+  settledAt: z.string().nullable(),
+  lastRemindedAt: z.string().nullable(),
+  remindCount: z.number().int(),
+  createdAt: z.string(),
+});
+export type Charge = z.infer<typeof chargeSchema>;
+
+export const chargeListSchema = z.object({
+  /** Hoje, no fuso do negócio: é ele que diz o que está atrasado. */
+  today: z.string(),
+  total: z.number().int(),
+  items: z.array(chargeSchema),
+});
+export type ChargeList = z.infer<typeof chargeListSchema>;
+
+export const chargeMessageResultSchema = z.object({
+  /** `HELD`: retida pelo modo sandbox. `NOT_ALLOWED`: número fora da lista de teste. */
+  outcome: z.enum(["FAILED", "HELD", "NOT_ALLOWED", "SENT"]),
+  conversationId: z.string().nullable(),
+  charge: chargeSchema,
+});
+export type ChargeMessageResult = z.infer<typeof chargeMessageResultSchema>;

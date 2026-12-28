@@ -16,6 +16,7 @@ import {
   type ServiceDurationInput,
   type ServiceList,
 } from "@/data";
+import { CustomerChargeNotice } from "@/features/charges/CustomerCharges";
 import { Icon } from "@/shared/icons/Icon";
 import { prefersReducedMotion } from "@/shared/motion/reducedMotion";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -941,6 +942,13 @@ export function AppointmentForm({
                   sameName={duplicateName === newName ? [] : sameName}
                   selected={selectedCustomer}
                 />
+                {selectedCustomer && (
+                  <CustomerChargeNotice
+                    customerId={selectedCustomer.id}
+                    key={selectedCustomer.id}
+                    name={personLabel(selectedCustomer)}
+                  />
+                )}
               </div>
               <div className="agenda-new-column">
                 {shownStage >= 1 && (

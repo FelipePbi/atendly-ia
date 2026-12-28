@@ -441,6 +441,18 @@ Estados:
 - vazio: "Nenhum atendimento neste período", com a navegação de período ainda disponível;
 - erro: "Não foi possível carregar o faturamento" com "Tentar novamente"; falha ao trocar de período mantém o que já estava na tela, com o aviso e "Tentar novamente".
 
+## Cobranças
+
+Item próprio no menu (`/cobrancas`, [[../../migration/DECISIONS#D-244|D-244]]), depois de Faturamento. Regras em [[02-Fluxos/07-Cobrancas]].
+
+- topo: total em aberto, quantas clientes e quanto está atrasado;
+- filtros em botões com a contagem: Todas, Atrasadas, Hoje, Esta semana e Recebidas; busca por nome e período do prazo;
+- cada linha: cliente, serviço e dia, prazo em palavras ("Atrasada há 3 dias", "Vence hoje"), o que falta e "de R$ X" quando já pagou uma parte. Tocar abre o detalhe; "Recebi" na linha a partir de 480 px;
+- selecionar uma ou mais mostra a barra com a soma e "Enviar lembrete";
+- vazio: "Ninguém está devendo", com onde anotar.
+
+No Início, "Para cobrar hoje" traz até três, com "Recebi"; sem nenhuma, o bloco não existe. No detalhe do atendimento, o bloco Pagamento.
+
 ## Mais / Configurações
 
 A partir de 1024 px, a lista de Configurações fica ao lado da seção aberta, inclusive em Importação. Trocar de seção mantém a lista montada e troca só o painel, com um crossfade curto, sem passar por "Carregando configurações". Cada seção busca só o próprio dado quando abre. As configurações já lidas na aba aparecem na hora e são relidas em segundo plano.

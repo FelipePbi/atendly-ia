@@ -29,6 +29,7 @@ import {
   type ServiceColorMap,
   serviceColorMap,
 } from "@/features/agenda/occupancy";
+import { DueCharges } from "@/features/charges/CustomerCharges";
 import { ChatSheetShell } from "@/features/conversations/ConversationActionsSheet";
 import {
   conversationState,
@@ -1536,6 +1537,7 @@ function RealDashboard({
         {!holding && (
           <>
             <CustomerNews onRead={status.refresh} />
+            <DueCharges />
             {checklistVisible && (
               <PostOnboardingChecklist items={checklistItems} />
             )}

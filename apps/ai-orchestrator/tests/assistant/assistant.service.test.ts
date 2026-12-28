@@ -1546,7 +1546,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
           // vencido da CDN, pelas rotas do modo sandbox (D-199) e pelo schema
           // da lista do retorno (D-206) e pelo modo de envio (D-208); a linha
           // é o número real, não um valor escolhido.
-          line: 1080,
+          line: 1108,
           category: "person_typed_text",
           origin: undefined,
         },
@@ -1931,6 +1931,13 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: "input",
           },
           {
+            // D-244: a cobrança que a profissional viu e mandou.
+            at: "modules/charges/ChargeMessageService.ts:214",
+            callerFunction: "remind",
+            category: "person_typed_text",
+            origin: undefined,
+          },
+          {
             at: "modules/customer-return/ReturnDeliveryService.ts:336",
             callerFunction: "resolveOutcome",
             category: "composed_by_composeReturnText",
@@ -1983,6 +1990,10 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
       dispatchMessage: [
         {
           at: "modules/activation-test/ActivationTestReplySender.ts:12",
+          reason: "type_or_string_reference",
+        },
+        {
+          at: "modules/charges/ChargeMessageService.ts:20",
           reason: "type_or_string_reference",
         },
         {
@@ -3080,7 +3091,8 @@ describe("a cadeia de trânsito é seguida transitivamente até a raiz de cada r
         "literal_text_at_link",
         "literal_text_at_link",
         "literal_text_at_link",
-        // D-237: a resposta que a profissional viu e enviou.
+        // D-237 e D-244: a resposta e a cobrança que a profissional viu e enviou.
+        "person_typed_text",
         "person_typed_text",
         "text_composed_at_link",
         "text_composed_at_link",
@@ -6543,7 +6555,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // +2 em 2026-12-27: a reserva local em modules/model/ (fallback e Ollama).
     // +4 em 2026-12-27: a pergunta à profissional (D-237: o serviço, a seção do prompt e o
     // modelo gerado na IA, e a rota do BFF).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(252);
+    // +3 em 2026-12-27: as cobranças (D-244: o envio e a seção do prompt na IA, e a rota
+    // do BFF).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(255);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12237,7 +12251,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // +2 em 2026-12-27: a reserva local em modules/model/ (fallback e Ollama).
     // +4 em 2026-12-27: a pergunta à profissional (D-237: o serviço, a seção do prompt e o
     // modelo gerado na IA, e a rota do BFF).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(252);
+    // +3 em 2026-12-27: as cobranças (D-244: o envio e a seção do prompt na IA, e a rota
+    // do BFF).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(255);
     expect(requests).toHaveLength(13);
     expect(nonGoBoundInstantiations).toHaveLength(2);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12254,8 +12270,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
       totalDirectCalls += (source.match(/\bthis\.http\.[A-Za-z_$][\w$]*\(/gu) ?? []).length;
     }
     // +2 em 2026-12-27: ler e responder a pergunta à profissional (D-237).
-    expect(totalOccurrences).toBe(57);
-    expect(totalDirectCalls).toBe(57);
+    // +1 em 2026-12-27: a mensagem de cobrança (D-244).
+    expect(totalOccurrences).toBe(58);
+    expect(totalDirectCalls).toBe(58);
     expect(() =>
       discoverGoServiceHttpRequests(aiOrchestratorSrcPath, bffSrcPath, envSchemaSourcePath),
     ).not.toThrow();

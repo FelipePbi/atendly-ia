@@ -1,5 +1,7 @@
 import {
   appointmentEventSchema as publicAppointmentEventSchema,
+  chargeListSchema,
+  chargeSchema,
   type RevenueAppointmentKind,
   revenueAppointmentListSchema,
   type RevenuePeriod,
@@ -884,6 +886,9 @@ const customerReturnStatusInternalSchema = z.object({
 export type ReturnCandidateListInternal = z.output<
   typeof returnCandidateListInternalSchema
 >;
+
+const chargePath = (id: string) =>
+  `/internal/charges/${encodeURIComponent(id)}`;
 
 export class SchedulingClient {
   private readonly http = new InternalHttpClient(
@@ -1981,6 +1986,80 @@ export class SchedulingClient {
       "/internal/revenue/appointments",
       revenueAppointmentListSchema,
       query,
+    );
+  }
+
+  // --- Cobranças (D-244) --------------------------------------------------
+
+  async listCharges(
+    context: InternalRequestContext,
+    query: {
+      status: "open" | "paid";
+      customerId?: string;
+      appointmentId?: string;
+    },
+  ) {
+    return this.get(context, "/internal/charges", chargeListSchema, query);
+  }
+
+  async getCharge(context: InternalRequestContext, id: string) {
+    return this.get(context, chargePath(id), chargeSchema);
+  }
+
+  async createCharge(
+    context: InternalRequestContext,
+    input: {
+      appointmentId?: string;
+      customerId?: string;
+      amount: number;
+      dueDate?: string | null;
+      note?: string | null;
+    },
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      "/internal/charges",
+      input,
+      chargeSchema,
+    );
+  }
+
+  async updateCharge(
+    context: InternalRequestContext,
+    id: string,
+    input: { amount?: number; dueDate?: string | null; note?: string | null },
+  ) {
+    return this.mutate(context, "PATCH", chargePath(id), input, chargeSchema);
+  }
+
+  async payCharge(context: InternalRequestContext, id: string, amount: number) {
+    return this.mutate(
+      context,
+      "POST",
+      `${chargePath(id)}/payments`,
+      { amount },
+      chargeSchema,
+    );
+  }
+
+  async cancelCharge(context: InternalRequestContext, id: string) {
+    return this.mutate(
+      context,
+      "POST",
+      `${chargePath(id)}/cancel`,
+      {},
+      chargeSchema,
+    );
+  }
+
+  async markChargeReminded(context: InternalRequestContext, id: string) {
+    return this.mutate(
+      context,
+      "POST",
+      `${chargePath(id)}/reminded`,
+      {},
+      chargeSchema,
     );
   }
 

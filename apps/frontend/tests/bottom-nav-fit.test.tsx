@@ -85,7 +85,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 const labels = (items: { label: string }[]) => items.map((item) => item.label);
 
 describe("quantos destinos cabem na barra", () => {
-  test("a ordem de prioridade: os quatro do celular, depois Retorno, Serviços, Faturamento, Notificações e Configurações", () => {
+  test("a ordem de prioridade: os quatro do celular, depois Retorno, Serviços, Faturamento, Cobranças, Notificações e Configurações", () => {
     expect(labels(BOTTOM_NAV_DESTINATIONS)).toEqual([
       "Início",
       "Conversas",
@@ -94,6 +94,7 @@ describe("quantos destinos cabem na barra", () => {
       "Retorno",
       "Serviços",
       "Faturamento",
+      "Cobranças",
       "Notificações",
       "Configurações",
     ]);
@@ -108,10 +109,10 @@ describe("quantos destinos cabem na barra", () => {
     [700, 6],
     [767, 6],
     [768, 8],
-    [899, 8],
-    [900, 9],
-    [1024, 9],
-    [1099, 9],
+    [959, 8],
+    [960, 10],
+    [1024, 10],
+    [1099, 10],
   ])("a %i px cabem %i destinos", (width, tabs) => {
     expect(bottomNavTabCount(width)).toBe(tabs);
   });
@@ -121,26 +122,29 @@ describe("quantos destinos cabem na barra", () => {
       "Retorno",
       "Serviços",
       "Faturamento",
+      "Cobranças",
       "Notificações",
       "Configurações",
     ]);
     expect(labels(bottomNavOverflow(bottomNavTabCount(600)))).toEqual([
       "Faturamento",
+      "Cobranças",
       "Notificações",
       "Configurações",
     ]);
     expect(labels(bottomNavOverflow(bottomNavTabCount(768)))).toEqual([
+      "Notificações",
       "Configurações",
     ]);
     expect(bottomNavOverflow(bottomNavTabCount(1024))).toEqual([]);
-    expect(bottomNavFitsAll(bottomNavTabCount(899))).toBe(false);
-    expect(bottomNavFitsAll(bottomNavTabCount(900))).toBe(true);
+    expect(bottomNavFitsAll(bottomNavTabCount(959))).toBe(false);
+    expect(bottomNavFitsAll(bottomNavTabCount(960))).toBe(true);
   });
 
   test("cada destino sabe a partir de que largura entra na barra", () => {
     expect(
       BOTTOM_NAV_DESTINATIONS.map((item) => bottomNavMinWidth(item.section)),
-    ).toEqual([0, 0, 0, 0, 600, 600, 768, 768, 900]);
+    ).toEqual([0, 0, 0, 0, 600, 600, 768, 768, 960, 960]);
   });
 
   test("as telas de dentro de Configurações acendem Configurações (ou o 'Mais', se ela não coube)", () => {
@@ -157,7 +161,8 @@ describe("quantos destinos cabem na barra", () => {
     ["retorno", 390, true],
     ["retorno", 600, false],
     ["notificacoes", 600, true],
-    ["notificacoes", 768, false],
+    ["notificacoes", 768, true],
+    ["cobrancas", 768, false],
     ["inicio", 390, false],
   ])("'Mais' ativo para %s a %i px: %s", (section, width, expected) => {
     expect(isMoreActive(section, bottomNavTabCount(width))).toBe(expected);
@@ -239,7 +244,7 @@ describe("a casca em cada largura", () => {
     window.matchMedia = originalMatchMedia;
   });
 
-  test("390 px, em Serviços: 'Mais' ativo, e o modal lista os cinco que sobraram", async () => {
+  test("390 px, em Serviços: 'Mais' ativo, e o modal lista os seis que sobraram", async () => {
     mockWidth(390);
     renderShell("servicos");
     const more = within(bottomNav()).getByRole("button", { name: "Mais" });
@@ -256,12 +261,13 @@ describe("a casca em cada largura", () => {
       "Retorno",
       "Serviços",
       "Faturamento",
+      "Cobranças",
       "Notificações",
       "Configurações",
     ]);
   });
 
-  test("600 px, em Serviços: a aba Serviços fica ativa, o 'Mais' não, e ele lista só Faturamento, Notificações e Configurações", async () => {
+  test("600 px, em Serviços: a aba Serviços fica ativa, o 'Mais' não, e ele lista só Faturamento, Cobranças, Notificações e Configurações", async () => {
     mockWidth(600);
     renderShell("servicos");
     const nav = bottomNav();
@@ -278,7 +284,7 @@ describe("a casca em cada largura", () => {
       [...dialog.querySelectorAll(".more-tile-label")].map(
         (label) => label.textContent,
       ),
-    ).toEqual(["Faturamento", "Notificações", "Configurações"]);
+    ).toEqual(["Faturamento", "Cobranças", "Notificações", "Configurações"]);
     expect(within(dialog).getByRole("button", { name: "Sair" })).toBeVisible();
   });
 
@@ -324,10 +330,11 @@ describe("a casca em cada largura", () => {
       ["Retorno", "600", null],
       ["Serviços", "600", null],
       ["Faturamento", "768", null],
-      ["Notificações", "768", null],
-      ["Configurações", "900", null],
-      ["Mais", null, "900"],
-      ["Conta", "900", null],
+      ["Cobranças", "768", null],
+      ["Notificações", "960", null],
+      ["Configurações", "960", null],
+      ["Mais", null, "960"],
+      ["Conta", "960", null],
     ]);
   });
 });

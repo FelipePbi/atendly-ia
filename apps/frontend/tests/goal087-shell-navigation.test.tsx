@@ -180,7 +180,7 @@ beforeEach(() => {
 });
 
 describe("Goal087 prova 1: a sidebar", () => {
-  test("lista os nove destinos na ordem do protótipo (com Retorno, D-210, e Faturamento, D-177), todos links, sem linha de estado do WhatsApp", async () => {
+  test("lista os dez destinos na ordem do protótipo (com Retorno, D-210, e Faturamento, D-177), todos links, sem linha de estado do WhatsApp", async () => {
     const { container } = renderShell();
     await screen.findByText("IA ativa");
 
@@ -202,6 +202,8 @@ describe("Goal087 prova 1: a sidebar", () => {
       { href: "/servicos", name: "Serviços" },
       // D-177: Faturamento depois de Serviços.
       { href: "/faturamento", name: "Faturamento" },
+      // D-244: Cobranças depois de Faturamento.
+      { href: "/cobrancas", name: "Cobranças" },
       { href: "/configuracoes", name: "Configurações" },
       { href: "/notificacoes", name: "Notificações" },
     ]);
@@ -209,7 +211,7 @@ describe("Goal087 prova 1: a sidebar", () => {
     const nav = within(sidebar).getByRole("navigation", {
       name: "Navegação principal",
     });
-    expect(within(nav).getAllByRole("link")).toHaveLength(9);
+    expect(within(nav).getAllByRole("link")).toHaveLength(10);
     expect(within(nav).getByRole("link", { name: "Início" })).toHaveAttribute(
       "aria-current",
       "page",

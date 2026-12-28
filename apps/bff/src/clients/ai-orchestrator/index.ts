@@ -202,6 +202,10 @@ const ownerQuestionInternalSchema = z.object({
   replyNo: z.string(),
   createdAt: z.string(),
 });
+const chargeMessageInternalSchema = z.object({
+  conversationId: z.string().nullable(),
+  outcome: z.enum(["FAILED", "HELD", "NOT_ALLOWED", "SENT"]),
+});
 const ownerAnswerInternalSchema = z.object({
   conversationId: z.string(),
   delivered: z.boolean(),
@@ -1160,6 +1164,28 @@ export class AiOrchestratorClient {
         context,
         body: input,
         schema: envelope(ownerAnswerInternalSchema),
+      })
+    ).data;
+  }
+
+  /** Entrega a mensagem de cobrança que a profissional mandou (D-244). */
+  async sendChargeMessage(
+    context: InternalRequestContext,
+    input: {
+      chargeId: string;
+      customerName: string | null;
+      phone: string;
+      sequence: number;
+      text: string;
+    },
+  ) {
+    return (
+      await this.http.request({
+        method: "POST",
+        path: "/internal/charges/messages",
+        context,
+        body: input,
+        schema: envelope(chargeMessageInternalSchema),
       })
     ).data;
   }

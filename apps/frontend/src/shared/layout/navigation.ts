@@ -3,6 +3,7 @@ import type { IconName } from "@/shared/icons/Icon";
 export type PlatformSection =
   | "agenda"
   | "clientes"
+  | "cobrancas"
   | "config-agenda"
   | "config-conversas"
   | "configuracoes"
@@ -47,9 +48,9 @@ export type NavDestination = {
 };
 
 /**
- * Ordem e conteúdo da sidebar (tablet/notebook/desktop): sete destinos +
+ * Ordem e conteúdo da sidebar (tablet/notebook/desktop): oito destinos +
  * Configurações. Retorno (D-210) vem logo depois de Clientes; Faturamento
- * (D-177), depois de Serviços.
+ * (D-177), depois de Serviços; Cobranças (D-244), depois de Faturamento.
  */
 export const SIDEBAR_DESTINATIONS: NavDestination[] = [
   { href: "/inicio", icon: "nav-home", label: "Início", section: "inicio" },
@@ -88,6 +89,12 @@ export const SIDEBAR_DESTINATIONS: NavDestination[] = [
     icon: "nav-chart",
     label: "Faturamento",
     section: "faturamento",
+  },
+  {
+    href: "/cobrancas",
+    icon: "nav-wallet",
+    label: "Cobranças",
+    section: "cobrancas",
   },
 ];
 
@@ -136,6 +143,12 @@ export const MORE_DESTINATIONS: NavDestination[] = [
     icon: "nav-chart",
     label: "Faturamento",
     section: "faturamento",
+  },
+  {
+    href: "/cobrancas",
+    icon: "nav-wallet",
+    label: "Cobranças",
+    section: "cobrancas",
   },
   { href: "/configuracoes/negocio", icon: "info", label: "Negócio", section: "negocio" },
   {
@@ -202,7 +215,7 @@ export const BOTTOM_NAV_TIERS: ReadonlyArray<{
   { minWidth: 0, tabs: MOBILE_TAB_SECTIONS.length },
   { minWidth: 600, tabs: 6 },
   { minWidth: 768, tabs: 8 },
-  { minWidth: 900, tabs: BOTTOM_NAV_DESTINATIONS.length },
+  { minWidth: 960, tabs: BOTTOM_NAV_DESTINATIONS.length },
 ];
 
 /** Quantos destinos cabem na barra numa janela de `width` px. */

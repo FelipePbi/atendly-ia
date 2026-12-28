@@ -49,7 +49,8 @@ export type IconName =
   | "nav-more"
   | "nav-return"
   | "nav-sliders"
-  | "nav-user";
+  | "nav-user"
+  | "nav-wallet";
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName; label?: string };
 

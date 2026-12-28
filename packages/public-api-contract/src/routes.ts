@@ -11,6 +11,9 @@ import {
 } from "./customer-return.js";
 
 import {
+  chargeListSchema,
+  chargeMessageResultSchema,
+  chargeSchema,
   accountDeletionResultSchema,
   accountProfileResultSchema,
   activationTestRunSchema,
@@ -273,6 +276,14 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "POST", pathPattern: "/v1/customer-return/campaigns/:id/targets/:targetId/skip", schema: returnCampaignDetailSchema },
   { method: "GET", pathPattern: "/v1/customers/:id/return-messages", schema: customerReturnStatusSchema },
   { method: "PUT", pathPattern: "/v1/customers/:id/return-messages", schema: customerReturnStatusSchema },
+
+  // charges
+  { method: "GET", pathPattern: "/v1/charges", schema: chargeListSchema },
+  { method: "POST", pathPattern: "/v1/charges", schema: chargeSchema },
+  { method: "PATCH", pathPattern: "/v1/charges/:id", schema: chargeSchema },
+  { method: "POST", pathPattern: "/v1/charges/:id/payments", schema: chargeSchema },
+  { method: "POST", pathPattern: "/v1/charges/:id/cancel", schema: chargeSchema },
+  { method: "POST", pathPattern: "/v1/charges/:id/message", schema: chargeMessageResultSchema },
 
   // notifications
   { method: "GET", pathPattern: "/v1/owner-questions", schema: z.array(ownerQuestionSchema) },

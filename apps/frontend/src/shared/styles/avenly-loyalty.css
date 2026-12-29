@@ -1,0 +1,530 @@
+/*
+ * Fidelidade (D-247). A tela de abertura usa os cartões do Retorno
+ * (`.return-hub`, `.return-card`): são partes do mesmo destino do menu.
+ */
+.loyalty-off,
+.loyalty-post {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--at-radius-sm);
+  background: var(--surface-secondary);
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.loyalty-start,
+.loyalty-intro .btn {
+  align-self: flex-start;
+}
+.return-card > .return-link-button {
+  align-self: flex-start;
+}
+.loyalty-list,
+.loyalty-entries,
+.loyalty-profile-rewards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.loyalty-list li + li {
+  border-top: 1px solid var(--border);
+}
+.loyalty-list a {
+  min-height: 56px;
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.loyalty-list a:focus-visible,
+.loyalty-steps button:focus-visible,
+.loyalty-adjust summary:focus-visible {
+  outline: var(--at-focus-ring-width) solid var(--at-focus-ring-color);
+  outline-offset: 2px;
+}
+.loyalty-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.loyalty-copy strong {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.loyalty-copy > span {
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.loyalty-when {
+  max-width: 45%;
+  color: var(--at-color-primary-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+}
+.loyalty-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.loyalty-progress progress {
+  width: 120px;
+  flex: none;
+}
+.loyalty-list progress,
+.loyalty-profile progress {
+  height: 8px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--surface-secondary);
+}
+.loyalty-list progress::-webkit-progress-bar,
+.loyalty-profile progress::-webkit-progress-bar {
+  background: var(--surface-secondary);
+}
+.loyalty-list progress::-webkit-progress-value,
+.loyalty-profile progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--at-color-primary);
+}
+.loyalty-list progress::-moz-progress-bar,
+.loyalty-profile progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--at-color-primary);
+}
+.loyalty-forecast {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--fg-soft);
+  font-size: 14px;
+}
+.loyalty-forecast strong {
+  color: var(--fg);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+/* --- O cartão ------------------------------------------------------------
+   A cor é a que a profissional escolheu, igual no claro e no escuro. */
+.stamp-card {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: 18px;
+  background: var(--card-color);
+  color: var(--card-ink);
+}
+.stamp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.stamp-card-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stamp-card-mark {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--card-ink);
+  color: var(--card-color);
+  font-size: 13px;
+  font-weight: 700;
+}
+.stamp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 44px));
+  justify-content: space-between;
+  gap: 10px;
+}
+.stamp {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed currentcolor;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+}
+.stamp .icon {
+  width: 55%;
+  height: 55%;
+}
+.stamp.is-on {
+  border: 0;
+  background: var(--card-ink);
+  color: var(--card-color);
+}
+.stamp.is-on .icon {
+  stroke-width: 3;
+}
+.stamp-card-reward {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.stamp-card-reward strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* --- Montagem ------------------------------------------------------------ */
+.loyalty-setup {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 16px 40px;
+  display: grid;
+  gap: 20px;
+  box-sizing: border-box;
+}
+.loyalty-setup-preview,
+.loyalty-setup-form {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.loyalty-setup-preview {
+  gap: 8px;
+}
+.loyalty-setup-preview .stamp-card {
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.loyalty-steps {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+}
+.loyalty-steps li {
+  border-top: 4px solid var(--surface-secondary);
+}
+.loyalty-steps li.is-done {
+  border-color: var(--at-color-primary);
+}
+.loyalty-steps button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.loyalty-steps button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.loyalty-steps [aria-current] button {
+  color: var(--at-color-primary-ink);
+}
+.loyalty-options {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  border: 0;
+}
+.loyalty-options legend,
+.loyalty-colors legend {
+  padding: 0;
+}
+.loyalty-options legend {
+  margin-bottom: 8px;
+}
+.loyalty-option {
+  min-height: 48px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 15px;
+  cursor: pointer;
+}
+.loyalty-option.is-checked {
+  border-color: var(--at-color-primary);
+  background: var(--at-color-primary-tint);
+}
+.loyalty-option input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--at-color-primary);
+}
+.loyalty-option span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.loyalty-option-price {
+  margin-left: auto;
+  flex: none;
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.loyalty-goal {
+  min-width: 96px;
+  color: var(--fg);
+  font-family: var(--font-display);
+  font-size: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.loyalty-cost {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.loyalty-cost caption {
+  padding-bottom: 6px;
+  color: var(--fg);
+  font-weight: 600;
+  text-align: left;
+}
+.loyalty-cost th,
+.loyalty-cost td {
+  padding: 10px 8px 10px 0;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+.loyalty-cost thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.loyalty-colors {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.loyalty-colors > div {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.loyalty-colors label {
+  position: relative;
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.loyalty-color {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--at-color-on-primary);
+}
+.loyalty-color .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3;
+}
+.loyalty-colors input:checked + .loyalty-color,
+.loyalty-colors input:focus-visible + .loyalty-color {
+  outline: 2px solid var(--at-color-primary);
+  outline-offset: 3px;
+}
+.loyalty-color-name {
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.loyalty-adjust summary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--at-color-primary-ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.loyalty-adjust summary::-webkit-details-marker {
+  display: none;
+}
+.loyalty-adjust summary .icon {
+  width: 16px;
+  height: 16px;
+}
+.loyalty-adjust[open] summary .icon {
+  transform: rotate(180deg);
+}
+.loyalty-adjust > div {
+  padding-top: 8px;
+  display: grid;
+  gap: 20px;
+}
+.loyalty-setup-actions {
+  display: flex;
+  gap: 10px;
+}
+.loyalty-setup-actions .btn:last-child {
+  flex: 1;
+}
+
+/* --- Perfil, atendimento e Início ---------------------------------------- */
+.loyalty-profile-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.loyalty-profile-progress p {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+.loyalty-profile-progress strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+}
+.loyalty-profile progress {
+  width: 100%;
+}
+.loyalty-profile-rewards li {
+  min-height: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 14px;
+}
+.loyalty-profile-rewards .icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--at-color-primary);
+}
+.loyalty-state,
+.loyalty-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-secondary);
+  color: var(--fg-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.loyalty-state {
+  margin-left: auto;
+}
+.loyalty-state.is-available,
+.loyalty-state.is-reserved,
+.loyalty-tag {
+  background: var(--at-color-primary-tint-strong);
+  color: var(--at-color-primary-ink);
+}
+.loyalty-entries li {
+  padding: 8px 0;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.loyalty-entries span:first-child {
+  color: var(--muted);
+}
+.loyalty-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.loyalty-profile-actions .return-link-button {
+  min-height: 44px;
+  padding: 0;
+}
+.loyalty-block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.loyalty-block-row .btn {
+  flex: none;
+}
+.loyalty-block-line {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+}
+.loyalty-block-line span {
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.today-row .loyalty-tag {
+  align-self: flex-start;
+}
+
+@media (min-width: 900px) {
+  .loyalty-wide {
+    grid-column: 1 / -1;
+  }
+  .loyalty-off {
+    grid-column: 1 / -1;
+  }
+  .loyalty-setup {
+    padding: 20px 28px 56px;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 40px;
+    align-items: start;
+  }
+  .loyalty-setup-preview {
+    position: sticky;
+    top: 24px;
+    order: 2;
+  }
+  .loyalty-setup-actions .btn:last-child {
+    min-width: 200px;
+    flex: none;
+  }
+}

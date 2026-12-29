@@ -185,6 +185,22 @@ export const MORE_DESTINATIONS: NavDestination[] = [
   { href: "/configuracoes/conta", icon: "user", label: "Conta", section: "conta" },
 ];
 
+/**
+ * Com a Fidelidade ligada na conta (D-247), o Retorno vira uma parte dela: o
+ * mesmo lugar do menu passa a abrir `/fidelidade`. As telas do Retorno
+ * continuam nos endereços de sempre.
+ */
+export function withLoyalty(
+  items: readonly NavDestination[],
+  enabled: boolean,
+): NavDestination[] {
+  return items.map((item) =>
+    enabled && item.section === "retorno"
+      ? { ...item, href: "/fidelidade", icon: "gift", label: "Fidelidade" }
+      : item,
+  );
+}
+
 export function isMobileTab(section: PlatformSection): boolean {
   return MOBILE_TAB_SECTIONS.includes(section);
 }

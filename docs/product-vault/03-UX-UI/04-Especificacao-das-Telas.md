@@ -349,6 +349,16 @@ Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novame
 - tocar na linha abre o serviço, a mensagem que saiu (na fila: "A mensagem é escrita na hora do envio"), "Ver cliente" e, para quem está na fila, "Tirar da fila" (toast "Ana saiu da fila.");
 - aprovação que não existe mais: "Essa aprovação não existe mais." com "Ver aprovações".
 
+### Fidelidade (em teste)
+
+Só nas contas liberadas ([[../02-Fluxos/08-Area-da-Cliente|fluxo]], [[../../migration/DECISIONS#D-247|D-247]]). Nelas, "Retorno" no menu vira "Fidelidade" (`/fidelidade`), e o Retorno é um atalho dentro dela. Para as outras contas nada muda.
+
+- **`/fidelidade`**: Prêmios para usar; A uma visita do prêmio; Prêmios do mês pelos horários marcados, com horas de agenda e valor; atalhos para Cartão fidelidade e Retorno; Clientes com cartão, com busca; e o texto pronto para postar. Sem cartão montado, os três passos de como funciona e "Montar meu cartão". Desligado com cartões abertos, um aviso diz que eles seguem.
+- **`/fidelidade/cartao`**: três etapas (Prêmio, Meta, Aparência) com o cartão ao vivo, em cima no celular e ao lado a partir de 900 px. A Meta mostra em quantas visitas a cliente completa e a quanto de desconto equivale. "Ajustes" fica na última etapa, fechado. No "⋯", desligar, dizendo quantas ainda podem completar.
+- **Perfil da cliente**, no Resumo: selos, prêmios, "Corrigir selos" (com motivo) e "Tirar da fidelidade". Dependente mostra de quem é o cartão.
+- **Detalhe do agendamento**: "Tem prêmio", com "Usar"; prêmio usado ou reservado, com "Desfazer"; e "Esta visita completa o cartão dela".
+- **Início**: a etiqueta "Tem prêmio" ou "Completa o cartão" em cada atendimento da agenda do dia.
+
 ### Configurações do retorno
 
 `/retorno/configuracoes`: mensagens por dia (1 a 30, com o porquê do limite baixo), dias e horário de envio, quantos dias antes da data a Renovação sai (1 a 5), quantos dias sem vir contam para o Resgate (30, 45, 60, 90, 120 ou outro), o incentivo do Resgate e os textos-base de cada rotina (modal com os campos e "Restaurar padrão"). O texto do Resgate não aceita `{horarios}`. "Salvar" confirma com toast; sair com mudança não salva avisa antes. Vale para as próximas aprovações. Saiu de Configurações (D-210); `/configuracoes/retorno` leva para cá.

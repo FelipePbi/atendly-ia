@@ -7,6 +7,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useMemo,
   useId,
   useRef,
   useState,
@@ -44,6 +45,8 @@ import {
   conversationLabel,
   formatWaitingTime,
 } from "@/features/conversations/format";
+import { useAppointmentsLoyalty } from "@/features/loyalty/loyaltyAccess";
+import { appointmentTag } from "@/features/loyalty/loyaltyCopy";
 import {
   useNotificationsDrawer,
   useNotificationsDrawerViewport,
@@ -618,11 +621,14 @@ function CheckMark() {
 function AgendaRow({
   appointment,
   delay,
+  loyaltyTag,
   price,
   serviceColors,
 }: {
   appointment: Appointment;
   delay: number;
+  /** "Tem prêmio" ou "Completa o cartão" (D-247). */
+  loyaltyTag: string | null;
   price: boolean;
   serviceColors: ServiceColorMap;
 }) {
@@ -666,6 +672,7 @@ function AgendaRow({
               </>
             )}
           </span>
+          {loyaltyTag && <span className="loyalty-tag">{loyaltyTag}</span>}
         </div>
         {price ? (
           <div className="agenda-money">
@@ -768,6 +775,11 @@ function AgendaToday({
   showNowMarker: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const ids = useMemo(
+    () => appointments.map((appointment) => appointment.id),
+    [appointments],
+  );
+  const { items: loyalty } = useAppointmentsLoyalty(ids);
   const markerIndex = appointments.findIndex(
     (appointment) => appointment.endTime > nowLabel,
   );
@@ -803,6 +815,7 @@ function AgendaToday({
             appointment={appointment}
             delay={0.18 + Math.max(0, index - (appointments.length - 7)) * 0.04}
             key={appointment.id}
+            loyaltyTag={appointmentTag(loyalty?.get(appointment.id))}
             price={price}
             serviceColors={serviceColors}
           />

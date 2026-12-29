@@ -13,6 +13,7 @@ import { BffCustomerReturnService } from "./BffCustomerReturnService";
 import { BffCustomerService } from "./BffCustomerService";
 import { BffDashboardService } from "./BffDashboardService";
 import { BffKnowledgeService } from "./BffKnowledgeService";
+import { BffLoyaltyService } from "./BffLoyaltyService";
 import { BffMigrationService } from "./BffMigrationService";
 import { BffNotificationService } from "./BffNotificationService";
 import { BffOnboardingService } from "./BffOnboardingService";
@@ -35,6 +36,7 @@ export interface BffServiceRegistry {
   customers: BffCustomerService;
   dashboard: BffDashboardService;
   knowledge: BffKnowledgeService;
+  loyalty: BffLoyaltyService;
   migration: BffMigrationService;
   notifications: BffNotificationService;
   onboarding: BffOnboardingService;
@@ -74,6 +76,7 @@ export function createBffServiceRegistry(
     customers: new BffCustomerService(http),
     dashboard: new BffDashboardService(http),
     knowledge: new BffKnowledgeService(http),
+    loyalty: new BffLoyaltyService(http),
     migration: new BffMigrationService(http),
     notifications: new BffNotificationService(http),
     onboarding: new BffOnboardingService(http),

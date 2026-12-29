@@ -231,6 +231,14 @@ const FIELD_LABELS: Record<string, string> = {
   winbackIncentive: "Incentivo do Resgate",
   renewalMessage: "Mensagem da Renovação",
   winbackMessage: "Mensagem do Resgate",
+  stamps: "Selos",
+  stampsRequired: "Selos para completar",
+  rewardName: "Prêmio",
+  onTimeBonus: "Selos a mais por voltar no prazo",
+  expiryNoticeDays: "Aviso antes de vencer",
+  rewardValidDays: "Validade do prêmio",
+  reminderLine: "Selos no lembrete",
+  cardColor: "Cor do cartão",
 };
 
 /** Campo que nenhuma tradução conhece: rótulo neutro, nunca "Campo". */
@@ -315,6 +323,8 @@ const DAY_FIELDS = new Set([
   "personalRetentionDays",
   "leadDays",
   "winbackDays",
+  "expiryNoticeDays",
+  "rewardValidDays",
 ]);
 
 function plain(value: string): ChangeValue {
@@ -729,6 +739,23 @@ export function activitySentence(entry: ActivityEntry): string {
       return `${who} registrou que ${person} pagou`;
     case "charge.cancelled":
       return `${who} cancelou a cobrança de ${person}`;
+
+    case "loyalty.enabled":
+      return `${who} ligou o cartão fidelidade`;
+    case "loyalty.updated":
+      return `${who} mudou a regra do cartão fidelidade`;
+    case "loyalty.disabled":
+      return `${who} desligou o cartão fidelidade`;
+    case "loyalty.adjusted":
+      return `${who} corrigiu os selos de ${person}`;
+    case "loyalty.left":
+      return `${who} tirou ${person} da fidelidade`;
+    case "loyalty.rejoined":
+      return `${who} trouxe ${person} de volta para a fidelidade`;
+    case "loyalty.reward_used":
+      return `${who} usou o prêmio de ${person}${quoted(text(details.reward))}`;
+    case "loyalty.reward_undone":
+      return `${who} desfez o uso do prêmio de ${person}${quoted(text(details.reward))}`;
 
     case "service.created":
       return `${who} criou ${service}`;

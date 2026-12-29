@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 
+import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
 import {
   NotificationsDrawerProvider,
   useNotificationsDrawer,
@@ -65,6 +66,7 @@ import {
   SETTINGS_DESTINATION,
   SIDEBAR_DESTINATIONS,
   unreadConversationsLabel,
+  withLoyalty,
 } from "./navigation";
 import type { ShellConfig } from "./ShellConfig";
 import { useStatusBannerSnooze } from "./statusBannerSnooze";
@@ -134,6 +136,8 @@ function AppShellChrome({
   // Quantos destinos cabem na barra inferior nesta largura (D-194).
   const bottomTabCount = useBottomNavTabCount();
   const bottomSection = bottomNavSectionOf(active);
+  // Retorno vira Fidelidade só na conta que a enxerga (D-247).
+  const loyalty = useLoyaltyAccess() === true;
   const isCurrent = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -274,7 +278,7 @@ function AppShellChrome({
             as="nav"
             className="nav"
           >
-            {SIDEBAR_DESTINATIONS.map((item) => (
+            {withLoyalty(SIDEBAR_DESTINATIONS, loyalty).map((item) => (
               <Link
                 className={clsx(
                   "nav-item",
@@ -507,7 +511,7 @@ function AppShellChrome({
         )}
         {showBottomNav && (
           <nav className={bottomNavClass} aria-label="Navegação principal">
-            {BOTTOM_NAV_DESTINATIONS.map((item) => (
+            {withLoyalty(BOTTOM_NAV_DESTINATIONS, loyalty).map((item) => (
               <Link
                 className={clsx(
                   "bottom-nav-item",
@@ -574,7 +578,7 @@ function AppShellChrome({
           notificationsBadgeSpoken={notificationsBadgeSpoken}
           onLogout={() => void logout()}
           onNavigate={closeMore}
-          shortcuts={bottomNavOverflow(bottomTabCount)}
+          shortcuts={withLoyalty(bottomNavOverflow(bottomTabCount), loyalty)}
         />
       </Dialog>
     </>

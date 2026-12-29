@@ -1,0 +1,620 @@
+// @vitest-environment jsdom
+/**
+ * Fidelidade (D-247): a tela de abertura, a montagem do cartão, o perfil, o
+ * atendimento, as etiquetas e a trava da conta em teste.
+ */
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  type Appointment,
+  BffHttpError,
+  type CustomerLoyalty,
+  type LoyaltyCard,
+  type LoyaltyOverview,
+  type LoyaltyReward,
+} from "@/data";
+import { AppointmentLoyaltyBlock } from "@/features/loyalty/AppointmentLoyaltyBlock";
+import { CustomerLoyaltyCard } from "@/features/loyalty/CustomerLoyaltyCard";
+import {
+  appointmentTag,
+  CARD_COLORS,
+  cardInk,
+  costLines,
+  hoursLabel,
+} from "@/features/loyalty/loyaltyCopy";
+import { LoyaltyHubScreen } from "@/features/loyalty/LoyaltyHubScreen";
+import { LoyaltySetupScreen } from "@/features/loyalty/LoyaltySetupScreen";
+import {
+  BOTTOM_NAV_DESTINATIONS,
+  SIDEBAR_DESTINATIONS,
+  withLoyalty,
+} from "@/shared/layout/navigation";
+import { claimSessionMemory } from "@/shared/runtime/sessionMemory";
+import { contrastRatio } from "@/shared/serviceColor";
+
+import { expectNoA11yViolations } from "./support/a11y";
+
+const loyalty = {
+  access: vi.fn(),
+  adjust: vi.fn(),
+  appointments: vi.fn(),
+  customer: vi.fn(),
+  overview: vi.fn(),
+  program: vi.fn(),
+  saveProgram: vi.fn(),
+  setParticipation: vi.fn(),
+  turnOff: vi.fn(),
+  undoReward: vi.fn(),
+  useReward: vi.fn(),
+};
+const listServices = vi.fn();
+const getAppointment = vi.fn();
+const router = { push: vi.fn(), replace: vi.fn() };
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/fidelidade",
+  useRouter: () => router,
+}));
+vi.mock("@/shared/layout/ShellConfig", () => ({ useShellConfig: () => undefined }));
+vi.mock("@/shared/runtime/ProductRuntime", () => ({
+  getProductServices: () => ({
+    calendar: { getAppointment },
+    loyalty,
+    serviceCatalog: { list: listServices },
+  }),
+  useProductRuntime: () => ({
+    session: {
+      businessProfile: { businessName: "Studio Bella" },
+      tenant: { name: "Studio" },
+    },
+  }),
+}));
+
+function card(id: string, extra: Partial<LoyaltyCard> = {}): LoyaltyCard {
+  return {
+    completesOn: null,
+    customerId: `c-${id}`,
+    customerName: `Cliente ${id}`,
+    expiresOn: "2027-12-20",
+    expiringSoon: false,
+    id,
+    nextVisitDate: null,
+    rewardName: "Hidratação",
+    stamps: 4,
+    stampsRequired: 10,
+    visitsLeft: 3,
+    ...extra,
+  };
+}
+
+function reward(extra: Partial<LoyaltyReward> = {}): LoyaltyReward {
+  return {
+    amount: null,
+    appointmentDate: null,
+    appointmentId: null,
+    customerId: "c-ana",
+    customerName: "Ana Paula",
+    expiresOn: "2027-03-30",
+    id: "reward-1",
+    issuedAt: "2026-12-30T12:00:00.000Z",
+    kind: "SERVICE",
+    name: "Hidratação",
+    serviceId: "spa",
+    state: "AVAILABLE",
+    ...extra,
+  };
+}
+
+const program = {
+  activatedAt: "2026-12-30T12:00:00.000Z",
+  cardColor: CARD_COLORS[0].hex,
+  eligibleServiceIds: [],
+  expiryNoticeDays: 30,
+  id: "program-1",
+  onTimeBonus: 1,
+  reminderLine: true,
+  reward: {
+    amount: null,
+    kind: "SERVICE" as const,
+    name: "Hidratação",
+    serviceId: "spa",
+  },
+  rewardValidDays: 90,
+  stampsRequired: 10,
+};
+
+const overview = (extra: Partial<LoyaltyOverview> = {}): LoyaltyOverview => ({
+  cards: [
+    card("bia", {
+      completesOn: "2027-01-15",
+      customerName: "Bia Castro",
+      stamps: 9,
+      visitsLeft: 1,
+    }),
+    card("caio", { customerName: "Caio Nunes" }),
+  ],
+  forecast: { minutes: 240, month: "2027-01", rewards: 5, value: 300 },
+  openCards: 2,
+  program,
+  rewards: [reward()],
+  today: "2027-01-02",
+  ...extra,
+});
+
+const service = (id: string, name: string, price: number) => ({
+  active: true,
+  durationMinutes: 60,
+  id,
+  name,
+  price,
+  priceType: "FIXED",
+});
+const SERVICES = [
+  service("lash", "Cílios", 90),
+  service("spa", "Hidratação", 60),
+];
+
+let identity = 0;
+beforeEach(() => {
+  identity += 1;
+  claimSessionMemory(`user-${identity}`);
+  for (const mock of [...Object.values(loyalty), ...Object.values(router)]) {
+    mock.mockReset();
+  }
+  listServices.mockReset().mockResolvedValue({ items: SERVICES });
+  getAppointment.mockReset();
+  loyalty.access.mockResolvedValue({ enabled: true });
+  loyalty.overview.mockResolvedValue(overview());
+  loyalty.program.mockResolvedValue({ openCards: 0, program: null });
+});
+afterEach(cleanup);
+
+describe("textos e contas", () => {
+  // A meta 6 parecia custar 11% e custava 22%: o selo do prazo ficou de fora.
+  test("o custo conta o selo por voltar no prazo", () => {
+    const lines = costLines({
+      onTimeBonus: 1,
+      rewardValue: 60,
+      stampsRequired: 6,
+      visitValue: 90,
+    });
+    expect(lines.map((line) => [line.visits, line.percent])).toEqual([
+      [3, 22],
+      [6, 11],
+      [2, 33],
+    ]);
+    expect(
+      costLines({
+        onTimeBonus: 1,
+        rewardValue: 60,
+        stampsRequired: 10,
+        visitValue: 90,
+      }).map((line) => [line.visits, line.percent]),
+    ).toEqual([
+      [5, 13],
+      [10, 7],
+      [4, 17],
+    ]);
+  });
+
+  test("sem preço fixo não inventa porcentagem", () => {
+    expect(
+      costLines({
+        onTimeBonus: 0,
+        rewardValue: null,
+        stampsRequired: 10,
+        visitValue: 90,
+      }).map((line) => line.percent),
+    ).toEqual([null, null]);
+  });
+
+  test("toda cor de cartão tem texto legível por cima", () => {
+    for (const color of CARD_COLORS) {
+      expect(contrastRatio(color.hex, cardInk(color.hex))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+
+  test("etiqueta do atendimento: prêmio vem antes de completar", () => {
+    const base = { appointmentId: "a", attached: null, available: [] };
+    expect(appointmentTag(undefined)).toBeNull();
+    expect(appointmentTag({ ...base, completesCard: false })).toBeNull();
+    expect(appointmentTag({ ...base, completesCard: true })).toBe(
+      "Completa o cartão",
+    );
+    expect(
+      appointmentTag({ ...base, available: [reward()], completesCard: true }),
+    ).toBe("Tem prêmio");
+  });
+
+  test("horas por extenso", () => {
+    expect([45, 60, 90, 240].map(hoursLabel)).toEqual([
+      "45 min",
+      "1 hora",
+      "1h30",
+      "4 horas",
+    ]);
+  });
+});
+
+describe("trava da conta em teste", () => {
+  test("o menu só troca Retorno por Fidelidade na conta liberada", () => {
+    for (const items of [SIDEBAR_DESTINATIONS, BOTTOM_NAV_DESTINATIONS]) {
+      expect(withLoyalty(items, false)).toEqual(items);
+      const changed = withLoyalty(items, true);
+      expect(changed).toHaveLength(items.length);
+      expect(changed.find((item) => item.section === "retorno")).toMatchObject({
+        href: "/fidelidade",
+        label: "Fidelidade",
+      });
+    }
+  });
+
+  test("fora do teste, o endereço leva ao Retorno e nada é lido", async () => {
+    loyalty.access.mockResolvedValue({ enabled: false });
+    render(<LoyaltyHubScreen />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/retorno"));
+    expect(loyalty.overview).not.toHaveBeenCalled();
+  });
+
+  test("fora do teste, perfil e atendimento não mostram nem leem nada", async () => {
+    loyalty.access.mockResolvedValue({ enabled: false });
+    const { container } = render(
+      <>
+        <CustomerLoyaltyCard customerId="c-ana" />
+        <AppointmentLoyaltyBlock
+          appointment={{ id: "apt-1", services: [] } as unknown as Appointment}
+          onChanged={() => undefined}
+        />
+      </>,
+    );
+    await waitFor(() => expect(loyalty.access).toHaveBeenCalledTimes(1));
+    expect(container).toBeEmptyDOMElement();
+    expect(loyalty.customer).not.toHaveBeenCalled();
+    expect(loyalty.appointments).not.toHaveBeenCalled();
+  });
+});
+
+describe("tela de abertura", () => {
+  test("prêmios para usar, quem está a uma visita e a previsão do mês", async () => {
+    const { container } = render(<LoyaltyHubScreen />);
+    const rewards = await screen.findByRole("region", {
+      name: "Prêmios para usar",
+    });
+    expect(rewards).toHaveTextContent("Ana Paula");
+    expect(rewards).toHaveTextContent("Vale até 30/03");
+    const close = screen.getByRole("region", { name: "A uma visita do prêmio" });
+    expect(close).toHaveTextContent("Bia Castro");
+    expect(close).toHaveTextContent("Falta 1 selo");
+    expect(close).toHaveTextContent("Completa em 15/01");
+    expect(close).not.toHaveTextContent("Caio Nunes");
+    const forecast = screen.getByRole("region", { name: "Prêmios em janeiro" });
+    expect(forecast).toHaveTextContent("5 cartões devem completar");
+    expect(forecast).toHaveTextContent("4 horas de agenda");
+    expect(forecast).toHaveTextContent("R$ 300,00 em prêmios");
+    expect(
+      screen.getByRole("link", { name: /Retorno de clientes/ }),
+    ).toHaveAttribute("href", "/retorno");
+    await expectNoA11yViolations(container);
+  });
+
+  test("sem cartão, convida a montar", async () => {
+    loyalty.overview.mockResolvedValue(
+      overview({ cards: [], openCards: 0, program: null, rewards: [] }),
+    );
+    render(<LoyaltyHubScreen />);
+    expect(
+      await screen.findByRole("link", { name: "Montar meu cartão" }),
+    ).toHaveAttribute("href", "/fidelidade/cartao");
+    expect(screen.queryByText("Prêmios para usar")).not.toBeInTheDocument();
+  });
+
+  test("desligado com cartões abertos, diz que eles seguem", async () => {
+    loyalty.overview.mockResolvedValue(overview({ program: null }));
+    render(<LoyaltyHubScreen />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "seguem até completar ou vencer",
+    );
+  });
+
+  test("falha na leitura oferece tentar de novo", async () => {
+    loyalty.overview.mockRejectedValueOnce(new Error("off"));
+    render(<LoyaltyHubScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Tentar novamente" }),
+    );
+    expect(await screen.findByText("Ana Paula")).toBeVisible();
+  });
+});
+
+describe("montagem do cartão", () => {
+  test("três passos: escolhe o prêmio, vê o custo e liga", async () => {
+    loyalty.saveProgram.mockResolvedValue(program);
+    const user = userEvent.setup();
+    const { container } = render(<LoyaltySetupScreen />);
+    const next = await screen.findByRole("button", { name: "Continuar" });
+    // Sem escolher o prêmio não segue.
+    await user.click(next);
+    expect(screen.getByRole("alert")).toHaveTextContent("Escolha qual serviço");
+    await user.click(screen.getByRole("radio", { name: /Hidratação/ }));
+    await user.click(next);
+    const cost = screen.getByRole("table", { name: "Quanto o prêmio custa" });
+    // Visita média de R$ 75: (90 + 60) / 2.
+    expect(within(cost).getByRole("row", { name: /no prazo/ })).toHaveTextContent(
+      "5 visitas16% de desconto",
+    );
+    await expectNoA11yViolations(container);
+    await user.click(screen.getByRole("button", { name: "Um selo a menos" }));
+    expect(screen.getByRole("img", { name: "4 de 9 selos" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await user.click(screen.getByRole("radio", { name: CARD_COLORS[1].label }));
+    await expectNoA11yViolations(container);
+    await user.click(screen.getByRole("button", { name: "Ligar cartão" }));
+    await waitFor(() =>
+      expect(loyalty.saveProgram).toHaveBeenCalledWith({
+        cardColor: CARD_COLORS[1].hex,
+        eligibleServiceIds: [],
+        expiryNoticeDays: 30,
+        onTimeBonus: 1,
+        reminderLine: true,
+        reward: { kind: "SERVICE", serviceId: "spa" },
+        rewardValidDays: 90,
+        stampsRequired: 9,
+      }),
+    );
+    expect(router.push).toHaveBeenCalledWith("/fidelidade");
+  });
+
+  test("quem tem um serviço só já começa pelo desconto", async () => {
+    listServices.mockResolvedValue({ items: [SERVICES[0]] });
+    render(<LoyaltySetupScreen />);
+    expect(
+      await screen.findByRole("button", { name: "Desconto em reais" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Valor do desconto")).toHaveValue(
+      "R$\u00a020,00",
+    );
+  });
+
+  test("o último serviço que conta não pode ser desmarcado", async () => {
+    loyalty.program.mockResolvedValue({ openCards: 3, program });
+    const user = userEvent.setup();
+    render(<LoyaltySetupScreen />);
+    await user.click(await screen.findByRole("button", { name: /3. Aparência/ }));
+    await user.click(screen.getByText("Ajustes"));
+    await user.click(screen.getByRole("checkbox", { name: "Hidratação" }));
+    await user.click(screen.getByRole("checkbox", { name: "Cílios" }));
+    expect(screen.getByRole("checkbox", { name: "Cílios" })).toBeChecked();
+    // Mudou a regra com cartões abertos: avisa que eles ficam na antiga.
+    expect(screen.getByText(/3 cartões abertos terminam/)).toBeVisible();
+  });
+
+  test("desligar diz quantas ainda podem completar", async () => {
+    loyalty.program.mockResolvedValue({ openCards: 12, program });
+    loyalty.turnOff.mockResolvedValue({ openCards: 12 });
+    const user = userEvent.setup();
+    render(<LoyaltySetupScreen />);
+    await user.click(
+      await screen.findByRole("button", { name: "Mais ações do cartão" }),
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: "Desligar cartão fidelidade" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("12 clientes ainda podem completar");
+    await user.click(within(dialog).getByRole("button", { name: "Desligar" }));
+    await waitFor(() => expect(loyalty.turnOff).toHaveBeenCalled());
+  });
+});
+
+describe("perfil da cliente", () => {
+  const data = (extra: Partial<CustomerLoyalty> = {}): CustomerLoyalty => ({
+    card: card("ana", { customerId: "c-ana" }),
+    enabled: true,
+    entries: [
+      {
+        date: "2026-12-20",
+        id: "e1",
+        kind: "ON_TIME",
+        quantity: 1,
+        reason: null,
+        voided: false,
+      },
+    ],
+    holderId: "c-ana",
+    holderName: "Ana Paula",
+    isDependent: false,
+    leftBy: null,
+    participates: true,
+    rewards: [reward()],
+    ...extra,
+  });
+
+  test("selos, prêmio e correção com motivo obrigatório", async () => {
+    loyalty.customer.mockResolvedValue(data());
+    loyalty.adjust.mockResolvedValue(
+      data({ card: card("ana", { stamps: 3 }) }),
+    );
+    const user = userEvent.setup();
+    const { container } = render(<CustomerLoyaltyCard customerId="c-ana" />);
+    expect(await screen.findByText("4 de 10 selos")).toBeVisible();
+    expect(screen.getByText("Vale até 30/03")).toBeVisible();
+    await expectNoA11yViolations(container);
+    await user.click(screen.getByRole("button", { name: "Corrigir selos" }));
+    const dialog = screen.getByRole("dialog");
+    // De +1 passa direto para −1: zero não é correção.
+    await user.click(within(dialog).getByRole("button", { name: "Tirar um selo" }));
+    expect(dialog).toHaveTextContent("Ela fica com 3 selos.");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("motivo");
+    expect(loyalty.adjust).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText("Motivo"), "Contei duas vezes");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("3 de 10 selos")).toBeVisible();
+    expect(loyalty.adjust).toHaveBeenCalledWith("c-ana", {
+      quantity: -1,
+      reason: "Contei duas vezes",
+    });
+  });
+
+  test("dependente mostra de quem é o cartão", async () => {
+    loyalty.customer.mockResolvedValue(data({ isDependent: true }));
+    render(<CustomerLoyaltyCard customerId="c-pedro" />);
+    expect(await screen.findByRole("link", { name: "Ana Paula" })).toHaveAttribute(
+      "href",
+      "/clientes/detalhes?id=c-ana",
+    );
+  });
+
+  test("tira da fidelidade e traz de volta", async () => {
+    loyalty.customer.mockResolvedValue(data());
+    loyalty.setParticipation.mockResolvedValue(
+      data({ card: null, leftBy: "OWNER", participates: false }),
+    );
+    const user = userEvent.setup();
+    render(<CustomerLoyaltyCard customerId="c-ana" />);
+    await user.click(
+      await screen.findByRole("button", { name: "Tirar da fidelidade" }),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Tirar" }),
+    );
+    expect(loyalty.setParticipation).toHaveBeenCalledWith("c-ana", false);
+    expect(
+      await screen.findByRole("button", { name: "Trazer de volta" }),
+    ).toBeVisible();
+  });
+});
+
+describe("prêmio no atendimento", () => {
+  const appointment = (extra: Partial<Appointment> = {}) =>
+    ({
+      customer: { id: "c-ana", name: "Ana Paula" },
+      finalValue: null,
+      id: "apt-1",
+      services: [
+        { name: "Cílios", serviceId: "lash" },
+        { name: "Hidratação", serviceId: "spa" },
+      ],
+      totalPrice: 150,
+      totalPriceType: "FIXED",
+      ...extra,
+    }) as unknown as Appointment;
+  const loyaltyOf = (extra: object) => [
+    {
+      appointmentId: "apt-1",
+      attached: null,
+      available: [],
+      completesCard: false,
+      ...extra,
+    },
+  ];
+
+  test("usar o serviço grátis relê o atendimento, que mudou de valor", async () => {
+    loyalty.appointments.mockResolvedValue(loyaltyOf({ available: [reward()] }));
+    loyalty.useReward.mockResolvedValue(reward({ state: "RESERVED" }));
+    const updated = appointment({ totalPrice: 90 });
+    getAppointment.mockResolvedValue(updated);
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <AppointmentLoyaltyBlock appointment={appointment()} onChanged={onChanged} />,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Usar Hidratação" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("não entra no seu faturamento");
+    await user.click(within(dialog).getByRole("button", { name: "Usar prêmio" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(updated));
+    expect(loyalty.useReward).toHaveBeenCalledWith("reward-1", {
+      appointmentId: "apt-1",
+    });
+  });
+
+  test("desconto propõe o valor final já descontado", async () => {
+    loyalty.appointments.mockResolvedValue(
+      loyaltyOf({
+        available: [
+          reward({
+            amount: 20,
+            kind: "DISCOUNT",
+            name: "Desconto de R$ 20",
+            serviceId: null,
+          }),
+        ],
+      }),
+    );
+    loyalty.useReward.mockResolvedValue(reward());
+    getAppointment.mockResolvedValue(appointment());
+    const user = userEvent.setup();
+    render(
+      <AppointmentLoyaltyBlock
+        appointment={appointment()}
+        onChanged={() => undefined}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /^Usar/ }));
+    expect(screen.getByLabelText(/Valor final do atendimento/)).toHaveValue(
+      "R$\u00a0130,00",
+    );
+    await user.click(screen.getByRole("button", { name: "Usar prêmio" }));
+    await waitFor(() =>
+      expect(loyalty.useReward).toHaveBeenCalledWith("reward-1", {
+        appointmentId: "apt-1",
+        finalValue: 130,
+      }),
+    );
+  });
+
+  test("só o prêmio, sem serviço pago, pede confirmação à parte", async () => {
+    loyalty.appointments.mockResolvedValue(loyaltyOf({ available: [reward()] }));
+    loyalty.useReward.mockRejectedValue(
+      new BffHttpError({
+        code: "CONFLICT",
+        details: { upstreamCode: "LOYALTY_REWARD_NOT_AVAILABLE" },
+        message: "x",
+        requestId: "r",
+        status: 409,
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <AppointmentLoyaltyBlock
+        appointment={appointment({
+          services: [{ name: "Hidratação", serviceId: "spa" }],
+        } as unknown as Partial<Appointment>)}
+        onChanged={() => undefined}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /^Usar/ }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("não dá selo");
+    await user.click(screen.getByRole("button", { name: "Usar assim mesmo" }));
+    expect(loyalty.useReward).toHaveBeenCalledWith("reward-1", {
+      appointmentId: "apt-1",
+      standalone: true,
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("mudou enquanto");
+  });
+
+  test("prêmio já usado pode ser desfeito", async () => {
+    loyalty.appointments.mockResolvedValue(
+      loyaltyOf({ attached: reward({ state: "USED" }) }),
+    );
+    loyalty.undoReward.mockResolvedValue(reward());
+    getAppointment.mockResolvedValue(appointment());
+    const user = userEvent.setup();
+    render(
+      <AppointmentLoyaltyBlock
+        appointment={appointment()}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(await screen.findByText("Prêmio usado nesta visita")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(loyalty.undoReward).toHaveBeenCalledWith("reward-1");
+  });
+});

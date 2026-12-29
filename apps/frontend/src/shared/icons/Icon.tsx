@@ -14,6 +14,7 @@ export type IconName =
   | "dots"
   | "external"
   | "eye"
+  | "gift"
   | "help"
   | "home"
   | "import"

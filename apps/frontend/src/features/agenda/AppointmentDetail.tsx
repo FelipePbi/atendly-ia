@@ -17,6 +17,7 @@ import {
   type CalendarState,
 } from "@/data";
 import { AppointmentCharge } from "@/features/charges/CustomerCharges";
+import { AppointmentLoyaltyBlock } from "@/features/loyalty/AppointmentLoyaltyBlock";
 import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { SkeletonSettle } from "@/shared/motion/SkeletonSettle";
@@ -499,6 +500,13 @@ export function AppointmentDetailBody({
                 appointmentId={appointment.id}
                 hasPhone={customerHasPhone(appointment)}
                 upcoming={canChangeBooking(appointment.status)}
+              />
+            )}
+            {lifecycleAvailable && (
+              <AppointmentLoyaltyBlock
+                appointment={appointment}
+                key={`loyalty-${appointment.id}`}
+                onChanged={applyAppointment}
               />
             )}
             {lifecycleAvailable && canCharge(appointment) && (

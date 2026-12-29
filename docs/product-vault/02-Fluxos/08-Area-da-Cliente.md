@@ -23,6 +23,10 @@ A mensagem que chama a cliente de volta não faz parte desta ideia: já existe e
 | Horário marcado pela área da cliente | Entra direto na agenda, como a IA já faz |
 | Quantos cartões por negócio | Um só |
 | Validade dos selos | 12 meses sem visita, com aviso antes de vencer |
+| Antecedência do aviso de vencimento | A profissional configura; vem preenchido com 30 dias |
+| Validade do prêmio liberado | A profissional configura; vem preenchida com 90 dias |
+| Selos extras | A profissional define ao criar o cartão; vem preenchido com 1 por voltar no prazo e 1 por indicação |
+| Mudar a regra, desligar o cartão ou sair do Pro | Cartão em andamento termina na regra antiga; prêmio já liberado continua valendo |
 | Plano | Pro |
 
 ## 1. Cartão fidelidade
@@ -34,6 +38,9 @@ A mensagem que chama a cliente de volta não faz parte desta ideia: já existe e
 - **A meta de selos é sugerida pelo ritmo do serviço.** Com retorno a cada 21 dias, 10 selos levam cerca de 7 meses e 6 levam cerca de 4. O prazo vem da recorrência do serviço ([[01-Regras/02-Agenda-e-Agendamentos#Recorrência por serviço]]).
 - **O custo do prêmio aparece na tela.** Exemplo: prêmio de R$ 60 depois de 6 visitas de R$ 90 equivale a 11% de desconto.
 - **O prêmio é um serviço do catálogo**, então o tempo dele já é reservado na agenda.
+- **Os selos extras são definidos na criação do cartão:** quantos por voltar no prazo e quantos por indicação.
+- **Os prazos são dela:** com quanta antecedência avisar que os selos vão vencer e por quanto tempo vale o prêmio liberado.
+- Tudo já vem preenchido com uma sugestão, para a montagem continuar rápida.
 
 ### Como a cliente ganha selo
 
@@ -48,9 +55,13 @@ A mensagem que chama a cliente de volta não faz parte desta ideia: já existe e
 
 ### Prêmio
 
-- Cartão completo libera o prêmio, que fica ligado à cliente.
+- Cartão completo libera o prêmio, que fica ligado à cliente e vale pelo prazo que a profissional configurou.
 - O prêmio aparece no próprio atendimento, e a profissional dá baixa ali. Cada prêmio é usado uma vez só.
 - A IA conhece o cartão e pode usar isso na conversa: "falta 1 selo para sua hidratação". Ela não inventa prêmio nem promete o que não está liberado.
+
+### Quando a regra muda
+
+Se a profissional mudar a regra, desligar o cartão ou sair do Pro, a cliente não perde o que já ganhou: o cartão em andamento termina na regra antiga, e o prêmio já liberado continua valendo.
 
 ### Fraude
 
@@ -77,7 +88,7 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 3. A IA atende já sabendo quem indicou e agenda normalmente.
 4. Depois do **primeiro atendimento concluído** da amiga, a indicação vale.
 
-**Recompensas:** quem indicou ganha selo no cartão, e não um valor em reais, para existir uma moeda só. A amiga ganha um mimo na primeira visita, definido pela profissional.
+**Recompensas:** quem indicou ganha selo no cartão, na quantidade definida na criação dele, e não um valor em reais, para existir uma moeda só. A amiga ganha um mimo na primeira visita, definido pela profissional.
 
 **Regras:**
 
@@ -103,13 +114,9 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 
 Pontos, cashback, níveis, imagem de fundo no cartão, mais de um cartão por negócio e painel de números separado.
 
-## Ainda por definir
+## Antes de lançar
 
-- quantos selos valem o retorno no prazo e a indicação;
-- com quanta antecedência avisar que os selos vão vencer;
-- se o prêmio liberado tem validade própria;
-- o que acontece com selos e prêmios se a profissional mudar a regra, desligar o cartão ou sair do Pro;
-- o texto sobre fidelidade e indicação na Política de Privacidade e nos Termos.
+A Política de Privacidade e os Termos precisam de texto novo sobre fidelidade e indicação.
 
 ## De onde veio
 

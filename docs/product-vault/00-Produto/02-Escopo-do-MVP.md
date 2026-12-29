@@ -126,7 +126,7 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 ## Fora do MVP
 
 - planos e cobrança;
-- fidelidade, indicação e página do cliente (ideia fechada, ainda não implementada: [[02-Fluxos/08-Area-da-Cliente]]);
+- fidelidade, indicação e página do cliente (desenho confirmado, ainda não implementado: [[02-Fluxos/08-Area-da-Cliente]]);
 - campanhas em massa e marketing para quem não é cliente;
 - mensagem de retorno sem aprovação da profissional;
 - aniversário;

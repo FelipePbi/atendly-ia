@@ -35,7 +35,7 @@ status: vigente
 5. [[02-Fluxos/05-Importacao-Unica]]
 6. [[02-Fluxos/06-Retorno-de-Clientes]]
 7. [[02-Fluxos/07-Cobrancas]]
-8. [[02-Fluxos/08-Area-da-Cliente]] (ideia fechada, não implementada)
+8. [[02-Fluxos/08-Area-da-Cliente]] (desenho confirmado, não implementado)
 
 ## UX/UI
 
@@ -58,6 +58,7 @@ status: vigente
 - [[04-Referencia/01-Glossario]]
 - [[04-Referencia/02-Decisoes-Substituidas]]
 - [[04-Referencia/99-Perguntas-e-Respostas]]
+- [[04-Referencia/04-Refinamento-da-Fidelidade]]
 
 ## Fluxo macro
 

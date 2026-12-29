@@ -34,6 +34,8 @@ Informações padrão:
 
 Endereço não é repetido automaticamente; a IA responde quando o cliente perguntar ou quando o contexto exigir.
 
+Previsto com a Fidelidade e **ainda não implementado**: uma linha com os selos da cliente, que a profissional pode desligar ([[02-Fluxos/08-Area-da-Cliente#Como a cliente lembra do cartão]]).
+
 ### Mensagem de exemplo
 
 A profissional pode editar a mensagem de exemplo do lembrete (Configurações › Agenda › Lembretes) para mostrar como gostaria que ele soasse: saudação, emojis, tom e uma linha extra (ex.: "Lembre de vir sem rímel 😉"). `{nome}`, `{servico}`, `{data}` e `{hora}` marcam onde entram os dados de cada cliente.

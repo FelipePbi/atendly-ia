@@ -24,7 +24,7 @@ Seguem em aberto:
 
 ## Crescimento do produto
 
-- fidelidade, indicação e página do cliente: produto já definido, falta a parte técnica ([[02-Fluxos/08-Area-da-Cliente]]);
+- fidelidade, indicação e página do cliente: desenho confirmado e plano técnico da primeira etapa escrito, sem implementação ([[02-Fluxos/08-Area-da-Cliente]]);
 - campanhas em massa e automáticas (trazer de volta quem já é cliente, com aprovação, já existe: [[02-Fluxos/06-Retorno-de-Clientes]]);
 - aniversário;
 - avaliações;

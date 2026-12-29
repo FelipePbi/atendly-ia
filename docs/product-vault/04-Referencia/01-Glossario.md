@@ -64,6 +64,9 @@ O que uma cliente ficou devendo, com valor e prazo. Não altera o faturado.
 ## Retorno
 Mensagem para trazer de volta quem já é cliente, sempre aprovada pela profissional. **Renovação** é para quem está no prazo de refazer o serviço; **Resgate**, para quem não vem há um tempo.
 
+## Fidelidade
+Cartão, área da cliente e indicação, ainda não implementados ([[02-Fluxos/08-Area-da-Cliente]]). **Selo** é o que a cliente ganha por visita; **prêmio**, o que o cartão completo libera; **área da cliente**, a página pessoal dela, só de consulta.
+
 ## Aprovação
 Cada leva de mensagens de retorno que a profissional aprovou.
 

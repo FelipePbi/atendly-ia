@@ -218,7 +218,7 @@ A Política de Privacidade e os Termos precisam de texto novo sobre fidelidade, 
 
 ## De onde veio
 
-Plano inicial do usuário (Customer Hub) e observação de três produtos em 2026-12-29:
+A pesquisa, cada pergunta respondida e o que mudou no caminho estão em [[04-Referencia/04-Refinamento-da-Fidelidade]]. Em resumo, plano inicial do usuário (Customer Hub) e observação de três produtos em 2026-12-29:
 
 - **Voltei:** cartão no navegador; a profissional lê o QR Code ou a cliente encosta o celular numa tag. De lá vêm a montagem rápida com cartão ao vivo e os selos iniciais.
 - **Torna:** cartão na Apple Wallet e na Google Wallet; a equipe lê o QR Code. De lá vem a ideia do cartão na carteira, sem aplicativo.

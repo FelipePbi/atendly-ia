@@ -85,7 +85,11 @@ const packageDirs = readdirSync(join(REPO, "packages")).filter((name) =>
   statSync(join(REPO, "packages", name)).isDirectory(),
 );
 const contractDir = packageDirs.find(
-  (name) => /contract|contrato|api|schema/i.test(name) && name !== "legal-contract",
+  (name) =>
+    /contract|contrato|api|schema/i.test(name) &&
+    name !== "legal-contract" &&
+    // Sobra de build de um pacote já retirado (só `dist/`) não é pacote.
+    packageName(name) !== null,
 );
 const contractPackageName = contractDir ? packageName(contractDir) : null;
 

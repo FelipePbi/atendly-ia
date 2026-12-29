@@ -498,6 +498,9 @@
 .loyalty-profile-actions .return-link-button {
   min-height: 44px;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 .loyalty-block-row {
   display: flex;
@@ -522,6 +525,7 @@
 }
 .today-row .loyalty-tag {
   align-self: flex-start;
+  justify-self: start;
 }
 
 @media (min-width: 900px) {

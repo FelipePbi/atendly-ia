@@ -24,12 +24,14 @@
 // no ensaio sozinha. Sem registro de exemplo para um ID, o ensaio falha em vez
 // de pular.
 //
+// `--sem-pgvector` roda num PostgreSQL sem a extensão, para máquina sem Docker.
+//
 // O preparo (bancos, serviços, navegador, negócio) também serve ao simulador da
 // Fidelidade, `loyalty-simulation.mjs`.
 
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -86,6 +88,7 @@ export function main() {
         requireFrom("bff").resolve("tsx/cli"),
         fileURLToPath(import.meta.url),
         "--run",
+        ...process.argv.slice(2),
       ],
       {
         cwd,
@@ -100,7 +103,9 @@ export function main() {
 }
 
 async function run() {
-  const databases = await prepareDatabases();
+  const databases = await prepareDatabases({
+    withoutVector: process.argv.includes("--sem-pgvector"),
+  });
   const doubles = await startDoubles();
   const { apps, bff, baseUrl } = await startServices(databases, doubles);
   const direct = {};
@@ -164,8 +169,40 @@ async function run() {
 
 // --- preparo ---------------------------------------------------------------
 
-/** `migrateAi` troca a migração da IA onde não há pgvector (só simulação). */
-export async function prepareDatabases({ migrateAi } = {}) {
+/**
+ * Migrações da IA num PostgreSQL sem pgvector, para rodar sem Docker: `vector`
+ * vira um texto com um operador de distância fixo. A busca por semelhança não
+ * vale nada aqui; isolamento, conversas e envios não dependem dela.
+ */
+async function migrateWithoutVector(url) {
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query("SELECT set_config('app.tenant_id', '*', false)");
+    await client.query(`
+      CREATE DOMAIN vector AS text;
+      CREATE FUNCTION fake_distance(text, text) RETURNS double precision
+        LANGUAGE sql IMMUTABLE AS 'SELECT 0::double precision';
+      CREATE OPERATOR <=> (LEFTARG = text, RIGHTARG = text, FUNCTION = fake_distance);
+    `);
+    const folder = path.join(root, "apps/ai-orchestrator/prisma/migrations");
+    for (const name of readdirSync(folder).sort()) {
+      if (!/^\d/u.test(name)) continue;
+      const sql = readFileSync(path.join(folder, name, "migration.sql"), "utf8")
+        .replace(/CREATE EXTENSION IF NOT EXISTS vector;/gu, "")
+        .replace(/vector\(1536\)/gu, "vector");
+      await client.query(sql);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * `withoutVector` aceita um PostgreSQL sem pgvector. O gate não o usa: lá a
+ * falta da extensão é erro.
+ */
+export async function prepareDatabases({ withoutVector = false } = {}) {
   const base = new URL(process.env.BFF_TEST_DATABASE_URL);
   const prefix = decodeURIComponent(base.pathname.slice(1));
   const urlFor = (database, role) => {
@@ -204,9 +241,14 @@ export async function prepareDatabases({ migrateAi } = {}) {
         app: urlFor(database, role),
         owner: urlFor(database),
       };
-      if (key === "ai" && migrateAi) {
-        await migrateAi(databases[key].app);
-        continue;
+      if (key === "ai" && withoutVector) {
+        const { rowCount: available } = await maintenance.query(
+          "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'",
+        );
+        if (!available) {
+          await migrateWithoutVector(databases[key].app);
+          continue;
+        }
       }
       if (key === "ai") {
         const client = new Client({ connectionString: databases[key].owner });

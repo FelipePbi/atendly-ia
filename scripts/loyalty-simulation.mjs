@@ -15,14 +15,14 @@
 //                                                       abrir app e admin
 //
 // Precisa de `BFF_TEST_DATABASE_URL` num PostgreSQL descartável em loopback.
-// Sem pgvector, a tabela de conhecimento da IA usa texto: a busca no
-// conhecimento não faz parte desta simulação.
+// Sem pgvector instalado, a busca no conhecimento usa um tipo de mentira: ela
+// não faz parte desta simulação.
 //
 // O passado é gravado direto no banco (visita de meses atrás não se cria pela
 // tela); todo o resto passa pela API pública ou pelos trabalhos de fundo.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,28 +87,8 @@ async function until(read, label, ms = 20_000) {
   }
 }
 
-/** Migrações da IA sem pgvector: a coluna de busca vira texto. */
-async function migrateAi(url) {
-  const client = new Client({ connectionString: url });
-  await client.connect();
-  try {
-    await client.query("SELECT set_config('app.tenant_id', '*', false)");
-    const folder = path.join(root, "apps/ai-orchestrator/prisma/migrations");
-    for (const name of readdirSync(folder).sort()) {
-      if (!/^\d/u.test(name)) continue;
-      const sql = readFileSync(path.join(folder, name, "migration.sql"), "utf8")
-        .replace(/CREATE EXTENSION IF NOT EXISTS vector;/gu, "")
-        .replace(/vector\(1536\)/gu, "TEXT");
-      await client.query(sql);
-    }
-  } finally {
-    await client.end();
-  }
-}
-
 async function run() {
-  const hasVector = await vectorAvailable();
-  const databases = await prepareDatabases(hasVector ? {} : { migrateAi });
+  const databases = await prepareDatabases({ withoutVector: true });
   const doubles = await startDoubles();
   const { apps, baseUrl } = await startServices(databases, doubles, {
     NOTIFICATION_DELIVERY_ENABLED: "true",
@@ -140,16 +120,6 @@ async function run() {
     doubles.close();
   }
   return report();
-}
-
-async function vectorAvailable() {
-  const client = new Client({ connectionString: process.env.BFF_TEST_DATABASE_URL });
-  await client.connect();
-  const { rowCount } = await client.query(
-    "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'",
-  );
-  await client.end();
-  return rowCount > 0;
 }
 
 // --- preparo ---------------------------------------------------------------

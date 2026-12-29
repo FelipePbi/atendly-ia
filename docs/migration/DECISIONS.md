@@ -9069,4 +9069,4 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 **Alternativas rejeitadas:** ferramenta externa de feature flags, porque são poucas funções e a conta já mora no BFF; lista de e-mails em variável, porque cada mudança pedia um deploy; mandar as funções na sessão, porque só mudariam ao entrar de novo.
 
-**Prova:** `apps/bff/tests/features.integration.test.ts`, `apps/admin/tests/flags.test.tsx`, `apps/frontend/tests/funcoes-da-conta.test.tsx` e "função retirada" em `loyalty-conversation.integration.test.ts`.
+**Prova:** `apps/bff/tests/features.integration.test.ts`, `apps/admin/tests/flags.test.tsx`, `apps/frontend/tests/funcoes-da-conta.test.tsx` e "função retirada" em `loyalty-conversation.integration.test.ts`. De ponta a ponta: [`testes-da-fidelidade.md`](../architecture/testes-da-fidelidade.md).

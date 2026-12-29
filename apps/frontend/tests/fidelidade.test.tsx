@@ -3,6 +3,8 @@
  * Fidelidade (D-247): a tela de abertura, a montagem do cartão, o perfil, o
  * atendimento, as etiquetas e a trava da conta em teste.
  */
+import { readFileSync } from "node:fs";
+
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -690,4 +692,16 @@ describe("prêmio no atendimento", () => {
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
     expect(loyalty.undoReward).toHaveBeenCalledWith("reward-1");
   });
+});
+
+// Fotos de 2026-12-29: a etiqueta ocupava a linha toda no Início, e "Ver a
+// página" ficava mais alto que "Trocar o link".
+test("a etiqueta tem a largura do texto, e as ações do link ficam na mesma linha", () => {
+  const css = readFileSync("src/shared/styles/avenly-loyalty.css", "utf8");
+  const rule = (selector: string) =>
+    css.slice(css.indexOf(`${selector} {`)).split("}")[0];
+  expect(rule(".today-row .loyalty-tag")).toContain("justify-self: start");
+  expect(rule(".loyalty-profile-actions .return-link-button")).toContain(
+    "align-items: center",
+  );
 });

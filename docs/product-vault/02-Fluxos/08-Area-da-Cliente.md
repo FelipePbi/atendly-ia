@@ -1,6 +1,6 @@
 # Fidelidade: cartão, área da cliente e indicação
 
-**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Nada implementado.** Esta nota descreve o produto; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
+**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, ligado só para a conta em teste:** o cartão, a tela da profissional e a área da cliente. **Ainda não:** a parte da conversa (IA, lembrete, Retorno e saída pelo WhatsApp), a medição do teste, a Carteira do Google e a indicação. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
 
 "Cliente" aqui é quem a profissional atende, não quem assina a Avenly.
 
@@ -69,6 +69,7 @@ No primeiro cartão, os selos iniciais adiantam o prêmio: com meta 10, a pontua
 - **Decide-se no agendamento:** a IA oferece o prêmio e já reserva o tempo dele. Na hora também pode, se a profissional tiver espaço.
 - A profissional dá baixa no atendimento, e cada prêmio é usado uma vez só.
 - A visita em que ela usa o prêmio também dá selo, desde que tenha serviço pago.
+- O selo que sobra ao completar um cartão não passa para o próximo.
 - O valor do prêmio não entra no Faturamento.
 - A IA não inventa prêmio nem promete o que não está liberado.
 
@@ -120,9 +121,9 @@ Preço, valor pago, dívida, telefone, observações e tags. A oferta da indica�
 
 O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só enviar:
 
-> Oi, Studio Bella! Quero marcar minha manutenção de novo.
+> Oi, Studio Bella! Quero marcar Manutenção de novo.
 
-> Oi, Studio Bella! Preciso remarcar minha manutenção de sexta, 15/01, às 17h30.
+> Oi, Studio Bella! Preciso remarcar meu horário de sexta, 15/01, às 17h30 (Manutenção).
 
 - A IA sugere os horários e conclui pela conversa, com as regras de sempre ([[02-Fluxos/03-Fluxos-de-Agendamento]]).
 - **Quem pede é o número que mandou a mensagem, não o que o texto diz.** Alguém com o link da Maria não consegue mexer no horário da Maria pelo próprio celular.
@@ -131,7 +132,9 @@ O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só e
 
 ### O link
 
-- É pessoal e impossível de adivinhar. A profissional pode trocar o link, e o antigo para de funcionar.
+- É pessoal e impossível de adivinhar. A profissional copia e troca o link no perfil da cliente; trocado, o antigo para de funcionar.
+- Abrir o link no perfil já começa o cartão de quem ainda não tem um.
+- O link de quem passa a ter responsável confirmado para de abrir: os horários dela aparecem na área da responsável.
 - Quem tiver o link consegue ver a página. Por isso ela não mostra nada além do que está acima.
 - O link de indicação é **outro** e não mostra nada da cliente.
 

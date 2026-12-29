@@ -28,7 +28,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | WhatsApp | `GET /v1/whatsapp`; `GET /v1/whatsapp/qr` (Goal071/WU-01); `GET /v1/whatsapp/contacts`; `POST /v1/whatsapp/connect`; `POST /v1/whatsapp/reconnect`; `DELETE /v1/whatsapp` |
 | Teste real de ativação (Goal019/WU-05) | `GET /v1/activation-test`; `POST /v1/activation-test`; `POST /v1/activation-test/restart` |
 | Faturamento (D-177, D-179) | `GET /v1/revenue`; `GET /v1/revenue/customers`; `GET /v1/revenue/appointments` |
-| Fidelidade (D-247) | `GET /v1/loyalty/access`; `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments` |
+| Fidelidade (D-247) | `GET /v1/loyalty/access`; `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments`; `POST /v1/loyalty/customers/:id/area-link`; `POST /v1/customer-area` (pública) |
 | Cobranças (D-244) | `GET/POST /v1/charges`; `PATCH /v1/charges/:id`; `POST /v1/charges/:id/payments`; `POST /v1/charges/:id/cancel`; `POST /v1/charges/:id/message` |
 | Pergunta da IA à profissional (D-237) | `GET /v1/owner-questions`; `POST /v1/owner-questions/:id/answer` |
 | Central de notificações (Goal022/WU-04) | `GET /v1/notifications`; `GET /v1/notifications/summary`; `POST /v1/notifications/read`; `GET/PATCH /v1/notifications/preferences` |
@@ -1253,11 +1253,16 @@ Em teste: só as contas de `LOYALTY_ACCOUNT_EMAILS` enxergam. Para as outras, `G
 | `GET /v1/loyalty/customers/:id` | cartão, prêmios e extrato. De dependente, os da responsável (`holderId`) |
 | `POST /v1/loyalty/customers/:id/adjustments` | `{ quantity, reason }`: selo posto ou tirado à mão |
 | `PUT /v1/loyalty/customers/:id/participation` | `{ participates }` |
+| `POST /v1/loyalty/customers/:id/area-link` | `{ rotate? }`: responde `{ url }`, o link pessoal da área da cliente. É o mesmo toda vez; `rotate: true` cria outro e o anterior para de abrir. De dependente, o da responsável |
 | `POST /v1/loyalty/rewards/:id/use` | `{ appointmentId, finalValue?, standalone? }`. O serviço do prêmio passa a custar zero no atendimento; `finalValue` registra o valor já com desconto |
 | `POST /v1/loyalty/rewards/:id/undo` | desfaz a baixa e devolve o preço e o valor final |
 | `GET /v1/loyalty/appointments` | `ids` (até 100, separados por vírgula): prêmio do atendimento, prêmios que podem ser usados e se ele completa o cartão |
 
 Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPATING`, `LOYALTY_ADJUSTMENT_OUT_OF_RANGE`, `LOYALTY_REWARD_NOT_AVAILABLE`, `LOYALTY_REWARD_NEEDS_PAID_SERVICE`, `LOYALTY_REWARD_ALREADY_ATTACHED`, `LOYALTY_REWARD_WRONG_CUSTOMER`, `LOYALTY_APPOINTMENT_NOT_ATTENDED`, `LOYALTY_REWARD_NOT_ATTACHED` e `LOYALTY_REWARD_SERVICE_INACTIVE`.
+
+**Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `card`, `rewards`, `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
+
+`discreet`, no serviço, troca o nome dele por "Atendimento" nessa página.
 
 ## Central de notificações e alertas persistentes (Goal022/WU-04)
 

@@ -8,7 +8,7 @@ O BFF é a única API pública. Cada rota registrada tem uma classe, calculada d
 
 | Classe | Exige | Guarda |
 | --- | --- | --- |
-| `PUBLIC` | nada; lista fechada em `PUBLIC_ROUTES` (saúde, cadastro, login, logout, recuperar e redefinir senha, entrada da administração) | origem conferida nas de autenticação |
+| `PUBLIC` | nada; lista fechada em `PUBLIC_ROUTES` (saúde, cadastro, login, logout, recuperar e redefinir senha, entrada da administração, área da cliente) | origem conferida nas de autenticação |
 | `SESSION` | sessão válida, sem dado de negócio (aparência) | `requireAuth` |
 | `TENANT` | sessão válida e o negócio dela; todo o app da profissional | `requireTenantContext` |
 | `ADMIN` | administrador da plataforma: outra tabela, outro cookie, outra origem | `requireAdmin` |
@@ -26,7 +26,7 @@ Quatro camadas, cada uma suficiente para o caso comum:
 1. **O negócio vem da sessão.** O BFF resolve o vínculo do usuário autenticado e manda o negócio aos serviços internos com credencial própria. `tenantId` em corpo, query ou cabeçalho do navegador é ignorado.
 2. **Toda consulta filtra por `tenantId`.**
 3. **Chaves estrangeiras compostas** (`tenantId`, `id`) na IA e na agenda: o banco recusa ligar registros de negócios diferentes.
-4. **Row-Level Security com `FORCE`** nas 68 tabelas de negócio dos três bancos.
+4. **Row-Level Security com `FORCE`** nas 73 tabelas de negócio dos três bancos.
 
 Referência entre serviços não tem chave estrangeira: quem recebe o ID confere a posse no dono do dado antes de gravar (cliente na memória, serviço no conhecimento).
 
@@ -40,7 +40,7 @@ Referência entre serviços não tem chave estrangeira: quem recebe o ID confere
 - trabalho de fundo declara `withDbScope(ALL_TENANTS, …)` para varrer e `withDbScope(tenantId, …)` para tratar cada item. A IA responde dentro do negócio da mensagem;
 - `isolatePrismaBatches` impede o Prisma de juntar leituras de negócios diferentes. Usa uma parte interna dele: se mudar numa atualização, o serviço recusa subir.
 
-Leituras fora do negócio, de propósito: o vínculo do usuário com o negócio, a posse da instância de WhatsApp e o dono de um evento do webhook.
+Leituras fora do negócio, de propósito: o vínculo do usuário com o negócio, a posse da instância de WhatsApp, o dono de um evento do webhook e o dono do link da área da cliente.
 
 ### Ao criar tabela, rota ou tarefa
 
@@ -63,6 +63,7 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 | Cadastro | 60 por hora por IP |
 | Recuperar senha | 5 por 15 min por IP e 3 e-mails por hora por conta |
 | Redefinir senha | 20 por 15 min por IP |
+| Área da cliente | 30 por minuto por IP |
 | Entrada da administração | 10 por 15 min por IP, mais a contagem por conta |
 
 - A tentativa é contada **antes** de conferir a senha, para que simultâneas não passem juntas.
@@ -71,6 +72,17 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 - Token de recuperação: aleatório, guardado como hash, 30 minutos, uso único. Trocar ou redefinir a senha encerra todas as sessões.
 - Três contas bloqueadas na mesma hora abrem um problema na área administrativa e avisam por e-mail.
 - O IP do cliente só vem de `X-Forwarded-For` se quem conectou for da rede interna (`trusted-proxy.ts`).
+
+## Área da cliente (D-247)
+
+`POST /v1/customer-area` é a única rota pública com dado de cliente. Quem prova o acesso é o código do link pessoal, não uma sessão.
+
+- **O link é `/c#<código>`.** O navegador não manda o que vem depois do `#` a servidor nenhum: o código não fica em registro de acesso nem em `Referer`. A página o envia no corpo da chamada.
+- **O código não é guardado.** Ele é o HMAC (192 bits) do negócio, da cliente e da versão com `INTERNAL_SERVICE_TOKEN`; o banco tem só o hash. Trocar o link sobe a versão. **Trocar `INTERNAL_SERVICE_TOKEN` derruba todos os links**: cada um volta a existir, com outro código, quando a profissional o abrir de novo no perfil.
+- **Credencial própria.** O BFF chama a agenda com o uso `customer-area`, que abre só `POST /internal/customer-area`. A agenda descobre o negócio pelo código e lê o resto restrita a ele.
+- **Lista fechada.** Sem preço, valor pago, dívida, telefone, observação, etiqueta, falta ou cancelamento. Serviço marcado como discreto e atendimento avulso saem como "Atendimento".
+- **Mesma resposta (`404`)** para código inexistente ou trocado, cliente que saiu ou virou dependente, conta fora do teste e conta suspensa.
+- A página é só leitura. O que mexe na agenda abre o WhatsApp, e lá quem pede é o número que mandou a mensagem.
 
 ## Arquivos, páginas e chamadas externas
 
@@ -84,6 +96,7 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 ## Provas
 
 - `scripts/tenant-isolation-rehearsal.mjs`, no `validate:integration`: três serviços reais, bancos com dono sem superusuário, dois negócios e todas as rotas. Rode sozinho com `BFF_TEST_DATABASE_URL` definido.
+- `apps/scheduling-service/tests/integration/customer-area.integration.test.ts` e `apps/bff/tests/customer-area.test.ts`: o que a página pública mostra, para quem, e com que credencial.
 - `apps/bff/tests/security*.test.ts`: limites, arquivo malicioso, cabeçalhos, proxy.
 - `apps/ai-orchestrator/tests/security/internal-route-guard.test.ts`: toda rota interna, em três formas de URL.
 

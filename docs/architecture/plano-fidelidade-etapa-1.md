@@ -1,6 +1,6 @@
 # Plano técnico: Fidelidade, etapa 1
 
-**Status:** proposta de 2026-12-29, alinhada ao desenho de produto confirmado no mesmo dia. **Nada implementado.** Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
+**Status:** entregas 1 a 4 implementadas em 2026-12-29; faltam a 5 (conversa) e a 6 (medição). Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
 
 Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega cartão, área da cliente e tela da profissional, para uma conta em teste por 4 meses. Carteira do Google e logo são a etapa 2; indicação, a etapa 3.
 
@@ -60,7 +60,7 @@ Mudar a configuração cria uma nova versão do programa. O cartão aberto conti
 
 ### Link pessoal que não fica guardado
 
-O link é `https://app.avenly.com.br/c/<código>`. O código é calculado com uma chave secreta do servidor a partir da cliente e de um número de versão; o banco guarda só o hash. Assim a profissional e a IA mostram o mesmo link quantas vezes for preciso, e um vazamento do banco não abre página nenhuma. Trocar o link aumenta a versão, e o antigo para de funcionar.
+O link é `https://app.avenly.com.br/c#<código>`: depois do `#`, o código não chega a registro de servidor nenhum. O código é calculado com uma chave secreta do servidor a partir da cliente e de um número de versão; o banco guarda só o hash. Assim a profissional e a IA mostram o mesmo link quantas vezes for preciso, e um vazamento do banco não abre página nenhuma. Trocar o link aumenta a versão, e o antigo para de funcionar.
 
 ### Página pública com credencial própria
 
@@ -76,11 +76,12 @@ Código inválido, trocado, de cliente excluída ou que saiu do programa recebe 
 | Tabela | Guarda |
 | --- | --- |
 | `LoyaltyProgram` | Uma linha por versão da regra: meta, prêmio (serviço ou desconto), serviços que contam, selo extra, aviso, validade, linha no lembrete e cor |
-| `LoyaltyMember` | Situação da cliente: participa, saiu ou foi tirada, e quais links já recebeu |
 | `LoyaltyCard` | Cartão da cliente, ligado à versão da regra. Um aberto por cliente |
 | `LoyaltyEntry` | Extrato: visita, volta no prazo, inicial, ajuste, estorno e vencimento, com motivo e autor |
 | `LoyaltyReward` | Prêmio liberado, validade, reserva, uso e em qual atendimento |
 | `CustomerAreaLink` | Hash do código, versão e troca |
+
+A situação da cliente (saiu, foi tirada, voltou) ficou em colunas de `Customer`. Quais links ela já recebeu entra na entrega 5, que é quem os manda.
 
 `Service` ganha a marca "aparece só como Atendimento". Todas as tabelas têm `tenantId`, chave composta, RLS com `FORCE` e entrada na exclusão da conta. Ajuste manual, uso de prêmio, mudança de regra, saída do programa e troca de link vão para o registro de atividade.
 
@@ -94,7 +95,7 @@ Código inválido, trocado, de cliente excluída ou que saiu do programa recebe 
 | Perfil da cliente | Selos, prêmios, ajuste com motivo, tirar do programa, copiar e trocar o link |
 | Atendimento | "Tem prêmio", com "Usar", e "Completa o cartão hoje" |
 | Início | As mesmas etiquetas na agenda do dia |
-| `/c/<código>` | Área da cliente, fora da casca do app, leve e só de consulta |
+| `/c#<código>` | Área da cliente, fora da casca do app, leve e só de consulta |
 
 A previsão do mês soma só horários marcados e serviços de preço fixo.
 
@@ -111,11 +112,11 @@ A previsão do mês soma só horários marcados e serviços de preço fixo.
 
 Cada uma termina com testes e pode ir para a `main` sozinha.
 
-1. **Regras e dados:** tabelas, varredura, prazo, falta, prêmio e vencimento. Sem tela.
-2. **Rotas da profissional:** trava da conta em teste, contrato público, BFF e atividade.
-3. **Tela da profissional:** menu, Fidelidade, montagem, perfil, atendimento e Início.
-4. **Área da cliente:** link, credencial, rota pública e página.
-5. **Conversa:** IA, lembrete, Retorno e saída do programa.
+1. **Regras e dados** (feita)**:** tabelas, varredura, prazo, falta, prêmio e vencimento. Sem tela.
+2. **Rotas da profissional** (feita)**:** trava da conta em teste, contrato público, BFF e atividade.
+3. **Tela da profissional** (feita)**:** menu, Fidelidade, montagem, perfil, atendimento e Início.
+4. **Área da cliente** (feita)**:** link, credencial, rota pública e página.
+5. **Conversa:** IA, lembrete, Retorno e saída do programa. Leva junto o ajuste "Linha de selos no lembrete", que a montagem ainda não mostra, e o botão "Chamar".
 6. **Medição do teste:** intervalo entre visitas de cada cliente, antes e depois.
 
 ## Provas

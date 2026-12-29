@@ -9018,7 +9018,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 ## D-247 — Fidelidade: cartão, área da cliente e indicação
 
-**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Nada foi implementado.**
+**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional e área da cliente, só para as contas de `LOYALTY_ACCOUNT_EMAILS`. **Falta:** conversa (IA, lembrete, Retorno e saída), medição, Carteira do Google e indicação.
 
 **Decisão.**
 
@@ -9042,6 +9042,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 - meta de 6 selos, porque com o selo extra a cliente pontual fecharia em 3 visitas e o prêmio custaria 22%;
 - selo em dobro em dia fraco, porque são regras demais para explicar no balcão;
+- código do link no caminho (`/c/<código>`), porque ficaria no registro dos servidores; vai depois do `#`;
 - agendar dentro da página, porque quem tivesse o link mexeria na agenda da cliente;
 - mostrar o nome da amiga indicada, porque conta a outra pessoa que ela foi atendida;
 - valor mínimo por selo, porque o valor final é opcional;

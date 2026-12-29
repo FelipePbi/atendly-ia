@@ -355,9 +355,15 @@ Só nas contas liberadas ([[../02-Fluxos/08-Area-da-Cliente|fluxo]], [[../../mig
 
 - **`/fidelidade`**: Prêmios para usar; A uma visita do prêmio; Prêmios do mês pelos horários marcados, com horas de agenda e valor; atalhos para Cartão fidelidade e Retorno; Clientes com cartão, com busca; e o texto pronto para postar. Sem cartão montado, os três passos de como funciona e "Montar meu cartão". Desligado com cartões abertos, um aviso diz que eles seguem.
 - **`/fidelidade/cartao`**: três etapas (Prêmio, Meta, Aparência) com o cartão ao vivo, em cima no celular e ao lado a partir de 900 px. A Meta mostra em quantas visitas a cliente completa e a quanto de desconto equivale. "Ajustes" fica na última etapa, fechado. No "⋯", desligar, dizendo quantas ainda podem completar.
-- **Perfil da cliente**, no Resumo: selos, prêmios, "Corrigir selos" (com motivo) e "Tirar da fidelidade". Dependente mostra de quem é o cartão.
+- **Perfil da cliente**, no Resumo: selos, prêmios, "Corrigir selos" (com motivo), "Link da área dela" (copiar, ver a página e trocar, com confirmação) e "Tirar da fidelidade". Dependente mostra de quem é o cartão.
 - **Detalhe do agendamento**: "Tem prêmio", com "Usar"; prêmio usado ou reservado, com "Desfazer"; e "Esta visita completa o cartão dela".
 - **Início**: a etiqueta "Tem prêmio" ou "Completa o cartão" em cada atendimento da agenda do dia.
+
+**Formulário de serviço**, só nas contas liberadas: "Esconder o nome na área da cliente", que troca o nome por "Atendimento".
+
+### Área da cliente (em teste)
+
+`/c`, fora da casca do app, em uma coluna de até 480 px: saudação, cartão com o que falta e até quando os selos valem, prêmios, próximos horários, "Marcar horário", últimas visitas, "Não quero mais participar" e Privacidade. Todos os botões abrem o WhatsApp do negócio com a mensagem pronta; sem número conhecido, eles não aparecem. Link que não vale mais: "Este link não abre mais". Falha de rede: "Não foi possível abrir", com "Tentar de novo".
 
 ### Configurações do retorno
 

@@ -35,6 +35,7 @@ status: vigente
 5. [[02-Fluxos/05-Importacao-Unica]]
 6. [[02-Fluxos/06-Retorno-de-Clientes]]
 7. [[02-Fluxos/07-Cobrancas]]
+8. [[02-Fluxos/08-Area-da-Cliente]] (ideia fechada, não implementada)
 
 ## UX/UI
 

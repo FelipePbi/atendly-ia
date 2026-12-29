@@ -22,6 +22,7 @@ type InstanceHandler interface {
 	Status(ctx *gin.Context)
 	Qr(ctx *gin.Context)
 	All(ctx *gin.Context)
+	ConnectionEvents(ctx *gin.Context)
 	Info(ctx *gin.Context)
 	Pair(ctx *gin.Context)
 	SetProxy(ctx *gin.Context)
@@ -348,6 +349,30 @@ func (i *instanceHandler) All(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": instances})
+}
+
+const maxConnectionEvents = 200
+
+// ConnectionEvents lists the newest connection changes of every instance, for
+// the Avenly admin area. `since` is RFC 3339 and defaults to the last 7 days.
+func (i *instanceHandler) ConnectionEvents(ctx *gin.Context) {
+	since := time.Now().AddDate(0, 0, -7)
+	if value := ctx.Query("since"); value != "" {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "since must be an RFC 3339 date"})
+			return
+		}
+		since = parsed
+	}
+
+	events, err := i.instanceService.GetConnectionEvents(since, maxConnectionEvents)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": events})
 }
 
 // Get instance

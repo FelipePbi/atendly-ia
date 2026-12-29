@@ -412,6 +412,7 @@ type fakeInstanceService struct {
 	updateAdvancedCalls     []advancedUpdateCall
 	infoCalls               []string
 	getAllCalls             int
+	connectionEventsSince   []time.Time
 }
 
 var _ instance_service.InstanceService = (*fakeInstanceService)(nil)
@@ -463,6 +464,11 @@ func (f *fakeInstanceService) UpdateAdvancedSettings(instanceId string, settings
 func (f *fakeInstanceService) Info(instanceId string) (*instance_model.Instance, error) {
 	f.infoCalls = append(f.infoCalls, instanceId)
 	return nil, nil
+}
+
+func (f *fakeInstanceService) GetConnectionEvents(since time.Time, limit int) ([]instance_model.ConnectionEvent, error) {
+	f.connectionEventsSince = append(f.connectionEventsSince, since)
+	return []instance_model.ConnectionEvent{{Id: 7, InstanceId: instanceAId, Event: "LoggedOut", Reason: "401"}}, nil
 }
 
 func (f *fakeInstanceService) GetAll() ([]*instance_model.Instance, error) {

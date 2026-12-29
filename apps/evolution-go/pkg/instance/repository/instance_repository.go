@@ -26,6 +26,7 @@ type InstanceRepository interface {
 	Update(*instance_model.Instance) error
 	UpdateConnected(userId string, status bool, disconnectReason string) error
 	RecordConnectionEvent(instanceId string, event string, reason string) error
+	GetConnectionEvents(since time.Time, limit int) ([]instance_model.ConnectionEvent, error)
 	UpdateQrcode(userId string, qr string) error
 	UpdateProxy(userId string, proxy string) error
 	UpdateJid(userId string, jid string) error
@@ -115,6 +116,12 @@ func (i *instanceRepository) RecordConnectionEvent(instanceId string, event stri
 		return err
 	}
 	return i.db.Create(&instance_model.ConnectionEvent{InstanceId: instanceId, Event: event, Reason: reason}).Error
+}
+
+func (i *instanceRepository) GetConnectionEvents(since time.Time, limit int) ([]instance_model.ConnectionEvent, error) {
+	events := []instance_model.ConnectionEvent{}
+	err := i.db.Where("created_at >= ?", since).Order("created_at DESC, id DESC").Limit(limit).Find(&events).Error
+	return events, err
 }
 
 func (i *instanceRepository) UpdateQrcode(userId string, qr string) error {

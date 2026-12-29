@@ -33,6 +33,7 @@ type InstanceService interface {
 	GetQr(instance *instance_model.Instance) (*QrcodeStruct, error)
 	Pair(data *PairStruct, instance *instance_model.Instance) (*PairReturnStruct, error)
 	GetAll() ([]*instance_model.Instance, error)
+	GetConnectionEvents(since time.Time, limit int) ([]instance_model.ConnectionEvent, error)
 	Info(instanceId string) (*instance_model.Instance, error)
 	Delete(id string) error
 	SetProxy(id string, proxyConfig *ProxyConfig) error
@@ -510,6 +511,11 @@ func (i instances) GetAll() ([]*instance_model.Instance, error) {
 	}
 
 	return instances, nil
+}
+
+// GetConnectionEvents lists the newest connection changes of every instance.
+func (i instances) GetConnectionEvents(since time.Time, limit int) ([]instance_model.ConnectionEvent, error) {
+	return i.instanceRepository.GetConnectionEvents(since, limit)
 }
 
 func (i instances) Info(instanceId string) (*instance_model.Instance, error) {

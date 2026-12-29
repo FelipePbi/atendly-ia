@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/EvolutionAPI/evolution-go/pkg/config"
 	instance_model "github.com/EvolutionAPI/evolution-go/pkg/instance/model"
@@ -167,6 +168,10 @@ func (f *fakeInstanceRepository) Update(instance *instance_model.Instance) error
 
 func (f *fakeInstanceRepository) UpdateConnected(userId string, status bool, disconnectReason string) error {
 	return nil
+}
+
+func (f *fakeInstanceRepository) GetConnectionEvents(since time.Time, limit int) ([]instance_model.ConnectionEvent, error) {
+	return nil, nil
 }
 
 func (f *fakeInstanceRepository) RecordConnectionEvent(instanceId string, event string, reason string) error {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const reply = (status: number, body: unknown, csrf = "token-1") =>
   new Response(JSON.stringify(body), {
@@ -12,6 +12,23 @@ describe("cliente da API administrativa", () => {
     vi.resetModules();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    // O CI define esta variável; o teste não pode depender do ambiente.
+    vi.stubEnv("NEXT_PUBLIC_BFF_URL", "");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("com endereço público definido, fala direto com o BFF", async () => {
+    vi.stubEnv("NEXT_PUBLIC_BFF_URL", "https://api.example.invalid");
+    const api = await import("@/lib/api");
+    fetchMock.mockResolvedValueOnce(
+      reply(200, {
+        data: { email: "a@example.invalid", expiresAt: "2026-12-29T00:00:00Z" },
+      }),
+    );
+    await api.session();
+    expect(fetchMock.mock.calls[0][0]).toMatch(
+      /^https:\/\/api\.example\.invalid\/v1\/admin\//,
+    );
   });
 
   it("a mutação leva o token de CSRF que a leitura devolveu", async () => {

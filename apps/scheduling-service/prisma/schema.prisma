@@ -386,12 +386,21 @@ model Customer {
   returnBlockedUntil DateTime?
   /// `DECLINED`, `STOPPED` ou `OWNER` (constraint SQL `Customer_returnBlockReason_check`).
   returnBlockReason  String?
+  /// Fora da Fidelidade (D-247): `CUSTOMER` pediu para sair, `OWNER` foi
+  /// tirada pela profissional (constraint `Customer_loyaltyOptOut_check`).
+  /// Os selos ficam guardados. De volta, so conta visita depois de
+  /// `loyaltyReturnedAt`.
+  loyaltyOptOutAt    DateTime?
+  loyaltyOptOutBy    String?
+  loyaltyReturnedAt  DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   appointments   Appointment[]
   returnTargets  ReturnCampaignTarget[]
   charges        Charge[]
+  loyaltyCards   LoyaltyCard[]
+  loyaltyRewards LoyaltyReward[]
   notes          CustomerNote[]
   tags           CustomerTag[]
   /// Relacoes em que esta pessoa e a atendida (tem um responsavel).
@@ -701,6 +710,9 @@ model Appointment {
   /// Atendimento que ja existia nasce na versao 1 ("nunca mudou"), sem UPDATE
   /// e sem lembrete retroativo.
   notifiableVersion Int @default(1)
+  /// A Fidelidade ja olhou esta visita concluida (D-247), tenha ela dado selo
+  /// ou nao. Nulo e "ainda nao": e o que a varredura procura.
+  loyaltyCheckedAt  DateTime?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
@@ -708,6 +720,8 @@ model Appointment {
   items    AppointmentItem[]
   events   AppointmentEvent[]
   charge   Charge?
+  loyaltyEntries LoyaltyEntry[]
+  loyaltyReward  LoyaltyReward?
   series   AppointmentSeries? @relation(fields: [tenantId, seriesId], references: [tenantId, id], onDelete: SetNull, map: "Appointment_series_fkey")
   /// Intencoes de envio ao cliente (Goal021). `Cascade` e deliberado: a
   /// intencao e trabalho operacional que so existe enquanto o compromisso
@@ -1598,5 +1612,127 @@ model Charge {
 
   @@unique([tenantId, appointmentId])
   @@index([tenantId, status, dueDate])
+  @@index([tenantId, customerId])
+}
+
+/// Regra do cartao fidelidade (D-247). Cada mudanca cria uma linha nova: o
+/// cartao aberto continua ligado a regra em que nasceu. A vigente e a que nao
+/// tem `endedAt`, no maximo uma por negocio (indice parcial).
+model LoyaltyProgram {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  stampsRequired     Int
+  /// `SERVICE` ou `DISCOUNT` (constraint `LoyaltyProgram_reward_check`).
+  rewardKind         String
+  rewardServiceId    String?
+  /// Nome do servico congelado, ou o texto do desconto.
+  rewardName         String
+  rewardAmount       Decimal?  @db.Decimal(12, 2)
+  /// Vazio e "todos os servicos contam".
+  eligibleServiceIds String[]  @default([])
+  /// Selos a mais por voltar no prazo do servico.
+  onTimeBonus        Int       @default(1)
+  expiryNoticeDays   Int       @default(30)
+  rewardValidDays    Int       @default(90)
+  /// Linha dos selos no lembrete de horario.
+  reminderLine       Boolean   @default(true)
+  cardColor          String
+  /// Quando a Fidelidade foi ligada. Passa de uma versao para a outra; visita
+  /// anterior nao da selo, e e isso que segura uma importacao de historico.
+  activatedAt        DateTime
+  endedAt            DateTime?
+  createdBy          String
+  createdAt          DateTime  @default(now())
+
+  cards LoyaltyCard[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+}
+
+/// Cartao de uma cliente. Um aberto por cliente (indice parcial). O total de
+/// selos nunca fica gravado aqui: e a soma do extrato.
+model LoyaltyCard {
+  id         String    @id @default(cuid())
+  tenantId   String
+  /// Dona do cartao: a propria cliente ou a responsavel dela.
+  customerId String
+  programId  String
+  /// `OPEN`, `COMPLETED`, `EXPIRED` ou `MERGED` (constraint SQL).
+  status     String    @default("OPEN")
+  openedAt   DateTime  @default(now())
+  closedAt   DateTime?
+
+  customer Customer       @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "LoyaltyCard_customer_fkey")
+  program  LoyaltyProgram @relation(fields: [tenantId, programId], references: [tenantId, id], onDelete: Restrict, map: "LoyaltyCard_program_fkey")
+  entries  LoyaltyEntry[]
+  reward   LoyaltyReward?
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([tenantId, customerId])
+}
+
+/// Extrato de selos. Nada e apagado: o que deixou de valer ganha `voidedAt`.
+model LoyaltyEntry {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  cardId             String
+  /// `VISIT`, `ON_TIME`, `WELCOME` ou `MANUAL` (constraint SQL).
+  kind               String
+  quantity           Int
+  appointmentId      String?
+  /// Quem foi atendida, que pode ser dependente da dona do cartao.
+  attendedCustomerId String?
+  /// Dia da visita no fuso do negocio (YYYY-MM-DD).
+  visitDate          String?
+  reason             String?
+  createdBy          String?
+  createdAt          DateTime  @default(now())
+  voidedAt           DateTime?
+  voidReason         String?
+
+  card        LoyaltyCard  @relation(fields: [tenantId, cardId], references: [tenantId, id], onDelete: Cascade, map: "LoyaltyEntry_card_fkey")
+  appointment Appointment? @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: SetNull, map: "LoyaltyEntry_appointment_fkey")
+
+  @@index([tenantId, cardId, createdAt])
+  @@index([tenantId, appointmentId])
+}
+
+/// Premio liberado por um cartao completo. A situacao (disponivel, reservado,
+/// usado, vencido) sai de `cancelledAt`, `expiresOn` e do estado do
+/// atendimento ligado: cancelar o horario devolve o premio sem outra escrita.
+model LoyaltyReward {
+  id            String    @id @default(cuid())
+  tenantId      String
+  customerId    String
+  cardId        String
+  kind          String
+  serviceId     String?
+  name          String
+  amount        Decimal?  @db.Decimal(12, 2)
+  issuedAt      DateTime  @default(now())
+  /// Ultimo dia em que vale, no fuso do negocio (YYYY-MM-DD).
+  expiresOn     String
+  cancelledAt   DateTime?
+  /// Atendimento em que foi usado ou esta reservado.
+  appointmentId String?
+  attachedAt    DateTime?
+  attachedBy    String?
+  /// O que a baixa mudou no atendimento, para desfazer: o item que ficou de
+  /// graca com o preco que tinha, e o valor final antes do desconto.
+  itemId             String?
+  previousPriceType  PriceType?
+  previousPrice      Decimal?  @db.Decimal(12, 2)
+  appliedFinalValue  Decimal?  @db.Decimal(12, 2)
+  previousFinalValue Decimal?  @db.Decimal(12, 2)
+
+  customer    Customer     @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "LoyaltyReward_customer_fkey")
+  card        LoyaltyCard  @relation(fields: [tenantId, cardId], references: [tenantId, id], onDelete: Cascade, map: "LoyaltyReward_card_fkey")
+  appointment Appointment? @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: SetNull, map: "LoyaltyReward_appointment_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, cardId])
+  @@unique([tenantId, appointmentId])
   @@index([tenantId, customerId])
 }

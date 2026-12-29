@@ -950,6 +950,7 @@ async function runJourneyChild() {
   // automática do Scheduling, e ele manteria o processo vivo além do
   // necessário.
   process.env.CALENDAR_AUTO_COMPLETE_ENABLED = "false";
+  process.env.LOYALTY_SWEEP_ENABLED = "false";
 
   // Os três serviços próprios sobem aqui, na ordem das dependências:
   // Scheduling (não chama ninguém), IA (chama o Scheduling) e BFF (chama os

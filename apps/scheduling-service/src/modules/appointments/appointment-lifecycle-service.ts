@@ -5,6 +5,7 @@ import {
   appointmentVersionWrite,
   databaseNow,
 } from "../calendar/write-policy.js";
+import { lockLoyalty, voidVisitWithin } from "../loyalty/loyalty-ledger.js";
 import { recomputeAppointmentIntentsWithin } from "../reminders/notification-intent-service.js";
 import { recordAppointmentEvent } from "./appointment-event-service.js";
 
@@ -205,6 +206,8 @@ export async function markNoShowWithin(
     now: Date;
   },
 ): Promise<{ applied: boolean; snapshot: AppointmentLifecycleSnapshot }> {
+  // Antes de tocar no atendimento: a varredura dos selos trava nesta ordem.
+  await lockLoyalty(transaction, input.tenantId);
   const before = await requireAppointmentWithin(
     transaction,
     input.tenantId,
@@ -268,6 +271,14 @@ export async function markNoShowWithin(
       before: { status: before.status },
       after: { status: "NO_SHOW", noShowNote: input.note },
     },
+  );
+  // O selo da visita que não aconteceu sai junto com ela (D-247).
+  await voidVisitWithin(
+    transaction,
+    input.tenantId,
+    input.appointmentId,
+    "NO_SHOW",
+    input.now,
   );
   // Falta é o mesmo caso da conclusão: o compromisso deixou de ser confirmado,
   // então o que estava agendado para o cliente é cancelado com motivo e nada

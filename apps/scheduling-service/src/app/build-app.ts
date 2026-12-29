@@ -12,6 +12,7 @@ import { registerCalendarRoutes } from "../modules/calendar/routes.js";
 import { registerChargeRoutes } from "../modules/charges/routes.js";
 import { registerCustomerReturnRoutes } from "../modules/customer-return/routes.js";
 import { registerManagementRoutes } from "../modules/internal-api/routes.js";
+import { LoyaltyLoop } from "../modules/loyalty/loyalty-loop.js";
 import {
   ImportBackgroundWork,
   importWorkFailure,
@@ -112,6 +113,15 @@ export async function buildApp(options: BuildAppOptions = {}) {
   );
   if (env.CALENDAR_AUTO_COMPLETE_ENABLED) autoCompleteLoop.start();
 
+  // Selos da Fidelidade (D-247). Sem programa ligado, a varredura não acha
+  // ninguém.
+  const loyaltyLoop = new LoyaltyLoop(
+    getPrisma(),
+    env.LOYALTY_SWEEP_POLL_INTERVAL_MS,
+    app.log,
+  );
+  if (env.LOYALTY_SWEEP_ENABLED) loyaltyLoop.start();
+
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
       if (OPERATOR_VISIBLE_REFUSALS.has(error.code)) {
@@ -147,6 +157,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.addHook("onClose", async () => {
     await autoCompleteLoop.stop();
+    await loyaltyLoop.stop();
     await importWork.drain();
     await disconnectPrisma();
   });

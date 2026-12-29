@@ -972,6 +972,8 @@ export function createDatabaseDouble() {
     appointmentEvent,
     activityLog,
     appointmentItem,
+    // Sem Fidelidade ligada (D-247): nenhum selo para desfazer.
+    loyaltyEntry: { findMany: async () => [] },
     appointmentNotificationIntent,
     blockSeries,
     appointmentSeries,

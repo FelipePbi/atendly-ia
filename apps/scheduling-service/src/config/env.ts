@@ -72,6 +72,10 @@ const envSchema = z.object({
   CALENDAR_AUTO_COMPLETE_ENABLED: boolEnv(true),
   CALENDAR_AUTO_COMPLETE_GRACE_MINUTES: intEnv(30),
   CALENDAR_AUTO_COMPLETE_POLL_INTERVAL_MS: intEnv(60_000),
+  // Selos da Fidelidade (D-247): de quanto em quanto tempo a varredura procura
+  // visita concluída de um dia já terminado.
+  LOYALTY_SWEEP_ENABLED: boolEnv(true),
+  LOYALTY_SWEEP_POLL_INTERVAL_MS: intEnv(600_000),
   // Tetos de série finita (Goal009): nenhuma série de bloqueio/compromisso
   // nem de atendimento nasce sem limite. Configuráveis porque o teto é
   // decisão operacional, não invariante de domínio.

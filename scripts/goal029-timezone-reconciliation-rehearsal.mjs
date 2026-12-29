@@ -502,6 +502,7 @@ async function runExerciseChild() {
   // automática do Scheduling, e ele manteria o processo vivo além do
   // necessário.
   process.env.CALENDAR_AUTO_COMPLETE_ENABLED = "false";
+  process.env.LOYALTY_SWEEP_ENABLED = "false";
   process.env.DATABASE_URL = schedulingDbUrl;
   process.env.DIRECT_DATABASE_URL = schedulingDbUrl;
 

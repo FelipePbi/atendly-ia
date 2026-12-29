@@ -3,6 +3,7 @@ import { AppError } from "../../shared/errors/app-error.js";
 import type { ActivityActor } from "../activity/activity-log.js";
 import { recordAppointmentDeletion } from "../activity/appointment-activity.js";
 import { customerActivity } from "../activity/entity-activity.js";
+import { lockLoyalty, voidVisitWithin } from "../loyalty/loyalty-ledger.js";
 
 type DatabaseClient = PrismaClient | Prisma.TransactionClient;
 
@@ -66,6 +67,15 @@ export class CalendarRemovalService {
 
     await this.inTransaction(async (database) => {
       const where = { tenantId: this.tenantId, appointmentId };
+      // Selo de atendimento que deixa de existir não fica no cartão (D-247).
+      await lockLoyalty(database, this.tenantId);
+      await voidVisitWithin(
+        database,
+        this.tenantId,
+        appointmentId,
+        "APPOINTMENT_DELETED",
+        new Date(),
+      );
       // O registro de atividade (D-176) não tem chave para o atendimento:
       // a remoção fica nele, com o contexto lido antes de apagar.
       if (actor) {

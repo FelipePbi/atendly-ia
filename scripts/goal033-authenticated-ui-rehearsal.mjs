@@ -1015,6 +1015,7 @@ async function runStackChild() {
   // chamaria o transporte por conta própria, e a varredura de retenção e a
   // purga de conta apagariam o que o gate precisa encontrar na tela.
   process.env.CALENDAR_AUTO_COMPLETE_ENABLED = "false";
+  process.env.LOYALTY_SWEEP_ENABLED = "false";
   process.env.INBOX_WORKER_ENABLED = "false";
   process.env.NOTIFICATION_DELIVERY_ENABLED = "false";
   process.env.RETENTION_SWEEP_ENABLED = "false";

@@ -22,6 +22,12 @@ import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 export const TENANT_PURGE_TABLES = [
   // Filha de Appointment e de Customer (CASCADE).
   "Charge",
+  // Fidelidade (D-247): extrato e premio apontam para o cartao, e o cartao
+  // para a regra (RESTRICT); tudo sai antes do atendimento e da cliente.
+  "LoyaltyReward",
+  "LoyaltyEntry",
+  "LoyaltyCard",
+  "LoyaltyProgram",
   // Filhos de Appointment (RESTRICT): o historico e os itens nunca somem por
   // efeito colateral, entao precisam sair antes do atendimento.
   "AppointmentEvent",
@@ -121,6 +127,10 @@ interface TableMeta {
 
 const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
   Charge: { sql: Prisma.sql`"Charge"`, idColumn: "id" },
+  LoyaltyReward: { sql: Prisma.sql`"LoyaltyReward"`, idColumn: "id" },
+  LoyaltyEntry: { sql: Prisma.sql`"LoyaltyEntry"`, idColumn: "id" },
+  LoyaltyCard: { sql: Prisma.sql`"LoyaltyCard"`, idColumn: "id" },
+  LoyaltyProgram: { sql: Prisma.sql`"LoyaltyProgram"`, idColumn: "id" },
   AppointmentEvent: { sql: Prisma.sql`"AppointmentEvent"`, idColumn: "id" },
   AppointmentItem: { sql: Prisma.sql`"AppointmentItem"`, idColumn: "id" },
   AppointmentNotificationIntent: {

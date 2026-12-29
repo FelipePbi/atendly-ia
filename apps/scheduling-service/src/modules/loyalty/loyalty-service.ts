@@ -1,0 +1,902 @@
+import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
+import type { InternalRequestContext } from "../../shared/auth/internal-auth.js";
+import {
+  addDays,
+  instantToLocalDateTime,
+} from "../../shared/date-time/calendar-date-time.js";
+import { AppError } from "../../shared/errors/app-error.js";
+import {
+  actorFromContext,
+  diffFields,
+  recordActivity,
+} from "../activity/activity-log.js";
+import { setFinalValueWithin } from "../appointments/appointment-lifecycle-service.js";
+import { databaseNow } from "../calendar/write-policy.js";
+import {
+  cardHolderId,
+  DETACHED,
+  familyIds,
+  lockLoyalty,
+  openCardWithin,
+  restoreAppointmentWithin,
+  settleCardWithin,
+  stampsOf,
+  tenantTimeZone,
+} from "./loyalty-ledger.js";
+import { type CardProjection, projectCards } from "./loyalty-projection.js";
+import {
+  type RewardState,
+  rewardState,
+  stampsExpireOn,
+  visitsLeft,
+} from "./loyalty-rules.js";
+
+/**
+ * O que a profissional faz na Fidelidade (D-247): montar o cartão, acompanhar,
+ * corrigir selos e dar baixa em prêmio.
+ */
+
+/** Uma leitura nunca traz mais cartões que isto; `total` diz quantos há. */
+export const LOYALTY_CARDS_LIMIT = 500;
+
+export type RewardInput =
+  | { kind: "DISCOUNT"; amount: number }
+  | { kind: "SERVICE"; serviceId: string };
+
+export interface ProgramInput {
+  stampsRequired: number;
+  reward: RewardInput;
+  /** Vazio: todos os serviços contam. */
+  eligibleServiceIds: string[];
+  onTimeBonus: number;
+  expiryNoticeDays: number;
+  rewardValidDays: number;
+  reminderLine: boolean;
+  cardColor: string;
+}
+
+const PROGRAM_FIELDS = [
+  "stampsRequired",
+  "rewardName",
+  "onTimeBonus",
+  "expiryNoticeDays",
+  "rewardValidDays",
+  "reminderLine",
+  "cardColor",
+] as const;
+
+const rewardInclude = {
+  appointment: { select: { status: true, startAt: true } },
+  customer: { select: { name: true } },
+} satisfies Prisma.LoyaltyRewardInclude;
+
+type RewardRow = Prisma.LoyaltyRewardGetPayload<{
+  include: typeof rewardInclude;
+}>;
+type ProgramRow = Prisma.LoyaltyProgramGetPayload<object>;
+
+export interface RewardItem {
+  id: string;
+  customerId: string;
+  customerName: string | null;
+  kind: "DISCOUNT" | "SERVICE";
+  serviceId: string | null;
+  name: string;
+  amount: number | null;
+  state: RewardState;
+  issuedAt: string;
+  expiresOn: string;
+  appointmentId: string | null;
+  /** Dia do atendimento em que foi usado ou está reservado. */
+  appointmentDate: string | null;
+}
+
+export interface CardItem {
+  id: string;
+  customerId: string;
+  customerName: string | null;
+  stamps: number;
+  stampsRequired: number;
+  /** Visitas que faltam, voltando no prazo. */
+  visitsLeft: number;
+  rewardName: string;
+  /** Sem visita até este dia, os selos vencem. */
+  expiresOn: string;
+  expiringSoon: boolean;
+  /** Próximo horário marcado da dona ou de um dependente. */
+  nextVisitDate: string | null;
+  /** Dia em que completa pelos horários já marcados. */
+  completesOn: string | null;
+}
+
+export interface AppointmentLoyalty {
+  appointmentId: string;
+  /** Prêmio deste atendimento: reservado ou já usado. */
+  attached: RewardItem | null;
+  /** O que a cliente pode usar agora, do que vence primeiro ao último. */
+  available: RewardItem[];
+  completesCard: boolean;
+}
+
+function programItem(row: ProgramRow) {
+  return {
+    id: row.id,
+    stampsRequired: row.stampsRequired,
+    reward: {
+      kind: row.rewardKind as "DISCOUNT" | "SERVICE",
+      serviceId: row.rewardServiceId,
+      name: row.rewardName,
+      amount: row.rewardAmount?.toNumber() ?? null,
+    },
+    eligibleServiceIds: row.eligibleServiceIds,
+    onTimeBonus: row.onTimeBonus,
+    expiryNoticeDays: row.expiryNoticeDays,
+    rewardValidDays: row.rewardValidDays,
+    reminderLine: row.reminderLine,
+    cardColor: row.cardColor,
+    activatedAt: row.activatedAt.toISOString(),
+  };
+}
+
+export type ProgramItem = ReturnType<typeof programItem>;
+
+function discountName(amount: number): string {
+  const value = new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  return `Desconto de R$ ${value}`;
+}
+
+export class LoyaltyService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly context: InternalRequestContext,
+  ) {}
+
+  private get tenantId(): string {
+    return this.context.tenantId;
+  }
+
+  async program(): Promise<{ program: ProgramItem | null; openCards: number }> {
+    const [program, openCards] = await Promise.all([
+      this.current(this.prisma),
+      this.prisma.loyaltyCard.count({
+        where: { tenantId: this.tenantId, status: "OPEN" },
+      }),
+    ]);
+    return { program: program ? programItem(program) : null, openCards };
+  }
+
+  /**
+   * Grava a regra. Mudança cria uma versão nova: o cartão aberto termina na
+   * antiga. Salvar sem mudar nada não cria versão.
+   */
+  async saveProgram(input: ProgramInput): Promise<ProgramItem> {
+    const row = await this.locked(async (transaction, now) => {
+      const data = await this.programData(transaction, input);
+      const current = await this.current(transaction);
+      if (current && sameProgram(current, data)) return current;
+      if (current) {
+        await transaction.loyaltyProgram.update({
+          where: { tenantId_id: { tenantId: this.tenantId, id: current.id } },
+          data: { endedAt: now },
+        });
+      }
+      const created = await transaction.loyaltyProgram.create({
+        data: {
+          ...data,
+          tenantId: this.tenantId,
+          activatedAt: current?.activatedAt ?? now,
+          createdAt: now,
+          createdBy: this.context.userId,
+        },
+      });
+      await recordActivity(transaction, this.tenantId, {
+        actor: actorFromContext(this.context),
+        area: "SETTINGS",
+        action: current ? "loyalty.updated" : "loyalty.enabled",
+        entityType: "loyaltyProgram",
+        entityId: created.id,
+        changes: diffFields(current, created, PROGRAM_FIELDS),
+      });
+      return created;
+    });
+    return programItem(row);
+  }
+
+  /** Nenhum cartão novo nasce; os abertos seguem até completar ou vencer. */
+  async turnOff(): Promise<{ openCards: number }> {
+    await this.locked(async (transaction, now) => {
+      const current = await this.current(transaction);
+      if (!current) return;
+      await transaction.loyaltyProgram.update({
+        where: { tenantId_id: { tenantId: this.tenantId, id: current.id } },
+        data: { endedAt: now },
+      });
+      await recordActivity(transaction, this.tenantId, {
+        actor: actorFromContext(this.context),
+        area: "SETTINGS",
+        action: "loyalty.disabled",
+        entityType: "loyaltyProgram",
+        entityId: current.id,
+      });
+    });
+    return { openCards: (await this.program()).openCards };
+  }
+
+  /** Tela de abertura: prêmios a usar, cartões e a previsão do mês. */
+  async overview() {
+    const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
+    const now = await databaseNow(this.prisma);
+    const today = instantToLocalDateTime(now, timeZone).date;
+    const [{ program, openCards }, rewards, cards] = await Promise.all([
+      this.program(),
+      this.pendingRewards(today, timeZone),
+      this.cards(now, timeZone),
+    ]);
+    const month = today.slice(0, 7);
+    const completing = cards.projections.filter((card) =>
+      card.completesOn?.startsWith(month),
+    );
+    const services = new Map(
+      (
+        await this.prisma.service.findMany({
+          where: {
+            tenantId: this.tenantId,
+            id: {
+              in: completing.flatMap((card) => card.rewardServiceId ?? []),
+            },
+          },
+          select: {
+            id: true,
+            durationMinutes: true,
+            price: true,
+            priceType: true,
+          },
+        })
+      ).map((service) => [service.id, service]),
+    );
+    let minutes = 0;
+    let value = 0;
+    for (const card of completing) {
+      const service = card.rewardServiceId
+        ? services.get(card.rewardServiceId)
+        : undefined;
+      minutes += service?.durationMinutes ?? 0;
+      // Só o que tem preço certo: "a partir de" não vira número.
+      value +=
+        card.rewardAmount ??
+        (service?.priceType === "FIXED" ? (service.price?.toNumber() ?? 0) : 0);
+    }
+    return {
+      today,
+      program,
+      openCards,
+      rewards,
+      cards: cards.items,
+      forecast: {
+        month,
+        rewards: completing.length,
+        minutes,
+        value: Math.round(value * 100) / 100,
+      },
+    };
+  }
+
+  /** Cartão, prêmios e extrato de uma cliente (ou de quem ela depende). */
+  async customer(customerId: string) {
+    const customer = await this.requireCustomer(customerId);
+    const holderId = await cardHolderId(
+      this.prisma,
+      this.tenantId,
+      customerId,
+    );
+    const holder =
+      holderId === customerId ? customer : await this.requireCustomer(holderId);
+    const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
+    const now = await databaseNow(this.prisma);
+    const today = instantToLocalDateTime(now, timeZone).date;
+    const [program, cards, rewards, entries] = await Promise.all([
+      this.current(this.prisma),
+      this.cards(now, timeZone, [holderId]),
+      this.prisma.loyaltyReward.findMany({
+        where: { tenantId: this.tenantId, customerId: holderId },
+        include: rewardInclude,
+        orderBy: { issuedAt: "desc" },
+        take: 20,
+      }),
+      this.prisma.loyaltyEntry.findMany({
+        where: {
+          tenantId: this.tenantId,
+          card: { customerId: holderId, status: "OPEN" },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+      }),
+    ]);
+    return {
+      enabled: program !== null,
+      holderId,
+      holderName: holder.name,
+      isDependent: holderId !== customerId,
+      participates: holder.loyaltyOptOutAt === null,
+      leftBy: holder.loyaltyOptOutBy as "CUSTOMER" | "OWNER" | null,
+      card: cards.items[0] ?? null,
+      rewards: rewards.map((row) => rewardItem(row, today, timeZone)),
+      entries: entries.map((entry) => ({
+        id: entry.id,
+        kind: entry.kind as "MANUAL" | "ON_TIME" | "VISIT" | "WELCOME",
+        quantity: entry.quantity,
+        date:
+          entry.visitDate ??
+          instantToLocalDateTime(entry.createdAt, timeZone).date,
+        reason: entry.reason,
+        voided: entry.voidedAt !== null,
+      })),
+    };
+  }
+
+  /** Selo posto ou tirado à mão, sempre com o motivo. */
+  async adjust(
+    customerId: string,
+    input: { quantity: number; reason: string },
+  ): Promise<void> {
+    const customer = await this.requireCustomer(customerId);
+    await this.locked(async (transaction, now) => {
+      const holderId = await cardHolderId(
+        transaction,
+        this.tenantId,
+        customerId,
+      );
+      await this.requireParticipating(transaction, holderId);
+      const card = await openCardWithin(transaction, this.tenantId, holderId);
+      if (!card) {
+        throw new AppError(
+          "LOYALTY_NOT_ENABLED",
+          "The loyalty program is not enabled.",
+          409,
+        );
+      }
+      const before = await stampsOf(transaction, this.tenantId, card.id);
+      const after = before + input.quantity;
+      if (after < 0 || after > card.program.stampsRequired) {
+        throw new AppError(
+          "LOYALTY_ADJUSTMENT_OUT_OF_RANGE",
+          "The adjustment does not fit this card.",
+          409,
+          { stamps: before, stampsRequired: card.program.stampsRequired },
+        );
+      }
+      await transaction.loyaltyEntry.create({
+        data: {
+          tenantId: this.tenantId,
+          cardId: card.id,
+          kind: "MANUAL",
+          quantity: input.quantity,
+          reason: input.reason,
+          createdBy: this.context.userId,
+        },
+      });
+      await settleCardWithin(transaction, this.tenantId, card.id, now);
+      await recordActivity(transaction, this.tenantId, {
+        actor: actorFromContext(this.context),
+        area: "CUSTOMERS",
+        action: "loyalty.adjusted",
+        entityType: "loyaltyCard",
+        entityId: card.id,
+        entityLabel: customer.name,
+        changes: [{ field: "stamps", before, after }],
+        details: { reason: input.reason },
+      });
+    });
+  }
+
+  /**
+   * Tira a cliente da Fidelidade ou a traz de volta. Os selos ficam guardados;
+   * visita feita enquanto ela estava fora não conta depois.
+   */
+  async setParticipation(
+    customerId: string,
+    participates: boolean,
+    by: "CUSTOMER" | "OWNER" = "OWNER",
+  ): Promise<void> {
+    const customer = await this.requireCustomer(customerId);
+    await this.locked(async (transaction, now) => {
+      const holderId = await cardHolderId(
+        transaction,
+        this.tenantId,
+        customerId,
+      );
+      const changed = await transaction.customer.updateMany({
+        where: {
+          tenantId: this.tenantId,
+          id: holderId,
+          loyaltyOptOutAt: participates ? { not: null } : null,
+        },
+        data: participates
+          ? {
+              loyaltyOptOutAt: null,
+              loyaltyOptOutBy: null,
+              loyaltyReturnedAt: now,
+            }
+          : { loyaltyOptOutAt: now, loyaltyOptOutBy: by },
+      });
+      if (changed.count === 0) return;
+      await recordActivity(transaction, this.tenantId, {
+        actor: actorFromContext(this.context),
+        area: "CUSTOMERS",
+        action: participates ? "loyalty.rejoined" : "loyalty.left",
+        entityType: "customer",
+        entityId: holderId,
+        entityLabel: customer.name,
+      });
+    });
+  }
+
+  /**
+   * Dá baixa no prêmio (ou o reserva, se o horário ainda vem). O serviço que
+   * sai de graça passa a custar zero no atendimento, para o Faturamento não o
+   * somar; o desconto entra pelo valor final que a profissional confirmou.
+   */
+  async useReward(
+    rewardId: string,
+    input: { appointmentId: string; finalValue?: number; standalone?: boolean },
+  ): Promise<RewardItem> {
+    const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
+    const row = await this.locked(async (transaction, now) => {
+      const reward = await this.requireReward(transaction, rewardId);
+      const appointment = await transaction.appointment.findFirst({
+        where: { tenantId: this.tenantId, id: input.appointmentId },
+        include: { items: { orderBy: { createdAt: "asc" } } },
+      });
+      if (!appointment) {
+        throw new AppError(
+          "APPOINTMENT_NOT_FOUND",
+          "Appointment was not found.",
+          404,
+        );
+      }
+      const today = instantToLocalDateTime(now, timeZone).date;
+      const day = instantToLocalDateTime(appointment.startAt, timeZone).date;
+      if (
+        rewardState(reward, today) !== "AVAILABLE" ||
+        reward.expiresOn < day
+      ) {
+        throw new AppError(
+          "LOYALTY_REWARD_NOT_AVAILABLE",
+          "This reward cannot be used on this appointment.",
+          409,
+        );
+      }
+      if (!["CONFIRMED", "COMPLETED"].includes(appointment.status)) {
+        throw new AppError(
+          "LOYALTY_APPOINTMENT_NOT_ATTENDED",
+          "A cancelled or missed appointment cannot use a reward.",
+          409,
+        );
+      }
+      const family = await familyIds(
+        transaction,
+        this.tenantId,
+        reward.customerId,
+      );
+      if (!family.includes(appointment.customerId)) {
+        throw new AppError(
+          "LOYALTY_REWARD_WRONG_CUSTOMER",
+          "This reward belongs to another customer.",
+          409,
+        );
+      }
+      const taken = await transaction.loyaltyReward.count({
+        where: { tenantId: this.tenantId, appointmentId: appointment.id },
+      });
+      if (taken > 0) {
+        throw new AppError(
+          "LOYALTY_REWARD_ALREADY_ATTACHED",
+          "This appointment already has a reward.",
+          409,
+        );
+      }
+      const free =
+        reward.kind === "SERVICE"
+          ? appointment.items.find(
+              (item) => item.serviceId === reward.serviceId,
+            )
+          : undefined;
+      const paid =
+        appointment.items.length === 0 ||
+        appointment.items.some((item) => item.id !== free?.id);
+      if (!paid && !input.standalone) {
+        throw new AppError(
+          "LOYALTY_REWARD_NEEDS_PAID_SERVICE",
+          "The reward goes along with a paid service.",
+          409,
+        );
+      }
+      if (free) {
+        await transaction.appointmentItem.updateMany({
+          where: { tenantId: this.tenantId, id: free.id },
+          data: { priceTypeSnapshot: "FIXED", priceSnapshot: 0 },
+        });
+      }
+      if (input.finalValue !== undefined) {
+        await setFinalValueWithin(transaction, {
+          tenantId: this.tenantId,
+          appointmentId: appointment.id,
+          amount: input.finalValue,
+          actor: this.context.userId,
+          now,
+        });
+      }
+      const updated = await transaction.loyaltyReward.update({
+        where: { tenantId_id: { tenantId: this.tenantId, id: reward.id } },
+        data: {
+          appointmentId: appointment.id,
+          attachedAt: now,
+          attachedBy: this.context.userId,
+          itemId: free?.id ?? null,
+          previousPriceType: free?.priceTypeSnapshot ?? null,
+          previousPrice: free?.priceSnapshot ?? null,
+          appliedFinalValue: input.finalValue ?? null,
+          previousFinalValue:
+            input.finalValue === undefined ? null : appointment.finalValue,
+        },
+        include: rewardInclude,
+      });
+      await this.logReward(transaction, "loyalty.reward_used", updated);
+      return updated;
+    });
+    return this.toRewardItem(row, timeZone);
+  }
+
+  /** Baixa por engano: o prêmio volta, e o atendimento volta ao que era. */
+  async undoReward(rewardId: string): Promise<RewardItem> {
+    const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
+    const row = await this.locked(async (transaction) => {
+      const reward = await this.requireReward(transaction, rewardId);
+      if (reward.cancelledAt || !reward.appointmentId) {
+        throw new AppError(
+          "LOYALTY_REWARD_NOT_ATTACHED",
+          "This reward is not on any appointment.",
+          409,
+        );
+      }
+      await restoreAppointmentWithin(transaction, this.tenantId, reward);
+      const updated = await transaction.loyaltyReward.update({
+        where: { tenantId_id: { tenantId: this.tenantId, id: reward.id } },
+        data: DETACHED,
+        include: rewardInclude,
+      });
+      await this.logReward(transaction, "loyalty.reward_undone", updated);
+      return updated;
+    });
+    return this.toRewardItem(row, timeZone);
+  }
+
+  /** Etiquetas dos atendimentos na agenda do dia e no detalhe. */
+  async appointments(ids: string[]): Promise<AppointmentLoyalty[]> {
+    const appointments = await this.prisma.appointment.findMany({
+      where: { tenantId: this.tenantId, id: { in: ids } },
+      select: { id: true, customerId: true, startAt: true, status: true },
+    });
+    if (appointments.length === 0) return [];
+    const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
+    const now = await databaseNow(this.prisma);
+    const today = instantToLocalDateTime(now, timeZone).date;
+    const customerIds = [...new Set(appointments.map((row) => row.customerId))];
+    const relations = await this.prisma.customerRelation.findMany({
+      where: {
+        tenantId: this.tenantId,
+        customerId: { in: customerIds },
+        status: "CONFIRMED",
+      },
+      select: { customerId: true, relatedCustomerId: true },
+    });
+    const holders = new Map(
+      relations.map((row) => [row.customerId, row.relatedCustomerId]),
+    );
+    const holderOf = (customerId: string) =>
+      holders.get(customerId) ?? customerId;
+    const holderIds = [...new Set(customerIds.map(holderOf))];
+    const [rows, projections] = await Promise.all([
+      this.prisma.loyaltyReward.findMany({
+        where: {
+          tenantId: this.tenantId,
+          customerId: { in: holderIds },
+          cancelledAt: null,
+        },
+        include: rewardInclude,
+        orderBy: [{ expiresOn: "asc" }, { issuedAt: "asc" }],
+      }),
+      projectCards(this.prisma, {
+        tenantId: this.tenantId,
+        timeZone,
+        holderIds,
+        until: new Date(
+          Math.max(...appointments.map((row) => row.startAt.getTime())),
+        ),
+      }),
+    ]);
+    const completing = new Set(
+      projections.flatMap((card) => card.completingAppointmentId ?? []),
+    );
+    return appointments.map((appointment) => {
+      const mine = rows.filter(
+        (row) => row.customerId === holderOf(appointment.customerId),
+      );
+      const day = instantToLocalDateTime(appointment.startAt, timeZone).date;
+      const attached = mine.find(
+        (row) => row.appointmentId === appointment.id,
+      );
+      const usable = ["CONFIRMED", "COMPLETED"].includes(appointment.status);
+      return {
+        appointmentId: appointment.id,
+        attached:
+          attached && usable ? rewardItem(attached, today, timeZone) : null,
+        available:
+          attached || !usable
+            ? []
+            : mine
+                .filter(
+                  (row) =>
+                    rewardState(row, today) === "AVAILABLE" &&
+                    row.expiresOn >= day,
+                )
+                .map((row) => rewardItem(row, today, timeZone)),
+        completesCard: completing.has(appointment.id),
+      };
+    });
+  }
+
+  private async cards(now: Date, timeZone: string, holderIds?: string[]) {
+    const today = instantToLocalDateTime(now, timeZone).date;
+    const monthEnd = new Date(now.getTime() + 62 * 86_400_000);
+    const [projections, program] = await Promise.all([
+      projectCards(this.prisma, {
+        tenantId: this.tenantId,
+        timeZone,
+        holderIds,
+        until: monthEnd,
+      }),
+      this.current(this.prisma),
+    ]);
+    const items = projections
+      .map((card) => cardItem(card, today, program?.expiryNoticeDays ?? 30))
+      .sort(
+        (left, right) =>
+          left.visitsLeft - right.visitsLeft ||
+          left.stampsRequired -
+            left.stamps -
+            (right.stampsRequired - right.stamps) ||
+          (left.customerName ?? "").localeCompare(
+            right.customerName ?? "",
+            "pt-BR",
+          ),
+      )
+      .slice(0, LOYALTY_CARDS_LIMIT);
+    return { items, projections };
+  }
+
+  private async pendingRewards(
+    today: string,
+    timeZone: string,
+  ): Promise<RewardItem[]> {
+    const rows = await this.prisma.loyaltyReward.findMany({
+      where: {
+        tenantId: this.tenantId,
+        cancelledAt: null,
+        OR: [
+          { expiresOn: { gte: today } },
+          { appointment: { status: "CONFIRMED" } },
+        ],
+      },
+      include: rewardInclude,
+      orderBy: [{ expiresOn: "asc" }, { issuedAt: "asc" }],
+    });
+    return rows
+      .map((row) => rewardItem(row, today, timeZone))
+      .filter((row) => ["AVAILABLE", "RESERVED"].includes(row.state));
+  }
+
+  private async programData(
+    transaction: Prisma.TransactionClient,
+    input: ProgramInput,
+  ) {
+    const wanted = [
+      ...new Set([
+        ...input.eligibleServiceIds,
+        ...(input.reward.kind === "SERVICE" ? [input.reward.serviceId] : []),
+      ]),
+    ];
+    const services = await transaction.service.findMany({
+      where: { tenantId: this.tenantId, id: { in: wanted } },
+      select: { id: true, name: true, active: true },
+    });
+    if (services.length !== wanted.length) {
+      throw new AppError("SERVICE_NOT_FOUND", "Service was not found.", 404);
+    }
+    const { reward } = input;
+    const service =
+      reward.kind === "SERVICE"
+        ? services.find((row) => row.id === reward.serviceId)
+        : undefined;
+    if (service && !service.active) {
+      throw new AppError(
+        "LOYALTY_REWARD_SERVICE_INACTIVE",
+        "The reward service is not active.",
+        409,
+      );
+    }
+    return {
+      stampsRequired: input.stampsRequired,
+      rewardKind: reward.kind,
+      rewardServiceId: service?.id ?? null,
+      rewardName:
+        reward.kind === "DISCOUNT"
+          ? discountName(reward.amount)
+          : (service?.name ?? ""),
+      rewardAmount:
+        reward.kind === "DISCOUNT" ? new Prisma.Decimal(reward.amount) : null,
+      eligibleServiceIds: [...new Set(input.eligibleServiceIds)].sort(),
+      onTimeBonus: input.onTimeBonus,
+      expiryNoticeDays: input.expiryNoticeDays,
+      rewardValidDays: input.rewardValidDays,
+      reminderLine: input.reminderLine,
+      cardColor: input.cardColor.toLowerCase(),
+    };
+  }
+
+  private current(database: Pick<PrismaClient, "loyaltyProgram">) {
+    return database.loyaltyProgram.findFirst({
+      where: { tenantId: this.tenantId, endedAt: null },
+    });
+  }
+
+  /** Uma escrita da Fidelidade por vez no negócio. */
+  private locked<T>(
+    work: (transaction: Prisma.TransactionClient, now: Date) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (transaction) => {
+      await lockLoyalty(transaction, this.tenantId);
+      return work(transaction, await databaseNow(transaction));
+    });
+  }
+
+  private async requireCustomer(id: string) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { tenantId: this.tenantId, id },
+      select: {
+        id: true,
+        name: true,
+        loyaltyOptOutAt: true,
+        loyaltyOptOutBy: true,
+      },
+    });
+    if (!customer) {
+      throw new AppError("CUSTOMER_NOT_FOUND", "Customer was not found.", 404);
+    }
+    return customer;
+  }
+
+  private async requireParticipating(
+    transaction: Prisma.TransactionClient,
+    holderId: string,
+  ): Promise<void> {
+    const out = await transaction.customer.count({
+      where: {
+        tenantId: this.tenantId,
+        id: holderId,
+        loyaltyOptOutAt: { not: null },
+      },
+    });
+    if (out > 0) {
+      throw new AppError(
+        "LOYALTY_NOT_PARTICIPATING",
+        "This customer left the loyalty program.",
+        409,
+      );
+    }
+  }
+
+  private async requireReward(
+    transaction: Prisma.TransactionClient,
+    id: string,
+  ): Promise<RewardRow> {
+    const reward = await transaction.loyaltyReward.findFirst({
+      where: { tenantId: this.tenantId, id },
+      include: rewardInclude,
+    });
+    if (!reward) {
+      throw new AppError(
+        "LOYALTY_REWARD_NOT_FOUND",
+        "Reward was not found.",
+        404,
+      );
+    }
+    return reward;
+  }
+
+  private async toRewardItem(
+    row: RewardRow,
+    timeZone: string,
+  ): Promise<RewardItem> {
+    const now = await databaseNow(this.prisma);
+    return rewardItem(row, instantToLocalDateTime(now, timeZone).date, timeZone);
+  }
+
+  private logReward(
+    transaction: Prisma.TransactionClient,
+    action: string,
+    reward: RewardRow,
+  ): Promise<void> {
+    return recordActivity(transaction, this.tenantId, {
+      actor: actorFromContext(this.context),
+      area: "CUSTOMERS",
+      action,
+      entityType: "loyaltyReward",
+      entityId: reward.id,
+      entityLabel: reward.customer.name,
+      details: { reward: reward.name },
+    });
+  }
+}
+
+function sameProgram(
+  current: ProgramRow,
+  next: Omit<
+    ProgramRow,
+    "activatedAt" | "createdAt" | "createdBy" | "endedAt" | "id" | "tenantId"
+  >,
+): boolean {
+  return (Object.keys(next) as Array<keyof typeof next>).every(
+    (key) => String(current[key] ?? "") === String(next[key] ?? ""),
+  );
+}
+
+function cardItem(
+  card: CardProjection,
+  today: string,
+  noticeDays: number,
+): CardItem {
+  const expiresOn = stampsExpireOn(card.lastStampDate);
+  return {
+    id: card.cardId,
+    customerId: card.customerId,
+    customerName: card.customerName,
+    stamps: card.stamps,
+    stampsRequired: card.stampsRequired,
+    visitsLeft: visitsLeft(card.stamps, card.stampsRequired, card.onTimeBonus),
+    rewardName: card.rewardName,
+    expiresOn,
+    expiringSoon: card.stamps > 0 && expiresOn <= addDays(today, noticeDays),
+    nextVisitDate: card.nextVisitDate,
+    completesOn: card.completesOn,
+  };
+}
+
+function rewardItem(
+  row: RewardRow,
+  today: string,
+  timeZone: string,
+): RewardItem {
+  const state = rewardState(row, today);
+  const attached = state === "RESERVED" || state === "USED";
+  return {
+    id: row.id,
+    customerId: row.customerId,
+    customerName: row.customer.name,
+    kind: row.kind as RewardItem["kind"],
+    serviceId: row.serviceId,
+    name: row.name,
+    amount: row.amount?.toNumber() ?? null,
+    state,
+    issuedAt: row.issuedAt.toISOString(),
+    expiresOn: row.expiresOn,
+    appointmentId: attached ? row.appointmentId : null,
+    appointmentDate:
+      attached && row.appointment
+        ? instantToLocalDateTime(row.appointment.startAt, timeZone).date
+        : null,
+  };
+}

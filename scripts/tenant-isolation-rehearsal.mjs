@@ -333,6 +333,7 @@ async function startServices(databases, doubles) {
     NOTIFICATION_DELIVERY_ENABLED: "false",
     RETURN_DELIVERY_ENABLED: "false",
     CALENDAR_AUTO_COMPLETE_ENABLED: "false",
+    LOYALTY_SWEEP_ENABLED: "false",
     RETENTION_SWEEP_ENABLED: "false",
     ACCOUNT_PURGE_ENABLED: "false",
     PLATFORM_WHATSAPP_CHECK_ENABLED: "false",

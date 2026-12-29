@@ -20,6 +20,11 @@ export async function resetTenant(
   tenantId: string,
 ): Promise<void> {
   await prisma.activityLog.deleteMany({ where: { tenantId } });
+  // D-247: premio e extrato antes do cartao, e o cartao antes da regra.
+  await prisma.loyaltyReward.deleteMany({ where: { tenantId } });
+  await prisma.loyaltyEntry.deleteMany({ where: { tenantId } });
+  await prisma.loyaltyCard.deleteMany({ where: { tenantId } });
+  await prisma.loyaltyProgram.deleteMany({ where: { tenantId } });
   await prisma.appointmentEvent.deleteMany({ where: { tenantId } });
   await prisma.appointmentItem.deleteMany({ where: { tenantId } });
   await prisma.appointment.deleteMany({ where: { tenantId } });

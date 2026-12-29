@@ -76,6 +76,7 @@ services:
       MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL: ${MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL:-}
       # Ciclo de vida do atendimento confirmado: explícito, não default.
       CALENDAR_AUTO_COMPLETE_ENABLED: "true"
+      LOYALTY_SWEEP_ENABLED: "true"
     depends_on:
       postgres:
         condition: service_healthy

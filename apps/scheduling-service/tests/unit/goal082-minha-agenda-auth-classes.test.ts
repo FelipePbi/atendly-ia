@@ -103,6 +103,7 @@ describe("Goal082: login da Minha Agenda diz de quem é a falha", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   const originalCredential = env.MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL;
   const originalAutoComplete = env.CALENDAR_AUTO_COMPLETE_ENABLED;
+  const originalLoyaltySweep = env.LOYALTY_SWEEP_ENABLED;
 
   async function start(credential = originalCredential) {
     env.MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL = credential;
@@ -120,6 +121,7 @@ describe("Goal082: login da Minha Agenda diz de quem é a falha", () => {
       timezone: "America/Sao_Paulo",
     } as never);
     env.CALENDAR_AUTO_COMPLETE_ENABLED = false;
+    env.LOYALTY_SWEEP_ENABLED = false;
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -128,6 +130,7 @@ describe("Goal082: login da Minha Agenda diz de quem é a falha", () => {
     await app?.close();
     env.MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL = originalCredential;
     env.CALENDAR_AUTO_COMPLETE_ENABLED = originalAutoComplete;
+    env.LOYALTY_SWEEP_ENABLED = originalLoyaltySweep;
     currentClient = undefined;
     vi.unstubAllGlobals();
   });

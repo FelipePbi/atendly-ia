@@ -3,6 +3,7 @@ import {
   appointmentLoyaltySchema,
   chargeListSchema,
   chargeSchema,
+  customerAreaSchema,
   customerLoyaltySchema,
   type LoyaltyAdjustmentInput,
   loyaltyOverviewSchema,
@@ -24,6 +25,7 @@ import {
   type CalendarSource,
   calendarSourceSchema,
 } from "../../lib/calendar-source.js";
+import { AppError } from "../../lib/errors.js";
 import {
   internalActivityPageSchema,
   type InternalActivityQuery,
@@ -65,6 +67,7 @@ const serviceSchema = z.object({
   bufferBeforeMinutes: z.number().int().nonnegative().default(0),
   bufferAfterMinutes: z.number().int().nonnegative().default(0),
   recurrenceIntervalDays: z.number().int().positive().nullable().default(null),
+  discreet: z.boolean().optional(),
   // Atendimentos dos últimos 90 dias com o serviço (D-170). Só a leitura do
   // catálogo traz; ausente no Scheduling anterior e na criação/edição.
   usageCount: z.number().int().nonnegative().optional(),
@@ -896,6 +899,11 @@ const customerReturnStatusInternalSchema = z.object({
 export type ReturnCandidateListInternal = z.output<
   typeof returnCandidateListInternalSchema
 >;
+
+/** O que a agenda sabe da área; o negócio e o número entram no BFF. */
+const schedulingCustomerAreaSchema = customerAreaSchema
+  .omit({ businessName: true, whatsappNumber: true })
+  .extend({ tenantId: z.string().min(1) });
 
 const loyaltyCustomerPath = (id: string) =>
   `/internal/loyalty/customers/${encodeURIComponent(id)}`;
@@ -2146,6 +2154,46 @@ export class SchedulingClient {
       { participates },
       customerLoyaltySchema,
     );
+  }
+
+  /**
+   * O que a página pública mostra, ou `null` se o código não abre nada. Sem
+   * negócio no contexto: a agenda o descobre pelo código, com uma credencial
+   * que só abre esta leitura.
+   */
+  async customerArea(token: string, requestId: string) {
+    try {
+      const response = await this.http.request({
+        method: "POST",
+        path: "/internal/customer-area",
+        use: "customer-area",
+        requestId,
+        body: { token },
+        schema: envelope(schedulingCustomerAreaSchema),
+      });
+      return (
+        response as { data: z.output<typeof schedulingCustomerAreaSchema> }
+      ).data;
+    } catch (error) {
+      if (error instanceof AppError && error.statusCode === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Código do link pessoal; `rotate` faz o anterior parar de abrir. */
+  async customerAreaCode(
+    context: InternalRequestContext,
+    id: string,
+    rotate: boolean,
+  ) {
+    const { code } = await this.mutate(
+      context,
+      "POST",
+      `${loyaltyCustomerPath(id)}/area-link`,
+      { rotate },
+      z.object({ code: z.string().min(1) }),
+    );
+    return code;
   }
 
   async useLoyaltyReward(

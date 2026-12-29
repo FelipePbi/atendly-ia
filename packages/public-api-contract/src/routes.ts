@@ -11,8 +11,10 @@ import {
 } from "./customer-return.js";
 import {
   appointmentLoyaltySchema,
+  customerAreaSchema,
   customerLoyaltySchema,
   loyaltyAccessSchema,
+  loyaltyAreaLinkSchema,
   loyaltyOverviewSchema,
   loyaltyProgramSchema,
   loyaltyProgramStateSchema,
@@ -298,6 +300,8 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "GET", pathPattern: "/v1/loyalty/customers/:id", schema: customerLoyaltySchema },
   { method: "POST", pathPattern: "/v1/loyalty/customers/:id/adjustments", schema: customerLoyaltySchema },
   { method: "PUT", pathPattern: "/v1/loyalty/customers/:id/participation", schema: customerLoyaltySchema },
+  { method: "POST", pathPattern: "/v1/loyalty/customers/:id/area-link", schema: loyaltyAreaLinkSchema },
+  { method: "POST", pathPattern: "/v1/customer-area", schema: customerAreaSchema },
   { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/use", schema: loyaltyRewardSchema },
   { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/undo", schema: loyaltyRewardSchema },
   { method: "GET", pathPattern: "/v1/loyalty/appointments", schema: z.array(appointmentLoyaltySchema) },

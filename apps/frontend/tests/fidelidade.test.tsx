@@ -40,6 +40,7 @@ const loyalty = {
   access: vi.fn(),
   adjust: vi.fn(),
   appointments: vi.fn(),
+  areaLink: vi.fn(),
   customer: vi.fn(),
   overview: vi.fn(),
   program: vi.fn(),
@@ -486,6 +487,32 @@ describe("perfil da cliente", () => {
     expect(
       await screen.findByRole("button", { name: "Trazer de volta" }),
     ).toBeVisible();
+  });
+
+  test("mostra, copia e troca o link da área dela", async () => {
+    loyalty.customer.mockResolvedValue(data());
+    loyalty.areaLink
+      .mockResolvedValueOnce({ url: "https://app.x/c#antigo" })
+      .mockResolvedValueOnce({ url: "https://app.x/c#novo" });
+    const user = userEvent.setup();
+    render(<CustomerLoyaltyCard customerId="c-ana" />);
+    await user.click(
+      await screen.findByRole("button", { name: "Link da área dela" }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByLabelText("Link")).toHaveValue(
+      "https://app.x/c#antigo",
+    );
+    await user.click(dialog.getByRole("button", { name: "Copiar link" }));
+    expect(await navigator.clipboard.readText()).toBe("https://app.x/c#antigo");
+    // Trocar derruba o link que ela já tem: só depois de confirmar.
+    await user.click(dialog.getByRole("button", { name: "Trocar o link" }));
+    expect(loyalty.areaLink).toHaveBeenCalledTimes(1);
+    await user.click(dialog.getByRole("button", { name: "Trocar" }));
+    expect(loyalty.areaLink).toHaveBeenLastCalledWith("c-ana", true);
+    expect(await dialog.findByLabelText("Link")).toHaveValue(
+      "https://app.x/c#novo",
+    );
   });
 });
 

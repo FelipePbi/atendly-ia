@@ -1,0 +1,186 @@
+import type { PrismaClient } from "../../generated/prisma/client.js";
+import { instantToLocalDateTime } from "../../shared/date-time/calendar-date-time.js";
+import { ALL_TENANTS, withDbScope } from "../../shared/db-scope.js";
+import { databaseNow } from "../calendar/write-policy.js";
+import { AREA_CODE_PATTERN, customerAreaHash } from "./customer-area-code.js";
+import { familyIds, tenantTimeZone } from "./loyalty-ledger.js";
+import { LoyaltyService } from "./loyalty-service.js";
+
+/**
+ * Área da cliente (D-247): a página que ela abre pelo link pessoal, só de
+ * consulta. O que sai daqui é uma lista fechada: nada de preço, valor pago,
+ * dívida, telefone, observação ou etiqueta.
+ */
+
+export const AREA_HISTORY_LIMIT = 10;
+const AREA_UPCOMING_LIMIT = 10;
+/** Serviço marcado como discreto e atendimento avulso, sem o texto livre. */
+const HIDDEN_SERVICE = "Atendimento";
+const HIDDEN_REWARD = "Um atendimento grátis";
+
+export interface AreaVisit {
+  date: string;
+  time: string;
+  services: string[];
+  /** Primeiro nome de quem é atendido, quando não é a dona do link. */
+  person: string | null;
+}
+
+export interface CustomerArea {
+  tenantId: string;
+  customerName: string | null;
+  cardColor: string;
+  card: {
+    stamps: number;
+    stampsRequired: number;
+    visitsLeft: number;
+    rewardName: string;
+    expiresOn: string;
+    expiringSoon: boolean;
+  } | null;
+  rewards: Array<{
+    name: string;
+    expiresOn: string;
+    /** Dia do horário em que o prêmio já está reservado. */
+    reservedFor: string | null;
+  }>;
+  upcoming: AreaVisit[];
+  history: AreaVisit[];
+}
+
+/**
+ * O que o link mostra, ou `null`. Código inexistente, trocado, de quem saiu, de
+ * quem virou dependente ou de negócio sem Fidelidade dão o mesmo `null`: a
+ * resposta não conta qual foi o caso.
+ */
+export async function readCustomerArea(
+  prisma: PrismaClient,
+  code: string,
+  requestId: string,
+): Promise<CustomerArea | null> {
+  if (!AREA_CODE_PATTERN.test(code)) return null;
+  // Única leitura sem negócio definido: a que descobre de quem é o código.
+  const link = await withDbScope(ALL_TENANTS, async () =>
+    prisma.customerAreaLink.findUnique({
+      where: { tokenHash: customerAreaHash(code) },
+      select: { tenantId: true, customerId: true },
+    }),
+  );
+  if (!link) return null;
+  return withDbScope(link.tenantId, () =>
+    areaOf(prisma, link.tenantId, link.customerId, requestId),
+  );
+}
+
+async function areaOf(
+  prisma: PrismaClient,
+  tenantId: string,
+  customerId: string,
+  requestId: string,
+): Promise<CustomerArea | null> {
+  const loyalty = await new LoyaltyService(prisma, {
+    tenantId,
+    userId: "customer-area",
+    requestId,
+    caller: "bff",
+  }).customer(customerId);
+  const rewards = loyalty.rewards.filter((reward) =>
+    ["AVAILABLE", "RESERVED"].includes(reward.state),
+  );
+  if (
+    !loyalty.participates ||
+    loyalty.isDependent ||
+    (!loyalty.enabled && !loyalty.card && rewards.length === 0)
+  ) {
+    return null;
+  }
+
+  const [timeZone, now, family, discreet, card, current] = await Promise.all([
+    tenantTimeZone(prisma, tenantId),
+    databaseNow(prisma),
+    familyIds(prisma, tenantId, customerId),
+    prisma.service.findMany({
+      where: { tenantId, discreet: true },
+      select: { id: true },
+    }),
+    prisma.loyaltyCard.findFirst({
+      where: { tenantId, customerId },
+      orderBy: { openedAt: "desc" },
+      select: { program: { select: { cardColor: true, rewardServiceId: true } } },
+    }),
+    prisma.loyaltyProgram.findFirst({
+      where: { tenantId, endedAt: null },
+      select: { cardColor: true, rewardServiceId: true },
+    }),
+  ]);
+  const program = card?.program ?? current;
+  if (!program) return null;
+
+  const hidden = new Set(discreet.map((service) => service.id));
+  const rewardName = (serviceId: string | null, name: string) =>
+    serviceId && hidden.has(serviceId) ? HIDDEN_REWARD : name;
+  const visits = (
+    where: { status: string; startAt?: { gte: Date } },
+    order: "asc" | "desc",
+    take: number,
+  ) =>
+    prisma.appointment.findMany({
+      where: { tenantId, customerId: { in: family }, ...where },
+      orderBy: { startAt: order },
+      take,
+      select: {
+        customerId: true,
+        startAt: true,
+        customer: { select: { name: true } },
+        items: {
+          select: { serviceId: true, serviceNameSnapshot: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+  const [upcoming, history] = await Promise.all([
+    visits(
+      { status: "CONFIRMED", startAt: { gte: now } },
+      "asc",
+      AREA_UPCOMING_LIMIT,
+    ),
+    visits({ status: "COMPLETED" }, "desc", AREA_HISTORY_LIMIT),
+  ]);
+  const visit = (row: (typeof upcoming)[number]): AreaVisit => {
+    const { date, time } = instantToLocalDateTime(row.startAt, timeZone);
+    const services = row.items.map((item) =>
+      hidden.has(item.serviceId) ? HIDDEN_SERVICE : item.serviceNameSnapshot,
+    );
+    return {
+      date,
+      time,
+      services: services.length > 0 ? [...new Set(services)] : [HIDDEN_SERVICE],
+      person: row.customerId === customerId ? null : firstName(row.customer.name),
+    };
+  };
+
+  return {
+    tenantId,
+    customerName: firstName(loyalty.holderName),
+    cardColor: program.cardColor,
+    card: loyalty.card && {
+      stamps: loyalty.card.stamps,
+      stampsRequired: loyalty.card.stampsRequired,
+      visitsLeft: loyalty.card.visitsLeft,
+      rewardName: rewardName(program.rewardServiceId, loyalty.card.rewardName),
+      expiresOn: loyalty.card.expiresOn,
+      expiringSoon: loyalty.card.expiringSoon,
+    },
+    rewards: rewards.map((reward) => ({
+      name: rewardName(reward.serviceId, reward.name),
+      expiresOn: reward.expiresOn,
+      reservedFor: reward.appointmentDate,
+    })),
+    upcoming: upcoming.map(visit),
+    history: history.map(visit),
+  };
+}
+
+function firstName(name: string | null): string | null {
+  return name?.trim().split(/\s+/u)[0] || null;
+}

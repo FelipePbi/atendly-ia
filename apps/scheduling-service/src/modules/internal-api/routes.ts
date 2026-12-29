@@ -331,6 +331,7 @@ const serviceBodySchema = z.object({
     .max(365)
     .nullable()
     .optional(),
+  discreet: z.boolean().optional(),
 });
 const servicePatchSchema = serviceBodySchema
   .partial()
@@ -2868,6 +2869,7 @@ function serviceDto(service: {
   bufferBeforeMinutes: number;
   bufferAfterMinutes: number;
   recurrenceIntervalDays: number | null;
+  discreet?: boolean;
 }) {
   return {
     id: service.id,
@@ -2884,6 +2886,7 @@ function serviceDto(service: {
     bufferBeforeMinutes: service.bufferBeforeMinutes,
     bufferAfterMinutes: service.bufferAfterMinutes,
     recurrenceIntervalDays: service.recurrenceIntervalDays,
+    discreet: service.discreet ?? false,
   };
 }
 

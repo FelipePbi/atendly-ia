@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+/**
+ * Área da cliente (D-247): a página que ela abre pelo link pessoal. Só mostra;
+ * o que mexe na agenda abre o WhatsApp com a mensagem pronta.
+ */
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { BffHttpError, type CustomerArea } from "@/data";
+import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
+
+import { expectNoA11yViolations } from "./support/a11y";
+
+const customerArea = vi.fn();
+vi.mock("@/shared/runtime/ProductRuntime", () => ({
+  getProductServices: () => ({ loyalty: { customerArea } }),
+}));
+
+const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
+  businessName: "Studio Bella",
+  card: {
+    expiresOn: "2027-12-20",
+    expiringSoon: false,
+    rewardName: "Hidratação",
+    stamps: 5,
+    stampsRequired: 10,
+    visitsLeft: 3,
+  },
+  cardColor: "#993556",
+  customerName: "Ana",
+  history: [
+    { date: "2026-12-18", person: "Léo", services: ["Corte"], time: "15:00" },
+    { date: "2026-11-27", person: null, services: ["Atendimento"], time: "15:00" },
+  ],
+  rewards: [
+    { expiresOn: "2027-03-30", name: "Hidratação", reservedFor: null },
+  ],
+  upcoming: [
+    { date: "2027-01-15", person: null, services: ["Manutenção"], time: "17:30" },
+  ],
+  whatsappNumber: "5551999998888",
+  ...extra,
+});
+
+const failure = (status: number) =>
+  new BffHttpError({ code: "X", message: "x", requestId: "r", status });
+
+/** O texto que vai para a conversa, a partir do link do botão. */
+function messageOf(link: HTMLElement): string {
+  const url = new URL(link.getAttribute("href") ?? "");
+  expect(url.origin + url.pathname).toBe("https://wa.me/5551999998888");
+  return url.searchParams.get("text") ?? "";
+}
+
+beforeEach(() => {
+  window.location.hash = "#codigo-da-ana";
+  customerArea.mockResolvedValue(area());
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("área da cliente", () => {
+  test("abre pelo código depois do # e mostra cartão, prêmio, horários e visitas", async () => {
+    const { container } = render(<CustomerAreaScreen />);
+    expect(await screen.findByRole("heading", { name: "Oi, Ana" })).toBeVisible();
+    expect(customerArea.mock.calls[0][0]).toBe("codigo-da-ana");
+    expect(screen.getByRole("img", { name: "5 de 10 selos" })).toBeVisible();
+    expect(screen.getByText(/Faltam 3 visitas/u)).toHaveTextContent(
+      "Os selos valem até 20/12/2027.",
+    );
+    expect(
+      screen.getByText("Prêmio liberado, vale até 30/03/2027"),
+    ).toBeVisible();
+    expect(screen.getByText("sexta, 15/01, às 17h30")).toBeVisible();
+    expect(screen.getByText("Corte · Léo")).toBeVisible();
+    await expectNoA11yViolations(container);
+  });
+
+  test("os botões só abrem a conversa, com a mensagem pronta", async () => {
+    render(<CustomerAreaScreen />);
+    const message = async (name: string) =>
+      messageOf(await screen.findByRole("link", { name }));
+    expect(await message("Remarcar sexta, 15/01")).toBe(
+      "Oi, Studio Bella! Preciso remarcar meu horário de sexta, 15/01, às 17h30 (Manutenção).",
+    );
+    expect(await message("Cancelar sexta, 15/01")).toContain(
+      "Preciso cancelar meu horário de sexta",
+    );
+    expect(await message("Marcar horário")).toBe(
+      "Oi, Studio Bella! Quero marcar um horário.",
+    );
+    expect(await message("Marcar Corte de novo")).toBe(
+      "Oi, Studio Bella! Quero marcar Corte de novo para Léo.",
+    );
+    // O serviço que a página esconde não aparece na mensagem.
+    expect(await message("Marcar Atendimento de novo")).toBe(
+      "Oi, Studio Bella! Quero marcar um horário.",
+    );
+    expect(await message("Não quero mais participar")).toContain(
+      "Não quero mais participar do cartão fidelidade.",
+    );
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  test("sem número do negócio, mostra tudo e nenhum botão de conversa", async () => {
+    customerArea.mockResolvedValue(area({ whatsappNumber: null }));
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    expect(screen.getAllByRole("link")).toEqual([
+      screen.getByRole("link", { name: "Privacidade" }),
+    ]);
+  });
+
+  test("avisa quando os selos estão perto de vencer", async () => {
+    const { card } = area();
+    customerArea.mockResolvedValue(
+      area({ card: { ...card!, expiresOn: "2027-01-20", expiringSoon: true } }),
+    );
+    render(<CustomerAreaScreen />);
+    expect(
+      await screen.findByText(/Seus selos vencem em 20\/01\/2027/u),
+    ).toBeVisible();
+  });
+
+  test("sem horário, cartão nem visita, cada parte diz o que há", async () => {
+    customerArea.mockResolvedValue(
+      area({ card: null, history: [], rewards: [], upcoming: [] }),
+    );
+    render(<CustomerAreaScreen />);
+    expect(
+      await screen.findByText("Seu próximo cartão começa na próxima visita."),
+    ).toBeVisible();
+    expect(screen.getByText("Você não tem horário marcado.")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Últimas visitas" })).toBeNull();
+  });
+
+  test("link sem código ou que não vale mais pede o link novo", async () => {
+    window.location.hash = "";
+    const { unmount } = render(<CustomerAreaScreen />);
+    expect(
+      screen.getByRole("heading", { name: "Este link não abre mais" }),
+    ).toBeVisible();
+    expect(customerArea).not.toHaveBeenCalled();
+    unmount();
+    window.location.hash = "#trocado";
+    customerArea.mockRejectedValue(failure(404));
+    render(<CustomerAreaScreen />);
+    expect(
+      await screen.findByRole("heading", { name: "Este link não abre mais" }),
+    ).toBeVisible();
+  });
+
+  // Internet ruim não é link inválido: ela tenta de novo na mesma página.
+  test("falha de rede oferece tentar de novo", async () => {
+    customerArea.mockRejectedValueOnce(failure(0));
+    render(<CustomerAreaScreen />);
+    const alert = await screen.findByRole("alert");
+    await userEvent.click(
+      within(alert).getByRole("button", { name: "Tentar de novo" }),
+    );
+    expect(await screen.findByRole("heading", { name: "Oi, Ana" })).toBeVisible();
+  });
+});

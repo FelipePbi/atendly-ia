@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { type Service } from "@/data";
+import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
 import { Icon } from "@/shared/icons/Icon";
 import { ListDetailLayout } from "@/shared/layout/ListDetail";
 import { PushedBar } from "@/shared/layout/PushedBar";
@@ -247,6 +248,8 @@ export function ServiceForm({
   // cada render tirava o foco do campo do código da cor a cada tecla.
   const closePicker = useCallback(() => setPickerOpen(false), []);
   const [essentialsOpen, setEssentialsOpen] = useState(ESSENTIALS_OPEN_ON_EDIT);
+  const loyaltyAccess = useLoyaltyAccess();
+  const [discreet, setDiscreet] = useState(false);
   const [recurrenceValue, setRecurrenceValue] = useState("");
   const [recurrenceSheetOpen, setRecurrenceSheetOpen] = useState(false);
   const [priceSheetOpen, setPriceSheetOpen] = useState(false);
@@ -353,6 +356,7 @@ export function ServiceForm({
           );
           setColor(serviceColorOf(found) ?? "");
           setDescription(found.description ?? "");
+          setDiscreet(found.discreet ?? false);
           setRecurrenceValue(
             found.recurrenceIntervalDays === null
               ? ""
@@ -425,6 +429,7 @@ export function ServiceForm({
         price: priceRequiresValue(priceType) ? (priceCents ?? 0) / 100 : null,
         priceType,
         recurrenceIntervalDays: recurrence === "" ? null : Number(recurrence),
+        ...(loyaltyAccess ? { discreet } : {}),
       } as const;
       const existingId = (edit && service?.id) || createdServiceId;
       const savedService = existingId
@@ -1421,6 +1426,25 @@ export function ServiceForm({
                 </span>
               </OptionRow>
 
+              {loyaltyAccess && (
+                <label className="check service-active-option">
+                  <input
+                    checked={discreet}
+                    name="discreet"
+                    onChange={(event) => setDiscreet(event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span className="check-box" />
+                  <span className="service-active-copy">
+                    <span className="service-option-title">
+                      Esconder o nome na área da cliente
+                    </span>
+                    <span className="service-option-note">
+                      Na página dela aparece só “Atendimento”
+                    </span>
+                  </span>
+                </label>
+              )}
               {edit && activeOption}
             </div>
 

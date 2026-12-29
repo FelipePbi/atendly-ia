@@ -26,6 +26,7 @@ import { registerV1AuthRoutes } from "./modules/auth/routes.js";
 import { registerV1CalendarRoutes } from "./modules/calendar/routes.js";
 import { registerV1ChargeRoutes } from "./modules/charges/routes.js";
 import { registerV1ConversationRoutes } from "./modules/conversations/routes.js";
+import { registerV1CustomerAreaRoutes } from "./modules/customer-area/routes.js";
 import { registerV1CustomerReturnRoutes } from "./modules/customer-return/routes.js";
 import { registerV1CustomerRoutes } from "./modules/customers/routes.js";
 import { registerV1DashboardRoutes } from "./modules/dashboard/routes.js";
@@ -185,6 +186,7 @@ export async function buildApp() {
   await registerV1RevenueRoutes(app);
   await registerV1ChargeRoutes(app);
   await registerV1LoyaltyRoutes(app);
+  await registerV1CustomerAreaRoutes(app);
   await registerV1StatusRoutes(app);
   await registerV1ConversationRoutes(app);
   await registerV1CalendarRoutes(app);

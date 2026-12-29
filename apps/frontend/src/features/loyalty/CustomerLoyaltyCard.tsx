@@ -42,6 +42,7 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
   } | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [busy, setBusy] = useState(false);
   const data = loaded?.customerId === customerId ? loaded.data : null;
   const apply = (next: CustomerLoyalty) =>
@@ -201,6 +202,13 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
             )}
             <button
               className="return-link-button"
+              onClick={() => setLinking(true)}
+              type="button"
+            >
+              Link da área dela
+            </button>
+            <button
+              className="return-link-button"
               onClick={() => setLeaving(true)}
               type="button"
             >
@@ -219,6 +227,12 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
             showToast("Selos corrigidos.");
           }}
           stamps={card?.stamps ?? 0}
+        />
+      )}
+      {linking && (
+        <AreaLinkDialog
+          customerId={customerId}
+          onClose={() => setLinking(false)}
         />
       )}
       <Dialog
@@ -251,6 +265,130 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
         </div>
       </Dialog>
     </section>
+  );
+}
+
+/** O link pessoal: copiar, conferir e trocar. A Avenly não o envia sozinha. */
+function AreaLinkDialog({
+  customerId,
+  onClose,
+}: {
+  customerId: string;
+  onClose: () => void;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    getProductServices()
+      .loyalty.areaLink(customerId)
+      .then((link) => {
+        if (current) setUrl(link.url);
+      })
+      .catch((caught: unknown) => {
+        if (current)
+          setError(
+            loyaltyError(caught, "Não foi possível abrir o link. Tente de novo."),
+          );
+      });
+    return () => {
+      current = false;
+    };
+  }, [customerId]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url ?? "");
+      showToast("Link copiado.");
+    } catch {
+      setError("Não foi possível copiar. Selecione o link e copie.");
+    }
+  }
+
+  async function rotate() {
+    setBusy(true);
+    setError(null);
+    try {
+      setUrl((await getProductServices().loyalty.areaLink(customerId, true)).url);
+      setConfirming(false);
+      showToast("Link trocado. O anterior não abre mais.");
+    } catch (caught) {
+      setError(
+        loyaltyError(caught, "Não foi possível trocar o link. Tente de novo."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog onClose={() => !busy && onClose()} open title="Link da área dela">
+      <div className="charge-form">
+        <p>
+          {confirming
+            ? "O link que ela já tem para de abrir. Você precisa mandar o novo."
+            : "Mostra os horários, o cartão e as últimas visitas, sem valores. Quem tiver o link vê a página: mande só para ela."}
+        </p>
+        {!confirming && url && (
+          <label className="field">
+            <span className="label">Link</span>
+            <input
+              className="input"
+              onFocus={(event) => event.target.select()}
+              readOnly
+              value={url}
+            />
+          </label>
+        )}
+        {!url && !error && <p role="status">Abrindo o link...</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!confirming && url && (
+          <div className="loyalty-profile-actions">
+            <a
+              className="return-link-button"
+              href={url}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Ver a página
+            </a>
+            <button
+              className="return-link-button"
+              onClick={() => setConfirming(true)}
+              type="button"
+            >
+              Trocar o link
+            </button>
+          </div>
+        )}
+        <div className="modal-actions">
+          <Button
+            disabled={busy}
+            onClick={() => (confirming ? setConfirming(false) : onClose())}
+            type="button"
+            variant="secondary"
+          >
+            {confirming ? "Voltar" : "Fechar"}
+          </Button>
+          {confirming ? (
+            <Button loading={busy} onClick={() => void rotate()} type="button">
+              Trocar
+            </Button>
+          ) : (
+            <Button disabled={!url} onClick={() => void copy()} type="button">
+              Copiar link
+            </Button>
+          )}
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

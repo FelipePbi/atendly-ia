@@ -67,6 +67,16 @@ export async function requirePlatformAuth(
   openDbScope();
 }
 
+/**
+ * Leitura da area da cliente (D-247). Nao abre o banco: o negocio vem do
+ * codigo, e so quem o resolve define o contexto.
+ */
+export async function requireCustomerAreaAuth(
+  request: FastifyRequest,
+): Promise<void> {
+  authenticate(request, "customer-area");
+}
+
 export async function requireInternalAuth(
   request: FastifyRequest,
 ): Promise<void> {

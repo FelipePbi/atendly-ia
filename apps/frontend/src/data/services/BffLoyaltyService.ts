@@ -1,6 +1,7 @@
 import { type BffHttpClient, routeSchema } from "../http/BffHttpClient";
 import type {
   AppointmentLoyalty,
+  CustomerArea,
   CustomerLoyalty,
   LoyaltyAdjustmentInput,
   LoyaltyOverview,
@@ -90,6 +91,30 @@ export class BffLoyaltyService {
         "PUT",
         "/v1/loyalty/customers/:id/participation",
       ),
+    });
+  }
+
+  /** Link pessoal da área da cliente; `rotate` faz o anterior parar. */
+  areaLink(id: string, rotate = false) {
+    return this.http.request({
+      body: { rotate },
+      method: "POST",
+      path: `/v1/loyalty/customers/${encodeURIComponent(id)}/area-link`,
+      schema: routeSchema<{ url: string }>(
+        "POST",
+        "/v1/loyalty/customers/:id/area-link",
+      ),
+    });
+  }
+
+  /** A página pública da cliente, aberta pelo código do link. */
+  customerArea(token: string, signal?: AbortSignal) {
+    return this.http.request({
+      body: { token },
+      method: "POST",
+      path: "/v1/customer-area",
+      schema: routeSchema<CustomerArea>("POST", "/v1/customer-area"),
+      signal,
     });
   }
 

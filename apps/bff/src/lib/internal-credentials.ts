@@ -20,8 +20,15 @@ export const INTERNAL_DERIVATION_PREFIX = "avenly:internal:v1";
 export const CALLER_ID = "bff";
 
 export type InternalAudience = "ai-orchestrator" | "scheduling-service";
-/** `platform` lê todos os negócios: só a área administrativa a usa (D-245). */
-export type InternalUse = "provisioning" | "command" | "platform";
+/**
+ * `platform` lê todos os negócios: só a área administrativa a usa (D-245).
+ * `customer-area` lê só a página pública da cliente, na agenda (D-247).
+ */
+export type InternalUse =
+  | "command"
+  | "customer-area"
+  | "platform"
+  | "provisioning";
 
 export function deriveInternalToken(
   rootSecret: string,
@@ -60,7 +67,7 @@ function explicitToken(
   audience: InternalAudience,
   use: InternalUse,
 ): string {
-  if (use === "platform") return "";
+  if (use === "platform" || use === "customer-area") return "";
   if (audience === "ai-orchestrator") {
     return use === "provisioning"
       ? env.AI_ORCHESTRATOR_PROVISIONING_TOKEN

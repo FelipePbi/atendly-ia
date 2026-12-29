@@ -204,6 +204,7 @@ export const onboardingStateSchema = z.object({
       bufferBeforeMinutes: z.number().int().nonnegative().optional().default(0),
       bufferAfterMinutes: z.number().int().nonnegative().optional().default(0),
       recurrenceIntervalDays: z.number().int().positive().nullish().optional(),
+      discreet: z.boolean().optional(),
       usageCount: z.number().int().nonnegative().optional(),
     })
     .nullable(),
@@ -366,6 +367,8 @@ export const serviceSchema = z.object({
   bufferBeforeMinutes: z.number().int().nonnegative().optional().default(0),
   bufferAfterMinutes: z.number().int().nonnegative().optional().default(0),
   recurrenceIntervalDays: z.number().int().positive().nullish().optional(),
+  // Aparece só como "Atendimento" na área da cliente (D-247).
+  discreet: z.boolean().optional(),
   // Atendimentos não cancelados dos últimos 90 dias com o serviço (D-170):
   // o novo agendamento mostra primeiro os 5 mais usados. Só `GET
   // /v1/services` traz; resposta sem o campo continua válida.

@@ -26,6 +26,8 @@ export const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/admin/auth/login",
   "POST /v1/admin/auth/request-access",
   "POST /v1/admin/auth/set-password",
+  // Quem prova o acesso é o código do link pessoal, no corpo (D-247).
+  "POST /v1/customer-area",
 ]);
 
 declare module "fastify" {

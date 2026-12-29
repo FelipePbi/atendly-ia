@@ -401,6 +401,7 @@ model Customer {
   charges        Charge[]
   loyaltyCards   LoyaltyCard[]
   loyaltyRewards LoyaltyReward[]
+  areaLink       CustomerAreaLink?
   notes          CustomerNote[]
   tags           CustomerTag[]
   /// Relacoes em que esta pessoa e a atendida (tem um responsavel).
@@ -528,6 +529,8 @@ model Service {
   bufferAfterMinutes  Int @default(0)
   /// Recorrencia de referencia em dias; sem efeito operacional ate o Goal011.
   recurrenceIntervalDays Int?
+  /// Aparece so como "Atendimento" na area da cliente (D-247).
+  discreet        Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -1652,6 +1655,22 @@ model LoyaltyProgram {
 
 /// Cartao de uma cliente. Um aberto por cliente (indice parcial). O total de
 /// selos nunca fica gravado aqui: e a soma do extrato.
+/// Link pessoal da area da cliente (D-247). So o hash do codigo: o codigo se
+/// recalcula do segredo do servidor, e trocar o link sobe `version`.
+model CustomerAreaLink {
+  id         String    @id @default(cuid())
+  tenantId   String
+  customerId String
+  tokenHash  String    @unique
+  version    Int       @default(1)
+  createdAt  DateTime  @default(now())
+  rotatedAt  DateTime?
+
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "CustomerAreaLink_customer_fkey")
+
+  @@unique([tenantId, customerId])
+}
+
 model LoyaltyCard {
   id         String    @id @default(cuid())
   tenantId   String

@@ -889,6 +889,7 @@ function validBody(key, ids) {
       reason: "invadido",
     },
     "PUT /v1/loyalty/customers/:id/participation": { participates: false },
+    "POST /v1/loyalty/customers/:id/area-link": { rotate: true },
     "POST /v1/loyalty/rewards/:id/use": { appointmentId: ids.appointment },
     "POST /v1/charges/:id/message": { text: "invadido" },
     "POST /v1/conversations/:id/messages": { text: "invadido" },

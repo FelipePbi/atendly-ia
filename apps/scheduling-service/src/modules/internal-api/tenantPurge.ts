@@ -24,6 +24,7 @@ export const TENANT_PURGE_TABLES = [
   "Charge",
   // Fidelidade (D-247): extrato e premio apontam para o cartao, e o cartao
   // para a regra (RESTRICT); tudo sai antes do atendimento e da cliente.
+  "CustomerAreaLink",
   "LoyaltyReward",
   "LoyaltyEntry",
   "LoyaltyCard",
@@ -127,6 +128,7 @@ interface TableMeta {
 
 const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
   Charge: { sql: Prisma.sql`"Charge"`, idColumn: "id" },
+  CustomerAreaLink: { sql: Prisma.sql`"CustomerAreaLink"`, idColumn: "id" },
   LoyaltyReward: { sql: Prisma.sql`"LoyaltyReward"`, idColumn: "id" },
   LoyaltyEntry: { sql: Prisma.sql`"LoyaltyEntry"`, idColumn: "id" },
   LoyaltyCard: { sql: Prisma.sql`"LoyaltyCard"`, idColumn: "id" },

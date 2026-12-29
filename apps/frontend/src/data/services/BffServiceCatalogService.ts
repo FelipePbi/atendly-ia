@@ -29,6 +29,8 @@ export type ServiceInput = ServiceColorInput & {
   bufferBeforeMinutes?: number | null;
   bufferAfterMinutes?: number | null;
   recurrenceIntervalDays?: number | null;
+  /** Aparece só como "Atendimento" na área da cliente (D-247). */
+  discreet?: boolean;
 };
 
 export type UpdateServiceInput = Partial<Omit<ServiceInput, keyof ServiceColorInput>> &

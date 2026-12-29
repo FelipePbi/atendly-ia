@@ -184,6 +184,7 @@ const FIELD_LABELS: Record<string, string> = {
   bufferBeforeMinutes: "Intervalo antes",
   bufferAfterMinutes: "Intervalo depois",
   recurrenceIntervalDays: "Retorno sugerido",
+  discreet: "Nome escondido na área da cliente",
   active: "Situação",
   startsAt: "Horário",
   status: "Situação",
@@ -748,6 +749,8 @@ export function activitySentence(entry: ActivityEntry): string {
       return `${who} desligou o cartão fidelidade`;
     case "loyalty.adjusted":
       return `${who} corrigiu os selos de ${person}`;
+    case "loyalty.link_rotated":
+      return `${who} trocou o link da área de ${person}`;
     case "loyalty.left":
       return `${who} tirou ${person} da fidelidade`;
     case "loyalty.rejoined":

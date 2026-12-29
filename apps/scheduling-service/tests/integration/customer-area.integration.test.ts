@@ -1,0 +1,355 @@
+import "../unit/support/test-env.js";
+
+import { PrismaPg } from "@prisma/adapter-pg";
+import Fastify, { type FastifyInstance } from "fastify";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { PrismaClient } from "../../src/generated/prisma/client.js";
+import { LoyaltyService } from "../../src/modules/loyalty/loyalty-service.js";
+import { registerLoyaltyRoutes } from "../../src/modules/loyalty/routes.js";
+import { AppError } from "../../src/shared/errors/app-error.js";
+import {
+  deriveInternalToken,
+  type InternalUse,
+  SERVICE_AUDIENCE,
+} from "../../src/shared/auth/internal-credentials.js";
+import { TEST_INTERNAL_SERVICE_TOKEN } from "../unit/support/test-env.js";
+import { resetTenant } from "./support/reset-tenant.js";
+
+/** Área da cliente (D-247): o que o link pessoal mostra, e o que nunca mostra. */
+
+const connectionString = process.env.SCHEDULING_TEST_DATABASE_URL?.trim();
+const tenantId = "area-tenant";
+const other = "area-other-tenant";
+const DAY = 86_400_000;
+
+interface Area {
+  tenantId: string;
+  customerName: string | null;
+  cardColor: string;
+  card: Record<string, unknown> | null;
+  rewards: Array<Record<string, unknown>>;
+  upcoming: Array<{ services: string[]; person: string | null }>;
+  history: Array<{ services: string[]; person: string | null }>;
+}
+
+describe.skipIf(!connectionString)("área da cliente", () => {
+  let prisma: PrismaClient;
+  let app: FastifyInstance;
+  let ana: string;
+  let lash: string;
+  let wax: string;
+
+  const loyalty = (tenant = tenantId) =>
+    new LoyaltyService(prisma, {
+      tenantId: tenant,
+      userId: "owner-1",
+      requestId: "req-area",
+      caller: "bff",
+    });
+
+  const token = (use: InternalUse) =>
+    deriveInternalToken(
+      TEST_INTERNAL_SERVICE_TOKEN,
+      "bff",
+      SERVICE_AUDIENCE,
+      use,
+    );
+
+  async function open(code: string, use: InternalUse = "customer-area") {
+    const response = await app.inject({
+      method: "POST",
+      url: "/internal/customer-area",
+      headers: { authorization: `Bearer ${token(use)}` },
+      payload: { token: code },
+    });
+    return {
+      status: response.statusCode,
+      raw: response.body,
+      area: response.json<{ data?: Area }>().data,
+    };
+  }
+
+  async function seed(tenant: string, name: string) {
+    await resetTenant(prisma, tenant);
+    await prisma.calendarSettings.deleteMany({ where: { tenantId: tenant } });
+    await prisma.calendarSettings.create({
+      data: { tenantId: tenant, source: "AVENLY", timezone: "America/Sao_Paulo" },
+    });
+    const customer = await prisma.customer.create({
+      data: {
+        tenantId: tenant,
+        name,
+        phone: "5551999998888",
+        normalizedPhone: "5551999998888",
+      },
+    });
+    await prisma.customerNote.create({
+      data: {
+        tenantId: tenant,
+        customerId: customer.id,
+        body: "Observação sigilosa",
+        createdBy: "owner-1",
+      },
+    });
+    const service = await prisma.service.create({
+      data: {
+        tenantId: tenant,
+        name: "Cílios",
+        durationMinutes: 60,
+        priceType: "FIXED",
+        price: 91.37,
+      },
+    });
+    await loyalty(tenant).saveProgram({
+      stampsRequired: 10,
+      reward: { kind: "SERVICE", serviceId: service.id },
+      eligibleServiceIds: [],
+      onTimeBonus: 1,
+      expiryNoticeDays: 30,
+      rewardValidDays: 90,
+      reminderLine: true,
+      cardColor: "#993556",
+    });
+    return { customerId: customer.id, serviceId: service.id };
+  }
+
+  async function visit(
+    daysAgo: number,
+    options: {
+      customerId?: string;
+      serviceId?: string | null;
+      status?: string;
+    } = {},
+  ) {
+    const startAt = new Date(Date.now() - daysAgo * DAY);
+    startAt.setUTCHours(18, 0, 0, 0);
+    const serviceId =
+      options.serviceId === undefined ? lash : options.serviceId;
+    await prisma.appointment.create({
+      data: {
+        tenantId,
+        customerId: options.customerId ?? ana,
+        source: "USER",
+        startAt,
+        endAt: new Date(startAt.getTime() + 3_600_000),
+        status: options.status ?? "COMPLETED",
+        createdBy: "owner-1",
+        title: serviceId ? null : "Título particular",
+        comments: "Comentário particular",
+        finalValue: 73.19,
+        items: serviceId
+          ? {
+              create: [
+                {
+                  service: {
+                    connect: { tenantId_id: { tenantId, id: serviceId } },
+                  },
+                  serviceNameSnapshot:
+                    serviceId === wax ? "Depilação íntima" : "Cílios",
+                  priceTypeSnapshot: "FIXED",
+                  priceSnapshot: 91.37,
+                },
+              ],
+            }
+          : undefined,
+      },
+    });
+  }
+
+  beforeAll(async () => {
+    prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+    app = Fastify();
+    app.setErrorHandler((error, _request, reply) =>
+      error instanceof AppError
+        ? reply.code(error.statusCode).send({ error: { code: error.code } })
+        : reply.code(500).send({ error: { code: (error as Error).message } }),
+    );
+    await registerLoyaltyRoutes(app, prisma);
+  });
+  afterAll(async () => {
+    await app.close();
+    await resetTenant(prisma, tenantId);
+    await resetTenant(prisma, other);
+    await prisma.$disconnect();
+  });
+  beforeEach(async () => {
+    ({ customerId: ana, serviceId: lash } = await seed(tenantId, "Ana Paula"));
+    wax = (
+      await prisma.service.create({
+        data: {
+          tenantId,
+          name: "Depilação íntima",
+          durationMinutes: 45,
+          priceType: "FIXED",
+          price: 60,
+          discreet: true,
+        },
+      })
+    ).id;
+  });
+
+  it("mostra horários, cartão e histórico pela lista fechada", async () => {
+    await visit(-5, { status: "CONFIRMED" });
+    await visit(20);
+    const { status, area } = await open(await loyalty().areaCode(ana));
+    expect(status).toBe(200);
+    expect(area).toMatchObject({
+      tenantId,
+      customerName: "Ana",
+      cardColor: "#993556",
+      // Já era cliente: um selo inicial pela visita anterior.
+      card: { stamps: 1, stampsRequired: 10, rewardName: "Cílios" },
+      upcoming: [{ time: "15:00", services: ["Cílios"], person: null }],
+      history: [{ time: "15:00", services: ["Cílios"], person: null }],
+    });
+    expect(Object.keys(area!).sort()).toEqual([
+      "card",
+      "cardColor",
+      "customerName",
+      "history",
+      "rewards",
+      "tenantId",
+      "upcoming",
+    ]);
+  });
+
+  // Quem tiver o link vê a página: nada aqui pode virar constrangimento.
+  it("nunca devolve preço, telefone, observação, título nem serviço discreto", async () => {
+    await visit(-5, { serviceId: wax, status: "CONFIRMED" });
+    await visit(20, { serviceId: wax });
+    await visit(30, { serviceId: null });
+    await visit(40, { status: "NO_SHOW" });
+    await visit(41, { status: "CANCELLED" });
+    const { raw, area } = await open(await loyalty().areaCode(ana));
+    expect(raw).not.toMatch(
+      /91[.,]37|73[.,]19|99999|sigilosa|particular|íntima|NO_SHOW|CANCELLED|Paula/u,
+    );
+    expect(area!.upcoming.map((row) => row.services)).toEqual([["Atendimento"]]);
+    expect(area!.history.map((row) => row.services)).toEqual([
+      ["Atendimento"],
+      ["Atendimento"],
+    ]);
+  });
+
+  it("prêmio que é um serviço discreto também não diz o nome", async () => {
+    await prisma.service.update({
+      where: { tenantId_id: { tenantId, id: lash } },
+      data: { discreet: true },
+    });
+    const { raw, area } = await open(await loyalty().areaCode(ana));
+    expect(area!.card).toMatchObject({ rewardName: "Um atendimento grátis" });
+    expect(raw).not.toContain("Cílios");
+  });
+
+  it("corta o histórico nas 10 últimas visitas", async () => {
+    for (let day = 1; day <= 12; day += 1) await visit(day);
+    const { area } = await open(await loyalty().areaCode(ana));
+    expect(area!.history).toHaveLength(10);
+  });
+
+  it("o filho aparece na área da mãe; o link dele leva à dela e o antigo dele para", async () => {
+    const leo = (
+      await prisma.customer.create({ data: { tenantId, name: "Léo Souza" } })
+    ).id;
+    const ownCode = await loyalty().areaCode(leo);
+    expect((await open(ownCode)).status).toBe(200);
+    await prisma.customerRelation.create({
+      data: {
+        tenantId,
+        customerId: leo,
+        relatedCustomerId: ana,
+        proposedBy: "PROFESSIONAL",
+        status: "CONFIRMED",
+      },
+    });
+    await visit(10, { customerId: leo });
+    expect((await open(ownCode)).status).toBe(404);
+    const code = await loyalty().areaCode(leo);
+    expect(code).toBe(await loyalty().areaCode(ana));
+    expect((await open(code)).area!.history).toMatchObject([{ person: "Léo" }]);
+  });
+
+  it("o link é o mesmo toda vez; trocar para o antigo e registra", async () => {
+    const first = await loyalty().areaCode(ana);
+    expect(await loyalty().areaCode(ana)).toBe(first);
+    const second = await loyalty().areaCode(ana, { rotate: true });
+    expect(second).not.toBe(first);
+    expect((await open(first)).status).toBe(404);
+    expect((await open(second)).status).toBe(200);
+    expect(await loyalty().areaCode(ana)).toBe(second);
+    expect(
+      await prisma.activityLog.count({
+        where: { tenantId, action: "loyalty.link_rotated", entityId: ana },
+      }),
+    ).toBe(1);
+  });
+
+  // Vazamento do banco não abre página: o código não está em lugar nenhum.
+  it("o banco guarda só o hash", async () => {
+    const code = await loyalty().areaCode(ana);
+    const link = await prisma.customerAreaLink.findFirstOrThrow({
+      where: { tenantId },
+    });
+    expect(JSON.stringify(link)).not.toContain(code);
+    expect((await open(link.tokenHash.slice(0, 32))).status).toBe(404);
+  });
+
+  it("código errado, de quem saiu e de quem foi excluída respondem igual", async () => {
+    const code = await loyalty().areaCode(ana);
+    const unknown = await open("x".repeat(32));
+    expect(unknown.status).toBe(404);
+    expect((await open("curto")).raw).toBe(unknown.raw);
+    await loyalty().setParticipation(ana, false);
+    expect((await open(code)).raw).toBe(unknown.raw);
+    await expect(loyalty().areaCode(ana)).rejects.toMatchObject({
+      code: "LOYALTY_NOT_PARTICIPATING",
+    });
+    await loyalty().setParticipation(ana, true);
+    expect((await open(code)).status).toBe(200);
+    await prisma.loyaltyCard.deleteMany({ where: { tenantId } });
+    await prisma.customer.delete({
+      where: { tenantId_id: { tenantId, id: ana } },
+    });
+    expect((await open(code)).raw).toBe(unknown.raw);
+  });
+
+  it("desligada: cartão aberto continua com página; sem cartão, não há link", async () => {
+    const code = await loyalty().areaCode(ana);
+    await loyalty().turnOff();
+    expect((await open(code)).status).toBe(200);
+    const bia = (
+      await prisma.customer.create({ data: { tenantId, name: "Bia" } })
+    ).id;
+    await expect(loyalty().areaCode(bia)).rejects.toMatchObject({
+      code: "LOYALTY_NOT_ENABLED",
+    });
+  });
+
+  it("o código de um negócio só traz o negócio dele", async () => {
+    const { customerId } = await seed(other, "Vizinha");
+    await visit(10);
+    const { area } = await open(await loyalty(other).areaCode(customerId));
+    expect(area).toMatchObject({ tenantId: other, customerName: "Vizinha" });
+    expect(area!.history).toEqual([]);
+    await expect(loyalty(other).areaCode(ana)).rejects.toMatchObject({
+      code: "CUSTOMER_NOT_FOUND",
+    });
+  });
+
+  it("a credencial da página não abre mais nada, e as outras não abrem a página", async () => {
+    const code = await loyalty().areaCode(ana);
+    expect((await open(code, "command")).status).toBe(401);
+    expect((await open(code, "platform")).status).toBe(401);
+    const response = await app.inject({
+      url: "/internal/loyalty/overview",
+      headers: {
+        authorization: `Bearer ${token("customer-area")}`,
+        "x-tenant-id": tenantId,
+        "x-user-id": "owner-1",
+        "x-request-id": "r1",
+      },
+    });
+    expect(response.statusCode).toBe(401);
+  });
+});

@@ -62,7 +62,9 @@ beforeEach(async () => {
       path: `${request.method} ${pathname}${search}`,
       tenant: request.headers.get("x-tenant-id"),
     });
-    const data = pathname.endsWith("/appointments")
+    const data = pathname.endsWith("/area-link")
+      ? { code: "codigo-da-ana" }
+      : pathname.endsWith("/appointments")
       ? []
       : request.method === "PUT"
         ? program
@@ -115,6 +117,7 @@ describe("trava da conta em teste", () => {
       ["GET", "/v1/loyalty/customers/c1"],
       ["POST", "/v1/loyalty/customers/c1/adjustments"],
       ["PUT", "/v1/loyalty/customers/c1/participation"],
+      ["POST", "/v1/loyalty/customers/c1/area-link"],
       ["POST", "/v1/loyalty/rewards/r1/use"],
       ["POST", "/v1/loyalty/rewards/r1/undo"],
       ["GET", "/v1/loyalty/appointments?ids=a1"],
@@ -172,6 +175,26 @@ describe("rotas da profissional", () => {
       url: "/v1/loyalty/program",
     });
     expect(response.json()).toMatchObject({ data: { openCards: 12 } });
+  });
+
+  // Depois do `#` o navegador não manda o código a servidor nenhum.
+  it("devolve o link pessoal com o código fora do endereço enviado", async () => {
+    env.FRONTEND_ORIGIN = "https://app.exemplo.com/";
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/loyalty/customers/c1/area-link",
+      payload: { rotate: true },
+    });
+    expect(response.json()).toMatchObject({
+      data: { url: "https://app.exemplo.com/c#codigo-da-ana" },
+    });
+    expect(calls).toEqual([
+      {
+        body: { rotate: true },
+        path: "POST /internal/loyalty/customers/c1/area-link",
+        tenant: "tenant-session",
+      },
+    ]);
   });
 
   it("etiquetas da agenda: até 100 atendimentos, sem repetir", async () => {

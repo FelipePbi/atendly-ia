@@ -51,6 +51,8 @@ export interface CreateAvenlyServiceInput {
   bufferBeforeMinutes?: number | null;
   bufferAfterMinutes?: number | null;
   recurrenceIntervalDays?: number | null;
+  /** Aparece só como "Atendimento" na área da cliente (D-247). */
+  discreet?: boolean;
   /**
    * Origem da revisao quando `durationMinutes` esta ausente. So a importacao
    * (Goal010/migration service) informa `IMPORT`; toda outra chamada nasce
@@ -77,6 +79,7 @@ export interface AvenlyServiceRecord {
   bufferBeforeMinutes: number;
   bufferAfterMinutes: number;
   recurrenceIntervalDays: number | null;
+  discreet: boolean;
 }
 
 /**
@@ -222,6 +225,7 @@ export class AvenlyServiceService {
         input.recurrenceIntervalDays !== undefined
           ? input.recurrenceIntervalDays
           : current.recurrenceIntervalDays,
+      discreet: input.discreet ?? current.discreet,
       reviewOrigin,
     });
 
@@ -364,6 +368,7 @@ function serviceData(input: CreateAvenlyServiceInput) {
     bufferBeforeMinutes,
     bufferAfterMinutes,
     recurrenceIntervalDays,
+    discreet: input.discreet ?? false,
   };
 }
 

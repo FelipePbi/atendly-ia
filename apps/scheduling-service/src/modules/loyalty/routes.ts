@@ -5,11 +5,13 @@ import type { PrismaClient } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import {
   currentInternalContext,
+  requireCustomerAreaAuth,
   requireHumanCaller,
   requireInternalAuth,
 } from "../../shared/auth/internal-auth.js";
 import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import { readCustomerArea } from "./customer-area.js";
 import { LoyaltyService } from "./loyalty-service.js";
 
 /**
@@ -54,6 +56,10 @@ const adjustmentBodySchema = z
 const participationBodySchema = z
   .object({ participates: z.boolean() })
   .strict();
+const areaLinkBodySchema = z
+  .object({ rotate: z.boolean().optional() })
+  .strict();
+const areaBodySchema = z.object({ token: z.string().max(128) }).strict();
 const useRewardBodySchema = z
   .object({
     appointmentId: idSchema,
@@ -142,6 +148,35 @@ export async function registerLoyaltyRoutes(
       const loyalty = service(request);
       await loyalty.setParticipation(id(request), body.participates);
       return data(request, await loyalty.customer(id(request)));
+    },
+  );
+
+  app.post(
+    "/internal/loyalty/customers/:id/area-link",
+    internalOnly,
+    async (request) => {
+      const { rotate } = parse(areaLinkBodySchema, request.body ?? {});
+      const code = await service(request).areaCode(id(request), { rotate });
+      return data(request, { code });
+    },
+  );
+
+  // Credencial própria: abre só esta leitura. O código vem no corpo, que não
+  // vai para o registro do servidor.
+  app.post(
+    "/internal/customer-area",
+    { preHandler: requireCustomerAreaAuth },
+    async (request) => {
+      const { token } = parse(areaBodySchema, request.body);
+      const area = await readCustomerArea(prisma, token, request.id);
+      if (!area) {
+        throw new AppError(
+          "CUSTOMER_AREA_NOT_FOUND",
+          "Customer area was not found.",
+          404,
+        );
+      }
+      return data(request, area);
     },
   );
 

@@ -44,6 +44,8 @@ const serviceFieldsSchema = z.object({
   bufferBeforeMinutes: z.number().int().nonnegative().max(240).nullable().optional(),
   bufferAfterMinutes: z.number().int().nonnegative().max(240).nullable().optional(),
   recurrenceIntervalDays: z.number().int().positive().max(365).nullable().optional(),
+  // Aparece só como "Atendimento" na área da cliente (D-247).
+  discreet: z.boolean().optional(),
 });
 const ONE_COLOR = "Choose one service color: colorToken or colorHex.";
 export const serviceSchema = serviceFieldsSchema.refine(

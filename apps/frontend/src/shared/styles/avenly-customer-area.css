@@ -1,0 +1,133 @@
+/* Área da cliente (D-247): página própria, sem a casca do app. */
+.customer-area {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 28px 16px calc(32px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  box-sizing: border-box;
+  color: var(--fg);
+}
+.customer-area.is-message,
+.customer-area.is-message > div {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+.customer-area.is-message > div {
+  display: flex;
+  flex-direction: column;
+}
+.customer-area h1,
+.customer-area h2,
+.customer-area p,
+.customer-area ul {
+  margin: 0;
+}
+.customer-area h1 {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.customer-area h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+}
+.customer-area header p {
+  color: var(--fg-soft);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.customer-area section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.customer-area-note,
+.customer-area.is-message p {
+  color: var(--fg-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.customer-area-note strong {
+  color: var(--fg);
+}
+.customer-area ul {
+  padding: 0;
+  list-style: none;
+}
+.customer-area li {
+  min-height: 56px;
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+}
+.customer-area li + li {
+  border-top: 1px solid var(--border);
+}
+.customer-area li > span:not(.customer-area-actions) {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.customer-area li strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.customer-area li strong::first-letter {
+  text-transform: uppercase;
+}
+.customer-area li > span > span {
+  color: var(--fg-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.customer-area-visits li {
+  flex-wrap: wrap;
+}
+.customer-area-rewards .icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--at-color-primary);
+}
+.customer-area-actions {
+  display: flex;
+  gap: 16px;
+}
+.customer-area-actions a,
+.customer-area footer a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--at-color-primary-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.customer-area footer {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.customer-area footer a {
+  color: var(--fg-soft);
+  font-weight: 400;
+}
+.customer-area a:focus-visible {
+  outline: var(--at-focus-ring-width) solid var(--at-focus-ring-color);
+  outline-offset: 2px;
+}

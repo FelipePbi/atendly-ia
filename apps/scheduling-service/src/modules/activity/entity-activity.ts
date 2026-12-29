@@ -26,6 +26,7 @@ export const SERVICE_ACTIVITY_FIELDS = [
   "bufferBeforeMinutes",
   "bufferAfterMinutes",
   "recurrenceIntervalDays",
+  "discreet",
   "active",
 ] as const;
 

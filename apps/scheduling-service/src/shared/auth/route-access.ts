@@ -1,7 +1,16 @@
 import type { FastifyInstance } from "fastify";
 
-import { requireInternalAuth, requirePlatformAuth } from "./internal-auth.js";
+import {
+  requireCustomerAreaAuth,
+  requireInternalAuth,
+  requirePlatformAuth,
+} from "./internal-auth.js";
 
+const GUARDS = [
+  requireCustomerAreaAuth,
+  requireInternalAuth,
+  requirePlatformAuth,
+];
 const PUBLIC_ROUTES: ReadonlySet<string> = new Set(["/health"]);
 
 /**
@@ -12,9 +21,7 @@ const PUBLIC_ROUTES: ReadonlySet<string> = new Set(["/health"]);
 export function enforceInternalRoutes(app: FastifyInstance): void {
   app.addHook("onRoute", (route) => {
     const guards = new Set<unknown>([route.preHandler].flat());
-    if (guards.has(requireInternalAuth) || guards.has(requirePlatformAuth)) {
-      return;
-    }
+    if (GUARDS.some((guard) => guards.has(guard))) return;
     if (!PUBLIC_ROUTES.has(route.url)) {
       throw new Error(`Route ${route.url} has no internal credential guard.`);
     }

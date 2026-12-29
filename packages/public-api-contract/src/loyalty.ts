@@ -180,6 +180,59 @@ export const appointmentLoyaltySchema = z.object({
   completesCard: z.boolean(),
 });
 
+export const loyaltyAreaLinkInputSchema = z
+  .object({
+    /** Troca o link: o anterior para de abrir. */
+    rotate: z.boolean().optional(),
+  })
+  .strict();
+
+export const loyaltyAreaLinkSchema = z.object({ url: z.url() });
+
+// --- Área da cliente ----------------------------------------------------------
+// Resposta pública, para quem tem o link. Lista fechada: nada de preço, valor
+// pago, dívida, telefone da cliente, observação ou etiqueta entra aqui.
+
+export const customerAreaInputSchema = z
+  .object({ token: z.string().min(1).max(128) })
+  .strict();
+
+const areaVisitSchema = z.object({
+  date: dateSchema,
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  services: z.array(z.string()),
+  /** Quem é atendido, quando não é a dona do link. */
+  person: z.string().nullable(),
+});
+
+export const customerAreaSchema = z.object({
+  businessName: z.string(),
+  /** Número do negócio, para os botões que abrem a conversa. */
+  whatsappNumber: z.string().nullable(),
+  customerName: z.string().nullable(),
+  cardColor: z.string(),
+  card: z
+    .object({
+      stamps: z.number().int().min(0),
+      stampsRequired: z.number().int(),
+      visitsLeft: z.number().int().min(0),
+      rewardName: z.string(),
+      expiresOn: dateSchema,
+      expiringSoon: z.boolean(),
+    })
+    .nullable(),
+  rewards: z.array(
+    z.object({
+      name: z.string(),
+      expiresOn: dateSchema,
+      reservedFor: dateSchema.nullable(),
+    }),
+  ),
+  upcoming: z.array(areaVisitSchema),
+  history: z.array(areaVisitSchema),
+});
+
+export type CustomerArea = z.output<typeof customerAreaSchema>;
 export type LoyaltyProgramInput = z.output<typeof loyaltyProgramInputSchema>;
 export type LoyaltyProgram = z.output<typeof loyaltyProgramSchema>;
 export type LoyaltyProgramState = z.output<typeof loyaltyProgramStateSchema>;

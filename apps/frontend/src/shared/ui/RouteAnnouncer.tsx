@@ -12,6 +12,8 @@ const routeTitles: [RegExp, string][] = [
   [/^\/link-expirado$/, "Link expirado"],
   [/^\/onboarding/, "Configuração inicial"],
   [/^\/inicio/, "Início"],
+  [/^\/c$/, "Sua área"],
+  [/^\/fidelidade/, "Fidelidade"],
   [/^\/conversas/, "Conversas"],
   [/^\/agenda/, "Agenda"],
   [/^\/clientes/, "Clientes"],

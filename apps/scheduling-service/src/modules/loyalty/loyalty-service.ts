@@ -12,6 +12,7 @@ import {
 } from "../activity/activity-log.js";
 import { setFinalValueWithin } from "../appointments/appointment-lifecycle-service.js";
 import { databaseNow } from "../calendar/write-policy.js";
+import { customerAreaCode, customerAreaHash } from "./customer-area-code.js";
 import {
   cardHolderId,
   DETACHED,
@@ -431,6 +432,70 @@ export class LoyaltyService {
         entityId: holderId,
         entityLabel: customer.name,
       });
+    });
+  }
+
+  /**
+   * Código do link pessoal da dona do cartão (D-247): o mesmo toda vez, até ser
+   * trocado. Trocar faz o anterior parar de abrir.
+   */
+  async areaCode(
+    customerId: string,
+    { rotate = false }: { rotate?: boolean } = {},
+  ): Promise<string> {
+    const customer = await this.requireCustomer(customerId);
+    return this.locked(async (transaction, now) => {
+      const { tenantId } = this;
+      const holderId = await cardHolderId(transaction, tenantId, customerId);
+      await this.requireParticipating(transaction, holderId);
+      const card = await openCardWithin(transaction, tenantId, holderId);
+      if (!card) {
+        // Desligada a Fidelidade, o link só faz sentido com prêmio a usar.
+        const today = instantToLocalDateTime(
+          now,
+          await tenantTimeZone(transaction, tenantId),
+        ).date;
+        const rewards = await transaction.loyaltyReward.count({
+          where: {
+            tenantId,
+            customerId: holderId,
+            cancelledAt: null,
+            expiresOn: { gte: today },
+          },
+        });
+        if (rewards === 0) {
+          throw new AppError(
+            "LOYALTY_NOT_ENABLED",
+            "The loyalty program is not enabled.",
+            409,
+          );
+        }
+      }
+      const where = {
+        tenantId_customerId: { tenantId, customerId: holderId },
+      };
+      const current = await transaction.customerAreaLink.findUnique({ where });
+      const version = (current?.version ?? 1) + (rotate && current ? 1 : 0);
+      const code = customerAreaCode(tenantId, holderId, version);
+      const tokenHash = customerAreaHash(code);
+      if (current?.tokenHash !== tokenHash) {
+        await transaction.customerAreaLink.upsert({
+          where,
+          create: { tenantId, customerId: holderId, tokenHash, version },
+          update: { tokenHash, version, rotatedAt: now },
+        });
+      }
+      if (rotate) {
+        await recordActivity(transaction, tenantId, {
+          actor: actorFromContext(this.context),
+          area: "CUSTOMERS",
+          action: "loyalty.link_rotated",
+          entityType: "customer",
+          entityId: holderId,
+          entityLabel: customer.name,
+        });
+      }
+      return code;
     });
   }
 

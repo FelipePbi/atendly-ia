@@ -1,6 +1,7 @@
 import {
   LOYALTY_APPOINTMENTS_MAX,
   loyaltyAdjustmentInputSchema,
+  loyaltyAreaLinkInputSchema,
   loyaltyParticipationInputSchema,
   loyaltyProgramInputSchema,
   loyaltyUseRewardInputSchema,
@@ -9,6 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { SchedulingClient } from "../../clients/scheduling/index.js";
+import { env } from "../../config/env.js";
 import { currentUser } from "../../lib/auth.js";
 import {
   dataResponse,
@@ -32,6 +34,14 @@ const appointmentsQuerySchema = z.object({
     .transform((value) => [...new Set(value.split(",").filter(Boolean))])
     .pipe(z.array(idSchema).min(1).max(LOYALTY_APPOINTMENTS_MAX)),
 });
+
+/**
+ * O código vai depois do `#`: o navegador não manda essa parte a servidor
+ * nenhum, então ela não fica em registro de acesso nem em `Referer`.
+ */
+function customerAreaUrl(code: string): string {
+  return `${new URL(env.FRONTEND_ORIGIN.trim()).origin}/c#${code}`;
+}
 
 export async function registerV1LoyaltyRoutes(
   app: FastifyInstance,
@@ -117,6 +127,20 @@ export async function registerV1LoyaltyRoutes(
       );
     },
   );
+
+  app.post("/v1/loyalty/customers/:id/area-link", guarded, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    const { rotate } = parseBody(
+      loyaltyAreaLinkInputSchema,
+      request.body ?? {},
+    );
+    const code = await scheduling.customerAreaCode(
+      internalContext(request),
+      id,
+      rotate ?? false,
+    );
+    return dataResponse(request, { url: customerAreaUrl(code) });
+  });
 
   app.post("/v1/loyalty/rewards/:id/use", guarded, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);

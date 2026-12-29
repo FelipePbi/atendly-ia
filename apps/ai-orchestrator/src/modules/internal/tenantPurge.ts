@@ -46,6 +46,9 @@ export const TENANT_PURGE_TABLES = [
   "ReturnInvitation",
   // Pergunta a profissional (D-237): sem chave estrangeira.
   "OwnerQuestion",
+  // Consumo e contagem da area administrativa (D-245): sem chave estrangeira.
+  "AiUsageEvent",
+  "ConversationUsageHour",
 ] as const;
 
 export type TenantPurgeTable = (typeof TENANT_PURGE_TABLES)[number];
@@ -80,7 +83,7 @@ export interface TenantPurgeResult {
 interface TableMeta {
   sql: Prisma.Sql;
   /** `AiTenantConfig` nao tem coluna `id`: a chave primaria e o proprio tenantId. */
-  idColumn: "id" | "tenantId";
+  idColumn: "id" | "tenantId" | "conversationId";
 }
 
 const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
@@ -110,6 +113,11 @@ const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
   ActivityLog: { sql: Prisma.sql`"ActivityLog"`, idColumn: "id" },
   ReturnInvitation: { sql: Prisma.sql`"ReturnInvitation"`, idColumn: "id" },
   OwnerQuestion: { sql: Prisma.sql`"OwnerQuestion"`, idColumn: "id" },
+  AiUsageEvent: { sql: Prisma.sql`"AiUsageEvent"`, idColumn: "id" },
+  ConversationUsageHour: {
+    sql: Prisma.sql`"ConversationUsageHour"`,
+    idColumn: "conversationId",
+  },
 };
 
 /**

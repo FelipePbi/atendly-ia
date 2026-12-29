@@ -168,6 +168,7 @@ export class AudioTranscriptionService implements InboundAudioTranscriptionPort 
         },
         language: env.OPENAI_TRANSCRIPTION_LANGUAGE || undefined,
         requestId: message.requestId,
+        usage: { tenantId: message.tenantId, kind: "AUDIO" },
       });
       const text = result.text.trim();
       if (!text) {

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 
 import { env, requireEnv } from "../../config/env.js";
+import { meterUsage } from "../platform/usage-recorder.js";
 import {
   type ModelProvider,
   type ModelRequest,
@@ -25,7 +26,15 @@ interface OllamaMessage {
  * comeco do prompt em silencio quando ele passa da janela padrao.
  */
 export class OllamaModelProvider implements ModelProvider {
-  async invoke(request: ModelRequest): Promise<ModelResponse> {
+  invoke(request: ModelRequest): Promise<ModelResponse> {
+    return meterUsage(
+      request.usage,
+      { provider: "ollama", model: env.OLLAMA_MODEL },
+      () => this.ask(request),
+    );
+  }
+
+  private async ask(request: ModelRequest) {
     requireEnv(["OLLAMA_MODEL", "OLLAMA_BASE_URL"]);
     const ask = () =>
       fetch(`${env.OLLAMA_BASE_URL.replace(/\/+$/, "")}/api/chat`, {
@@ -57,13 +66,17 @@ export class OllamaModelProvider implements ModelProvider {
       throw new Error(`Ollama answered ${response.status}: ${detail}`);
     }
 
-    const body = (await response.json()) as { message?: OllamaMessage };
+    const body = (await response.json()) as {
+      message?: OllamaMessage;
+      prompt_eval_count?: number;
+      eval_count?: number;
+    };
     if (!body.message) throw new Error("Ollama answered without a message.");
     const message = decisionInsteadOfTool(
       withoutNullCharacters(body.message),
       request,
     );
-    return {
+    const result: ModelResponse = {
       id: randomUUID(),
       text: (message.content ?? "").trim(),
       // Uma por vez, como `parallel_tool_calls: false` garante na OpenAI.
@@ -76,6 +89,13 @@ export class OllamaModelProvider implements ModelProvider {
       // chamadas, entao a OpenAI pode continuar uma conversa comecada aqui.
       continuation: null,
       servedBy: { provider: "ollama", model: env.OLLAMA_MODEL },
+    };
+    return {
+      result,
+      usage: {
+        inputTokens: body.prompt_eval_count,
+        outputTokens: body.eval_count,
+      },
     };
   }
 }

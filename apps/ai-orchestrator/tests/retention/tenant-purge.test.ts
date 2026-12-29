@@ -59,6 +59,8 @@ const ACCESSOR = {
   ActivityLog: "activityLog",
   ReturnInvitation: "returnInvitation",
   OwnerQuestion: "ownerQuestion",
+  AiUsageEvent: "aiUsageEvent",
+  ConversationUsageHour: "conversationUsageHour",
 } as const satisfies Record<(typeof TENANT_PURGE_TABLES)[number], string>;
 
 describe.skipIf(!databaseUrl)("tenant purge against PostgreSQL", () => {
@@ -295,6 +297,12 @@ describe.skipIf(!databaseUrl)("tenant purge against PostgreSQL", () => {
         replyYes: "Pode sim!",
         replyNo: "Dessa vez não consigo.",
       },
+    });
+    await prisma.aiUsageEvent.create({
+      data: { tenantId, kind: "REPLY", provider: "openai", model: "teste" },
+    });
+    await prisma.conversationUsageHour.create({
+      data: { tenantId, conversationId, hour: new Date(), inbound: 1 },
     });
   }
 

@@ -121,6 +121,11 @@ export class CustomerSummaryService {
         ],
         turns: [],
         tools: [],
+        usage: {
+          tenantId: input.tenantId,
+          conversationId: run.conversationId,
+          kind: "SUMMARY",
+        },
       });
       const summary = response.text.trim();
       await this.prisma.aiRun.update({

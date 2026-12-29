@@ -536,6 +536,7 @@ export class KnowledgeDocumentService {
     }
 
     const embeddings = await this.embedOrThrow({
+      tenantId: current.tenantId,
       type: current.type,
       title: input.title,
       chunks: input.chunks,
@@ -580,6 +581,7 @@ export class KnowledgeDocumentService {
   }
 
   private async embedOrThrow(input: {
+    tenantId: string;
     type: KnowledgeDocumentType;
     title: string;
     chunks: Array<{ content: string }>;
@@ -587,6 +589,7 @@ export class KnowledgeDocumentService {
     try {
       return await this.chunkIndexer.embedChunks(
         input.chunks.map((chunk) => textToEmbed(input, chunk.content)),
+        input.tenantId,
       );
     } catch (error) {
       throw new KnowledgeIndexUnavailableError(error);

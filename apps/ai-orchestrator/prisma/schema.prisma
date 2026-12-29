@@ -471,6 +471,8 @@ model Message {
   @@unique([tenantId, channelId, correlationId])
   @@index([tenantId, conversationId, createdAt])
   @@index([tenantId, deliveryState, deliveryUpdatedAt])
+  /// Contagem por hora da area administrativa: le todos os negocios.
+  @@index([createdAt])
 }
 
 /// Mídia de uma `Message` (Goal013/WU-02). Nunca guarda bytes nem base64: só
@@ -637,6 +639,10 @@ model AiTenantConfig {
   /// Excecoes que recebem de verdade: 55 + DDD + numero, so digitos.
   sandboxExceptionPhones String[]  @default([])
   sandboxUpdatedAt       DateTime?
+  /// Conta suspensa pelo administrador (D-245): a IA nao responde e nenhuma
+  /// mensagem sai, mesmo com `enabled` ligado. Reativar limpa so este campo, e
+  /// a escolha da profissional volta a valer como estava.
+  suspendedAt            DateTime?
   /// Como as mensagens compostas pela plataforma saem (D-208). Projetado do
   /// BFF (`AiSettings.messageDelivery`) junto com o estilo.
   messageDelivery        AiMessageDelivery @default(PARTS)
@@ -1016,4 +1022,50 @@ model OwnerQuestion {
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, conversationId, createdAt])
+}
+
+/// Uma chamada paga ao provedor de IA (D-245). Sem conteudo: contagem e custo
+/// no preco do dia. Fica fora da retencao de conversa, que apaga `AiRun`.
+model AiUsageEvent {
+  id                String   @id @default(cuid())
+  tenantId          String
+  conversationId    String?
+  /// `REPLY`, `SUGGESTION`, `SUMMARY`, `AUDIO`, `KNOWLEDGE` ou `CHECK`.
+  kind              String
+  provider          String
+  model             String
+  /// `OK` ou `ERROR`.
+  status            String   @default("OK")
+  errorCode         String?
+  inputTokens       Int      @default(0)
+  cachedInputTokens Int      @default(0)
+  outputTokens      Int      @default(0)
+  audioSeconds      Int      @default(0)
+  /// Nulo quando o modelo nao tem preco cadastrado: nunca vira zero.
+  costUsd           Decimal? @db.Decimal(14, 8)
+  latencyMs         Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([tenantId, createdAt])
+}
+
+/// Mensagens por conversa e por hora, so contagem (D-245). Sobrevive a
+/// retencao, que apaga `Message`; sai com o negocio inteiro.
+model ConversationUsageHour {
+  tenantId       String
+  conversationId String
+  hour           DateTime
+  inbound        Int      @default(0)
+  /// Resposta da IA na conversa.
+  aiReplies      Int      @default(0)
+  /// Lembrete, aviso, retorno e cobranca, que nao passam pelo modelo.
+  automated      Int      @default(0)
+  owner          Int      @default(0)
+  failed         Int      @default(0)
+  /// Retida pelo modo sandbox: escrita, mas nunca saiu.
+  held           Int      @default(0)
+
+  @@id([tenantId, conversationId, hour])
+  @@index([hour])
 }

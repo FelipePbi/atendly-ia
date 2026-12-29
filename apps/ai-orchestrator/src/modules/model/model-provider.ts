@@ -13,6 +13,7 @@ import type { StructuredToolInterface } from "@langchain/core/tools";
 import { ChatOpenAI } from "@langchain/openai";
 
 import { env, requireOpenAiEnv } from "../../config/env.js";
+import { meterUsage, type UsageScope } from "../platform/usage-recorder.js";
 
 export interface ModelInputMessage {
   role: "assistant" | "user";
@@ -50,6 +51,8 @@ export interface ModelRequest {
   messages: ModelInputMessage[];
   turns: ModelTurn[];
   tools: StructuredToolInterface[];
+  /** De quem e o consumo (D-245). Ausente, a chamada nao e medida. */
+  usage?: UsageScope;
 }
 
 export interface ModelProvider {
@@ -81,7 +84,22 @@ export class LangChainModelProvider implements ModelProvider {
       parallel_tool_calls: false,
     });
 
-    const response = await model.invoke(toLangChainMessages(request));
+    const response = await meterUsage(
+      request.usage,
+      { provider: "openai", model: env.OPENAI_MODEL },
+      async () => {
+        const result = await model.invoke(toLangChainMessages(request));
+        const used = result.usage_metadata;
+        return {
+          result,
+          usage: {
+            inputTokens: used?.input_tokens,
+            cachedInputTokens: used?.input_token_details?.cache_read,
+            outputTokens: used?.output_tokens,
+          },
+        };
+      },
+    );
     // O turno seguinte devolve esta mesma mensagem ao modelo, e o checkpoint a
     // grava: ela sai daqui sem caractere nulo tambem.
     response.content = withoutNullCharacters(response.content);

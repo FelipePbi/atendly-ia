@@ -52,6 +52,10 @@ export function classifySendFailure(error: unknown): SendFailureClassification {
         retryable: false,
       };
     }
+    if (error.code === "ACCOUNT_SUSPENDED") {
+      // Conta suspensa pelo administrador (D-245): o request nunca saiu.
+      return { state: "FAILED", detail: "account_suspended", retryable: false };
+    }
     if (error.code === "EVOLUTION_SEND_TIMEOUT") {
       return { state: "UNKNOWN", detail: "transport_timeout", retryable: false };
     }

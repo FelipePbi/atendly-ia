@@ -23,6 +23,7 @@ import {
 import { InboxWorker } from "./modules/inbox/InboxWorker.js";
 import { registerInternalRoutes } from "./modules/internal/routes.js";
 import { OutboxStore } from "./modules/outbox/OutboxStore.js";
+import { registerPlatformRoutes } from "./modules/platform/routes.js";
 import { NotificationDeliveryService } from "./modules/reminders/NotificationDeliveryService.js";
 import { NotificationDeliveryWorker } from "./modules/reminders/NotificationDeliveryWorker.js";
 import { SchedulingClient } from "./modules/scheduling-service/client.js";
@@ -150,6 +151,18 @@ export async function buildApp() {
     onEventStored: () => worker.nudge(),
   });
   await registerInternalRoutes(app, prisma, { inbox });
+  // Depois das internas: o guarda de escopo delas vale para estas.
+  const platformUsage = registerPlatformRoutes(app, prisma);
+  // A contagem precisa andar mesmo sem ninguem com a area administrativa
+  // aberta: a retencao apaga as mensagens de onde ela sai.
+  const countUsage = () =>
+    platformUsage
+      .refresh({ force: true })
+      .catch((error: unknown) =>
+        app.log.warn({ err: toErrorMessage(error) }, "Usage count failed"),
+      );
+  const usageTimer = setInterval(() => void countUsage(), 15 * 60_000);
+  usageTimer.unref();
 
   if (env.INBOX_WORKER_ENABLED) worker.start();
   if (env.NOTIFICATION_DELIVERY_ENABLED) notifications.start();
@@ -178,6 +191,7 @@ export async function buildApp() {
   });
 
   app.addHook("onClose", async () => {
+    clearInterval(usageTimer);
     await worker.stop();
     await notifications.stop();
     await customerReturn.stop();

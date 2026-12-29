@@ -21,7 +21,8 @@ export interface KnowledgeChunkWriteInput {
 export interface KnowledgeChunkIndexer {
   /** Calcula o embedding de cada conteúdo, na ordem recebida. Lança se o
    * provider falhar — quem chama decide o que isso significa para o banco. */
-  embedChunks(contents: string[]): Promise<number[][]>;
+  /** `tenantId` diz de quem e o consumo do provedor. */
+  embedChunks(contents: string[], tenantId?: string): Promise<number[][]>;
   /** Grava os chunks do documento no mesmo client de transação do chamador. */
   writeChunks(
     tx: Prisma.TransactionClient,
@@ -36,8 +37,11 @@ export interface KnowledgeChunkIndexer {
 export class PgVectorKnowledgeChunkIndexer implements KnowledgeChunkIndexer {
   constructor(private readonly embeddings: EmbeddingProvider) {}
 
-  async embedChunks(contents: string[]): Promise<number[][]> {
-    const vectors = await this.embeddings.embedDocuments(contents);
+  async embedChunks(
+    contents: string[],
+    tenantId?: string,
+  ): Promise<number[][]> {
+    const vectors = await this.embeddings.embedDocuments(contents, tenantId);
     if (vectors.length !== contents.length) {
       throw new Error("Embedding provider returned an unexpected chunk count.");
     }

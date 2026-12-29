@@ -22,6 +22,7 @@ export interface TenantExecutionContext {
 /** A linha de `AiTenantConfig`, na forma minima que esta leitura usa. */
 export interface TenantExecutionConfigRow {
   enabled?: boolean | null;
+  suspendedAt?: Date | null;
   tone?: unknown;
   settings?: unknown;
   messageDelivery?: unknown;
@@ -42,7 +43,7 @@ export function tenantExecutionContextFrom(
   return {
     businessContext: normalizeBusinessContext(config?.settings),
     aiSettings: normalizeAiSettings({
-      aiEnabled: config?.enabled ?? false,
+      aiEnabled: !config?.suspendedAt && (config?.enabled ?? false),
       // Estilo legado gravado antes do Goal011 sai daqui ja no vocabulario
       // novo; tenant sem configuracao sai no equilibrado.
       tone: config?.tone,
@@ -61,6 +62,7 @@ export async function loadTenantExecutionContext(
     where: { tenantId },
     select: {
       enabled: true,
+      suspendedAt: true,
       tone: true,
       settings: true,
       messageDelivery: true,

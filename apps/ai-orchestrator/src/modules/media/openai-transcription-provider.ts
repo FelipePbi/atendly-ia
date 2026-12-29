@@ -5,6 +5,7 @@ import {
   truncateDiagnostic,
 } from "../../lib/diagnostic-log.js";
 import { AppError } from "../../lib/errors.js";
+import { meterUsage } from "../platform/usage-recorder.js";
 import type {
   TranscriptionProvider,
   TranscriptionRequest,
@@ -34,7 +35,18 @@ export class OpenAiTranscriptionProvider implements TranscriptionProvider {
     return env.OPENAI_TRANSCRIPTION_MODEL;
   }
 
-  async transcribe(
+  transcribe(request: TranscriptionRequest): Promise<TranscriptionResult> {
+    return meterUsage(
+      request.usage,
+      { provider: this.provider, model: this.model },
+      async () => ({
+        result: await this.send(request),
+        usage: { audioSeconds: request.audio.durationSeconds },
+      }),
+    );
+  }
+
+  private async send(
     request: TranscriptionRequest,
   ): Promise<TranscriptionResult> {
     requireEnv(["OPENAI_API_KEY", "OPENAI_TRANSCRIPTION_MODEL"]);

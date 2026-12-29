@@ -1047,6 +1047,11 @@ export class AssistantService {
       messages: session.input,
       turns: session.turns,
       tools: this.tools.createDefinitions(toolContext),
+      usage: {
+        tenantId: session.tenantId,
+        conversationId: session.conversationId,
+        kind: "REPLY",
+      },
     });
     await this.recordServingModel(aiRunId, response);
     if (
@@ -3016,9 +3021,11 @@ export class AssistantService {
 
     const tenantConfig = await this.prisma.aiTenantConfig.findUnique({
       where: { tenantId: input.tenantId },
-      select: { enabled: true, tone: true, settings: true },
+      select: { enabled: true, tone: true, settings: true, suspendedAt: true },
     });
-    if (!tenantConfig?.enabled) return { ok: false, reason: "AI_DISABLED" };
+    if (!tenantConfig?.enabled || tenantConfig.suspendedAt) {
+      return { ok: false, reason: "AI_DISABLED" };
+    }
 
     const businessContext = normalizeBusinessContext(tenantConfig.settings);
     const aiSettings = normalizeAiSettings({
@@ -3181,6 +3188,11 @@ export class AssistantService {
         messages: input.messages,
         turns,
         tools: this.tools.createReadOnlyDefinitions(input.toolContext),
+        usage: {
+          tenantId: input.toolContext.tenantId,
+          conversationId: input.toolContext.conversationId,
+          kind: "SUGGESTION",
+        },
       });
       await this.recordServingModel(input.toolContext.aiRunId, response);
       if (response.toolCalls.length === 0) {

@@ -69,7 +69,10 @@ export class PrismaGraphRuntime implements GraphRuntimePort {
     return {
       channelConnected: trustedChannel && channel.status === "ACTIVE",
       tenantConfig: {
-        aiEnabled: config?.enabled ?? message.aiSettings?.aiEnabled ?? false,
+        // Conta suspensa pelo administrador (D-245) vence a escolha dela.
+        aiEnabled:
+          !config?.suspendedAt &&
+          (config?.enabled ?? message.aiSettings?.aiEnabled ?? false),
         // Config do banco vence o payload; estilo legado ou ausente vira o
         // equilibrado antes de chegar ao grafo.
         tone: resolveAiConversationStyle(

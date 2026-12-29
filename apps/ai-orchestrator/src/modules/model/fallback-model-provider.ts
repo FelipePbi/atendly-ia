@@ -1,4 +1,5 @@
 import { env } from "../../config/env.js";
+import { isCreditErrorCode } from "../platform/usage-recorder.js";
 import {
   LangChainModelProvider,
   type ModelProvider,
@@ -10,12 +11,6 @@ import { OllamaModelProvider } from "./ollama-model-provider.js";
 interface FallbackLogger {
   warn(context: object, message: string): void;
 }
-
-const CREDIT_ERROR_CODES = new Set([
-  "insufficient_quota",
-  "credit_balance_exhausted",
-  "billing_hard_limit_reached",
-]);
 
 /**
  * A OpenAI atende; sem credito na conta, quem atende e o modelo local. Outros
@@ -58,7 +53,7 @@ export function isCreditExhausted(error: unknown): boolean {
   const { code, type, error: inner, cause } = error as Record<string, unknown>;
   return (
     [code, type].some(
-      (value) => typeof value === "string" && CREDIT_ERROR_CODES.has(value),
+      (value) => typeof value === "string" && isCreditErrorCode(value),
     ) ||
     isCreditExhausted(inner) ||
     isCreditExhausted(cause)

@@ -12,6 +12,7 @@ import type {
 } from "../channel/ports/WhatsAppProvider.js";
 import { isSandboxException } from "./sandbox-phone.js";
 import {
+  ACCOUNT_SUSPENDED_CODE,
   readTenantSandbox,
   resolveSandboxRecipientPhone,
   SANDBOX_STATE_UNAVAILABLE_CODE,
@@ -103,6 +104,12 @@ export class SandboxGate {
       throw new AppError("AI sandbox state could not be read.", {
         statusCode: 503,
         code: SANDBOX_STATE_UNAVAILABLE_CODE,
+      });
+    }
+    if (state.suspended) {
+      throw new AppError("The account is suspended by the administrator.", {
+        statusCode: 403,
+        code: ACCOUNT_SUSPENDED_CODE,
       });
     }
     if (!state.enabled) return { deliver: true };

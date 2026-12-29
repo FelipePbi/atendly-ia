@@ -2734,10 +2734,10 @@ function makeTempSourceTree(files: Record<string, string>): string {
 }
 
 describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zero (Goal041 / WU-04)", () => {
-  it("descobre os 14 sítios das duas árvores (o 14º é o modelo local pelo Ollama, 2026-12-27; o 10º é o download da foto de perfil da cliente, 2026-10-15; o 11º e o 12º, a consulta de CEP da D-215; o 13º, a sessão do número da Avenly, D-218), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
+  it("descobre os 18 sítios das duas árvores (os quatro da área administrativa são de 2026-12-29, D-245; o 14º é o modelo local pelo Ollama, 2026-12-27; o 10º é o download da foto de perfil da cliente, 2026-10-15; o 11º e o 12º, a consulta de CEP da D-215; o 13º, a sessão do número da Avenly, D-218), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     expect(discovery.excluded).toEqual([]);
-    expect(discovery.sites).toHaveLength(14);
+    expect(discovery.sites).toHaveLength(18);
     const proseSites = discovery.sites.filter(
       (site) => site.category === "product_prose_to_client_number",
     );
@@ -2750,7 +2750,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
     expect(proseSites[0].line).toBe(94);
   });
 
-  it("classifica cada um dos 14 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
+  it("classifica cada um dos 18 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     const sites = discovery.sites
       .map((site) => ({
@@ -2785,13 +2785,35 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
       },
       {
         file: "ai-orchestrator/src/modules/media/openai-transcription-provider.ts",
-        line: 65,
+        line: 77,
         category: "env_var_OPENAI_BASE_URL",
       },
       {
         file: "ai-orchestrator/src/modules/model/ollama-model-provider.ts",
-        line: 31,
+        line: 40,
         category: "env_var_OLLAMA_BASE_URL",
+      },
+      {
+        // Área administrativa (D-245): a chamada mínima que prova chave e
+        // crédito, e a sessão do número oficial (estado, QR e abertura).
+        file: "ai-orchestrator/src/modules/platform/platform-health.ts",
+        line: 123,
+        category: "env_var_OPENAI_BASE_URL",
+      },
+      {
+        file: "ai-orchestrator/src/modules/platform/platform-whatsapp-session.ts",
+        line: 91,
+        category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_STATUS_PATH",
+      },
+      {
+        file: "ai-orchestrator/src/modules/platform/platform-whatsapp-session.ts",
+        line: 100,
+        category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_QR_PATH",
+      },
+      {
+        file: "ai-orchestrator/src/modules/platform/platform-whatsapp-session.ts",
+        line: 109,
+        category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_CONNECT_PATH",
       },
       {
         file: "ai-orchestrator/src/modules/scheduling-service/client.ts",
@@ -2805,6 +2827,13 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
+        // E-mail do sistema: recuperação de senha e, desde a D-245, acesso e
+        // alertas da área administrativa.
+        file: "bff/src/clients/email.ts",
+        line: 31,
+        category: "env_var_RESEND_API_URL",
+      },
+      {
         file: "bff/src/clients/internal-http-client.ts",
         line: 83,
         category: "constructor_base_url_requestBinary",
@@ -2813,11 +2842,6 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         file: "bff/src/clients/internal-http-client.ts",
         line: 149,
         category: "constructor_base_url_perform",
-      },
-      {
-        file: "bff/src/clients/password-reset-delivery.ts",
-        line: 32,
-        category: "env_var_RESEND_API_URL",
       },
       {
         // Endereço pelo CEP (D-215): dois serviços públicos, destino fixado em
@@ -3781,7 +3805,9 @@ describe("nenhum sítio de egresso é descartado em silêncio: ou vira requisiç
     const health = requests.filter(
       (request) => request.method === "GET" && request.pathExpression === "/health",
     );
-    expect(health).toHaveLength(1);
+    // A segunda é a do vigia da área administrativa (D-245), pelo cliente
+    // interno.
+    expect(health).toHaveLength(2);
     // O destino não está escrito na expressão da URL do `fetch`: ele chega
     // por parâmetro e só existe no chamador, que é a posição registrada.
     expect(health[0].filePath.replace(/\\/gu, "/")).toContain("apps/bff/src/routes/health.ts");
@@ -6547,7 +6573,7 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
       discoverGoServiceHttpRequests(aiOrchestratorSrcPath, bffSrcPath, envSchemaSourcePath);
 
     expect(internalClientSurfaces).toHaveLength(1);
-    expect(internalClientSurfaces[0].instantiationBindings).toHaveLength(4);
+    expect(internalClientSurfaces[0].instantiationBindings).toHaveLength(5);
     // +5 em 2026-12-25: lib/business-calendar.ts, modules/assistant/reply-review.ts e
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
@@ -6557,19 +6583,24 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // modelo gerado na IA, e a rota do BFF).
     // +3 em 2026-12-27: as cobranças (D-244: o envio e a seção do prompt na IA, e a rota
     // do BFF).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(255);
-    expect(requests).toHaveLength(13);
-    expect(nonGoBoundInstantiations).toHaveLength(2);
+    // Área administrativa em 2026-12-29 (D-245): modules/platform/ e os dois
+    // modelos gerados na IA; clients/email.ts, modules/admin/, o link de acesso
+    // e os oito modelos gerados no BFF. A 5ª ligação é a da leitura de todas as
+    // instâncias, em modules/admin/sources.ts, com três requisições; a IA soma
+    // as três da sessão do número oficial.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(282);
+    expect(requests).toHaveLength(19);
+    expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
   });
 
-  it("product-transport-routes.txt continua com as mesmas 12 rotas do conjunto que a árvore real alcança — as 10 do Goal046, o GET /user/contacts da Evolution para os contatos do WhatsApp (validação de 2026-10-11) e o POST /user/avatar da foto de perfil da cliente (2026-10-15)", () => {
+  it("product-transport-routes.txt continua com as mesmas 14 rotas do conjunto que a árvore real alcança — as duas leituras da área administrativa (D-245), as 10 do Goal046, o GET /user/contacts da Evolution para os contatos do WhatsApp (validação de 2026-10-11) e o POST /user/avatar da foto de perfil da cliente (2026-10-15)", () => {
     const routesFilePath = join(
       dirname(fileURLToPath(import.meta.url)),
       "../support/product-transport-routes.txt",
     );
     const routes = readProductTransportRoutesFile(routesFilePath);
-    expect(routes).toHaveLength(12);
+    expect(routes).toHaveLength(14);
     const { requests } = discoverGoServiceHttpRequests(
       aiOrchestratorSrcPath,
       bffSrcPath,
@@ -12243,7 +12274,7 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
       discoverGoServiceHttpRequests(aiOrchestratorSrcPath, bffSrcPath, envSchemaSourcePath);
 
     expect(internalClientSurfaces).toHaveLength(1);
-    expect(internalClientSurfaces[0].instantiationBindings).toHaveLength(4);
+    expect(internalClientSurfaces[0].instantiationBindings).toHaveLength(5);
     // +5 em 2026-12-25: lib/business-calendar.ts, modules/assistant/reply-review.ts e
     // modules/channel/platform/PlatformConnectionWatch.ts da IA, e os dois arquivos de
     // modules/address/ do BFF (endereço pelo CEP, D-215). A 13ª requisição é a mesma rota
@@ -12253,9 +12284,14 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // modelo gerado na IA, e a rota do BFF).
     // +3 em 2026-12-27: as cobranças (D-244: o envio e a seção do prompt na IA, e a rota
     // do BFF).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(255);
-    expect(requests).toHaveLength(13);
-    expect(nonGoBoundInstantiations).toHaveLength(2);
+    // Área administrativa em 2026-12-29 (D-245): modules/platform/ e os dois
+    // modelos gerados na IA; clients/email.ts, modules/admin/, o link de acesso
+    // e os oito modelos gerados no BFF. A 5ª ligação é a da leitura de todas as
+    // instâncias, em modules/admin/sources.ts, com três requisições; a IA soma
+    // as três da sessão do número oficial.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(282);
+    expect(requests).toHaveLength(19);
+    expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
   });
 

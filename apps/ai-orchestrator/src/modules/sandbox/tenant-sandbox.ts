@@ -12,6 +12,8 @@ export interface TenantSandboxState {
   /** 55 + DDD + numero, so digitos, sem repeticao. */
   exceptionPhones: string[];
   updatedAt: Date | null;
+  /** Conta suspensa pelo administrador (D-245): nada sai, nem para excecao. */
+  suspended?: boolean;
 }
 
 export const SANDBOX_OFF: TenantSandboxState = {
@@ -22,6 +24,9 @@ export const SANDBOX_OFF: TenantSandboxState = {
 
 /** Codigo da recusa de envio quando o estado do sandbox nao pode ser lido. */
 export const SANDBOX_STATE_UNAVAILABLE_CODE = "AI_SANDBOX_STATE_UNAVAILABLE";
+
+/** Codigo da recusa de envio de conta suspensa pelo administrador (D-245). */
+export const ACCOUNT_SUSPENDED_CODE = "ACCOUNT_SUSPENDED";
 
 /** Codigo da recusa de escrita para negocio ainda sem configuracao projetada. */
 export const SANDBOX_CONFIG_NOT_PROJECTED_CODE = "AI_TENANT_CONFIG_NOT_PROJECTED";
@@ -43,6 +48,7 @@ export async function readTenantSandbox(
       sandboxEnabled: true,
       sandboxExceptionPhones: true,
       sandboxUpdatedAt: true,
+      suspendedAt: true,
     },
   });
   if (!row) return SANDBOX_OFF;
@@ -55,6 +61,7 @@ export async function readTenantSandbox(
           (phone): phone is string => typeof phone === "string",
         )
       : [],
+    ...(row.suspendedAt ? { suspended: true } : {}),
     updatedAt: row.sandboxUpdatedAt ?? null,
   };
 }

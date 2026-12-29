@@ -325,7 +325,7 @@ function buildSendTextBody(input: SendTextInput): Record<string, unknown> {
   return body;
 }
 
-function joinUrl(baseUrl: string, path: string): string {
+export function joinUrl(baseUrl: string, path: string): string {
   const withProtocol = /^https?:\/\//u.test(baseUrl)
     ? baseUrl
     : `http://${baseUrl}`;

@@ -31,7 +31,7 @@ export const CALLER_ID = "ai-orchestrator";
 /** Único chamador autorizado nas rotas internas da IA hoje. */
 export const TRUSTED_CALLER_ID = "bff";
 
-export type InternalUse = "provisioning" | "command";
+export type InternalUse = "provisioning" | "command" | "platform";
 
 export type InternalScope =
   | "channel:provision"
@@ -55,6 +55,9 @@ export type InternalScope =
   // distinto de `retention:purge` — apagar todo o rastro do negocio na IA nao
   // e consequencia de poder apagar so o conteudo de conversa.
   | "tenant:purge"
+  // Area administrativa (D-245): le e opera sobre todos os negocios, entao tem
+  // credencial propria, que nenhuma rota de negocio usa.
+  | "platform:admin"
   // Escopo deliberadamente não concedido a nenhuma credencial: é o destino de
   // caminho interno sem escopo declarado, para que rota nova falhe fechada.
   | "internal:unmapped";
@@ -90,6 +93,7 @@ const SCOPES_BY_USE: Record<InternalUse, readonly InternalScope[]> = {
     // chamador e mesmo uso (comando comum), escopo proprio.
     "tenant:purge",
   ],
+  platform: ["platform:admin"],
 };
 
 export function deriveInternalToken(
@@ -129,10 +133,11 @@ export function expectedToken(use: InternalUse): string {
  * chamador, audiência e uso.
  */
 function acceptedTokens(use: InternalUse): string[] {
-  const explicit =
-    use === "provisioning"
-      ? env.INTERNAL_PROVISIONING_TOKEN
-      : env.INTERNAL_COMMAND_TOKEN;
+  const explicit = {
+    provisioning: env.INTERNAL_PROVISIONING_TOKEN,
+    command: env.INTERNAL_COMMAND_TOKEN,
+    platform: "",
+  }[use];
   if (explicit) return [explicit];
   if (!env.INTERNAL_SERVICE_TOKEN) return [];
   return [INTERNAL_DERIVATION_PREFIX, LEGACY_INTERNAL_DERIVATION_PREFIX].map(
@@ -174,7 +179,7 @@ export function authorizeInternalRequest(
     });
   }
 
-  const matched = (["provisioning", "command"] as const).find((use) =>
+  const matched = (["provisioning", "command", "platform"] as const).find((use) =>
     matchesAny(presented, acceptedTokens(use)),
   );
 

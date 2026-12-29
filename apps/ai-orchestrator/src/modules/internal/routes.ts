@@ -2681,6 +2681,8 @@ export function requiredScope(request: FastifyRequest): InternalScope {
     return "tenant:purge";
   }
 
+  if (path.startsWith("/internal/platform/")) return "platform:admin";
+
   return "internal:unmapped";
 }
 

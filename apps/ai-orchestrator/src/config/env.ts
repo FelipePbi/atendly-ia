@@ -104,6 +104,9 @@ const envSchema = z.object({
   EVOLUTION_DOWNLOAD_MEDIA_PATH: stringEnv("/message/downloadmedia"),
   // Sessao do numero desta credencial (vigia do numero oficial da Avenly).
   EVOLUTION_STATUS_PATH: stringEnv("/instance/status"),
+  // QR e abertura de sessao do numero oficial, pela area administrativa.
+  EVOLUTION_QR_PATH: stringEnv("/instance/qr"),
+  EVOLUTION_CONNECT_PATH: stringEnv("/instance/connect"),
   // Baixar do WhatsApp demora mais que responder um envio de texto, entao o
   // teto e proprio em vez de reaproveitar EVOLUTION_SEND_TIMEOUT_MS.
   EVOLUTION_DOWNLOAD_MEDIA_TIMEOUT_MS: intEnv(60_000),

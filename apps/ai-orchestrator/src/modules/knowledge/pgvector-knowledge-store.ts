@@ -121,7 +121,7 @@ export class PGVectorKnowledgeStore implements KnowledgeVectorStore {
     }
     const limit = Math.min(MAX_SEARCH_LIMIT, Math.max(1, input.limit));
     const focusServiceIds = input.focusServiceIds ?? [];
-    const embedding = await this.embeddings.embedQuery(query);
+    const embedding = await this.embeddings.embedQuery(query, tenantId);
     assertValidEmbedding(embedding);
     const vector = toVectorLiteral(embedding);
 

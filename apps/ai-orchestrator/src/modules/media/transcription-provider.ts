@@ -1,3 +1,5 @@
+import type { UsageScope } from "../platform/usage-recorder.js";
+
 /**
  * Porta de transcrição de áudio.
  *
@@ -25,6 +27,8 @@ export interface TranscriptionRequest {
   /** Idioma esperado do áudio, em código curto (`pt`). */
   language?: string;
   requestId?: string;
+  /** De quem e o consumo (D-245). Ausente, a chamada nao e medida. */
+  usage?: UsageScope;
 }
 
 export interface TranscriptionResult {

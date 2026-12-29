@@ -1,8 +1,8 @@
 # Plano técnico: Fidelidade, etapa 1
 
-**Status:** proposta de 2026-12-29. **Nada implementado.** Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
+**Status:** proposta de 2026-12-29, alinhada ao desenho de produto confirmado no mesmo dia. **Nada implementado.** Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
 
-Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega o cartão na área da cliente e a tela da profissional. Carteira do Google é a etapa 2; indicação, a etapa 3.
+Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega cartão, área da cliente e tela da profissional, para uma conta em teste por 4 meses. Carteira do Google e logo são a etapa 2; indicação, a etapa 3.
 
 ## O que o código já oferece
 
@@ -14,24 +14,35 @@ Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente
 | Isolamento | RLS por negócio, chaves compostas e rota sem guarda que impede o serviço de subir |
 | Responsável e dependente | `CustomerRelation`, com situação confirmada |
 | Prazo de volta | `Service.recurrenceIntervalDays` |
+| Quem remarcou, e de que data | `AppointmentEvent` do tipo `RESCHEDULED`, com origem e antes/depois |
+| Prêmio junto de outro serviço | Atendimento já aceita vários serviços, cada um com o preço congelado |
+| Linha no lembrete | Mensagem montada em `notification-message.ts`, na IA |
 | Contexto da cliente para a IA | `GET /internal/customers/:id/ai-context` |
 | Número para abrir o WhatsApp | `WhatsAppInstance.phoneNumber`, no BFF |
 
 **Não existe ainda:**
 
-- **logo do negócio**, nem envio ou guarda de arquivo;
-- **plano Grátis ou Pro** no código: nada distingue os dois, então o recurso nasce disponível para todos;
-- **página pública com dado de cliente**: hoje as rotas públicas são só entrada, cadastro e recuperação de senha.
+- logo do negócio, nem envio ou guarda de arquivo (fica para a etapa 2);
+- plano Grátis ou Pro no código;
+- página pública com dado de cliente: hoje as rotas públicas são só entrada, cadastro e recuperação de senha.
 
 ## Decisões técnicas
 
+### Uma conta em teste
+
+Uma variável de ambiente lista os negócios que têm Fidelidade. Fora da lista, as rotas respondem como inexistentes, o menu continua "Retorno" e nenhum lembrete muda. Abrir para todas é tirar essa trava.
+
 ### Selo por varredura, sem fila nova
 
-Um laço no Scheduling, no molde do `AutoCompleteLoop`, procura atendimentos concluídos cujo dia já terminou no fuso do negócio e que ainda não têm selo. O estado já está no banco, então uma falha se resolve na varredura seguinte. Uma chave única por atendimento e tipo de selo impede duplicidade. Não precisa de fila nem de tabela de eventos.
+Um laço no Scheduling, no molde do `AutoCompleteLoop`, procura atendimentos concluídos cujo dia já terminou no fuso do negócio e que ainda não têm selo. O estado já está no banco, então uma falha se resolve na varredura seguinte. Chaves únicas impedem duplicidade: uma por atendimento e tipo de selo, e uma visita por pessoa atendida por dia. Não precisa de fila nem de tabela de eventos.
 
-O laço só considera atendimento **iniciado depois que o programa foi ligado**. Sem isso, uma importação com milhares de atendimentos antigos encheria os cartões de uma vez.
+O laço só considera atendimento **iniciado depois que o programa foi ligado**. Sem isso, uma importação com milhares de atendimentos antigos encheria os cartões de uma vez. O passado entra só pelos selos iniciais, no máximo 2.
 
-A falta desfaz o selo dentro da mesma transação de `markNoShowWithin`. Excluir o atendimento também desfaz.
+A falta desfaz os selos dentro da mesma transação de `markNoShowWithin`. Excluir o atendimento também desfaz. Se isso tirar um cartão da meta, o prêmio não usado é cancelado; o já usado fica.
+
+### Volta no prazo
+
+A data esperada é a última visita concluída do serviço mais o prazo dele. Conta quem vem até 7 dias depois. Se a profissional adiou o horário, vale a primeira data, lida do histórico de remarcação. Remarcação feita pela IA a pedido da cliente não tem essa proteção.
 
 ### Extrato como fonte da verdade
 
@@ -39,7 +50,13 @@ O total de selos é sempre a soma do extrato, nunca um contador à parte.
 
 ### Regra congelada no cartão
 
-Mudar a configuração cria uma nova versão do programa. O cartão aberto continua ligado à versão em que nasceu, e a próxima cartela usa a nova. Isso cumpre "cartão em andamento termina na regra antiga" sem tratamento especial.
+Mudar a configuração cria uma nova versão do programa. O cartão aberto continua ligado à versão em que nasceu, e o próximo usa a nova. Desligar o programa só impede cartão novo.
+
+### Prêmio e Faturamento
+
+- **Serviço:** entra no atendimento como mais um serviço, com preço combinado zero. Reserva o tempo na agenda e não infla o Faturamento, que lê o preço congelado.
+- **Desconto:** ao usar, a tela propõe o valor final já descontado, e a profissional confirma.
+- Prêmio marcado num horário fica reservado para ele. Cancelar o horário devolve o prêmio, com a validade original.
 
 ### Link pessoal que não fica guardado
 
@@ -52,79 +69,71 @@ O link é `https://app.avenly.com.br/c/<código>`. O código é calculado com um
 3. O Scheduling acha o dono do código e responde com a lista fechada do que pode aparecer.
 4. O BFF acrescenta o nome do negócio e o número do WhatsApp.
 
-Código inválido, trocado ou de cliente excluída recebe a mesma resposta. A rota tem limite próprio por IP, não usa cookie, não entra em cache nem em busca, e o código não vai para o registro do servidor. A lista do que nunca aparece vira teste.
+Código inválido, trocado, de cliente excluída ou que saiu do programa recebe a mesma resposta. A rota tem limite próprio por IP, não usa cookie, não entra em cache nem em busca, e o código não vai para o registro do servidor.
 
 ## Dados novos, no Scheduling
 
 | Tabela | Guarda |
 | --- | --- |
-| `LoyaltyProgram` | Uma linha por versão da regra: meta, serviço do prêmio, serviços que contam, selo extra, dias em dobro, selos iniciais, aviso, validade do prêmio e cores |
-| `LoyaltyCard` | Cartela da cliente, ligada à versão da regra. Uma aberta por cliente |
-| `LoyaltyEntry` | Extrato: visita, volta no prazo, dia em dobro, inicial, ajuste, estorno e vencimento, com motivo e autor |
-| `LoyaltyReward` | Prêmio liberado, validade, uso e em qual atendimento |
+| `LoyaltyProgram` | Uma linha por versão da regra: meta, prêmio (serviço ou desconto), serviços que contam, selo extra, aviso, validade, linha no lembrete e cor |
+| `LoyaltyMember` | Situação da cliente: participa, saiu ou foi tirada, e quais links já recebeu |
+| `LoyaltyCard` | Cartão da cliente, ligado à versão da regra. Um aberto por cliente |
+| `LoyaltyEntry` | Extrato: visita, volta no prazo, inicial, ajuste, estorno e vencimento, com motivo e autor |
+| `LoyaltyReward` | Prêmio liberado, validade, reserva, uso e em qual atendimento |
 | `CustomerAreaLink` | Hash do código, versão e troca |
 
-Todas com `tenantId`, chave composta, RLS com `FORCE` e entrada na exclusão da conta. Ajuste manual, uso de prêmio, mudança de regra e troca de link vão para o registro de atividade.
+`Service` ganha a marca "aparece só como Atendimento". Todas as tabelas têm `tenantId`, chave composta, RLS com `FORCE` e entrada na exclusão da conta. Ajuste manual, uso de prêmio, mudança de regra, saída do programa e troca de link vão para o registro de atividade.
 
 ## Telas
 
 | Onde | O que muda |
 | --- | --- |
-| Menu | "Retorno" vira "Fidelidade". A tela nova `/fidelidade` leva a Retorno e Cartão. As rotas `/retorno/*` continuam iguais |
-| `/fidelidade/cartao` | Quantas têm cartão, perto do prêmio, prêmios a usar e previsão do mês |
-| `/fidelidade/cartao/configurar` | Montagem com o cartão ao vivo, começando por um modelo do segmento |
-| Perfil da cliente | Selos, prêmios, ajuste com motivo, copiar e trocar o link |
+| Menu | Na conta em teste, "Retorno" vira "Fidelidade". As rotas `/retorno/*` continuam iguais |
+| `/fidelidade` | Prêmios a usar e quem está a 1 visita; depois, a previsão do mês |
+| `/fidelidade/cartao` | Montagem em três passos, com cartão ao vivo e custo; "Ajustes"; texto pronto para postar |
+| Perfil da cliente | Selos, prêmios, ajuste com motivo, tirar do programa, copiar e trocar o link |
 | Atendimento | "Tem prêmio", com "Usar", e "Completa o cartão hoje" |
 | Início | As mesmas etiquetas na agenda do dia |
 | `/c/<código>` | Área da cliente, fora da casca do app, leve e só de consulta |
 
-**Usar o prêmio mexe no Faturamento.** Atendimento concluído sem valor final conta pelo preço combinado. Sem cuidado, a hidratação grátis entraria como faturada. Ao usar o prêmio, a tela propõe o valor final já sem ele, e a profissional confirma.
-
 A previsão do mês soma só horários marcados e serviços de preço fixo.
 
-## IA
+## IA, lembrete e Retorno
 
-- O contexto da cliente ganha selos, quanto falta e prêmios liberados. Vale para a dona do número e seus dependentes.
-- Ela pode mandar o link quando a cliente pede ou depois de confirmar um horário, uma vez por cliente.
-- Ela não dá selo, não libera nem usa prêmio.
-- As mensagens prontas da página entram nos testes de conversa, inclusive a de quem pede para mexer no horário de outra pessoa.
+- **Contexto da cliente:** selos, quanto falta e prêmios liberados, da dona do número e de seus dependentes.
+- **Agendamento:** a IA oferece o prêmio e reserva o tempo dele junto do serviço pago. Com mais de um, avisa qual vence primeiro.
+- **Lembrete:** ganha a linha de selos. O link sai só na primeira vez, a 1 visita do prêmio e quando ele libera.
+- **Retorno:** quem está a 1 visita leva a linha do prêmio na mensagem. Ritmo, aprovação e limites não mudam.
+- **Saída:** "não quero mais participar" tira a cliente do programa na hora.
+- A IA não dá selo, não libera prêmio nem dá baixa.
 
 ## Entregas
 
-Cada uma termina com testes e pode ir para a `main` sozinha. Sem programa ligado, nada muda para ninguém.
+Cada uma termina com testes e pode ir para a `main` sozinha.
 
-1. **Regras e dados:** tabelas, varredura, falta, prêmio e vencimento. Sem tela.
-2. **Rotas da profissional:** contrato público, BFF e atividade.
-3. **Tela da profissional:** menu, Cartão, montagem, perfil, atendimento e Início.
+1. **Regras e dados:** tabelas, varredura, prazo, falta, prêmio e vencimento. Sem tela.
+2. **Rotas da profissional:** trava da conta em teste, contrato público, BFF e atividade.
+3. **Tela da profissional:** menu, Fidelidade, montagem, perfil, atendimento e Início.
 4. **Área da cliente:** link, credencial, rota pública e página.
-5. **IA:** contexto, envio do link e mensagens prontas.
-6. **Logo:** envio, limpeza e guarda da imagem. Até lá, o cartão usa o nome, as iniciais e a cor.
+5. **Conversa:** IA, lembrete, Retorno e saída do programa.
+6. **Medição do teste:** intervalo entre visitas de cada cliente, antes e depois.
 
 ## Provas
 
-- **Selo:** um por atendimento, mesmo com duas varreduras ao mesmo tempo; nenhum antes do fim do dia; falta e exclusão desfazem; atendimento importado não conta.
-- **Prêmio:** duas tentativas de uso ao mesmo tempo valem uma; vencido não é usado; Faturamento não conta o serviço grátis.
-- **Regra:** cartão aberto não muda quando a configuração muda.
+- **Selo:** um por visita, mesmo com duas varreduras ao mesmo tempo; nenhum antes do fim do dia; falta e exclusão desfazem; atendimento importado não conta; mãe e filho no mesmo dia dão 2.
+- **Prazo:** 7 dias depois conta, 8 não; adiamento pela profissional preserva o selo.
+- **Prêmio:** duas tentativas de uso ao mesmo tempo valem uma; vencido não é usado; dois no mesmo atendimento são recusados; Faturamento não conta o serviço grátis.
+- **Regra:** cartão aberto não muda quando a configuração muda ou o programa é desligado.
+- **Conta em teste:** fora da lista, nenhuma rota, tela ou mensagem muda.
 - **Isolamento:** as rotas novas entram no `tenant-isolation-rehearsal.mjs`; código de um negócio nunca abre dado de outro.
-- **Página:** teste que reprova preço, telefone, dívida, observação ou tag na resposta.
+- **Página:** teste que reprova preço, telefone, dívida, observação, tag ou nome de serviço marcado como íntimo.
 - **Telas:** celular, tablet e desktop, claro e escuro.
-- **IA:** cenários novos sem rede e, com o gasto mostrado antes, uma rodada com o modelo de verdade.
+- **IA:** cenários novos sem rede, inclusive quem pede para mexer no horário de outra pessoa. Com o gasto mostrado antes, uma rodada com o modelo de verdade.
+
+## Medição
+
+Para cada cliente com cartão, comparar o intervalo médio entre visitas antes de ligar o programa com o de depois. Entram só clientes com pelo menos duas visitas antes. A meta é voltar 10% mais cedo. Com poucas clientes o resultado é indício, não prova.
 
 ## Fora desta etapa
 
-- Carteira do Google, indicação e cobrança do plano Pro.
-- QR Code no balcão e no cartão: a profissional já encontra a cliente pela busca. Volta com a Carteira do Google, que usa o código no cartão.
-- Aviso ativo de selo novo. Sem carteira, a cliente vê na página ou na conversa.
-
-## Regras de produto a confirmar
-
-O código obriga a escolher, e a nota de produto não diz:
-
-| Situação | Proposta |
-| --- | --- |
-| Até quando é "voltar no prazo" | Até 7 dias depois da data esperada |
-| Dois atendimentos da mesma pessoa no mesmo dia | Um selo. Mãe e filho no mesmo dia: dois |
-| Quando o cartão nasce | Na primeira visita depois de ligar o programa, ou quando o link é enviado |
-| Falta marcada depois que o cartão completou | Prêmio não usado é cancelado; prêmio já usado fica |
-| Volta no prazo e dia em dobro na mesma visita | Somam |
-| Aviso de vencimento dos selos | Na página. Nenhum selo vence antes de 12 meses do lançamento |
+Carteira do Google, logo, indicação, cobrança do plano Pro, QR Code, selo em dobro e disparo de lançamento.

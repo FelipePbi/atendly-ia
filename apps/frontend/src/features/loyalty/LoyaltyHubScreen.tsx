@@ -253,14 +253,21 @@ function CloseCard({ cards }: { cards: LoyaltyCard[] }) {
         </p>
       </div>
       {cards.length > 0 && (
-        <CardList cards={all ? cards : cards.slice(0, SHOWN)} />
+        <CardList callable cards={all ? cards : cards.slice(0, SHOWN)} />
       )}
       <More all={all} onAll={() => setAll(true)} total={cards.length} />
     </section>
   );
 }
 
-function CardList({ cards }: { cards: LoyaltyCard[] }) {
+function CardList({
+  callable = false,
+  cards,
+}: {
+  /** Quem está sem horário ganha "Chamar", que abre o Retorno com ela. */
+  callable?: boolean;
+  cards: LoyaltyCard[];
+}) {
   return (
     <ul className="loyalty-list">
       {cards.map((card) => (
@@ -278,6 +285,15 @@ function CardList({ cards }: { cards: LoyaltyCard[] }) {
             </span>
             <span className="loyalty-when">{progressDetail(card)}</span>
           </Link>
+          {callable && !card.nextVisitDate && (
+            <Link
+              aria-label={`Chamar ${customerName(card.customerName)}`}
+              className="loyalty-call"
+              href={`/retorno/chamar?cliente=${encodeURIComponent(card.customerId)}`}
+            >
+              Chamar
+            </Link>
+          )}
         </li>
       ))}
     </ul>

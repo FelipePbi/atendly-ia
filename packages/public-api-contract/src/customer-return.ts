@@ -139,6 +139,8 @@ export const returnCandidateSchema = z.object({
   /** Último dia em que a mensagem ainda pode sair; nulo sem prazo. */
   sendBy: dateSchema.nullable(),
   habit: returnHabitSchema.nullable(),
+  /** Prêmio de quem está a uma visita de completar o cartão (D-247). */
+  loyaltyReward: z.string().nullish(),
 });
 
 export const returnExclusionCountsSchema = z.object({

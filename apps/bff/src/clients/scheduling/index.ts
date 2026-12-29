@@ -758,6 +758,7 @@ const returnCandidateInternalSchema = z.object({
   daysSinceLastVisit: z.number().int(),
   sendBy: z.string().nullable(),
   habit: returnHabitInternalSchema.nullable(),
+  loyaltyReward: z.string().nullish(),
 });
 const returnCandidateListInternalSchema = z.object({
   kind: z.enum(["RENEWAL", "WINBACK"]),

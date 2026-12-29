@@ -225,6 +225,14 @@ export function returnFactualLines(facts: ReturnFacts): string[] {
   return lines;
 }
 
+/** Quem esta a uma visita do premio do cartao fidelidade (D-247). */
+export function loyaltyRewardLine(facts: ReturnFacts): string[] {
+  const reward = facts.loyaltyReward?.trim();
+  return reward && !facts.followUp
+    ? [`Falta 1 visita para o seu prêmio do cartão fidelidade: ${reward}.`]
+    : [];
+}
+
 /** Campos do texto-base editavel (D-206). */
 export const RETURN_TEMPLATE_FIELDS = [
   "nome",
@@ -297,6 +305,7 @@ function composeFromTemplate(
   if (incentive && !fields.has("incentivo")) {
     blocks.push(voice.incentive(incentive));
   }
+  if (blocks.length > 0) blocks.push(...loyaltyRewardLine(facts));
   return blocks.length > 0 ? blocks : null;
 }
 
@@ -389,6 +398,7 @@ export function composeReturnParts(input: {
     const slots = slotsPhrase(facts.today, facts.offeredSlots);
     sentences.push(
       ...returnFactualLines(facts),
+      ...loyaltyRewardLine(facts),
       ...(slots ? [voice.reserve, `Tenho ${slots}.`] : [voice.askSlot]),
     );
     if (single) {
@@ -401,6 +411,7 @@ export function composeReturnParts(input: {
   const reconnect = [
     voice.missYou,
     incentive ? voice.incentive(incentive) : "",
+    ...loyaltyRewardLine(facts),
   ].filter((part) => part.length > 0);
   if (single) blocks.push(reconnect.join(" "));
   else blocks.push(...reconnect);

@@ -43,6 +43,11 @@ import type {
   KnowledgeVectorStore,
 } from "../knowledge/knowledge-vector-store.js";
 import {
+  hasAreaLinkMark,
+  maskAreaLinks,
+  withAreaLink,
+} from "../loyalty/customer-area-link.js";
+import {
   markTranscribedAudioTurn,
   mediaHistoryContent,
 } from "../media/audio-turn.js";
@@ -81,6 +86,7 @@ import {
   farewellForNow,
   promptFacts,
 } from "../prompts/system.js";
+import type { ConversationLoyalty } from "../scheduling-service/types.js";
 import type { CategorySuggestionPort } from "../session/SessionService.js";
 import {
   AI_CONVERSATION_STYLES,
@@ -276,6 +282,8 @@ export interface AssistantGraphSession {
   lastReplyIsOld?: boolean;
   /** Horario que a profissional liberou para esta cliente (D-237). */
   bookingGrantId?: string | null;
+  /** Cartao fidelidade de quem escreve (D-247). */
+  loyalty?: ConversationLoyalty[];
   /** O que o negocio informou: texto livre, trechos recuperados, endereco. */
   businessFacts?: string[];
   /** Estilo configurado, para os textos que o runtime monta. */
@@ -932,7 +940,7 @@ export class AssistantService {
       .reverse()
       .map((message) => ({
         role: message.role === "assistant" ? "assistant" : "user",
-        content: mediaContents.get(message.id) ?? message.body,
+        content: maskAreaLinks(mediaContents.get(message.id) ?? message.body),
       }));
     const state = normalizeStoredState(conversation.state);
     const businessContext = normalizeBusinessContext(
@@ -951,12 +959,14 @@ export class AssistantService {
       otherInfo,
       businessHours,
       lastBooking,
+      loyalty,
     ] = await Promise.all([
         this.loadReturnInvitation(conversation.tenantId, conversation.id),
         this.loadOwnerQuestions(conversation.tenantId, conversation.id),
         this.loadOtherInfo(conversation.tenantId),
         this.loadBusinessHours(channelMessage),
         this.loadLastBooking(conversation.tenantId, conversation.id),
+        this.loadLoyalty(channelMessage, phone),
       ]);
     const immediateDecision = !businessContextConfigured(businessContext)
       ? incompleteBusinessContextDecision()
@@ -965,6 +975,9 @@ export class AssistantService {
           // retorno, a IA responde; sem isso, a decisao e dela.
           discountIsKnown:
             Boolean(returnInvitation) ||
+            loyalty.some((card) =>
+              card.rewards.some((reward) => reward.kind === "DISCOUNT"),
+            ) ||
             /descont|promo|cortesia|brinde|\d\s?%/iu.test(otherInfo),
         });
     const prompt = buildSystemPrompt({
@@ -983,10 +996,12 @@ export class AssistantService {
       otherInfo,
       businessHours,
       lastBooking,
+      loyalty,
     });
 
     return {
       conversationId: conversation.id,
+      loyalty,
       tenantId: channelMessage.tenantId,
       channelId: channelMessage.channelId,
       userId: channelMessage.userId,
@@ -2525,8 +2540,10 @@ export class AssistantService {
             .join("\n\n")
         : (grounded ?? reviewed),
     );
-    const text =
-      session.tone === "CASUAL" ? withoutFinalDots(composed) : composed;
+    const text = await this.withCustomerAreaLink(
+      session,
+      session.tone === "CASUAL" ? withoutFinalDots(composed) : composed,
+    );
     // A saida existe antes de qualquer chamada ao transporte, com
     // `correlationId` estavel: e ele que viaja como id da mensagem no envio e
     // que o recibo do Go reconcilia depois. As partes (D-208) ficam gravadas
@@ -3300,6 +3317,49 @@ export class AssistantService {
     }
   }
 
+  /** Cartao de quem escreve (D-247); sem conseguir ler, o turno segue sem ele. */
+  private async loadLoyalty(
+    message: ChannelInboundMessage,
+    phone: string,
+  ): Promise<ConversationLoyalty[]> {
+    try {
+      return (
+        (await this.tools.loyaltyOf?.({
+          phone,
+          tenantId: message.tenantId,
+          userId: message.userId,
+          requestId: message.requestId,
+        })) ?? []
+      );
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: message.tenantId, err: toErrorMessage(error) },
+        "Loyalty card load failed",
+      );
+      return [];
+    }
+  }
+
+  /** A marca do modelo vira o link de verdade, so na hora de gravar. */
+  private async withCustomerAreaLink(
+    session: AssistantGraphSession,
+    text: string,
+  ): Promise<string> {
+    if (!hasAreaLinkMark(text)) return text;
+    let url: string | null = null;
+    try {
+      url = (await this.tools.customerAreaUrl?.(session)) ?? null;
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: session.tenantId, err: toErrorMessage(error) },
+        "Customer area link failed",
+      );
+    }
+    return url
+      ? withAreaLink(text, url)
+      : "Não consegui abrir o link do seu cartão agora. Tento de novo daqui a pouco?";
+  }
+
   /** Texto livre da profissional; sem conseguir ler, o turno segue sem ele. */
   private async loadOtherInfo(tenantId: string): Promise<string> {
     const prisma = this.prisma as Partial<PrismaClient>;
@@ -3852,6 +3912,7 @@ function graphToolContext(session: AssistantGraphSession, aiRunId: string) {
     customerName: session.customerName,
     businessContext: session.businessContext,
     bookingGrantId: session.bookingGrantId ?? null,
+    loyalty: session.loyalty ?? [],
     aiRunId,
   };
 }

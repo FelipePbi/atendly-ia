@@ -40,6 +40,7 @@ export const ACTIVITY_ACTIONS_BY_KIND: Record<ActivityKind, readonly string[]> =
     "loyalty.enabled",
     "loyalty.link_rotated",
     "loyalty.rejoined",
+    "loyalty.reward_reserved",
     "loyalty.reward_undone",
     "loyalty.reward_used",
     "loyalty.updated",

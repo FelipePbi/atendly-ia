@@ -1663,6 +1663,9 @@ model CustomerAreaLink {
   customerId String
   tokenHash  String    @unique
   version    Int       @default(1)
+  /// Momentos em que o lembrete ja levou o link: `first`, `near:<cartao>` e
+  /// `reward:<premio>`.
+  announced  String[]  @default([])
   createdAt  DateTime  @default(now())
   rotatedAt  DateTime?
 

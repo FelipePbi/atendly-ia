@@ -280,6 +280,27 @@ describe("trava da conta em teste", () => {
 });
 
 describe("tela de abertura", () => {
+  test("chama pelo Retorno só quem está a uma visita e sem horário", async () => {
+    loyalty.overview.mockResolvedValue(
+      overview({
+        cards: [
+          card("ana", { customerName: "Ana Paula", stamps: 9, visitsLeft: 1 }),
+          card("bia", {
+            customerName: "Bia Castro",
+            nextVisitDate: "2027-01-15",
+            stamps: 9,
+            visitsLeft: 1,
+          }),
+        ],
+      }),
+    );
+    render(<LoyaltyHubScreen />);
+    expect(
+      await screen.findByRole("link", { name: "Chamar Ana Paula" }),
+    ).toHaveAttribute("href", "/retorno/chamar?cliente=c-ana");
+    expect(screen.queryByRole("link", { name: "Chamar Bia Castro" })).toBeNull();
+  });
+
   test("prêmios para usar, quem está a uma visita e a previsão do mês", async () => {
     const { container } = render(<LoyaltyHubScreen />);
     const rewards = await screen.findByRole("region", {
@@ -595,6 +616,30 @@ describe("prêmio no atendimento", () => {
         finalValue: 130,
       }),
     );
+  });
+
+  // A IA reserva o desconto sem mexer no valor: quem registra é a profissional.
+  test("desconto reservado lembra de registrar o valor final", async () => {
+    const attached = reward({
+      amount: 20,
+      appointmentId: "apt-1",
+      kind: "DISCOUNT",
+      name: "Desconto de R$ 20",
+      serviceId: null,
+      state: "RESERVED",
+    });
+    loyalty.appointments.mockResolvedValue(loyaltyOf({ attached }));
+    const view = (finalValue: number | null) => (
+      <AppointmentLoyaltyBlock
+        appointment={appointment({ finalValue })}
+        onChanged={() => undefined}
+      />
+    );
+    const { container, rerender } = render(view(null));
+    await screen.findByText("Desconto de R$ 20");
+    expect(container).toHaveTextContent("Registre o valor final já com");
+    rerender(view(130));
+    expect(container).not.toHaveTextContent("Registre o valor final");
   });
 
   test("só o prêmio, sem serviço pago, pede confirmação à parte", async () => {

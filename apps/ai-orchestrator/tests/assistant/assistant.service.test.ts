@@ -2823,7 +2823,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1041,
+        line: 1153,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
@@ -6590,7 +6590,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // as três da sessão do número oficial.
     // +7 em 2026-12-29 (D-246): lib/db-scope.ts na IA e no BFF; route-access,
     // auth-throttle, safe-media e trusted-proxy, e um modelo gerado, no BFF.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(289);
+    // +5 em 2026-12-29 (D-247): a seção do cartão e o link da área da cliente na IA; a
+    // trava, as rotas da Fidelidade e a rota pública da área da cliente no BFF.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(294);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12291,7 +12293,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // e os oito modelos gerados no BFF. A 5ª ligação é a da leitura de todas as
     // instâncias, em modules/admin/sources.ts, com três requisições; a IA soma
     // as três da sessão do número oficial.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(289);
+    // +5 em 2026-12-29 (D-247): a seção do cartão e o link da área da cliente na IA; a
+    // trava, as rotas da Fidelidade e a rota pública da área da cliente no BFF.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(294);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12309,8 +12313,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     }
     // +2 em 2026-12-27: ler e responder a pergunta à profissional (D-237).
     // +1 em 2026-12-27: a mensagem de cobrança (D-244).
-    expect(totalOccurrences).toBe(58);
-    expect(totalDirectCalls).toBe(58);
+    // +1 em 2026-12-29: a leitura da área da cliente (D-247).
+    expect(totalOccurrences).toBe(59);
+    expect(totalDirectCalls).toBe(59);
     expect(() =>
       discoverGoServiceHttpRequests(aiOrchestratorSrcPath, bffSrcPath, envSchemaSourcePath),
     ).not.toThrow();

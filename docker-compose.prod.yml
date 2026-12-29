@@ -99,6 +99,7 @@ services:
       # Reserva local: vazia em producao, porque a VM nao tem Ollama.
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      APP_PUBLIC_URL: ${APP_URL:?}
       EVOLUTION_BASE_URL: http://evolution-go:8080
       # A Evolution não hospeda mídia aqui: nenhum endereço externo é buscado.
       EVOLUTION_MEDIA_ORIGIN: ""

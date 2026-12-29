@@ -53,6 +53,8 @@ export const returnFactsSchema = z.object({
   habit: returnHabitSchema.nullable(),
   incentive: z.string().nullable(),
   messageTemplate: z.string().nullable(),
+  // Premio de quem esta a uma visita de completar o cartao (D-247).
+  loyaltyReward: z.string().nullish(),
 });
 export type ReturnFacts = z.infer<typeof returnFactsSchema>;
 

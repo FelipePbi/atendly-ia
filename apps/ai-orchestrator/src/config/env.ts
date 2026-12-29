@@ -96,6 +96,8 @@ const envSchema = z.object({
   // primeiro), nunca aleatorio.
   CUSTOMER_MEMORY_PROMPT_LIMIT: intEnv(12),
   EVOLUTION_WEBHOOK_TOKEN: stringEnv(),
+  /** Endereço do app, para o link da área da cliente (D-247). */
+  APP_PUBLIC_URL: stringEnv("http://localhost:3001"),
   EVOLUTION_BASE_URL: stringEnv("http://evolution-go:8080"),
   EVOLUTION_API_KEY: stringEnv(),
   EVOLUTION_SEND_TEXT_PATH: stringEnv("/send/text"),

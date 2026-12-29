@@ -39,6 +39,25 @@
   color: inherit;
   text-decoration: none;
 }
+.loyalty-list li:has(> .loyalty-call) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.loyalty-list li:has(> .loyalty-call) > a:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.loyalty-list a.loyalty-call {
+  min-height: 44px;
+  padding: 0 14px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--at-color-primary-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
 .loyalty-list a:focus-visible,
 .loyalty-steps button:focus-visible,
 .loyalty-adjust summary:focus-visible {

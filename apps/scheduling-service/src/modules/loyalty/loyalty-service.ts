@@ -409,6 +409,23 @@ export class LoyaltyService {
         this.tenantId,
         customerId,
       );
+      if (participates && by === "CUSTOMER") {
+        // Quem a profissional tirou só volta pela mão dela.
+        const removed = await transaction.customer.count({
+          where: {
+            tenantId: this.tenantId,
+            id: holderId,
+            loyaltyOptOutBy: "OWNER",
+          },
+        });
+        if (removed > 0) {
+          throw new AppError(
+            "LOYALTY_REMOVED_BY_OWNER",
+            "The professional removed this customer from the program.",
+            409,
+          );
+        }
+      }
       const changed = await transaction.customer.updateMany({
         where: {
           tenantId: this.tenantId,
@@ -431,6 +448,7 @@ export class LoyaltyService {
         entityType: "customer",
         entityId: holderId,
         entityLabel: customer.name,
+        details: { by },
       });
     });
   }
@@ -507,6 +525,7 @@ export class LoyaltyService {
   async useReward(
     rewardId: string,
     input: { appointmentId: string; finalValue?: number; standalone?: boolean },
+    action = "loyalty.reward_used",
   ): Promise<RewardItem> {
     const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
     const row = await this.locked(async (transaction, now) => {
@@ -609,10 +628,56 @@ export class LoyaltyService {
         },
         include: rewardInclude,
       });
-      await this.logReward(transaction, "loyalty.reward_used", updated);
+      await this.logReward(transaction, action, updated);
       return updated;
     });
     return this.toRewardItem(row, timeZone);
+  }
+
+  /**
+   * A IA guarda o prêmio para um horário que ainda vem, combinado com a
+   * cliente. Ela não dá baixa em visita feita, não registra valor final e não
+   * libera prêmio sem serviço pago. Repetir o pedido devolve o que já vale.
+   */
+  async reserveReward(
+    rewardId: string,
+    appointmentId: string,
+  ): Promise<RewardItem> {
+    const [reward, appointment, now] = await Promise.all([
+      this.prisma.loyaltyReward.findFirst({
+        where: { tenantId: this.tenantId, id: rewardId },
+        include: rewardInclude,
+      }),
+      this.prisma.appointment.findFirst({
+        where: { tenantId: this.tenantId, id: appointmentId },
+        select: { status: true, startAt: true },
+      }),
+      databaseNow(this.prisma),
+    ]);
+    if (
+      reward?.appointmentId === appointmentId &&
+      appointment?.status === "CONFIRMED"
+    ) {
+      return this.toRewardItem(
+        reward,
+        await tenantTimeZone(this.prisma, this.tenantId),
+      );
+    }
+    if (
+      appointment &&
+      (appointment.status !== "CONFIRMED" || appointment.startAt <= now)
+    ) {
+      throw new AppError(
+        "LOYALTY_APPOINTMENT_NOT_UPCOMING",
+        "A reward can only be reserved for an upcoming appointment.",
+        409,
+      );
+    }
+    return this.useReward(
+      rewardId,
+      { appointmentId },
+      "loyalty.reward_reserved",
+    );
   }
 
   /** Baixa por engano: o prêmio volta, e o atendimento volta ao que era. */

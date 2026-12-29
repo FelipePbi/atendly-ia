@@ -331,6 +331,50 @@ export interface NotificationFacts {
    * fato. Ausente em intencao reivindicada antes do campo existir.
    */
   messageExample?: string | null;
+  /** Linha de selos do lembrete (D-247). Ausente para quem nao tem cartao. */
+  loyalty?: ReminderLoyaltyFacts | null;
+}
+
+/** Onde o cartao fidelidade chega com esta visita (D-247). */
+export interface ReminderLoyaltyFacts {
+  stamps: number;
+  stampsRequired: number;
+  rewardName: string;
+  completes: boolean;
+  /** Premio ja reservado para esta visita. */
+  reserved: string | null;
+  /** Premio liberado, ainda sem dia. */
+  available: string | null;
+  /** Dia em que os selos venceriam; so quando esta perto. */
+  expiresOn: string | null;
+  /** Codigo do link pessoal; so quando e hora de manda-lo. */
+  areaCode: string | null;
+}
+
+/** Cartao fidelidade de quem escreve por este numero (D-247). */
+export interface ConversationLoyalty {
+  customerId: string;
+  customerName: string | null;
+  participates: boolean;
+  card: {
+    stamps: number;
+    stampsRequired: number;
+    visitsLeft: number;
+    rewardName: string;
+    expiresOn: string;
+    expiringSoon: boolean;
+  } | null;
+  rewards: LoyaltyRewardOption[];
+}
+
+export interface LoyaltyRewardOption {
+  id: string;
+  name: string;
+  kind: "DISCOUNT" | "SERVICE";
+  serviceId: string | null;
+  amount: number | null;
+  expiresOn: string;
+  reservedFor: string | null;
 }
 
 export interface ClaimedNotificationIntent {

@@ -21,6 +21,7 @@ import type {
   AppointmentPresenceConfirmation,
   ClaimNotificationIntentsInput,
   ConfirmAppointmentSeriesInput,
+  ConversationLoyalty,
   CreateSchedulingHoldInput,
   CustomerChangePolicy,
   FindAppointmentsForPhoneOptions,
@@ -187,6 +188,46 @@ const notificationFactsSchema = z.object({
   // instante da reivindicacao, e intencao gravada antes do campo nao o tem.
   // Ausente e o padrao, nunca um texto inventado.
   messageExample: z.string().nullable().optional(),
+  // Opcional pelo mesmo motivo: so negocio com Fidelidade a traz (D-247).
+  loyalty: z
+    .object({
+      stamps: z.number().int(),
+      stampsRequired: z.number().int(),
+      rewardName: z.string(),
+      completes: z.boolean(),
+      reserved: z.string().nullable(),
+      available: z.string().nullable(),
+      expiresOn: z.string().nullable(),
+      areaCode: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
+});
+const conversationLoyaltySchema = z.object({
+  customerId: z.string(),
+  customerName: z.string().nullable(),
+  participates: z.boolean(),
+  card: z
+    .object({
+      stamps: z.number().int(),
+      stampsRequired: z.number().int(),
+      visitsLeft: z.number().int(),
+      rewardName: z.string(),
+      expiresOn: z.string(),
+      expiringSoon: z.boolean(),
+    })
+    .nullable(),
+  rewards: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.enum(["DISCOUNT", "SERVICE"]),
+      serviceId: z.string().nullable(),
+      amount: z.number().nullable(),
+      expiresOn: z.string(),
+      reservedFor: z.string().nullable(),
+    }),
+  ),
 });
 const claimedNotificationIntentSchema = z.object({
   id: z.string(),
@@ -336,6 +377,29 @@ export interface SchedulingGateway {
     answer: "DECLINED" | "STOPPED",
     context?: SchedulingRequestContext,
   ): Promise<CustomerReturnStatus>;
+  /**
+   * Fidelidade (D-247). Opcionais na porta, como `reportReturnAnswer`: sem
+   * eles a conversa segue sem cartao.
+   */
+  loyaltyByPhone?(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<ConversationLoyalty[]>;
+  reserveLoyaltyReward?(
+    rewardId: string,
+    appointmentId: string,
+    context?: SchedulingRequestContext,
+  ): Promise<void>;
+  setLoyaltyParticipation?(
+    customerId: string,
+    participates: boolean,
+    context?: SchedulingRequestContext,
+  ): Promise<void>;
+  /** Codigo do link pessoal da area da cliente. */
+  customerAreaCode?(
+    customerId: string,
+    context?: SchedulingRequestContext,
+  ): Promise<string>;
   findCustomerCandidatesByPhone(
     phone: string,
     context?: SchedulingRequestContext,
@@ -947,6 +1011,54 @@ export class SchedulingClient implements SchedulingGateway {
         body: { answer },
       },
     );
+  }
+
+  async loyaltyByPhone(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<ConversationLoyalty[]> {
+    const query = new URLSearchParams({ phone });
+    return this.request(
+      `/internal/loyalty/conversation?${query.toString()}`,
+      conversationLoyaltySchema.array(),
+      { context },
+    );
+  }
+
+  async reserveLoyaltyReward(
+    rewardId: string,
+    appointmentId: string,
+    context?: SchedulingRequestContext,
+  ): Promise<void> {
+    await this.request(
+      `/internal/loyalty/conversation/rewards/${encodeURIComponent(rewardId)}/reserve`,
+      z.object({ id: z.string() }),
+      { method: "POST", context, body: { appointmentId } },
+    );
+  }
+
+  async setLoyaltyParticipation(
+    customerId: string,
+    participates: boolean,
+    context?: SchedulingRequestContext,
+  ): Promise<void> {
+    await this.request(
+      `/internal/loyalty/conversation/customers/${encodeURIComponent(customerId)}/participation`,
+      z.object({ participates: z.boolean() }),
+      { method: "POST", context, body: { participates } },
+    );
+  }
+
+  async customerAreaCode(
+    customerId: string,
+    context?: SchedulingRequestContext,
+  ): Promise<string> {
+    const { code } = await this.request(
+      `/internal/loyalty/conversation/customers/${encodeURIComponent(customerId)}/area-link`,
+      z.object({ code: z.string().min(1) }),
+      { method: "POST", context, body: {} },
+    );
+    return code;
   }
 
   /**

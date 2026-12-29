@@ -1,5 +1,6 @@
 import { reais } from "../assistant/reply-review.js";
 import { firstName } from "../customer-return/return-message.js";
+import { customerAreaUrl } from "../loyalty/customer-area-link.js";
 import type { NotificationFacts } from "../scheduling-service/types.js";
 import type {
   AiConversationStyle,
@@ -210,6 +211,34 @@ export function notificationFactualLines(facts: NotificationFacts): string[] {
   return lines;
 }
 
+/**
+ * Linha do cartao fidelidade (D-247), igual nos tres estilos: onde o cartao
+ * chega com esta visita, o premio e, quando e hora, o link. Uma parte so: nao
+ * vira mais uma mensagem.
+ */
+export function loyaltyLines(facts: NotificationFacts): string[] {
+  const { loyalty } = facts;
+  if (facts.kind !== "REMINDER" || !loyalty) return [];
+  const sentences = [
+    loyalty.completes
+      ? `Com essa visita você completa seu cartão fidelidade e ganha: ${loyalty.rewardName}.`
+      : `Com essa visita você chega a ${loyalty.stamps} de ${loyalty.stampsRequired} selos no cartão fidelidade.`,
+  ];
+  if (loyalty.reserved) {
+    sentences.push(`Seu prêmio está reservado para esse dia: ${loyalty.reserved}.`);
+  } else if (loyalty.available) {
+    sentences.push(`Você tem um prêmio para usar: ${loyalty.available}.`);
+  }
+  if (loyalty.expiresOn) {
+    const [, month, day] = loyalty.expiresOn.split("-");
+    sentences.push(
+      `Vindo, seus selos, que venceriam em ${day}/${month}, continuam valendo.`,
+    );
+  }
+  const url = loyalty.areaCode ? customerAreaUrl(loyalty.areaCode) : null;
+  return [sentences.join(" ") + (url ? `\nVeja seu cartão: ${url}` : "")];
+}
+
 /** Campos que a mensagem de exemplo pode usar (D-197). */
 export const REMINDER_MESSAGE_EXAMPLE_FIELDS = [
   "nome",
@@ -293,6 +322,7 @@ function composeFromExample(
     // primeira linha (a saudacao, quase sempre).
     blocks.splice(Math.min(1, blocks.length), 0, ...factual);
   }
+  blocks.push(...loyaltyLines(facts));
   if (facts.kind === "REMINDER" && facts.confirmationRequested) {
     blocks.push(voice.confirmation);
   }
@@ -324,6 +354,7 @@ export function composeNotificationParts(input: {
   const blocks = [
     ...(input.delivery === "SINGLE" ? [greeting.join(" ")] : greeting),
     ...notificationFactualLines(input.facts),
+    ...loyaltyLines(input.facts),
   ];
   if (input.facts.kind === "REMINDER" && input.facts.confirmationRequested) {
     blocks.push(voice.confirmation);

@@ -69,6 +69,7 @@ import {
   isOperationalKnowledgeQuery,
   type KnowledgeVectorStore,
 } from "../knowledge/knowledge-vector-store.js";
+import { customerAreaUrl } from "../loyalty/customer-area-link.js";
 import {
   OFFER_MAX_DAYS,
   OFFER_SLOTS_PER_DAY,
@@ -79,7 +80,9 @@ import {
 } from "../scheduling-service/client.js";
 import {
   APPOINTMENT_HOLD_EXPIRED,
+  type ConversationLoyalty,
   CUSTOMER_CHANGE_OUTSIDE_POLICY,
+  type LoyaltyRewardOption,
   PRESENCE_CONFIRMATION_NOT_ENABLED,
   type SchedulingAppointment,
   type SchedulingCustomerCandidate,
@@ -110,6 +113,8 @@ export interface ToolExecutionContext {
   idempotencyKey: string;
   /** Horario que a profissional liberou para esta cliente (D-237). */
   bookingGrantId?: string | null;
+  /** Cartao fidelidade de quem escreve (D-247); vazio esconde as tools dele. */
+  loyalty?: ConversationLoyalty[];
 }
 
 export type ToolBindingContext = Omit<
@@ -191,6 +196,14 @@ interface CustomerCandidate {
   scheduledBy: { customerId: string; name: string | null } | null;
 }
 
+/** Premio que a cliente quer usar no proximo horario (D-247). */
+type ChosenReward = Pick<
+  LoyaltyRewardOption,
+  "amount" | "expiresOn" | "id" | "kind" | "name" | "serviceId"
+>;
+/** Escolha esquecida nao vale para outro assunto, dias depois. */
+const CHOSEN_REWARD_MS = 2 * 86_400_000;
+
 type PendingAction =
   | {
       type: "schedule";
@@ -218,6 +231,8 @@ type PendingAction =
        */
       holdId?: string | null;
       holdExpiresAt?: string | null;
+      /** Premio combinado para este horario (D-247). */
+      reward?: ChosenReward | null;
       idempotencyKey: string;
       /**
        * Turno de entrada em que o rascunho nasceu. Ausente em rascunho
@@ -461,6 +476,17 @@ const confirmPresenceSchema = z
   .strict();
 const answerReturnInvitationSchema = z
   .object({ answer: z.enum(["DECLINED", "STOPPED"]) })
+  .strict();
+const useLoyaltyRewardSchema = z
+  .object({
+    rewardId: z
+      .string()
+      .nullable()
+      .describe("rewardId do cartao fidelidade; nulo quando ela desistiu."),
+  })
+  .strict();
+const loyaltyParticipationSchema = z
+  .object({ participates: z.boolean() })
   .strict();
 const handoffSchema = z
   .object({
@@ -960,6 +986,38 @@ export class AssistantToolRegistry {
         },
       ),
     ];
+    if (context.loyalty?.length) {
+      if (
+        context.loyalty.some((card) =>
+          card.rewards.some((reward) => !reward.reservedFor),
+        )
+      ) {
+        tools.push(
+          tool(
+            (args) =>
+              this.run(context, () => this.chooseLoyaltyReward(args, context)),
+            {
+              name: "use_loyalty_reward",
+              description:
+                "Guarda o premio do cartao fidelidade que a cliente aceitou usar no horario que esta marcando. Chame antes de get_availability e de create_appointment action=prepare: o servico e o tempo do premio entram sozinhos nos dois. rewardId nulo desfaz a escolha. Nao serve para horario que ja esta marcado.",
+              schema: useLoyaltyRewardSchema,
+            },
+          ),
+        );
+      }
+      tools.push(
+        tool(
+          (args) =>
+            this.run(context, () => this.changeParticipation(args, context)),
+          {
+            name: "set_loyalty_participation",
+            description:
+              "Registra que a cliente saiu do cartao fidelidade (participates false) ou quis voltar (true). So quando ela pedir isso com clareza. Nao cancela horario e nao para as outras mensagens.",
+            schema: loyaltyParticipationSchema,
+          },
+        ),
+      );
+    }
     if (this.knowledge) {
       tools.push(
         tool(
@@ -1140,6 +1198,9 @@ export class AssistantToolRegistry {
       context,
     );
     if (otherService) return otherService;
+    const rewarded = await this.withChosenReward(serviceResult, context);
+    if (!rewarded.ok) return rewarded;
+    serviceResult = rewarded;
     const today = localDateOf(
       this.now().toISOString(),
       context.businessContext.timezone,
@@ -1218,7 +1279,10 @@ export class AssistantToolRegistry {
     return {
       services: serviceResult.services.map((service) => ({
         ...service,
-        priceText: priceText(service),
+        priceText:
+          rewarded.reward?.serviceId === service.id
+            ? "de graça, prêmio do cartão fidelidade"
+            : priceText(service),
       })),
       totalDurationMinutes: serviceResult.totalDurationMinutes,
       totalPrice: serviceResult.totalPrice,
@@ -1999,7 +2063,7 @@ export class AssistantToolRegistry {
       };
     }
 
-    const serviceResult = await this.resolveScheduleServices({
+    const paidResult = await this.resolveScheduleServices({
       conversationId: context.conversationId,
       serviceId: args.serviceId,
       serviceIds: args.serviceIds,
@@ -2007,13 +2071,23 @@ export class AssistantToolRegistry {
       startTime: args.startTime,
       context,
     });
+    if (!paidResult.ok) return paidResult;
+    const serviceResult = await this.withChosenReward(
+      paidResult,
+      context,
+      args.date,
+    );
     if (!serviceResult.ok) return serviceResult;
+    const { reward } = serviceResult;
 
     const identity = await this.resolveScheduleCustomer(args, context);
     if ("ok" in identity) return identity;
 
+    // O servico do premio nao e pedido dela: a conferencia olha so os pagos.
     const otherService = await this.otherServiceAsked(
-      serviceResult.services,
+      serviceResult.services.filter(
+        (service) => service.id !== reward?.serviceId,
+      ),
       context,
     );
     if (otherService) return otherService;
@@ -2051,6 +2125,7 @@ export class AssistantToolRegistry {
       current.startTime === args.startTime &&
       (current.serviceIds ?? [current.serviceId]).join() ===
         serviceResult.serviceIds.join() &&
+      (current.reward?.id ?? null) === (reward?.id ?? null) &&
       (current.customerId ?? null) === (identity.customerId ?? null) &&
       this.holdIsAlive(current.holdExpiresAt)
     ) {
@@ -2130,6 +2205,7 @@ export class AssistantToolRegistry {
       proposedCustomerId: identity.proposedCustomerId,
       holdId: hold.id,
       holdExpiresAt: hold.expiresAt,
+      reward,
       idempotencyKey: context.idempotencyKey,
       preparedInTurnId: context.turnId,
     };
@@ -2138,6 +2214,7 @@ export class AssistantToolRegistry {
       requiresConfirmation: true,
       day: dayLabel(args.date),
       pendingAction: pending,
+      ...(reward ? { reward: rewardNotice(reward) } : {}),
       customerIdentity: identity,
       hold: { id: hold.id, expiresAt: hold.expiresAt },
     };
@@ -2865,7 +2942,250 @@ export class AssistantToolRegistry {
 
     await this.recordScheduledCustomer(context, appointment.customerId);
     await this.clearPendingAction(context);
-    return { appointment: this.presentAppointment(appointment) };
+    const presented = this.presentAppointment(appointment);
+    if (!pending.reward) return { appointment: presented };
+    const reserved = await this.reserveReward(
+      pending.reward,
+      appointment.id,
+      context,
+    );
+    if (!reserved) {
+      // O horario esta gravado; so o premio nao entrou. A cliente nao pode
+      // ouvir que ele esta garantido.
+      return {
+        appointment: presented,
+        reward: {
+          name: pending.reward.name,
+          reserved: false,
+          instruction:
+            "O horario foi marcado, mas o premio nao ficou reservado. Diga isso e chame ask_owner para a profissional confirmar o premio.",
+        },
+      };
+    }
+    return {
+      appointment: { ...presented, totalPrice: pending.totalPrice ?? null },
+      reward: { ...rewardNotice(pending.reward), reserved: true },
+    };
+  }
+
+  // --- Cartao fidelidade (D-247) --------------------------------------------
+
+  /** Cartoes de quem escreve; negocio sem Fidelidade devolve vazio. */
+  async loyaltyOf(
+    context: Pick<
+      ToolExecutionContext,
+      "phone" | "requestId" | "tenantId" | "userId"
+    >,
+  ): Promise<ConversationLoyalty[]> {
+    return (
+      (await this.scheduling.loyaltyByPhone?.(context.phone, {
+        tenantId: context.tenantId,
+        userId: context.userId,
+        requestId: context.requestId,
+      })) ?? []
+    );
+  }
+
+  /** Link pessoal da primeira dona de cartao deste numero. */
+  async customerAreaUrl(
+    context: Pick<
+      ToolExecutionContext,
+      "loyalty" | "requestId" | "tenantId" | "userId"
+    >,
+  ): Promise<string | null> {
+    const card = context.loyalty?.find((item) => item.participates);
+    if (!card || !this.scheduling.customerAreaCode) return null;
+    return customerAreaUrl(
+      await this.scheduling.customerAreaCode(card.customerId, {
+        tenantId: context.tenantId,
+        userId: context.userId,
+        requestId: context.requestId,
+      }),
+    );
+  }
+
+  private async chooseLoyaltyReward(
+    args: z.infer<typeof useLoyaltyRewardSchema>,
+    context: ToolExecutionContext,
+  ) {
+    const state = await this.getConversationState(context.conversationId);
+    const save = (loyaltyReward: unknown) =>
+      this.prisma.conversation.update({
+        where: { id: context.conversationId },
+        data: { state: { ...state, loyaltyReward } as Prisma.InputJsonValue },
+      });
+    if (!args.rewardId) {
+      await save(null);
+      return { chosen: false };
+    }
+    const reward = (await this.loyaltyOf(context))
+      .flatMap((card) => card.rewards)
+      .find((item) => item.id === args.rewardId && !item.reservedFor);
+    if (!reward) return rewardUnavailable();
+    await save({
+      id: reward.id,
+      name: reward.name,
+      kind: reward.kind,
+      serviceId: reward.serviceId,
+      amount: reward.amount,
+      expiresOn: reward.expiresOn,
+      chosenAt: this.now().toISOString(),
+    });
+    return {
+      chosen: true,
+      reward: rewardNotice(reward),
+      nextStep:
+        "Agora consulte get_availability (ou prepare o horario) com os servicos que ela paga. Se ja havia horario preparado, prepare de novo.",
+    };
+  }
+
+  /**
+   * Junta o premio escolhido aos servicos pagos: o servico dele entra de graca
+   * e ocupa o tempo; o desconto so acompanha. Sem escolha, nada muda.
+   */
+  private async withChosenReward(
+    paid: Extract<
+      Awaited<ReturnType<AssistantToolRegistry["resolveServicesFromExplicitIds"]>>,
+      { ok: true }
+    >,
+    context: ToolExecutionContext,
+    date?: string,
+  ) {
+    const reward = context.loyalty?.length
+      ? this.chosenReward(
+          await this.getConversationState(context.conversationId),
+        )
+      : null;
+    if (!reward) return { ...paid, reward: null };
+    if (date && date > reward.expiresOn) {
+      return {
+        ok: false as const,
+        code: "REWARD_EXPIRES_BEFORE",
+        error: `O premio vale ate ${dayLabel(reward.expiresOn)}, antes desse dia. Diga isso e pergunte se ela prefere um dia ate la ou marcar sem o premio (use_loyalty_reward com rewardId nulo).`,
+      };
+    }
+    if (reward.kind === "DISCOUNT" || !reward.serviceId) {
+      return { ...paid, reward };
+    }
+    const { serviceId } = reward;
+    const others = paid.serviceIds.filter((id) => id !== serviceId);
+    if (others.length === 0) {
+      return {
+        ok: false as const,
+        code: "REWARD_NEEDS_PAID_SERVICE",
+        error: `O premio (${reward.name}) sai junto de um servico pago. Pergunte qual servico ela quer fazer nessa visita. Se ela quiser so o premio, chame ask_owner.`,
+      };
+    }
+    const both = await this.resolveServicesFromExplicitIds({
+      serviceIds: [...others, serviceId],
+      context,
+    });
+    if (!both.ok) return both;
+    const services = both.services.map((service) =>
+      service.id === serviceId
+        ? { ...service, priceType: "FIXED" as const, price: 0 }
+        : service,
+    );
+    const total = calculateAgreementTotal(services);
+    return {
+      ...both,
+      services,
+      totalPrice: total.amount,
+      totalPriceType: total.type,
+      reward,
+    };
+  }
+
+  private chosenReward(state: Record<string, unknown>): ChosenReward | null {
+    const value = state.loyaltyReward as
+      (ChosenReward & { chosenAt?: string }) | null | undefined;
+    if (!value?.id || !value.chosenAt) return null;
+    const age = this.now().getTime() - Date.parse(value.chosenAt);
+    if (!(age < CHOSEN_REWARD_MS)) return null;
+    const { amount, expiresOn, id, kind, name, serviceId } = value;
+    return { amount, expiresOn, id, kind, name, serviceId };
+  }
+
+  /** Falhar aqui nao desfaz o horario: quem chama avisa a cliente. */
+  private async reserveReward(
+    reward: ChosenReward,
+    appointmentId: string,
+    context: ToolExecutionContext,
+  ): Promise<boolean> {
+    try {
+      if (!this.scheduling.reserveLoyaltyReward) return false;
+      await this.scheduling.reserveLoyaltyReward(
+        reward.id,
+        appointmentId,
+        schedulingContext(context),
+      );
+      const state = await this.getConversationState(context.conversationId);
+      delete state.loyaltyReward;
+      await this.prisma.conversation.update({
+        where: { id: context.conversationId },
+        data: { state: state as Prisma.InputJsonValue },
+      });
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        {
+          requestId: context.requestId,
+          tenantId: context.tenantId,
+          aiRunId: context.aiRunId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        "Loyalty reward was not reserved for the new appointment",
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Sair e voltar valem na hora. A trava e de codigo: sem nenhuma mensagem
+   * dela que fale do cartao, "nao quero mais" e sobre outra coisa.
+   */
+  private async changeParticipation(
+    args: z.infer<typeof loyaltyParticipationSchema>,
+    context: ToolExecutionContext,
+  ) {
+    const cards = (context.loyalty ?? []).filter(
+      (card) => card.participates !== args.participates,
+    );
+    if (cards.length === 0 || !this.scheduling.setLoyaltyParticipation) {
+      return { recorded: true, participates: args.participates };
+    }
+    if (typeof this.prisma.message?.findMany === "function") {
+      const recent = await this.prisma.message.findMany({
+        where: {
+          tenantId: context.tenantId,
+          conversationId: context.conversationId,
+          direction: "INBOUND",
+        },
+        orderBy: { createdAt: "desc" },
+        take: 4,
+        select: { body: true },
+      });
+      if (
+        !recent.some((message) =>
+          /fidelidade|cart[aã]o|selos?\b|particip|programa/iu.test(message.body),
+        )
+      ) {
+        return {
+          ok: false as const,
+          code: "PARTICIPATION_NOT_REQUESTED",
+          error:
+            "A cliente nao falou do cartao fidelidade. Nada foi registrado. Releia a ultima mensagem dela e responda ao que ela pediu.",
+        };
+      }
+    }
+    for (const card of cards) {
+      await this.scheduling.setLoyaltyParticipation(
+        card.customerId,
+        args.participates,
+        schedulingContext(context),
+      );
+    }
+    return { recorded: true, participates: args.participates };
   }
 
   /**
@@ -4090,6 +4410,26 @@ function resultContext(context: ToolExecutionContext): ToolResultContext {
     aiRunId: context.aiRunId,
     toolCallId: context.toolCallId,
     idempotencyKey: context.idempotencyKey,
+  };
+}
+
+/** O que a IA diz do premio: nome e efeito no valor, nunca conta. */
+function rewardNotice(reward: ChosenReward) {
+  return {
+    name: reward.name,
+    effect:
+      reward.kind === "SERVICE"
+        ? "Sai de graca nesta visita; o tempo dele ja entrou no horario."
+        : `Desconto de ${reais(reward.amount ?? 0)} no valor desta visita, acertado no dia.`,
+  };
+}
+
+function rewardUnavailable() {
+  return {
+    ok: false as const,
+    code: "REWARD_NOT_AVAILABLE",
+    error:
+      "Este premio nao esta mais disponivel. Nao prometa o premio; se ela insistir, chame ask_owner.",
   };
 }
 

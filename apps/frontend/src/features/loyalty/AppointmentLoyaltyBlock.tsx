@@ -78,6 +78,9 @@ export function AppointmentLoyaltyBlock({
               {attached.state === "USED"
                 ? "Prêmio usado nesta visita"
                 : "Prêmio reservado para esta visita"}
+              {attached.kind === "DISCOUNT" &&
+                appointment.finalValue === null &&
+                `. Registre o valor final já com ${formatMoney(attached.amount ?? 0)} de desconto.`}
             </span>
           </p>
           <p className="charge-links">

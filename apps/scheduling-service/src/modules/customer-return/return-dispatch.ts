@@ -10,6 +10,7 @@ import {
 import { AppError } from "../../shared/errors/app-error.js";
 import { AvenlyAvailability } from "../availability/avenly-availability.js";
 import { databaseNow } from "../calendar/write-policy.js";
+import { oneVisitFromReward } from "../loyalty/loyalty-conversation.js";
 import {
   type CompletedVisit,
   computeHabit,
@@ -82,6 +83,8 @@ export interface ReturnMessageFacts {
   incentive: string | null;
   /** Texto-base aprovado; nulo e o padrao pelo estilo. */
   messageTemplate: string | null;
+  /** Premio de quem esta a uma visita de completar o cartao (D-247). */
+  loyaltyReward: string | null;
 }
 
 export interface ClaimedReturnTarget {
@@ -564,6 +567,10 @@ async function claimOne(
       habit,
       incentive: input.campaign.incentive,
       messageTemplate: input.campaign.messageTemplate,
+      loyaltyReward:
+        (
+          await oneVisitFromReward(prisma, input.tenantId, [target.customerId])
+        ).get(target.customerId) ?? null,
     },
   };
 }

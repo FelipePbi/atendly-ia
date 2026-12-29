@@ -121,6 +121,7 @@ function publicCandidateList(
       lastVisitDate: candidate.lastVisitDate,
       daysSinceLastVisit: candidate.daysSinceLastVisit,
       sendBy: candidate.sendBy,
+      loyaltyReward: candidate.loyaltyReward ?? null,
       habit: candidate.habit
         ? {
             weekdays: candidate.habit.weekdays,

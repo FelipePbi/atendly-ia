@@ -5,6 +5,7 @@ import type { PrismaClient } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import {
   currentInternalContext,
+  requireAiCaller,
   requireCustomerAreaAuth,
   requireHumanCaller,
   requireInternalAuth,
@@ -12,11 +13,13 @@ import {
 import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { readCustomerArea } from "./customer-area.js";
+import { loyaltyByPhone } from "./loyalty-conversation.js";
 import { LoyaltyService } from "./loyalty-service.js";
 
 /**
- * Rotas internas da Fidelidade (D-247). Todas são de pessoa: a IA não dá selo,
- * não libera nem dá baixa em prêmio.
+ * Rotas internas da Fidelidade (D-247). A IA só alcança as de
+ * `/internal/loyalty/conversation`: lê o cartão de quem escreve, guarda prêmio
+ * para um horário marcado e registra a saída. Não dá selo nem dá baixa.
  */
 
 const idSchema = z.string().min(1).max(128);
@@ -56,6 +59,8 @@ const adjustmentBodySchema = z
 const participationBodySchema = z
   .object({ participates: z.boolean() })
   .strict();
+const phoneQuerySchema = z.object({ phone: z.string().trim().min(6).max(40) });
+const reserveBodySchema = z.object({ appointmentId: idSchema }).strict();
 const areaLinkBodySchema = z
   .object({ rotate: z.boolean().optional() })
   .strict();
@@ -149,6 +154,53 @@ export async function registerLoyaltyRoutes(
       await loyalty.setParticipation(id(request), body.participates);
       return data(request, await loyalty.customer(id(request)));
     },
+  );
+
+  // --- Conversa (IA) --------------------------------------------------------
+  const conversation = (request: FastifyRequest) => {
+    const context = currentInternalContext(request);
+    requireAiCaller(context);
+    return new LoyaltyService(prisma, context);
+  };
+
+  app.get("/internal/loyalty/conversation", internalOnly, async (request) => {
+    const context = currentInternalContext(request);
+    requireAiCaller(context);
+    const { phone } = parse(phoneQuerySchema, request.query);
+    return data(request, await loyaltyByPhone(prisma, context, phone));
+  });
+
+  app.post(
+    "/internal/loyalty/conversation/rewards/:id/reserve",
+    internalOnly,
+    async (request) => {
+      const { appointmentId } = parse(reserveBodySchema, request.body);
+      return data(
+        request,
+        await conversation(request).reserveReward(id(request), appointmentId),
+      );
+    },
+  );
+
+  app.post(
+    "/internal/loyalty/conversation/customers/:id/participation",
+    internalOnly,
+    async (request) => {
+      const { participates } = parse(participationBodySchema, request.body);
+      await conversation(request).setParticipation(
+        id(request),
+        participates,
+        "CUSTOMER",
+      );
+      return data(request, { participates });
+    },
+  );
+
+  app.post(
+    "/internal/loyalty/conversation/customers/:id/area-link",
+    internalOnly,
+    async (request) =>
+      data(request, { code: await conversation(request).areaCode(id(request)) }),
   );
 
   app.post(

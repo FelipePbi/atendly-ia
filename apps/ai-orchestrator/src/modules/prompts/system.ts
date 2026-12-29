@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { localDateOf, upcomingDays } from "../../lib/business-calendar.js";
 import type { KnowledgeSearchResult } from "../knowledge/knowledge-vector-store.js";
 import type { CustomerMemoryPromptItem } from "../memory/customer-memory.js";
+import type { ConversationLoyalty } from "../scheduling-service/types.js";
 import {
   type AiConversationStyle,
   type AiTenantSettings,
@@ -23,6 +24,7 @@ import {
 } from "./customer-return.js";
 import { buildHandoffPrompt } from "./handoff.js";
 import { buildKnowledgePrompt } from "./knowledge.js";
+import { buildLoyaltyPrompt, STABLE_LOYALTY_SAMPLES } from "./loyalty.js";
 import {
   buildOwnerQuestionPrompt,
   type OwnerQuestionPromptItem,
@@ -77,6 +79,8 @@ export interface BuildSystemPromptInput {
   ownerQuestions?: readonly OwnerQuestionPromptItem[];
   /** Ultima mensagem de cobranca enviada nesta conversa (D-244). */
   chargeText?: string | null;
+  /** Cartao fidelidade de quem escreve (D-247). Vazio: sem secao. */
+  loyalty?: ConversationLoyalty[];
   /** "Outras informações importantes" do negócio, na íntegra. */
   otherInfo?: string;
   /** Último agendamento que este contato fez pela IA: serviço e dia. */
@@ -196,8 +200,9 @@ const MAIN_RULES = [
  * list_services devolve.
  * v15 (D-234): jeito de conversar tirado de conversas reais: mensagens mais
  * curtas, valor so quando perguntam, proposta com Pode ser?, despedida curta.
+ * v16 (D-247): secao do cartao fidelidade, so para quem tem.
  */
-const PROMPT_TEMPLATE_VERSION = "v15";
+const PROMPT_TEMPLATE_VERSION = "v16";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em
@@ -295,6 +300,7 @@ function buildStablePromptContent(style: AiConversationStyle): string {
     ...buildReturnInvitationPrompt(STABLE_RETURN_INVITATION_SAMPLE),
     ...buildOwnerQuestionPrompt(STABLE_OWNER_QUESTION_SAMPLE),
     ...buildChargePrompt("stable-sample"),
+    ...STABLE_LOYALTY_SAMPLES.flatMap((cards) => buildLoyaltyPrompt(cards)),
     buildAiTonePromptSection({ aiEnabled: true, tone: style }),
     ...buildHandoffPrompt(),
     ...buildResponsePrompt(),
@@ -476,6 +482,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ),
     ...withBlankLine(buildOwnerQuestionPrompt(args.ownerQuestions ?? [])),
     ...withBlankLine(buildChargePrompt(args.chargeText)),
+    ...withBlankLine(buildLoyaltyPrompt(args.loyalty ?? [])),
     buildAiTonePromptSection(aiSettings),
     "",
     ...buildHandoffPrompt(),

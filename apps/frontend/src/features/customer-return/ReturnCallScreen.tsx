@@ -1208,6 +1208,7 @@ export function previewBubbles(input: {
         : [],
     incentive: input.incentive,
     messageTemplate: input.template,
+    loyaltyReward: candidate?.loyaltyReward ?? null,
   };
   return messageBubbles(
     composeReturnParts({ style: input.tone, facts, delivery: input.delivery }),

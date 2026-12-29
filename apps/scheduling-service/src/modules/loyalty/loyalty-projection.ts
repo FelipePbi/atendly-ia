@@ -21,6 +21,8 @@ export interface CardProjection {
   nextVisitDate: string | null;
   completesOn: string | null;
   completingAppointmentId: string | null;
+  /** Selos do cartão depois de cada horário marcado que dá selo. */
+  stampsAfter: Map<string, number>;
 }
 
 export async function projectCards(
@@ -151,6 +153,7 @@ export async function projectCards(
         nextVisitDate: null,
         completesOn: null,
         completingAppointmentId: null,
+        stampsAfter: new Map(),
       };
       const state = {
         card,
@@ -199,6 +202,7 @@ export async function projectCards(
         ),
       });
       state.reached += 1 + (onTime ? onTimeBonus : 0);
+      projection.stampsAfter.set(visit.id, state.reached);
       if (!projection.completesOn && state.reached >= projection.stampsRequired) {
         projection.completesOn = date;
         projection.completingAppointmentId = visit.id;

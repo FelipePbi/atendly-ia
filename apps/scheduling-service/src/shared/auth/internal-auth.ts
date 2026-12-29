@@ -146,6 +146,17 @@ export function requireHumanCaller(
   }
 }
 
+/** Rota da conversa com a cliente (D-247): só a IA, no negócio do contexto. */
+export function requireAiCaller(context: InternalRequestContext): void {
+  if (context.caller !== "ai-orchestrator") {
+    throw new AppError(
+      "AI_CALLER_REQUIRED",
+      "Only the AI can use the conversation routes.",
+      403,
+    );
+  }
+}
+
 /**
  * Só quem entrega ao cliente reivindica e liquida intenção de envio
  * (Goal021). É o inverso de {@link requireHumanCaller}: a varredura é do

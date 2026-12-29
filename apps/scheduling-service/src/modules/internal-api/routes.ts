@@ -91,6 +91,10 @@ import {
   MinhaAgendaImportSourceReader,
 } from "../integrations/minha-agenda/import-source-reader.js";
 import {
+  attachReminderLoyalty,
+  rememberAnnouncedLink,
+} from "../loyalty/loyalty-conversation.js";
+import {
   CATEGORY_ENTITY_TYPE,
   ImportBackgroundWork,
   type ImportCompletionResult,
@@ -1541,7 +1545,11 @@ export async function registerManagementRoutes(
       const context = currentInternalContext(request);
       requireDeliveryCaller(context);
       const body = parse(notificationClaimBodySchema, request.body ?? {});
-      return data(request, await claimDueNotificationIntents(prisma, body));
+      const result = await claimDueNotificationIntents(prisma, body);
+      await attachReminderLoyalty(prisma, result.claimed, (error) =>
+        request.log.error({ err: error }, "Reminder loyalty line failed"),
+      );
+      return data(request, result);
     },
   );
 
@@ -1553,14 +1561,19 @@ export async function registerManagementRoutes(
       requireDeliveryCaller(context);
       const { id } = parse(idParamsSchema, request.params);
       const body = parse(notificationSettleBodySchema, request.body);
-      return data(
-        request,
-        await settleNotificationIntent(prisma, {
-          tenantId: context.tenantId,
-          intentId: id,
-          ...body,
-        }),
-      );
+      const settlement = await settleNotificationIntent(prisma, {
+        tenantId: context.tenantId,
+        intentId: id,
+        ...body,
+      });
+      if (settlement.applied && body.outcome === "SENT") {
+        // A mensagem já saiu: não conseguir anotar o link não desfaz isso.
+        await rememberAnnouncedLink(prisma, context.tenantId, id).catch(
+          (error: unknown) =>
+            request.log.error({ err: error }, "Loyalty link note failed"),
+        );
+      }
+      return data(request, settlement);
     },
   );
 

@@ -662,6 +662,24 @@ function Adjustments({
           render={(value) => `${value} dias antes`}
           value={draft.expiryNoticeDays}
         />
+        <fieldset className="loyalty-options">
+          <legend className="rules-label">No lembrete de horário</legend>
+          <label
+            className={clsx(
+              "loyalty-option",
+              draft.reminderLine && "is-checked",
+            )}
+          >
+            <input
+              checked={draft.reminderLine}
+              onChange={(event) =>
+                change({ reminderLine: event.target.checked })
+              }
+              type="checkbox"
+            />
+            <span>Dizer quantos selos ela tem</span>
+          </label>
+        </fieldset>
         {services.length > 1 && (
           <fieldset className="loyalty-options">
             <legend className="rules-label">Serviços que contam</legend>

@@ -13,6 +13,7 @@ import {
   recordActivity,
 } from "../activity/activity-log.js";
 import { databaseNow } from "../calendar/write-policy.js";
+import { oneVisitFromReward } from "../loyalty/loyalty-conversation.js";
 import {
   appointmentValueCents,
   type RevenueAppointmentRow,
@@ -172,6 +173,8 @@ function emptyToNull(
 
 export interface ReturnCandidateView extends ReturnCandidate {
   sendBy: string | null;
+  /** Premio de quem esta a uma visita de completar o cartao (D-247). */
+  loyaltyReward: string | null;
 }
 
 export interface ReturnCandidateList {
@@ -614,6 +617,7 @@ export class CustomerReturnService {
         today,
         weekStart,
       });
+      const near = await this.nearReward(selection.candidates);
       return {
         kind: "RENEWAL",
         timezone,
@@ -624,6 +628,7 @@ export class CustomerReturnService {
         candidates: selection.candidates.map((candidate) => ({
           ...candidate,
           sendBy: sendByFor(candidate.expectedDate, settings.leadDays, today),
+          loyaltyReward: near.get(candidate.customerId) ?? null,
         })),
         excluded: selection.excluded,
       };
@@ -635,6 +640,7 @@ export class CustomerReturnService {
       today,
       days,
     });
+    const near = await this.nearReward(selection.candidates);
     return {
       kind: "WINBACK",
       timezone,
@@ -645,9 +651,18 @@ export class CustomerReturnService {
       candidates: selection.candidates.map((candidate) => ({
         ...candidate,
         sendBy: null,
+        loyaltyReward: near.get(candidate.customerId) ?? null,
       })),
       excluded: selection.excluded,
     };
+  }
+
+  private nearReward(candidates: ReturnCandidate[]) {
+    return oneVisitFromReward(
+      this.prisma,
+      this.tenantId,
+      candidates.map((candidate) => candidate.customerId),
+    );
   }
 
   // --- Ritmo -----------------------------------------------------------------

@@ -752,9 +752,15 @@ export function activitySentence(entry: ActivityEntry): string {
     case "loyalty.link_rotated":
       return `${who} trocou o link da área de ${person}`;
     case "loyalty.left":
-      return `${who} tirou ${person} da fidelidade`;
+      return details.by === "CUSTOMER"
+        ? `${person} pediu para sair da fidelidade`
+        : `${who} tirou ${person} da fidelidade`;
     case "loyalty.rejoined":
-      return `${who} trouxe ${person} de volta para a fidelidade`;
+      return details.by === "CUSTOMER"
+        ? `${person} voltou para a fidelidade`
+        : `${who} trouxe ${person} de volta para a fidelidade`;
+    case "loyalty.reward_reserved":
+      return `${who} reservou o prêmio de ${person}${quoted(text(details.reward))}`;
     case "loyalty.reward_used":
       return `${who} usou o prêmio de ${person}${quoted(text(details.reward))}`;
     case "loyalty.reward_undone":

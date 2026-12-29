@@ -749,7 +749,9 @@ function MediaPreview({
   return (
     <a
       className="btn btn-primary"
-      download={media.fileName ?? undefined}
+      // Sempre com nome: sem ele a aba abria o arquivo de um desconhecido na
+      // origem do app (D-246).
+      download={media.fileName ?? "documento"}
       href={media.url}
       rel="noreferrer"
       target="_blank"

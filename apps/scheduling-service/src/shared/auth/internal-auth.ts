@@ -25,9 +25,11 @@ export interface InternalRequestContext {
   bookingGrantId?: string;
 }
 
-export async function requireInternalAuth(
+/** Quem chamou, pela credencial, e so no uso que a rota aceita. */
+function authenticate(
   request: FastifyRequest,
-): Promise<void> {
+  use: InternalClient["use"],
+): InternalClient {
   if (!internalAuthConfigured()) {
     throw new AppError(
       "CONFIGURATION_ERROR",
@@ -44,7 +46,7 @@ export async function requireInternalAuth(
   // Identidade vem da credencial; a audiência declarada é apenas conferida
   // contra este serviço e nunca substitui a verificação.
   const client = identifyInternalClient(providedToken);
-  if (!client) {
+  if (client?.use !== use) {
     throw new AppError("UNAUTHORIZED", "Invalid internal credentials.", 401);
   }
 
@@ -53,6 +55,20 @@ export async function requireInternalAuth(
   if (declaredAudience && declaredAudience.trim() !== SERVICE_AUDIENCE) {
     throw new AppError("FORBIDDEN", "Invalid internal audience.", 403);
   }
+  return client;
+}
+
+/** Rota da area administrativa: sem negocio no contexto, so leitura (D-245). */
+export async function requirePlatformAuth(
+  request: FastifyRequest,
+): Promise<void> {
+  authenticate(request, "platform");
+}
+
+export async function requireInternalAuth(
+  request: FastifyRequest,
+): Promise<void> {
+  const client = authenticate(request, "command");
 
   const parsedHeaders = internalHeadersSchema.safeParse(request.headers);
   if (!parsedHeaders.success) {

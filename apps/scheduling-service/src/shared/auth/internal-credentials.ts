@@ -19,7 +19,8 @@ export const INTERNAL_DERIVATION_PREFIX = "avenly:internal:v1";
 export const LEGACY_INTERNAL_DERIVATION_PREFIX = "atendly:internal:v1";
 export const SERVICE_AUDIENCE = "scheduling-service";
 
-export type InternalUse = "command";
+/** `platform` e da area administrativa (D-245): nao abre rota de negocio. */
+export type InternalUse = "command" | "platform";
 
 export interface InternalClient {
   callerId: "bff" | "ai-orchestrator";
@@ -28,6 +29,7 @@ export interface InternalClient {
 
 const CLIENTS: readonly InternalClient[] = [
   { callerId: "bff", use: "command" },
+  { callerId: "bff", use: "platform" },
   { callerId: "ai-orchestrator", use: "command" },
 ];
 
@@ -65,9 +67,11 @@ function deriveWithPrefix(
  */
 export function expectedTokens(client: InternalClient): string[] {
   const explicit =
-    client.callerId === "bff"
-      ? env.BFF_COMMAND_TOKEN
-      : env.AI_ORCHESTRATOR_COMMAND_TOKEN;
+    client.use === "platform"
+      ? ""
+      : client.callerId === "bff"
+        ? env.BFF_COMMAND_TOKEN
+        : env.AI_ORCHESTRATOR_COMMAND_TOKEN;
   if (explicit) return [explicit];
   if (!env.INTERNAL_SERVICE_TOKEN) return [];
   return [INTERNAL_DERIVATION_PREFIX, LEGACY_INTERNAL_DERIVATION_PREFIX].map(

@@ -1,6 +1,10 @@
 "use client";
 
-import type { AdminAction } from "@avenly-ia/public-api-contract";
+import {
+  type AdminAction,
+  type FeatureKey,
+  FEATURES,
+} from "@avenly-ia/public-api-contract";
 import Link from "next/link";
 
 import { ACTION_NAMES } from "@/lib/copy";
@@ -54,6 +58,9 @@ function actionDetail({ action, detail }: AdminAction): string {
   if (action === "user.suspended") return `Motivo: ${detail}`;
   if (action === "ai.balance_informed") {
     return `US$ ${detail?.replace(".", ",")}`;
+  }
+  if (action.startsWith("feature.")) {
+    return FEATURES[detail as FeatureKey]?.name ?? detail ?? "";
   }
   return action === "ai.checked" ? `Recusado: ${detail}` : (detail ?? "");
 }

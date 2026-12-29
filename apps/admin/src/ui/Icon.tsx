@@ -23,6 +23,7 @@ export type IconName =
   | "nav-chat"
   | "nav-home"
   | "nav-list"
+  | "nav-sliders"
   | "nav-user";
 
 export function Icon({

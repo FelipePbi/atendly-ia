@@ -13,7 +13,7 @@ import { upcomingLocalSlot } from "./support/test-date.js";
 // Mesmo alvo descartavel das demais suites de integracao
 // (SCHEDULING_TEST_DATABASE_URL); sem ela a suite e pulada, para que o gate
 // local nao dependa de banco pessoal. O que esta suite prova nao e so "a
-// linha some": e que a purga atravessa as 38 tabelas com `tenantId` do
+// linha some": e que a purga atravessa as 39 tabelas com `tenantId` do
 // schema, respeita a ordem segura de chave estrangeira, respeita o teto por
 // passada, e idempotente, e nunca toca o negocio vizinho em nenhuma tabela.
 const connectionString = process.env.SCHEDULING_TEST_DATABASE_URL?.trim();
@@ -30,6 +30,7 @@ const ACCESSOR = {
   AppointmentHold: "appointmentHold",
   BookingGrant: "bookingGrant",
   Charge: "charge",
+  LoyaltyAccess: "loyaltyAccess",
   CustomerAreaLink: "customerAreaLink",
   LoyaltyReward: "loyaltyReward",
   LoyaltyEntry: "loyaltyEntry",
@@ -79,7 +80,7 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
 
   /**
    * `TENANT_PURGE_TABLES` ja e uma ordem segura de chave estrangeira (e a
-   * prova disso e o proprio teste "apaga todas as 38 tabelas" abaixo):
+   * prova disso e o proprio teste "apaga todas as 39 tabelas" abaixo):
    * reaproveitar a mesma ordem para a limpeza entre cenarios evita manter uma
    * segunda lista manual que pode divergir da primeira.
    */
@@ -102,7 +103,7 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
 
   /**
    * Povoa um grafo relacional completo para o negocio: pelo menos uma linha
-   * em cada uma das 38 tabelas (`Customer` ganha duas, para dar um alvo
+   * em cada uma das 39 tabelas (`Customer` ganha duas, para dar um alvo
    * distinto ao responsavel de `CustomerRelation`), encadeadas o suficiente
    * para provar que a purga nao quebra chave estrangeira nenhuma ao apagar
    * todas juntas.
@@ -333,6 +334,7 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
         visitDate: "2026-12-30",
       },
     });
+    await prisma.loyaltyAccess.create({ data: { tenantId, enabled: true } });
     await prisma.customerAreaLink.create({
       data: { tenantId, customerId: customer.id, tokenHash: `hash-${tenantId}` },
     });
@@ -447,7 +449,7 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
     return Object.values(counts).reduce((sum, count) => sum + count, 0);
   }
 
-  it("apaga todas as 38 tabelas do negocio, sem violar chave estrangeira", async () => {
+  it("apaga todas as 39 tabelas do negocio, sem violar chave estrangeira", async () => {
     await seedTenant(TENANT_A);
 
     const before = await countsFor(TENANT_A);

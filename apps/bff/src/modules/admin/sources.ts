@@ -256,6 +256,17 @@ export class PlatformSources {
     });
   }
 
+  /** A agenda guarda uma cópia: lembrete, IA e Retorno decidem por ela (D-248). */
+  async setLoyaltyAccess(tenantId: string, enabled: boolean): Promise<void> {
+    await this.scheduling.request({
+      method: "PUT",
+      path: "/internal/platform/loyalty-access",
+      use: "platform",
+      body: { tenantId, enabled },
+      schema: z.object({ ok: z.literal(true) }),
+    });
+  }
+
   async schedulingUsage(
     period: Period,
     tenantId?: string,

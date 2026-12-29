@@ -37,7 +37,6 @@ import { contrastRatio } from "@/shared/serviceColor";
 import { expectNoA11yViolations } from "./support/a11y";
 
 const loyalty = {
-  access: vi.fn(),
   adjust: vi.fn(),
   appointments: vi.fn(),
   areaLink: vi.fn(),
@@ -50,6 +49,7 @@ const loyalty = {
   undoReward: vi.fn(),
   useReward: vi.fn(),
 };
+const listFeatures = vi.fn();
 const listServices = vi.fn();
 const getAppointment = vi.fn();
 const router = { push: vi.fn(), replace: vi.fn() };
@@ -62,6 +62,7 @@ vi.mock("@/shared/layout/ShellConfig", () => ({ useShellConfig: () => undefined 
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
     calendar: { getAppointment },
+    features: { list: listFeatures },
     loyalty,
     serviceCatalog: { list: listServices },
   }),
@@ -166,7 +167,7 @@ beforeEach(() => {
   }
   listServices.mockReset().mockResolvedValue({ items: SERVICES });
   getAppointment.mockReset();
-  loyalty.access.mockResolvedValue({ enabled: true });
+  listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
   loyalty.overview.mockResolvedValue(overview());
   loyalty.program.mockResolvedValue({ openCards: 0, program: null });
 });
@@ -255,14 +256,14 @@ describe("trava da conta em teste", () => {
   });
 
   test("fora do teste, o endereço leva ao Retorno e nada é lido", async () => {
-    loyalty.access.mockResolvedValue({ enabled: false });
+    listFeatures.mockResolvedValue({ enabled: [] });
     render(<LoyaltyHubScreen />);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/retorno"));
     expect(loyalty.overview).not.toHaveBeenCalled();
   });
 
   test("fora do teste, perfil e atendimento não mostram nem leem nada", async () => {
-    loyalty.access.mockResolvedValue({ enabled: false });
+    listFeatures.mockResolvedValue({ enabled: [] });
     const { container } = render(
       <>
         <CustomerLoyaltyCard customerId="c-ana" />
@@ -272,7 +273,7 @@ describe("trava da conta em teste", () => {
         />
       </>,
     );
-    await waitFor(() => expect(loyalty.access).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listFeatures).toHaveBeenCalledTimes(1));
     expect(container).toBeEmptyDOMElement();
     expect(loyalty.customer).not.toHaveBeenCalled();
     expect(loyalty.appointments).not.toHaveBeenCalled();

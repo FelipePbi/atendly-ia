@@ -76,7 +76,7 @@ html[data-theme="dark"] .adm-when-dark {
 }
 
 .adm-bottom-nav {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 @media (min-width: 1100px) {
   .adm-bottom-nav {
@@ -389,6 +389,66 @@ html[data-theme="dark"] .adm-when-dark {
 }
 .adm-alert-warning > .icon:first-child {
   color: var(--warning);
+}
+
+/* Funções */
+.adm-flag-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.adm-flag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.adm-flag-bar .is-search {
+  flex: 1 1 240px;
+}
+.adm-flag-check {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.adm-flag-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--at-color-primary);
+}
+.adm-flag-table :is(th, td):first-child {
+  width: 44px;
+  padding: 0;
+}
+.adm-flag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-flag-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.adm-flag-list li > div {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.adm-flag-list li > div > span:not(.adm-stat-hint) {
+  color: var(--fg-soft);
+}
+@media (max-width: 640px) {
+  .adm-flag-table :is(th, td):nth-child(3) {
+    display: none;
+  }
 }
 
 /* Gráfico */

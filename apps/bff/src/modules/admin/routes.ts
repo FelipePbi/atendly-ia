@@ -1,4 +1,10 @@
-import { adminUserSortSchema, adminUserStatusSchema } from "@avenly-ia/public-api-contract";
+import {
+  adminFeatureChangeSchema,
+  adminUserSortSchema,
+  adminUserStatusSchema,
+  type FeatureKey,
+  featureKeySchema,
+} from "@avenly-ia/public-api-contract";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -12,11 +18,13 @@ import {
   parseQuery,
 } from "../../lib/http.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { setFeature } from "../features/features.js";
 import { listActions } from "./actions.js";
 import { aiBalance } from "./balance.js";
 import { healthReport } from "./health.js";
 import {
   aiUsageReport,
+  featureAccounts,
   listUsers,
   overview,
   userDetail,
@@ -59,6 +67,7 @@ const userListQuerySchema = periodQuerySchema.extend({
   sort: adminUserSortSchema.default("cost"),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
+const featureParamsSchema = z.object({ id: featureKeySchema });
 const suspendSchema = z.object({
   reason: z.string().trim().min(3).max(300),
 });
@@ -74,6 +83,13 @@ export async function registerV1AdminRoutes(
 ): Promise<void> {
   const { sources } = monitor;
   const admin = { preHandler: requireAdmin };
+  /** Quem mais precisa saber de cada função, avisado antes de ela mudar. */
+  const projections: Record<
+    FeatureKey,
+    (tenantId: string, enabled: boolean) => Promise<void>
+  > = {
+    LOYALTY: (tenantId, enabled) => sources.setLoyaltyAccess(tenantId, enabled),
+  };
   // Sem sessão ainda, a barreira é a origem, como no login do app.
   const entry = {
     preHandler: async (request: FastifyRequest) => {
@@ -251,6 +267,42 @@ export async function registerV1AdminRoutes(
     });
     await record(request, "user.signed_out", { targetUserId: id });
     return dataResponse(request, { ok: true });
+  });
+
+  app.get("/v1/admin/features", admin, async (request) =>
+    dataResponse(request, await featureAccounts()),
+  );
+
+  // Uma conta por vez, e uma que falha não desfaz as outras: a tela diz quais
+  // ficaram como estavam.
+  app.post("/v1/admin/features/:id", admin, async (request) => {
+    const { id: feature } = parseParams(featureParamsSchema, request.params);
+    const { enabled, userIds } = parseBody(
+      adminFeatureChangeSchema,
+      request.body,
+    );
+    const result = {
+      changed: [] as string[],
+      unchanged: [] as string[],
+      failed: [] as string[],
+    };
+    for (const userId of new Set(userIds)) {
+      try {
+        const outcome = await setFeature({
+          tenantId: await tenantOf(userId),
+          userId,
+          feature,
+          enabled,
+          adminEmail: currentAdmin(request).email,
+          project: projections[feature],
+        });
+        result[outcome].push(userId);
+      } catch (error) {
+        request.log.warn({ err: error, userId, feature }, "Feature not changed");
+        result.failed.push(userId);
+      }
+    }
+    return dataResponse(request, result);
   });
 
   app.get("/v1/admin/actions", admin, async (request) => {

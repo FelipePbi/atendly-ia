@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 // --- Fidelidade (D-247) -------------------------------------------------------
-// Espelha `/v1/loyalty/*` em PUBLIC_API_V1.md. Durante o teste, só as contas
-// liberadas enxergam estas rotas; para as outras elas não existem.
+// Espelha `/v1/loyalty/*` em PUBLIC_API_V1.md. Só as contas com a função
+// `LOYALTY` enxergam estas rotas; para as outras elas não existem (D-248).
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const isoDateTimeSchema = z.iso.datetime({ offset: true });
@@ -68,8 +68,6 @@ export const loyaltyProgramSchema = z.object({
   }),
   activatedAt: isoDateTimeSchema,
 });
-
-export const loyaltyAccessSchema = z.object({ enabled: z.boolean() });
 
 export const loyaltyProgramStateSchema = z.object({
   program: loyaltyProgramSchema.nullable(),

@@ -15,6 +15,10 @@ const usageQuerySchema = z.object({
   tenantId: z.string().trim().min(1).max(128).optional(),
 });
 
+const loyaltyAccessSchema = z
+  .object({ tenantId: z.string().min(1).max(128), enabled: z.boolean() })
+  .strict();
+
 const BUCKET_FORMAT = {
   hour: 'YYYY-MM-DD"T"HH24:00',
   day: "YYYY-MM-DD",
@@ -48,6 +52,32 @@ export async function registerPlatformRoutes(
 ): Promise<void> {
   registerRequestDbScope(app);
   const platformOnly = { preHandler: requirePlatformAuth };
+
+  // A unica escrita da area administrativa aqui (D-248): a liberacao da
+  // Fidelidade, que lembrete, IA e Retorno consultam.
+  app.put(
+    "/internal/platform/loyalty-access",
+    platformOnly,
+    async (request) => {
+      const parsed = loyaltyAccessSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Request validation failed.",
+          400,
+          z.flattenError(parsed.error).fieldErrors,
+        );
+      }
+      const { tenantId, enabled } = parsed.data;
+      const data = { enabled, changedAt: new Date() };
+      await prisma.loyaltyAccess.upsert({
+        where: { tenantId },
+        create: { tenantId, ...data },
+        update: data,
+      });
+      return { data: { ok: true }, requestId: request.id };
+    },
+  );
 
   app.get("/internal/platform/usage", platformOnly, async (request) => {
     const parsed = usageQuerySchema.safeParse(request.query);

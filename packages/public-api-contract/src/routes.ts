@@ -9,11 +9,11 @@ import {
   returnPlanSchema,
   returnSettingsSchema,
 } from "./customer-return.js";
+import { featureListSchema } from "./features.js";
 import {
   appointmentLoyaltySchema,
   customerAreaSchema,
   customerLoyaltySchema,
-  loyaltyAccessSchema,
   loyaltyAreaLinkSchema,
   loyaltyOverviewSchema,
   loyaltyProgramSchema,
@@ -292,7 +292,7 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "PUT", pathPattern: "/v1/customers/:id/return-messages", schema: customerReturnStatusSchema },
 
   // loyalty (D-247)
-  { method: "GET", pathPattern: "/v1/loyalty/access", schema: loyaltyAccessSchema },
+  { method: "GET", pathPattern: "/v1/features", schema: featureListSchema },
   { method: "GET", pathPattern: "/v1/loyalty/program", schema: loyaltyProgramStateSchema },
   { method: "PUT", pathPattern: "/v1/loyalty/program", schema: loyaltyProgramSchema },
   { method: "DELETE", pathPattern: "/v1/loyalty/program", schema: loyaltyTurnedOffSchema },

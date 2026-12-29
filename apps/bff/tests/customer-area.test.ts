@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const ROOT = "root-internal-secret-with-32-chars-min-247";
 vi.stubEnv("INTERNAL_SERVICE_TOKEN", ROOT);
 
-const owner = { email: "dona@studio.com", suspendedAt: null as Date | null };
+const owner = { suspendedAt: null as Date | null };
+let allowed: boolean;
 let phoneNumber: string | null;
 const scopes: string[] = [];
 vi.mock("../src/lib/db-scope.js", async (original) => ({
@@ -20,6 +21,7 @@ vi.mock("../src/lib/db-scope.js", async (original) => ({
 }));
 vi.mock("../src/lib/prisma.js", () => ({
   getPrisma: () => ({
+    tenantFeature: { findUnique: async () => ({ enabled: allowed }) },
     tenantMember: { findFirst: async () => ({ user: owner }) },
     businessProfile: {
       findUnique: async () => ({ businessName: "Studio Bella" }),
@@ -28,7 +30,6 @@ vi.mock("../src/lib/prisma.js", () => ({
   }),
 }));
 
-const { env } = await import("../src/config/env.js");
 const { registerV1CustomerAreaRoutes } =
   await import("../src/modules/customer-area/routes.js");
 const { registerResponseContractCheck } =
@@ -55,9 +56,9 @@ let upstream: { body: unknown; status: number };
 let calls: Array<{ auth: string | null; body: unknown; url: string }>;
 
 beforeEach(async () => {
-  Object.assign(owner, { email: "dona@studio.com", suspendedAt: null });
+  owner.suspendedAt = null;
+  allowed = true;
   phoneNumber = "5551999998888:12@s.whatsapp.net";
-  env.LOYALTY_ACCOUNT_EMAILS = "dona@studio.com";
   scopes.length = 0;
   calls = [];
   upstream = { status: 200, body: { data: area, requestId: "up" } };
@@ -87,7 +88,6 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await app.close();
-  env.LOYALTY_ACCOUNT_EMAILS = "";
   vi.unstubAllGlobals();
 });
 
@@ -128,7 +128,7 @@ describe("área da cliente", () => {
   });
 
   // Resposta diferente contaria a quem tenta códigos o que existe do outro lado.
-  it("código inválido, conta fora do teste e conta suspensa respondem igual", async () => {
+  it("código inválido, conta sem a função e conta suspensa respondem igual", async () => {
     const bodies: string[] = [];
     const record = async (payload?: unknown) => {
       const response = await open(payload);
@@ -137,9 +137,9 @@ describe("área da cliente", () => {
     };
     await record({});
     await record({ token: "x".repeat(200) });
-    env.LOYALTY_ACCOUNT_EMAILS = "outra@studio.com";
+    allowed = false;
     await record();
-    env.LOYALTY_ACCOUNT_EMAILS = "*";
+    allowed = true;
     owner.suspendedAt = new Date();
     await record();
     upstream = {

@@ -171,10 +171,6 @@ const envSchema = z.object({
   RESEND_API_URL: stringEnv("https://api.resend.com/emails"),
   EMAIL_FROM: stringEnv(),
   EVOLUTION_WEBHOOK_SECRET: stringEnv(),
-  // Fidelidade em teste (D-247): e-mails das contas que a enxergam, separados
-  // por virgula. Vazio, ninguem; `*`, todas. Fora da lista as rotas respondem
-  // 404 e o app nao mostra nada.
-  LOYALTY_ACCOUNT_EMAILS: stringEnv(),
   // Area administrativa (D-245). Sem ADMIN_EMAILS nao existe administrador e
   // toda rota /v1/admin responde 404. Tirar um e-mail daqui encerra o acesso
   // dele na proxima requisicao.

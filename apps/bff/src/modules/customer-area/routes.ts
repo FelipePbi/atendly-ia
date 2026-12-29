@@ -7,7 +7,7 @@ import { AppError } from "../../lib/errors.js";
 import { dataResponse } from "../../lib/http.js";
 import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
-import { loyaltyEnabledFor } from "../loyalty/access.js";
+import { featureEnabled } from "../features/features.js";
 
 /** Um link inválido não diz se não existe, foi trocado ou perdeu a validade. */
 function linkNotFound(): AppError {
@@ -43,10 +43,11 @@ export async function registerV1CustomerAreaRoutes(
 /** Nome e número do negócio; `null` se a conta não pode mostrar a área. */
 async function businessOf(tenantId: string) {
   const prisma = getPrisma();
-  const [owner, profile, instance] = await Promise.all([
+  const [allowed, owner, profile, instance] = await Promise.all([
+    featureEnabled(tenantId, "LOYALTY"),
     prisma.tenantMember.findFirst({
       where: { tenantId, role: "OWNER" },
-      select: { user: { select: { email: true, suspendedAt: true } } },
+      select: { user: { select: { suspendedAt: true } } },
     }),
     prisma.businessProfile.findUnique({
       where: { tenantId },
@@ -57,13 +58,7 @@ async function businessOf(tenantId: string) {
       select: { phoneNumber: true },
     }),
   ]);
-  if (
-    !owner ||
-    owner.user.suspendedAt ||
-    !loyaltyEnabledFor(owner.user.email)
-  ) {
-    return null;
-  }
+  if (!allowed || !owner || owner.user.suspendedAt) return null;
   return {
     businessName: profile?.businessName ?? "",
     whatsappNumber: instance?.phoneNumber

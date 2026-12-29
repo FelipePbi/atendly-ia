@@ -2,8 +2,10 @@ import {
   type AdminAiCheck,
   adminApiRoutes,
   type AdminBalance,
+  type AdminFeatureChangeResult,
   type AdminPlatformWhatsapp,
   type AdminSession,
+  type FeatureKey,
 } from "@avenly-ia/public-api-contract";
 import type { z } from "zod";
 
@@ -165,5 +167,14 @@ export const suspendUser = (id: string, reason: string) =>
   });
 export const reactivateUser = (id: string) =>
   call("POST", "/v1/admin/users/:id/reactivate", { params: { id } });
+export const changeFeature = (
+  feature: FeatureKey,
+  userIds: string[],
+  enabled: boolean,
+) =>
+  call("POST", "/v1/admin/features/:id", {
+    params: { id: feature },
+    body: { userIds, enabled },
+  }) as Promise<AdminFeatureChangeResult>;
 export const signOutUser = (id: string) =>
   call("POST", "/v1/admin/users/:id/sign-out", { params: { id } });

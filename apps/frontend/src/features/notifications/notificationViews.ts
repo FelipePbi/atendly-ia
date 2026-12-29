@@ -1,4 +1,11 @@
-import type { Notification, NotificationKind, NotificationLevel } from "@/data";
+import {
+  type FeatureKey,
+  featureKeySchema,
+  FEATURES,
+  type Notification,
+  type NotificationKind,
+  type NotificationLevel,
+} from "@/data";
 
 export type NotificationLevelView = {
   className: string;
@@ -66,6 +73,9 @@ const SETUP_ISSUE_HREFS: Record<string, string> = {
   AVAILABILITY_REQUIRED: "/configuracoes/disponibilidade",
 };
 
+/** Onde cada função começa. */
+const FEATURE_HREFS: Record<FeatureKey, string> = { LOYALTY: "/fidelidade" };
+
 const KIND_TITLES: Record<NotificationKind, string> = {
   CUSTOMER_WAITING_HUMAN: "Cliente aguardando você",
   REMINDER_FAILED: "Lembrete não enviado",
@@ -79,6 +89,8 @@ const KIND_TITLES: Record<NotificationKind, string> = {
   CUSTOMER_CONFIRMED: "Presença confirmada",
   CUSTOMER_RESCHEDULED: "Cliente remarcou",
   CUSTOMER_CANCELLED: "Cliente cancelou",
+  FEATURE_ENABLED: "Nova função liberada",
+  FEATURE_DISABLED: "Função desativada",
 };
 
 /**
@@ -316,6 +328,26 @@ function openCopy(notification: Notification, aiOn: boolean): NotificationCopy {
             : "Há uma configuração essencial pendente.",
         href: hrefs.size === 1 && only ? only : "/configuracoes",
         title,
+      };
+    }
+    case "FEATURE_ENABLED":
+    case "FEATURE_DISABLED": {
+      const on = notification.kind === "FEATURE_ENABLED";
+      const feature = featureKeySchema.safeParse(payload.feature);
+      if (!feature.success) {
+        return {
+          description: on
+            ? "A Avenly liberou uma função na sua conta."
+            : "A Avenly desativou uma função da sua conta.",
+          href: null,
+          title,
+        };
+      }
+      const { disabledText, enabledText, name } = FEATURES[feature.data];
+      return {
+        description: on ? enabledText : disabledText,
+        href: on ? FEATURE_HREFS[feature.data] : null,
+        title: on ? `${name} liberada` : `${name} desativada`,
       };
     }
     case "AI_ACTIVATED":

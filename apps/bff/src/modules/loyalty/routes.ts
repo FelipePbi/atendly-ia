@@ -11,7 +11,6 @@ import { z } from "zod";
 
 import { SchedulingClient } from "../../clients/scheduling/index.js";
 import { env } from "../../config/env.js";
-import { currentUser } from "../../lib/auth.js";
 import {
   dataResponse,
   parseBody,
@@ -19,12 +18,12 @@ import {
   parseQuery,
 } from "../../lib/http.js";
 import { requireTenantContext } from "../../lib/tenant-context.js";
+import { requireFeature } from "../features/features.js";
 import { internalContext } from "../tenant/context.js";
-import { loyaltyEnabledFor, requireLoyaltyAccess } from "./access.js";
 
 /**
  * Fidelidade (D-247). Os selos e prêmios moram na Agenda; aqui fica quem pode
- * ver. `access` responde a todas, para o app saber o que mostrar.
+ * ver: só conta com a função `LOYALTY` (D-248).
  */
 const idSchema = z.string().min(1).max(128);
 const paramsSchema = z.object({ id: idSchema });
@@ -47,16 +46,9 @@ export async function registerV1LoyaltyRoutes(
   app: FastifyInstance,
 ): Promise<void> {
   const scheduling = new SchedulingClient();
-  const guarded = { preHandler: [requireTenantContext, requireLoyaltyAccess] };
-
-  app.get(
-    "/v1/loyalty/access",
-    { preHandler: requireTenantContext },
-    async (request) =>
-      dataResponse(request, {
-        enabled: loyaltyEnabledFor(currentUser(request).email),
-      }),
-  );
+  const guarded = {
+    preHandler: [requireTenantContext, requireFeature("LOYALTY")],
+  };
 
   app.get("/v1/loyalty/program", guarded, async (request) =>
     dataResponse(

@@ -16,15 +16,6 @@ import type {
 export class BffLoyaltyService {
   constructor(private readonly http: BffHttpClient) {}
 
-  /** Se esta conta enxerga a Fidelidade. */
-  access(signal?: AbortSignal) {
-    return this.http.request({
-      path: "/v1/loyalty/access",
-      schema: routeSchema<{ enabled: boolean }>("GET", "/v1/loyalty/access"),
-      signal,
-    });
-  }
-
   program(signal?: AbortSignal) {
     return this.http.request({
       path: "/v1/loyalty/program",

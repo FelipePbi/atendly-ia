@@ -6591,8 +6591,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // +7 em 2026-12-29 (D-246): lib/db-scope.ts na IA e no BFF; route-access,
     // auth-throttle, safe-media e trusted-proxy, e um modelo gerado, no BFF.
     // +5 em 2026-12-29 (D-247): a seção do cartão e o link da área da cliente na IA; a
-    // trava, as rotas da Fidelidade e a rota pública da área da cliente no BFF.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(294);
+    // rotas da Fidelidade e a rota pública da área da cliente no BFF. +2 (D-248): as
+    // funções por conta e o modelo gerado, no lugar da trava por e-mail.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(296);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12294,8 +12295,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // instâncias, em modules/admin/sources.ts, com três requisições; a IA soma
     // as três da sessão do número oficial.
     // +5 em 2026-12-29 (D-247): a seção do cartão e o link da área da cliente na IA; a
-    // trava, as rotas da Fidelidade e a rota pública da área da cliente no BFF.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(294);
+    // rotas da Fidelidade e a rota pública da área da cliente no BFF. +2 (D-248): as
+    // funções por conta e o modelo gerado, no lugar da trava por e-mail.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(296);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

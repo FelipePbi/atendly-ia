@@ -19,6 +19,7 @@ const DESTINATIONS: ReadonlyArray<{
 }> = [
   { href: "/", icon: "nav-home", label: "Visão geral" },
   { href: "/usuarios", icon: "users", label: "Usuários" },
+  { href: "/funcoes", icon: "nav-sliders", label: "Funções" },
   { href: "/ia", icon: "spark", label: "Consumo da IA" },
   { href: "/saude", icon: "shield", label: "Saúde" },
   { href: "/whatsapp", icon: "nav-chat", label: "WhatsApp" },

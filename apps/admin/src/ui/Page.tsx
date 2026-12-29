@@ -20,6 +20,7 @@ export function Page<T>({
   children,
   filters,
   live,
+  period = true,
   readAt,
   subtitle,
   title,
@@ -28,6 +29,8 @@ export function Page<T>({
   children: (data: T) => ReactNode;
   filters?: ReactNode;
   live: Live<T>;
+  /** `false` na tela que só mostra o agora. */
+  period?: boolean;
   readAt: (data: T) => string;
   subtitle: string;
   title: string;
@@ -60,10 +63,12 @@ export function Page<T>({
           </button>
         </div>
       </header>
-      <div className="adm-filters">
-        <PeriodFilter />
-        {filters}
-      </div>
+      {(period || filters) && (
+        <div className="adm-filters">
+          {period && <PeriodFilter />}
+          {filters}
+        </div>
+      )}
       {error && (
         <div className="alert alert-error" role="alert">
           <Icon name="alert" />

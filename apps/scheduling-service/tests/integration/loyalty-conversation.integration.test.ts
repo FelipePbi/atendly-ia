@@ -19,6 +19,7 @@ import {
   type ProgramInput,
 } from "../../src/modules/loyalty/loyalty-service.js";
 import { registerLoyaltyRoutes } from "../../src/modules/loyalty/routes.js";
+import { registerPlatformRoutes } from "../../src/modules/platform/routes.js";
 import {
   deriveInternalToken,
   SERVICE_AUDIENCE,
@@ -394,6 +395,45 @@ describe.skipIf(!connectionString)("fidelidade na conversa", () => {
     expect(await oneVisitFromReward(prisma, tenantId, [ana])).toEqual(
       new Map([[ana, "Hidratação"]]),
     );
+  });
+
+  // D-248: desligar para uma conta não pode deixar a IA falando do cartão.
+  it("função retirada: a cliente não ouve mais do cartão, e tudo volta depois", async () => {
+    await enable();
+    for (const day of [60, 40, 20]) await visit(day);
+    await sweep();
+    const next = await visit(-2);
+    const seen = async () => ({
+      talk: (await loyaltyByPhone(prisma, context("ai-orchestrator"), PHONE))
+        .length,
+      line: (await reminderLoyalty(prisma, tenantId, next)) !== null,
+      near: (await oneVisitFromReward(prisma, tenantId, [ana])).size,
+    });
+    expect(await seen()).toEqual({ talk: 1, line: true, near: 1 });
+    const platform = Fastify();
+    await registerPlatformRoutes(platform, prisma);
+    const set = (enabled: boolean, use: "command" | "platform" = "platform") =>
+      platform
+        .inject({
+          method: "PUT",
+          url: "/internal/platform/loyalty-access",
+          headers: {
+            authorization: `Bearer ${deriveInternalToken(TEST_INTERNAL_SERVICE_TOKEN, "bff", SERVICE_AUDIENCE, use)}`,
+          },
+          payload: { tenantId, enabled },
+        })
+        .then((response) => response.statusCode);
+    expect(await set(false, "command")).not.toBe(200);
+    expect(await set(false)).toBe(200);
+    expect(await seen()).toEqual({ talk: 0, line: false, near: 0 });
+    const bia = await prisma.customer.create({ data: { tenantId, name: "Bia" } });
+    await expect(owner.areaCode(bia.id)).rejects.toMatchObject({
+      code: "LOYALTY_NOT_ENABLED",
+    });
+    expect((await owner.customer(ana)).card?.stamps).toBe(3);
+    expect(await set(true)).toBe(200);
+    expect(await seen()).toEqual({ talk: 1, line: true, near: 1 });
+    await platform.close();
   });
 
   it("a IA só alcança as rotas da conversa, e a pessoa não as alcança", async () => {

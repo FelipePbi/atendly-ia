@@ -2,6 +2,7 @@ import type {
   AdminAiUsage,
   AdminAttention,
   AdminConnectionEvent,
+  AdminFeatureList,
   AdminOverview,
   AdminPeriodTotals,
   AdminSeriesPoint,
@@ -16,6 +17,7 @@ import { ADMIN_CONDITIONS } from "@avenly-ia/public-api-contract";
 
 import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { enabledByTenant, featureStates } from "../features/features.js";
 import { listActions } from "./actions.js";
 import { aiBalance } from "./balance.js";
 import { conditionsOf, type PlatformMonitor } from "./monitor.js";
@@ -257,7 +259,7 @@ export async function userDetail(
   const missing = new MissingSources();
   const [person] = await loadPeople(sources, missing, userId);
   if (!person) throw new AppError("NOT_FOUND", "Account was not found.", 404);
-  const [ai, scheduling, events, activeSessions, activity, actions] =
+  const [ai, scheduling, events, activeSessions, activity, actions, features] =
     await Promise.all([
       missing.guard("ai", sources.aiUsage(period, person.tenantId)),
       missing.guard(
@@ -270,6 +272,7 @@ export async function userDetail(
       }),
       userActivity(period, userId),
       listActions({ targetUserId: userId, limit: 20 }),
+      featureStates(person.tenantId),
     ]);
   return {
     period: periodDto(period),
@@ -282,6 +285,32 @@ export async function userDetail(
     byKind: ai?.byKind ?? [],
     events: eventsOf(events ?? [], [person], null, period),
     actions,
+    features: features.map((state) => ({
+      ...state,
+      changedAt: state.changedAt?.toISOString() ?? null,
+    })),
+  };
+}
+
+/** Todas as contas, com as funções ligadas em cada uma (D-248). */
+export async function featureAccounts(): Promise<AdminFeatureList> {
+  const [people, enabled] = await Promise.all([
+    loadPeople(null),
+    enabledByTenant(),
+  ]);
+  return {
+    generatedAt: new Date().toISOString(),
+    accounts: people
+      .map((person) => ({
+        userId: person.id,
+        businessName: person.businessName,
+        email: person.email,
+        status: person.status,
+        enabled: enabled.get(person.tenantId) ?? [],
+      }))
+      .sort((left, right) =>
+        left.businessName.localeCompare(right.businessName, "pt-BR"),
+      ),
   };
 }
 

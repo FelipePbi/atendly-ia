@@ -1655,6 +1655,14 @@ model LoyaltyProgram {
 
 /// Cartao de uma cliente. Um aberto por cliente (indice parcial). O total de
 /// selos nunca fica gravado aqui: e a soma do extrato.
+/// Copia da liberacao da Fidelidade, que e do BFF (D-248). Sem linha, ninguem
+/// mexeu nela: quem chega aqui ja passou pela trava de la.
+model LoyaltyAccess {
+  tenantId  String   @id
+  enabled   Boolean
+  changedAt DateTime @default(now())
+}
+
 /// Link pessoal da area da cliente (D-247). So o hash do codigo: o codigo se
 /// recalcula do segredo do servidor, e trocar o link sobe `version`.
 model CustomerAreaLink {

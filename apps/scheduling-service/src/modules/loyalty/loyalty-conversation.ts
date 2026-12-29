@@ -5,7 +5,11 @@ import {
   normalizePhone,
   phoneEquivalenceCandidates,
 } from "../../shared/phone/phone.js";
-import { cardHolderId, tenantTimeZone } from "./loyalty-ledger.js";
+import {
+  cardHolderId,
+  loyaltyWithdrawn,
+  tenantTimeZone,
+} from "./loyalty-ledger.js";
 import { projectCards } from "./loyalty-projection.js";
 import { visitsLeft } from "./loyalty-rules.js";
 import { LoyaltyService } from "./loyalty-service.js";
@@ -198,7 +202,9 @@ export async function reminderLoyalty(
       select: { reminderLine: true },
     }),
   ]);
-  if (!latest?.reminderLine) return null;
+  if (!latest?.reminderLine || (await loyaltyWithdrawn(prisma, tenantId))) {
+    return null;
+  }
   const holderId = await cardHolderId(prisma, tenantId, appointment.customerId);
   const holder = await prisma.customer.findFirst({
     where: { tenantId, id: holderId },
@@ -307,7 +313,9 @@ export async function oneVisitFromReward(
   tenantId: string,
   customerIds: string[],
 ): Promise<Map<string, string>> {
-  if (customerIds.length === 0) return new Map();
+  if (customerIds.length === 0 || (await loyaltyWithdrawn(prisma, tenantId))) {
+    return new Map();
+  }
   const projections = await projectCards(prisma, {
     tenantId,
     timeZone: await tenantTimeZone(prisma, tenantId),
@@ -328,10 +336,12 @@ async function usesLoyalty(
   prisma: PrismaClient,
   tenantId: string,
 ): Promise<boolean> {
-  return (
-    (await prisma.loyaltyProgram.findFirst({
+  const [program, withdrawn] = await Promise.all([
+    prisma.loyaltyProgram.findFirst({
       where: { tenantId },
       select: { id: true },
-    })) !== null
-  );
+    }),
+    loyaltyWithdrawn(prisma, tenantId),
+  ]);
+  return program !== null && !withdrawn;
 }

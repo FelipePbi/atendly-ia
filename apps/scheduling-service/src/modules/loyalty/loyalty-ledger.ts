@@ -48,6 +48,22 @@ export async function tenantTimeZone(
   return settings?.timezone ?? DEFAULT_TIMEZONE;
 }
 
+/**
+ * A administração retirou a Fidelidade desta conta (D-248). A cliente não vê
+ * nem ouve do cartão e nenhum cartão novo nasce; o aberto continua somando, e
+ * tudo volta como estava se a função for liberada de novo.
+ */
+export async function loyaltyWithdrawn(
+  database: Pick<Transaction, "loyaltyAccess">,
+  tenantId: string,
+): Promise<boolean> {
+  const access = await database.loyaltyAccess.findUnique({
+    where: { tenantId },
+    select: { enabled: true },
+  });
+  return access?.enabled === false;
+}
+
 /** Dona do cartão: a responsável confirmada, ou a própria pessoa. */
 export async function cardHolderId(
   database: Pick<Transaction, "customerRelation">,
@@ -101,7 +117,7 @@ export async function openCardWithin(
     where: { tenantId, customerId: holderId, status: "OPEN" },
     include,
   });
-  if (open) return open;
+  if (open || (await loyaltyWithdrawn(transaction, tenantId))) return open;
   const program = await transaction.loyaltyProgram.findFirst({
     where: { tenantId, endedAt: null },
   });

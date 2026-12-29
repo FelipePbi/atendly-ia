@@ -17,6 +17,7 @@ import type {
   WhatsAppStatusValue,
 } from "@/data";
 
+import { refreshFeatures } from "./features";
 import { getProductServices } from "./ProductRuntime";
 
 export type StatusFetchPhase = "error" | "loaded" | "loading";
@@ -251,6 +252,7 @@ function useSystemStatusPolling(): UseSystemStatusResult {
 
     function load() {
       const services = getProductServices();
+      void refreshFeatures();
 
       void services.status
         .get(controller.signal)

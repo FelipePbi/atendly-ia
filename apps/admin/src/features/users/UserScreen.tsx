@@ -22,6 +22,7 @@ import { Page, Section } from "@/ui/Page";
 import { Stat } from "@/ui/Stat";
 
 import { ActionList } from "../actions/ActionList";
+import { UserFlags } from "../flags/UserFlags";
 import { ConnectionEvents } from "../whatsapp/WhatsappScreen";
 import { UserActions } from "./UserActions";
 
@@ -101,6 +102,19 @@ export function UserScreen({ id }: { id: string }) {
                 user={data.user}
               />
             </section>
+            <Section
+              hint="O que aparece no app desta pessoa. Mudar aqui avisa ela"
+              title="Funções"
+            >
+              <UserFlags
+                account={{
+                  businessName: data.user.businessName,
+                  userId: data.user.id,
+                }}
+                features={data.features}
+                onChanged={live.refresh}
+              />
+            </Section>
             <div className="adm-stats is-six">
               <Stat
                 hint={plural(

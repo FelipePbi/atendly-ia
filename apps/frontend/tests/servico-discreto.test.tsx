@@ -11,7 +11,7 @@ import { ServiceForm } from "@/features/services/ServiceForm";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 import { claimSessionMemory } from "@/shared/runtime/sessionMemory";
 
-const access = vi.fn();
+const listFeatures = vi.fn();
 const update = vi.fn();
 const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({
@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
-    loyalty: { access },
+    features: { list: listFeatures },
     serviceCatalog: {
       getAiInstruction: async () => ({ content: "" }),
       list: async () => ({ editable: true, items: [service], source: "AVENLY" }),
@@ -49,7 +49,7 @@ const service = {
 let owner = 0;
 async function openForm(enabled: boolean) {
   claimSessionMemory(`dona-${(owner += 1)}`);
-  access.mockResolvedValue({ enabled });
+  listFeatures.mockResolvedValue({ enabled: enabled ? ["LOYALTY"] : [] });
   update.mockResolvedValue(service);
   render(
     <ShellConfigProvider>

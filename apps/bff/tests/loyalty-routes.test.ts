@@ -3,12 +3,17 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Fidelidade (D-247): só a conta em teste enxerga as rotas, e o BFF repassa ao
- * Scheduling com o negócio da sessão. Sem PostgreSQL.
+ * Fidelidade (D-247): só a conta com a função liberada enxerga as rotas, e o BFF
+ * repassa ao Scheduling com o negócio da sessão. Sem PostgreSQL.
  */
 vi.stubEnv("INTERNAL_SERVICE_TOKEN", "root-internal-secret-with-32-chars-min-247");
 
-let email = "dona@studio.com";
+let enabled = true;
+vi.mock("../src/lib/prisma.js", () => ({
+  getPrisma: () => ({
+    tenantFeature: { findUnique: async () => ({ enabled }) },
+  }),
+}));
 vi.mock("../src/lib/tenant-context.js", () => ({
   requireTenantContext: async (request: FastifyRequest) => {
     request.tenantContext = {
@@ -16,7 +21,7 @@ vi.mock("../src/lib/tenant-context.js", () => ({
       tenantId: "tenant-session",
       role: "OWNER",
     };
-    request.user = { id: "user-1", email } as FastifyRequest["user"];
+    request.user = { id: "user-1" } as FastifyRequest["user"];
   },
   currentTenantContext: (request: FastifyRequest) => request.tenantContext,
 }));
@@ -50,8 +55,7 @@ let app: FastifyInstance;
 let calls: Array<{ body: unknown; path: string; tenant: string | null }>;
 
 beforeEach(async () => {
-  email = "dona@studio.com";
-  env.LOYALTY_ACCOUNT_EMAILS = " Dona@Studio.com , outra@x.com";
+  enabled = true;
   calls = [];
   vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(url as RequestInfo, init);
@@ -87,28 +91,12 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await app.close();
-  env.LOYALTY_ACCOUNT_EMAILS = "";
   vi.unstubAllGlobals();
 });
 
-const access = async () =>
-  (await app.inject({ url: "/v1/loyalty/access" })).json<{
-    data: { enabled: boolean };
-  }>().data.enabled;
-
-describe("trava da conta em teste", () => {
-  it("libera só quem está na lista, sem ligar para maiúscula nem espaço", async () => {
-    expect(await access()).toBe(true);
-    email = "vizinha@studio.com";
-    expect(await access()).toBe(false);
-    env.LOYALTY_ACCOUNT_EMAILS = "*";
-    expect(await access()).toBe(true);
-    env.LOYALTY_ACCOUNT_EMAILS = "";
-    expect(await access()).toBe(false);
-  });
-
-  it("fora da lista, toda rota responde 404 e nada chega à agenda", async () => {
-    email = "vizinha@studio.com";
+describe("trava da função", () => {
+  it("sem a função, toda rota responde 404 e nada chega à agenda", async () => {
+    enabled = false;
     for (const [method, url] of [
       ["GET", "/v1/loyalty/program"],
       ["PUT", "/v1/loyalty/program"],

@@ -107,6 +107,15 @@ async function run() {
   try {
     const a = await createBusiness(baseUrl, direct, "a");
     const b = await createBusiness(baseUrl, direct, "b");
+    // Os dois com a Fidelidade: sem a função, as rotas dela responderiam 404 a
+    // todos e o ataque não provaria nada (D-248).
+    for (const { tenantId } of [a, b]) {
+      await direct.bff.query(
+        `INSERT INTO "TenantFeature" ("tenantId", "feature", "enabled", "changedAt", "changedBy")
+         VALUES ($1, 'LOYALTY', true, now(), 'isolation')`,
+        [tenantId],
+      );
+    }
     const ids = await seedVictim(b, baseUrl, direct, doubles);
     const before = await snapshot(direct, b.tenantId);
     check(
@@ -339,7 +348,6 @@ async function startServices(databases, doubles) {
     PLATFORM_WHATSAPP_CHECK_ENABLED: "false",
     ADMIN_MONITOR_ENABLED: "false",
     ADMIN_EMAILS: ADMIN_EMAIL,
-    LOYALTY_ACCOUNT_EMAILS: "*",
     ADMIN_ORIGIN,
     FRONTEND_ORIGIN: APP_ORIGIN,
     JWT_SECRET,

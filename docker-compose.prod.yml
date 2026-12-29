@@ -166,8 +166,6 @@ services:
       # Apaga de vez a conta excluída depois do prazo, sem volta. Ligada por
       # decisão do dono em 2026-12-26 (D-231).
       ACCOUNT_PURGE_ENABLED: "true"
-      # Fidelidade em teste (D-247): só estas contas a enxergam.
-      LOYALTY_ACCOUNT_EMAILS: ${LOYALTY_ACCOUNT_EMAILS:-}
       # Área administrativa (D-245). Sem ADMIN_EMAILS, ela não existe.
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       ADMIN_ORIGIN: ${ADMIN_URL:-}

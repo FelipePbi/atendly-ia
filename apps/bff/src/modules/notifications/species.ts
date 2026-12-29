@@ -33,6 +33,8 @@ export const NOTIFICATION_SPECIES: Record<
   CUSTOMER_CONFIRMED: { level: "INFO", shape: "EVENT" },
   CUSTOMER_RESCHEDULED: { level: "INFO", shape: "EVENT" },
   CUSTOMER_CANCELLED: { level: "ATTENTION", shape: "EVENT" },
+  FEATURE_ENABLED: { level: "INFO", shape: "EVENT" },
+  FEATURE_DISABLED: { level: "ATTENTION", shape: "EVENT" },
 };
 
 export const NOTIFICATION_KINDS = Object.keys(

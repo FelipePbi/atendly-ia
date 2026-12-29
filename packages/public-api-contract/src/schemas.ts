@@ -1535,6 +1535,9 @@ export const notificationKindSchema = z.enum([
   "CUSTOMER_CONFIRMED",
   "CUSTOMER_RESCHEDULED",
   "CUSTOMER_CANCELLED",
+  // A administração liberou ou retirou uma função da conta (D-248).
+  "FEATURE_ENABLED",
+  "FEATURE_DISABLED",
 ]);
 export const notificationLevelSchema = z.enum(["INFO", "ATTENTION", "CRITICAL"]);
 export const notificationShapeSchema = z.enum(["EVENT", "CONDITION"]);

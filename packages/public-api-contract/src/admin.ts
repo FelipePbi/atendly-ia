@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { featureKeySchema } from "./features.js";
+
 /**
  * Contrato da área administrativa (D-245), entre o BFF e `apps/admin`.
  *
@@ -393,6 +395,50 @@ export const adminActionSchema = z.object({
 });
 export type AdminAction = z.infer<typeof adminActionSchema>;
 
+/** Função de uma conta, com quem mudou por último (D-248). */
+export const adminUserFeatureSchema = z.object({
+  feature: featureKeySchema,
+  enabled: z.boolean(),
+  changedAt: instant.nullable(),
+  changedBy: z.string().nullable(),
+});
+export type AdminUserFeature = z.infer<typeof adminUserFeatureSchema>;
+
+export const adminFeatureListSchema = z.object({
+  generatedAt: instant,
+  accounts: z.array(
+    z.object({
+      userId: z.string(),
+      businessName: z.string(),
+      email: z.string(),
+      status: adminUserStatusSchema,
+      enabled: z.array(featureKeySchema),
+    }),
+  ),
+});
+export type AdminFeatureList = z.infer<typeof adminFeatureListSchema>;
+
+export const ADMIN_FEATURE_ACCOUNTS_MAX = 200;
+export const adminFeatureChangeSchema = z
+  .object({
+    userIds: z
+      .array(z.string().min(1).max(128))
+      .min(1)
+      .max(ADMIN_FEATURE_ACCOUNTS_MAX),
+    enabled: z.boolean(),
+  })
+  .strict();
+
+/** O que aconteceu com cada conta: uma que falha não desfaz as outras. */
+export const adminFeatureChangeResultSchema = z.object({
+  changed: z.array(z.string()),
+  unchanged: z.array(z.string()),
+  failed: z.array(z.string()),
+});
+export type AdminFeatureChangeResult = z.infer<
+  typeof adminFeatureChangeResultSchema
+>;
+
 export const adminUserDetailSchema = z.object({
   period: adminPeriodSchema,
   generatedAt: instant,
@@ -404,6 +450,7 @@ export const adminUserDetailSchema = z.object({
   byKind: adminAiUsageSchema.shape.byKind,
   events: z.array(connectionEventSchema),
   actions: z.array(adminActionSchema),
+  features: z.array(adminUserFeatureSchema),
 });
 export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
 
@@ -512,5 +559,7 @@ export const adminApiRoutes = [
   { method: "POST", pathPattern: "/v1/admin/users/:id/suspend", schema: ok },
   { method: "POST", pathPattern: "/v1/admin/users/:id/reactivate", schema: ok },
   { method: "POST", pathPattern: "/v1/admin/users/:id/sign-out", schema: ok },
+  { method: "GET", pathPattern: "/v1/admin/features", schema: adminFeatureListSchema },
+  { method: "POST", pathPattern: "/v1/admin/features/:id", schema: adminFeatureChangeResultSchema },
   { method: "GET", pathPattern: "/v1/admin/actions", schema: adminActionListSchema },
 ] as const;

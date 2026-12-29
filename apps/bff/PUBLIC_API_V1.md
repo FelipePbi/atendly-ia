@@ -28,7 +28,8 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | WhatsApp | `GET /v1/whatsapp`; `GET /v1/whatsapp/qr` (Goal071/WU-01); `GET /v1/whatsapp/contacts`; `POST /v1/whatsapp/connect`; `POST /v1/whatsapp/reconnect`; `DELETE /v1/whatsapp` |
 | Teste real de ativação (Goal019/WU-05) | `GET /v1/activation-test`; `POST /v1/activation-test`; `POST /v1/activation-test/restart` |
 | Faturamento (D-177, D-179) | `GET /v1/revenue`; `GET /v1/revenue/customers`; `GET /v1/revenue/appointments` |
-| Fidelidade (D-247) | `GET /v1/loyalty/access`; `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments`; `POST /v1/loyalty/customers/:id/area-link`; `POST /v1/customer-area` (pública) |
+| Funções da conta (D-248) | `GET /v1/features` |
+| Fidelidade (D-247) | `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments`; `POST /v1/loyalty/customers/:id/area-link`; `POST /v1/customer-area` (pública) |
 | Cobranças (D-244) | `GET/POST /v1/charges`; `PATCH /v1/charges/:id`; `POST /v1/charges/:id/payments`; `POST /v1/charges/:id/cancel`; `POST /v1/charges/:id/message` |
 | Pergunta da IA à profissional (D-237) | `GET /v1/owner-questions`; `POST /v1/owner-questions/:id/answer` |
 | Central de notificações (Goal022/WU-04) | `GET /v1/notifications`; `GET /v1/notifications/summary`; `POST /v1/notifications/read`; `GET/PATCH /v1/notifications/preferences` |
@@ -37,7 +38,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | Registro de atividade (D-176) | `GET /v1/activity` |
 | Endereço pelo CEP (D-215) | `GET /v1/address/postal-code/:postalCode` |
 | Retorno de clientes (D-206) | `GET/PATCH /v1/customer-return/settings`; `GET /v1/customer-return/candidates`; `POST /v1/customer-return/plan`; `GET /v1/customer-return/overview`; `GET/POST /v1/customer-return/campaigns`; `GET /v1/customer-return/campaigns/:id`; `POST /v1/customer-return/campaigns/:id/:action` (`pause`, `resume`, `cancel`); `POST /v1/customer-return/campaigns/:id/targets/:targetId/skip`; `GET/PUT /v1/customers/:id/return-messages` |
-| Área administrativa (D-245) | `POST /v1/admin/auth/login`; `POST /v1/admin/auth/logout`; `GET /v1/admin/auth/session`; `POST /v1/admin/auth/request-access`; `POST /v1/admin/auth/set-password`; `GET /v1/admin/overview`; `GET /v1/admin/ai-usage`; `POST /v1/admin/ai-check`; `POST /v1/admin/ai-balance`; `GET /v1/admin/health`; `GET /v1/admin/whatsapp`; `POST /v1/admin/whatsapp/platform/qr`; `GET /v1/admin/users`; `GET /v1/admin/users/:id`; `POST /v1/admin/users/:id/suspend`; `POST /v1/admin/users/:id/reactivate`; `POST /v1/admin/users/:id/sign-out`; `GET /v1/admin/actions` |
+| Área administrativa (D-245) | `POST /v1/admin/auth/login`; `POST /v1/admin/auth/logout`; `GET /v1/admin/features`; `POST /v1/admin/features/:id`; `GET /v1/admin/auth/session`; `POST /v1/admin/auth/request-access`; `POST /v1/admin/auth/set-password`; `GET /v1/admin/overview`; `GET /v1/admin/ai-usage`; `POST /v1/admin/ai-check`; `POST /v1/admin/ai-balance`; `GET /v1/admin/health`; `GET /v1/admin/whatsapp`; `POST /v1/admin/whatsapp/platform/qr`; `GET /v1/admin/users`; `GET /v1/admin/users/:id`; `POST /v1/admin/users/:id/suspend`; `POST /v1/admin/users/:id/reactivate`; `POST /v1/admin/users/:id/sign-out`; `GET /v1/admin/actions` |
 
 As rotas autenticadas resolvem o negócio a partir da sessão; `tenantId` enviado isoladamente pelo browser não concede autorização.
 
@@ -1241,11 +1242,12 @@ Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CH
 
 ## Fidelidade (D-247)
 
-Em teste: só as contas de `LOYALTY_ACCOUNT_EMAILS` enxergam. Para as outras, `GET /v1/loyalty/access` responde `{ enabled: false }` e o resto, `404`.
+Só para conta com a função `LOYALTY` (D-248). Para as outras, `404`.
+
+`GET /v1/features` responde `{ enabled }`, a lista das funções que a administração liberou para a conta. O app a relê a cada 45 segundos.
 
 | Rota | O que faz |
 | --- | --- |
-| `GET /v1/loyalty/access` | `{ enabled }`: se o app mostra a Fidelidade |
 | `GET /v1/loyalty/program` | `{ program, openCards }`; `program` nulo com ela desligada |
 | `PUT /v1/loyalty/program` | grava a regra. Mudança vale para o próximo cartão; o aberto termina na antiga |
 | `DELETE /v1/loyalty/program` | desliga e responde `{ openCards }`, os que ainda podem completar |
@@ -1267,6 +1269,8 @@ Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPA
 ## Central de notificações e alertas persistentes (Goal022/WU-04)
 
 Quatro rotas, todas sob `requireTenantContext` e escopadas pelo tenant da sessão; nenhuma aceita `tenantId` no corpo ou na query — um valor estranho ali é simplesmente ignorado, o escopo vem sempre da sessão. A reconciliação das espécies que dependem dos donos (`CUSTOMER_WAITING_HUMAN`, `REMINDER_FAILED`, `IMPORT_COMPLETED`, `AI_APPOINTMENT_CREATED`, `SETUP_INCOMPLETE`) roda dentro de `GET /v1/notifications` e `GET /v1/notifications/summary`, sob o throttle persistido do motor (`NOTIFICATIONS_RECONCILE_MIN_INTERVAL_SECONDS`); as condições de canal (`WHATSAPP_DISCONNECTED`, `AI_UNAVAILABLE`) reconciliam dentro de `GET /v1/status` (Goal022/WU-03). Fonte indisponível nunca vira `500`: a leitura responde `200` com o que está gravado.
+
+`FEATURE_ENABLED` (`INFO`) e `FEATURE_DISABLED` (`ATTENTION`), `EVENT` (D-248), nascem quando a administração muda uma função da conta; `payload`: `feature`.
 
 `OWNER_QUESTION` (`ATTENTION`, `CONDITION`, D-237) nasce de uma pergunta da IA sem resposta e fecha quando ela é respondida, expira (3 dias) ou o dia pedido passa; `payload`: `conversationId`, `question` e `contactName` opcional. `CUSTOMER_CONFIRMED`, `CUSTOMER_RESCHEDULED` (`INFO`) e `CUSTOMER_CANCELLED` (`ATTENTION`), todas `EVENT` (D-238), nascem do que a cliente fez pela IA; `subjectId` é o agendamento e `payload` traz `date`, `startTime`, `customerName` e `service`.
 
@@ -1407,6 +1411,8 @@ As rotas `/v1/admin/*` são de `apps/admin` e não têm nada em comum com a sess
 **Período.** As leituras aceitam `range` (`1d`, `7d`, `30d`, `365d` ou `custom`; padrão `7d`) e, no `custom`, `from` e `to` como `AAAA-MM-DD`, com o último dia incluído e até dois anos. O fuso é o de São Paulo. A resposta traz o período resolvido e o tamanho do ponto (`hour`, `day` ou `month`); ponto sem movimento vem zerado.
 
 **Serviço fora do ar.** A leitura responde `200` com o que deu para ler e lista o que faltou em `missing` (`ai`, `scheduling`, `whatsapp`).
+
+**Funções (D-248).** `GET /v1/admin/features` traz todas as contas com as funções ligadas em cada uma. `POST /v1/admin/features/:id`, com `{ userIds, enabled }` (até 200 contas), liga ou desliga a função `:id` e responde `{ changed, unchanged, failed }`: uma conta que falha não desfaz as outras. O detalhe do usuário traz `features`.
 
 **Usuários.** `GET /v1/admin/users` aceita também `search`, `status` (`ACTIVE`, `ONBOARDING`, `SUSPENDED`, `DELETION_SCHEDULED`), `sort` (`cost`, `aiReplies`, `customersServed`, `lastSeen`, `created`, `name`) e `page`, com 25 por página.
 

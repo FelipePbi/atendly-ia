@@ -132,6 +132,21 @@ model Tenant {
   retentionSweepState    RetentionSweepState?
   agendaViewPreference   AgendaViewPreference?
   activityLogs           ActivityLog[]
+  features               TenantFeature[]
+}
+
+/// Funcao liberada por conta, pela area administrativa (D-248). Sem linha, a
+/// funcao esta desligada. `feature` segue `featureKeySchema` do contrato.
+model TenantFeature {
+  tenantId  String
+  feature   String
+  enabled   Boolean
+  changedAt DateTime
+  changedBy String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, feature])
 }
 
 model TenantMember {
@@ -409,6 +424,9 @@ enum NotificationKind {
   CUSTOMER_CONFIRMED
   CUSTOMER_RESCHEDULED
   CUSTOMER_CANCELLED
+  /// A administracao liberou ou retirou uma funcao da conta (D-248).
+  FEATURE_ENABLED
+  FEATURE_DISABLED
 }
 
 /// Os tres niveis do produto. Derivado de `kind` por tabela fixa no codigo,

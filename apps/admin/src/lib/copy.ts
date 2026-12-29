@@ -70,6 +70,8 @@ export const ACTION_NAMES: Record<string, string> = {
   "user.signed_out": "Encerrou as sessões do usuário",
   "ai.checked": "Testou a conexão com a OpenAI",
   "ai.balance_informed": "Informou o saldo da OpenAI",
+  "feature.enabled": "Ligou uma função para o usuário",
+  "feature.disabled": "Desligou uma função do usuário",
 };
 
 /** Eventos de conexão gravados pela Evolution Go. */

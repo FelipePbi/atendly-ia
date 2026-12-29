@@ -28,6 +28,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | WhatsApp | `GET /v1/whatsapp`; `GET /v1/whatsapp/qr` (Goal071/WU-01); `GET /v1/whatsapp/contacts`; `POST /v1/whatsapp/connect`; `POST /v1/whatsapp/reconnect`; `DELETE /v1/whatsapp` |
 | Teste real de ativação (Goal019/WU-05) | `GET /v1/activation-test`; `POST /v1/activation-test`; `POST /v1/activation-test/restart` |
 | Faturamento (D-177, D-179) | `GET /v1/revenue`; `GET /v1/revenue/customers`; `GET /v1/revenue/appointments` |
+| Fidelidade (D-247) | `GET /v1/loyalty/access`; `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments` |
 | Cobranças (D-244) | `GET/POST /v1/charges`; `PATCH /v1/charges/:id`; `POST /v1/charges/:id/payments`; `POST /v1/charges/:id/cancel`; `POST /v1/charges/:id/message` |
 | Pergunta da IA à profissional (D-237) | `GET /v1/owner-questions`; `POST /v1/owner-questions/:id/answer` |
 | Central de notificações (Goal022/WU-04) | `GET /v1/notifications`; `GET /v1/notifications/summary`; `POST /v1/notifications/read`; `GET/PATCH /v1/notifications/preferences` |
@@ -1237,6 +1238,26 @@ Todas sob `requireTenantContext`, no negócio da sessão. A dívida mora no Sche
 | `POST /v1/charges/:id/message` | `{ text }`: manda para a cliente e responde `{ outcome, conversationId, charge }`. `outcome`: `SENT`, `HELD` (sandbox), `NOT_ALLOWED` (número fora da lista de teste) ou `FAILED`. Só `SENT` soma em `remindCount` |
 
 Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CHARGE_CHANGED`, `CHARGE_PAYMENT_ABOVE_REMAINING`, `CHARGE_AMOUNT_BELOW_PAID`, `CHARGE_APPOINTMENT_NOT_ATTENDED`, `CHARGE_INVALID_PHONE` e `CHANNEL_NOT_CONNECTED`.
+
+## Fidelidade (D-247)
+
+Em teste: só as contas de `LOYALTY_ACCOUNT_EMAILS` enxergam. Para as outras, `GET /v1/loyalty/access` responde `{ enabled: false }` e o resto, `404`.
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /v1/loyalty/access` | `{ enabled }`: se o app mostra a Fidelidade |
+| `GET /v1/loyalty/program` | `{ program, openCards }`; `program` nulo com ela desligada |
+| `PUT /v1/loyalty/program` | grava a regra. Mudança vale para o próximo cartão; o aberto termina na antiga |
+| `DELETE /v1/loyalty/program` | desliga e responde `{ openCards }`, os que ainda podem completar |
+| `GET /v1/loyalty/overview` | prêmios a usar, cartões (o mais perto do prêmio primeiro, no máximo 500) e a previsão do mês pelos horários marcados |
+| `GET /v1/loyalty/customers/:id` | cartão, prêmios e extrato. De dependente, os da responsável (`holderId`) |
+| `POST /v1/loyalty/customers/:id/adjustments` | `{ quantity, reason }`: selo posto ou tirado à mão |
+| `PUT /v1/loyalty/customers/:id/participation` | `{ participates }` |
+| `POST /v1/loyalty/rewards/:id/use` | `{ appointmentId, finalValue?, standalone? }`. O serviço do prêmio passa a custar zero no atendimento; `finalValue` registra o valor já com desconto |
+| `POST /v1/loyalty/rewards/:id/undo` | desfaz a baixa e devolve o preço e o valor final |
+| `GET /v1/loyalty/appointments` | `ids` (até 100, separados por vírgula): prêmio do atendimento, prêmios que podem ser usados e se ele completa o cartão |
+
+Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPATING`, `LOYALTY_ADJUSTMENT_OUT_OF_RANGE`, `LOYALTY_REWARD_NOT_AVAILABLE`, `LOYALTY_REWARD_NEEDS_PAID_SERVICE`, `LOYALTY_REWARD_ALREADY_ATTACHED`, `LOYALTY_REWARD_WRONG_CUSTOMER`, `LOYALTY_APPOINTMENT_NOT_ATTENDED`, `LOYALTY_REWARD_NOT_ATTACHED` e `LOYALTY_REWARD_SERVICE_INACTIVE`.
 
 ## Central de notificações e alertas persistentes (Goal022/WU-04)
 

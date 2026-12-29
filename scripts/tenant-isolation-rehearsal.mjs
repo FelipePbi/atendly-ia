@@ -339,6 +339,7 @@ async function startServices(databases, doubles) {
     PLATFORM_WHATSAPP_CHECK_ENABLED: "false",
     ADMIN_MONITOR_ENABLED: "false",
     ADMIN_EMAILS: ADMIN_EMAIL,
+    LOYALTY_ACCOUNT_EMAILS: "*",
     ADMIN_ORIGIN,
     FRONTEND_ORIGIN: APP_ORIGIN,
     JWT_SECRET,
@@ -659,6 +660,25 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     customerId: customer.id,
   });
   const importSession = await insert("scheduling", "ImportSession", {});
+  const program = await insert("scheduling", "LoyaltyProgram", {
+    stampsRequired: 10,
+    rewardKind: "DISCOUNT",
+    rewardName: "Premio-do-b",
+    rewardAmount: 20,
+    cardColor: "#993556",
+  });
+  const card = await insert("scheduling", "LoyaltyCard", {
+    customerId: customer.id,
+    programId: program,
+  });
+  const reward = await insert("scheduling", "LoyaltyReward", {
+    customerId: customer.id,
+    cardId: card,
+    kind: "DISCOUNT",
+    name: "Premio-do-b",
+    amount: 20,
+    expiresOn: isoDay(90),
+  });
   const question = await insert("ai", "OwnerQuestion", {
     conversationId,
     channelId: await one("ai", "ChannelConnection"),
@@ -684,6 +704,7 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     target,
     importSession,
     question,
+    reward,
   };
 }
 
@@ -819,6 +840,7 @@ function victimId(route, parameter, ids) {
   };
   if (parameter !== "id") return byParameter[parameter];
   const byPath = [
+    ["/loyalty/rewards/", ids.reward],
     ["/appointments/", ids.appointment],
     ["/customers/", ids.customer],
     ["/services/", ids.service],
@@ -862,6 +884,12 @@ function validBody(key, ids) {
     },
     "PATCH /v1/charges/:id": { amount: 1 },
     "POST /v1/charges/:id/payments": { amount: 1 },
+    "POST /v1/loyalty/customers/:id/adjustments": {
+      quantity: 1,
+      reason: "invadido",
+    },
+    "PUT /v1/loyalty/customers/:id/participation": { participates: false },
+    "POST /v1/loyalty/rewards/:id/use": { appointmentId: ids.appointment },
     "POST /v1/charges/:id/message": { text: "invadido" },
     "POST /v1/conversations/:id/messages": { text: "invadido" },
     "PUT /v1/conversations/:id/category": { category: "PERSONAL" },
@@ -1005,6 +1033,7 @@ async function attackLists(bff, a, b, ids) {
     appointmentId: ids.appointment,
     serviceId: ids.service,
     serviceIds: ids.service,
+    ids: ids.appointment,
     startDate: isoDay(0),
     endDate: isoDay(30),
     from: isoDay(0),

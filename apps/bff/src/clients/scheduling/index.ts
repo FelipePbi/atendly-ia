@@ -1,7 +1,17 @@
 import {
   appointmentEventSchema as publicAppointmentEventSchema,
+  appointmentLoyaltySchema,
   chargeListSchema,
   chargeSchema,
+  customerLoyaltySchema,
+  type LoyaltyAdjustmentInput,
+  loyaltyOverviewSchema,
+  type LoyaltyProgramInput,
+  loyaltyProgramSchema,
+  loyaltyProgramStateSchema,
+  loyaltyRewardSchema,
+  loyaltyTurnedOffSchema,
+  type LoyaltyUseRewardInput,
   type RevenueAppointmentKind,
   revenueAppointmentListSchema,
   type RevenuePeriod,
@@ -887,6 +897,8 @@ export type ReturnCandidateListInternal = z.output<
   typeof returnCandidateListInternalSchema
 >;
 
+const loyaltyCustomerPath = (id: string) =>
+  `/internal/loyalty/customers/${encodeURIComponent(id)}`;
 const chargePath = (id: string) =>
   `/internal/charges/${encodeURIComponent(id)}`;
 
@@ -2060,6 +2072,112 @@ export class SchedulingClient {
       `${chargePath(id)}/reminded`,
       {},
       chargeSchema,
+    );
+  }
+
+  // --- Fidelidade (D-247) --------------------------------------------------
+
+  async loyaltyProgram(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/program",
+      loyaltyProgramStateSchema,
+    );
+  }
+
+  async saveLoyaltyProgram(
+    context: InternalRequestContext,
+    input: LoyaltyProgramInput,
+  ) {
+    return this.mutate(
+      context,
+      "PUT",
+      "/internal/loyalty/program",
+      input,
+      loyaltyProgramSchema,
+    );
+  }
+
+  async turnOffLoyalty(context: InternalRequestContext) {
+    return this.mutate(
+      context,
+      "DELETE",
+      "/internal/loyalty/program",
+      undefined,
+      loyaltyTurnedOffSchema,
+    );
+  }
+
+  async loyaltyOverview(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/overview",
+      loyaltyOverviewSchema,
+    );
+  }
+
+  async customerLoyalty(context: InternalRequestContext, id: string) {
+    return this.get(context, loyaltyCustomerPath(id), customerLoyaltySchema);
+  }
+
+  async adjustLoyalty(
+    context: InternalRequestContext,
+    id: string,
+    input: LoyaltyAdjustmentInput,
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      `${loyaltyCustomerPath(id)}/adjustments`,
+      input,
+      customerLoyaltySchema,
+    );
+  }
+
+  async setLoyaltyParticipation(
+    context: InternalRequestContext,
+    id: string,
+    participates: boolean,
+  ) {
+    return this.mutate(
+      context,
+      "PUT",
+      `${loyaltyCustomerPath(id)}/participation`,
+      { participates },
+      customerLoyaltySchema,
+    );
+  }
+
+  async useLoyaltyReward(
+    context: InternalRequestContext,
+    id: string,
+    input: LoyaltyUseRewardInput,
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/loyalty/rewards/${encodeURIComponent(id)}/use`,
+      input,
+      loyaltyRewardSchema,
+    );
+  }
+
+  async undoLoyaltyReward(context: InternalRequestContext, id: string) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/loyalty/rewards/${encodeURIComponent(id)}/undo`,
+      {},
+      loyaltyRewardSchema,
+    );
+  }
+
+  async appointmentsLoyalty(context: InternalRequestContext, ids: string[]) {
+    return this.get(
+      context,
+      "/internal/loyalty/appointments",
+      z.array(appointmentLoyaltySchema),
+      { ids: ids.join(",") },
     );
   }
 

@@ -13,6 +13,7 @@ import { registerChargeRoutes } from "../modules/charges/routes.js";
 import { registerCustomerReturnRoutes } from "../modules/customer-return/routes.js";
 import { registerManagementRoutes } from "../modules/internal-api/routes.js";
 import { LoyaltyLoop } from "../modules/loyalty/loyalty-loop.js";
+import { registerLoyaltyRoutes } from "../modules/loyalty/routes.js";
 import {
   ImportBackgroundWork,
   importWorkFailure,
@@ -98,6 +99,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await registerManagementRoutes(app, getPrisma(), { importWork });
   await registerCustomerReturnRoutes(app, getPrisma());
   await registerChargeRoutes(app, getPrisma());
+  await registerLoyaltyRoutes(app, getPrisma());
   await registerPlatformRoutes(app, getPrisma());
 
   // Conclusao automatica (Goal008, D-008): loop no proprio processo, sem

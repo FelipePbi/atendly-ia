@@ -9,6 +9,16 @@ import {
   returnPlanSchema,
   returnSettingsSchema,
 } from "./customer-return.js";
+import {
+  appointmentLoyaltySchema,
+  customerLoyaltySchema,
+  loyaltyAccessSchema,
+  loyaltyOverviewSchema,
+  loyaltyProgramSchema,
+  loyaltyProgramStateSchema,
+  loyaltyRewardSchema,
+  loyaltyTurnedOffSchema,
+} from "./loyalty.js";
 
 import {
   chargeListSchema,
@@ -278,6 +288,19 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "POST", pathPattern: "/v1/customer-return/campaigns/:id/targets/:targetId/skip", schema: returnCampaignDetailSchema },
   { method: "GET", pathPattern: "/v1/customers/:id/return-messages", schema: customerReturnStatusSchema },
   { method: "PUT", pathPattern: "/v1/customers/:id/return-messages", schema: customerReturnStatusSchema },
+
+  // loyalty (D-247)
+  { method: "GET", pathPattern: "/v1/loyalty/access", schema: loyaltyAccessSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/program", schema: loyaltyProgramStateSchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/program", schema: loyaltyProgramSchema },
+  { method: "DELETE", pathPattern: "/v1/loyalty/program", schema: loyaltyTurnedOffSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/overview", schema: loyaltyOverviewSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/customers/:id", schema: customerLoyaltySchema },
+  { method: "POST", pathPattern: "/v1/loyalty/customers/:id/adjustments", schema: customerLoyaltySchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/customers/:id/participation", schema: customerLoyaltySchema },
+  { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/use", schema: loyaltyRewardSchema },
+  { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/undo", schema: loyaltyRewardSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/appointments", schema: z.array(appointmentLoyaltySchema) },
 
   // charges
   { method: "GET", pathPattern: "/v1/charges", schema: chargeListSchema },

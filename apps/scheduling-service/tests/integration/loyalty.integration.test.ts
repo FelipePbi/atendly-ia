@@ -1,6 +1,7 @@
 import "../unit/support/test-env.js";
 
 import { PrismaPg } from "@prisma/adapter-pg";
+import Fastify from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { PrismaClient } from "../../src/generated/prisma/client.js";
@@ -11,6 +12,13 @@ import {
   LoyaltyService,
   type ProgramInput,
 } from "../../src/modules/loyalty/loyalty-service.js";
+import { registerLoyaltyRoutes } from "../../src/modules/loyalty/routes.js";
+import {
+  deriveInternalToken,
+  SERVICE_AUDIENCE,
+} from "../../src/shared/auth/internal-credentials.js";
+import { AppError } from "../../src/shared/errors/app-error.js";
+import { TEST_INTERNAL_SERVICE_TOKEN } from "../unit/support/test-env.js";
 import { instantToLocalDateTime } from "../../src/shared/date-time/calendar-date-time.js";
 import { resetTenant } from "./support/reset-tenant.js";
 
@@ -574,6 +582,83 @@ describe.skipIf(!connectionString)("fidelidade", () => {
         }),
       ).toBe(1);
       expect(await stamps()).toBeNull();
+    });
+  });
+
+  describe("rotas internas", () => {
+    it("a pessoa monta, corrige e tira a cliente; a IA é recusada em todas", async () => {
+      const app = Fastify();
+      await registerLoyaltyRoutes(app, prisma);
+      app.setErrorHandler((error, _request, reply) =>
+        error instanceof AppError
+          ? reply.code(error.statusCode).send({ error: { code: error.code } })
+          : reply.code(500).send({ error: { code: (error as Error).message } }),
+      );
+      const call = async (
+        caller: "ai-orchestrator" | "bff",
+        method: "DELETE" | "GET" | "POST" | "PUT",
+        url: string,
+        payload?: object,
+      ) => {
+        const token = deriveInternalToken(
+          TEST_INTERNAL_SERVICE_TOKEN,
+          caller,
+          SERVICE_AUDIENCE,
+          "command",
+        );
+        const response = await app.inject({
+          method,
+          url,
+          payload,
+          headers: {
+            authorization: `Bearer ${token}`,
+            "x-tenant-id": tenantId,
+            "x-user-id": "owner-1",
+            "x-request-id": "req-loyalty",
+          },
+        });
+        return {
+          status: response.statusCode,
+          data: response.json<{ data: Record<string, unknown> }>().data,
+        };
+      };
+      try {
+        const root = "/internal/loyalty";
+        expect(
+          await call("bff", "PUT", `${root}/program`, config()),
+        ).toMatchObject({ status: 200, data: { stampsRequired: 4 } });
+        const adjusted = await call(
+          "bff",
+          "POST",
+          `${root}/customers/${ana}/adjustments`,
+          { quantity: 2, reason: "Cartão de papel" },
+        );
+        expect(adjusted.data).toMatchObject({ card: { stamps: 2 } });
+        expect(
+          await call("bff", "PUT", `${root}/customers/${ana}/participation`, {
+            participates: false,
+          }),
+        ).toMatchObject({ data: { participates: false } });
+        expect(
+          await call("bff", "GET", `${root}/appointments?ids=nenhum`),
+        ).toMatchObject({ status: 200, data: [] });
+        expect(
+          (await call("bff", "PUT", `${root}/program`, { stampsRequired: 4 }))
+            .status,
+        ).toBe(400);
+        for (const [method, url] of [
+          ["GET", "/program"],
+          ["DELETE", "/program"],
+          ["GET", "/overview"],
+          ["GET", `/customers/${ana}`],
+          ["POST", "/rewards/r1/undo"],
+        ] as const) {
+          const { status } = await call("ai-orchestrator", method, root + url);
+          expect([url, status]).toEqual([url, 403]);
+        }
+      } finally {
+        await app.close();
+      }
     });
   });
 

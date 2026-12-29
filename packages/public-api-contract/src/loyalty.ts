@@ -1,0 +1,196 @@
+import { z } from "zod";
+
+// --- Fidelidade (D-247) -------------------------------------------------------
+// Espelha `/v1/loyalty/*` em PUBLIC_API_V1.md. Durante o teste, só as contas
+// liberadas enxergam estas rotas; para as outras elas não existem.
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoDateTimeSchema = z.iso.datetime({ offset: true });
+const idSchema = z.string().min(1).max(128);
+
+export const LOYALTY_STAMPS_MIN = 3;
+export const LOYALTY_STAMPS_MAX = 30;
+export const LOYALTY_ON_TIME_BONUS_MAX = 5;
+export const LOYALTY_REASON_MAX_LENGTH = 200;
+export const LOYALTY_APPOINTMENTS_MAX = 100;
+
+/** O que já vem preenchido na montagem do cartão. */
+export const LOYALTY_DEFAULTS = {
+  stampsRequired: 10,
+  onTimeBonus: 1,
+  expiryNoticeDays: 30,
+  rewardValidDays: 90,
+  reminderLine: true,
+} as const;
+
+const rewardKindSchema = z.enum(["DISCOUNT", "SERVICE"]);
+
+export const loyaltyRewardInputSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("DISCOUNT"),
+      amount: z
+        .number()
+        .positive()
+        .max(99_999)
+        .refine(
+          (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+          { message: "Expected at most two decimal places." },
+        ),
+    })
+    .strict(),
+  z.object({ kind: z.literal("SERVICE"), serviceId: idSchema }).strict(),
+]);
+
+const programFields = {
+  stampsRequired: z.number().int().min(LOYALTY_STAMPS_MIN).max(LOYALTY_STAMPS_MAX),
+  /** Vazio: todos os serviços contam. */
+  eligibleServiceIds: z.array(idSchema).max(200),
+  onTimeBonus: z.number().int().min(0).max(LOYALTY_ON_TIME_BONUS_MAX),
+  expiryNoticeDays: z.number().int().min(1).max(180),
+  rewardValidDays: z.number().int().min(7).max(365),
+  reminderLine: z.boolean(),
+  cardColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+};
+
+export const loyaltyProgramInputSchema = z
+  .object({ ...programFields, reward: loyaltyRewardInputSchema })
+  .strict();
+
+export const loyaltyProgramSchema = z.object({
+  ...programFields,
+  id: idSchema,
+  reward: z.object({
+    kind: rewardKindSchema,
+    serviceId: z.string().nullable(),
+    name: z.string(),
+    amount: z.number().nullable(),
+  }),
+  activatedAt: isoDateTimeSchema,
+});
+
+export const loyaltyAccessSchema = z.object({ enabled: z.boolean() });
+
+export const loyaltyProgramStateSchema = z.object({
+  program: loyaltyProgramSchema.nullable(),
+  /** Cartões que ainda podem completar, mesmo com o programa desligado. */
+  openCards: z.number().int().min(0),
+});
+
+export const loyaltyTurnedOffSchema = loyaltyProgramStateSchema.pick({
+  openCards: true,
+});
+
+export const loyaltyRewardSchema = z.object({
+  id: idSchema,
+  customerId: idSchema,
+  customerName: z.string().nullable(),
+  kind: rewardKindSchema,
+  serviceId: z.string().nullable(),
+  name: z.string(),
+  amount: z.number().nullable(),
+  state: z.enum(["AVAILABLE", "CANCELLED", "EXPIRED", "RESERVED", "USED"]),
+  issuedAt: isoDateTimeSchema,
+  expiresOn: dateSchema,
+  appointmentId: z.string().nullable(),
+  appointmentDate: dateSchema.nullable(),
+});
+
+export const loyaltyCardSchema = z.object({
+  id: idSchema,
+  customerId: idSchema,
+  customerName: z.string().nullable(),
+  stamps: z.number().int().min(0),
+  stampsRequired: z.number().int(),
+  /** Visitas que faltam, voltando no prazo. */
+  visitsLeft: z.number().int().min(0),
+  rewardName: z.string(),
+  expiresOn: dateSchema,
+  expiringSoon: z.boolean(),
+  nextVisitDate: dateSchema.nullable(),
+  /** Dia em que completa pelos horários já marcados. */
+  completesOn: dateSchema.nullable(),
+});
+
+export const loyaltyOverviewSchema = loyaltyProgramStateSchema.extend({
+  today: dateSchema,
+  rewards: z.array(loyaltyRewardSchema),
+  /** Quem está mais perto do prêmio vem primeiro. */
+  cards: z.array(loyaltyCardSchema),
+  forecast: z.object({
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    rewards: z.number().int().min(0),
+    minutes: z.number().int().min(0),
+    value: z.number().min(0),
+  }),
+});
+
+export const customerLoyaltySchema = z.object({
+  /** `false` com o programa desligado: nenhum cartão novo nasce. */
+  enabled: z.boolean(),
+  holderId: idSchema,
+  holderName: z.string().nullable(),
+  isDependent: z.boolean(),
+  participates: z.boolean(),
+  leftBy: z.enum(["CUSTOMER", "OWNER"]).nullable(),
+  card: loyaltyCardSchema.nullable(),
+  rewards: z.array(loyaltyRewardSchema),
+  entries: z.array(
+    z.object({
+      id: idSchema,
+      kind: z.enum(["MANUAL", "ON_TIME", "VISIT", "WELCOME"]),
+      quantity: z.number().int(),
+      date: dateSchema,
+      reason: z.string().nullable(),
+      voided: z.boolean(),
+    }),
+  ),
+});
+
+export const loyaltyAdjustmentInputSchema = z
+  .object({
+    quantity: z
+      .number()
+      .int()
+      .min(-LOYALTY_STAMPS_MAX)
+      .max(LOYALTY_STAMPS_MAX)
+      .refine((value) => value !== 0, { message: "Expected a change." }),
+    reason: z.string().trim().min(1).max(LOYALTY_REASON_MAX_LENGTH),
+  })
+  .strict();
+
+export const loyaltyParticipationInputSchema = z
+  .object({ participates: z.boolean() })
+  .strict();
+
+export const loyaltyUseRewardInputSchema = z
+  .object({
+    appointmentId: idSchema,
+    /** Valor final confirmado pela profissional, já com o desconto. */
+    finalValue: z.number().min(0).max(999_999).optional(),
+    /** Libera o prêmio sem serviço pago junto. */
+    standalone: z.boolean().optional(),
+  })
+  .strict();
+
+export const appointmentLoyaltySchema = z.object({
+  appointmentId: idSchema,
+  attached: loyaltyRewardSchema.nullable(),
+  available: z.array(loyaltyRewardSchema),
+  completesCard: z.boolean(),
+});
+
+export type LoyaltyProgramInput = z.output<typeof loyaltyProgramInputSchema>;
+export type LoyaltyProgram = z.output<typeof loyaltyProgramSchema>;
+export type LoyaltyProgramState = z.output<typeof loyaltyProgramStateSchema>;
+export type LoyaltyReward = z.output<typeof loyaltyRewardSchema>;
+export type LoyaltyCard = z.output<typeof loyaltyCardSchema>;
+export type LoyaltyOverview = z.output<typeof loyaltyOverviewSchema>;
+export type CustomerLoyalty = z.output<typeof customerLoyaltySchema>;
+export type LoyaltyAdjustmentInput = z.output<
+  typeof loyaltyAdjustmentInputSchema
+>;
+export type LoyaltyUseRewardInput = z.output<
+  typeof loyaltyUseRewardInputSchema
+>;
+export type AppointmentLoyalty = z.output<typeof appointmentLoyaltySchema>;

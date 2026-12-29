@@ -25,6 +25,10 @@ E-mail, CPF e data de nascimento não fazem parte do cadastro básico do MVP.
 
 Pode existir quando criado manualmente, por exemplo uma criança ou pessoa agendada presencialmente.
 
+## Ativa e inativa
+
+A profissional pode desativar uma cliente que não atende mais, uma a uma ou em massa, por tempo sem vir ([[../../migration/DECISIONS#D-185|D-185]]). Ela sai da lista principal e das mensagens de retorno. Agenda, conversa, histórico e a IA continuam reconhecendo a pessoa, e dá para reativar a qualquer momento.
+
 ## Telefone compartilhado
 
 Mais de um cliente pode compartilhar o mesmo telefone.
@@ -94,8 +98,9 @@ O perfil deve reunir:
 - observações;
 - preferências;
 - tags;
-- métricas básicas;
-- resumo gerado por IA.
+- histórico em frases, no lugar de números soltos;
+- cobrança em aberto, quando houver ([[02-Fluxos/07-Cobrancas]]);
+- se ela recebe mensagens de retorno ([[02-Fluxos/06-Retorno-de-Clientes]]).
 
 ## Foto de perfil
 

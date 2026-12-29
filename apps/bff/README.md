@@ -6,6 +6,7 @@ Backend público consumido pela aplicação web Avenly.
 
 - Produto e UX/UI: [`../../docs/product-vault/00-HOME.md`](../../docs/product-vault/00-HOME.md)
 - Guardrails locais: [`AGENTS.md`](AGENTS.md)
-- Rotas registradas e divergências atuais: [`PUBLIC_API_V1.md`](PUBLIC_API_V1.md)
+- Rotas registradas: [`PUBLIC_API_V1.md`](PUBLIC_API_V1.md)
+- Contrato compartilhado com o frontend: `../../packages/public-api-contract`
 
-O inventário da API descreve o runtime atual. Novos contratos devem derivar do product vault, não dos campos legados ainda consumidos.
+O BFF cuida de conta, sessão, onboarding, notificações, preferências e retenção, e compõe o resto com o Scheduling, a IA e a Evolution Go. Novos contratos derivam do product vault.

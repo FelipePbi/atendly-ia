@@ -35,11 +35,11 @@ Toda combinação passa WCAG AA em todo par texto/fundo. Toda cor da interface v
 
 ## Identidade visual de serviço na Agenda
 
-O Design System deve definir um padrão consistente para aplicar a identidade visual opcional do serviço nos eventos da Agenda, nas visualizações `Dia`, `Semana` e `Mês`, inclusive em estados compactos e locais com pouco espaço.
+O Design System deve definir um padrão consistente para aplicar a identidade visual do serviço nos eventos da Agenda, nas visualizações `Dia`, `Semana` e `Mês`, inclusive em estados compactos e locais com pouco espaço.
 
-No MVP, essa identidade pode partir de uma cor escolhida pelo usuário. Sua representação pode usar faixa, borda, marcador, ponto, superfície tonal ou outra solução validada pelo design; não é obrigatório preencher toda a superfície do evento.
+Essa identidade é uma cor, da paleta ou própria ([[../../migration/DECISIONS#D-184|D-184]]). Sua representação pode usar faixa, borda, marcador, ponto, superfície tonal ou outra solução validada pelo design; não é obrigatório preencher toda a superfície do evento.
 
-Quando não houver identidade configurada para o serviço, o evento usa o padrão visual da Agenda.
+Quando, por exceção, o serviço estiver sem cor, o evento usa o padrão visual da Agenda.
 
 A cor do serviço não pode conflitar com cores semânticas de erro, alerta, sucesso ou estados operacionais. Estado e tipo do evento nunca devem depender somente da cor escolhida para o serviço.
 

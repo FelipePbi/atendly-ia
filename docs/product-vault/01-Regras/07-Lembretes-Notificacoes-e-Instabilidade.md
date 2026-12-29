@@ -57,11 +57,11 @@ Preço é configurável:
 
 Vem ligada ([[../../migration/DECISIONS#D-238|D-238]]); o negócio pode desligar. Quem já tinha salvado os lembretes mantém a escolha.
 
-O agendamento continua com seu status normal e mantém uma confirmação de presença separada.
+O agendamento nasce **Agendado**. A confirmação o torna **Confirmado** ([[../../migration/DECISIONS#D-242|D-242]]).
 
 Cliente responde “sim”:
 
-- registrar confirmação;
+- registrar confirmação, e o agendamento vira Confirmado;
 - responder brevemente.
 
 Cliente responde “não”:
@@ -75,7 +75,7 @@ Cliente responde de forma vaga:
 Sem resposta:
 
 - agendamento permanece válido;
-- profissional pode ver discretamente que a confirmação não foi recebida.
+- o agendamento segue como Agendado, e o detalhe diz "Esperando a cliente confirmar", com `Confirmar presença` para a profissional confirmar por ela.
 
 ## Alterações manuais
 
@@ -102,7 +102,8 @@ Eventos adequados:
 - IA indisponível;
 - configuração que impede atendimento;
 - importação concluída;
-- falha de lembrete.
+- falha de lembrete;
+- IA ativada.
 
 Pergunta da IA que espera um Sim ou um Não ([[../../migration/DECISIONS#D-237|D-237]]) é de atenção e some quando respondida.
 
@@ -113,6 +114,10 @@ Novo agendamento pela IA pode gerar notificação conforme configuração do usu
 Abrir a central (gaveta ou tela) marca como lidas as notificações não lidas que ela mostra. Enquanto a central está aberta, elas mantêm o destaque de novas. Ao fechá-la ou sair da tela, o contador de não lidas já reflete a leitura. Ler não resolve uma condição: um problema ainda aberto, como o WhatsApp desconectado, continua avisado.
 
 Com a central aberta, a lista acompanha o contador: o aviso novo aparece sem recarregar. O histórico além da primeira página abre em "Ver mais antigas". A falha de envio diz de quem é e de qual horário; o aviso de mudança ou cancelamento que não chegou tem título próprio, porque o cliente ainda pode aparecer.
+
+## Modo sandbox
+
+Com o modo sandbox ligado ([[../../migration/DECISIONS#D-199|D-199]]), nenhuma mensagem sai para clientes fora da lista de exceções: resposta da IA, lembrete, aviso, retorno, cobrança e o que a profissional escreve no app. Mensagem retida aparece como **"Não enviada: modo sandbox ligado"**, na conversa e no agendamento, nunca como enviada ([[../../migration/DECISIONS#D-239|D-239]]). Toda tela mostra no topo que ele está ligado.
 
 ## Alertas persistentes
 
@@ -136,6 +141,8 @@ Mostrar:
 Abertura da conversa não significa que o profissional assumiu. O estado muda quando ele envia uma mensagem.
 
 ## Alertas externos
+
+**Ainda não implementado:** hoje o único e-mail que o produto manda é o de recuperação de senha.
 
 E-mail deve ser usado para problemas críticos em que o usuário pode não estar com a Avenly aberta.
 

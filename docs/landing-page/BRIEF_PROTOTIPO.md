@@ -6,7 +6,7 @@ Documento de entrada para o Claude Code construir o **protótipo navegável** da
 - **Visual** vem de `docs/design-reference/claude-design/` e dos tokens já implementados em `apps/frontend/src/shared/styles/tokens.css`.
 - Se este brief divergir do vault, **o vault vence** — registre a divergência em vez de escolher em silêncio.
 
-Status: **nada foi implementado ainda.** `apps/frontend-lp` não existe.
+Status: **brief cumprido; documento histórico.** A landing está no ar em `https://avenly.com.br`, no repositório `avenly-lp`, e não em `apps/frontend-lp`, como este texto previa.
 
 ---
 

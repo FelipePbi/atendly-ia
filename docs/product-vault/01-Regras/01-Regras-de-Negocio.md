@@ -92,8 +92,10 @@ Ao confirmar um agendamento, preço e duração acordados ficam associados àque
 
 Tudo o que a profissional ou a IA fazem no negócio fica registrado (D-176):
 
-- agendamento marcado, remarcado, cancelado, concluído, com falta, presença confirmada ou valor final, por qualquer um dos dois;
+- agendamento marcado, remarcado, com serviços ou duração alterados, cancelado, concluído, com falta, presença confirmada ou valor final, por qualquer um dos dois;
 - cadastro e edição de cliente, responsável, observação, etiqueta e preferência (inclusive o que a IA aprende sobre a pessoa);
+- cobrança anotada, paga, em parte ou inteira, e cancelada;
+- aprovação de mensagens de retorno;
 - criação, edição e arquivamento de serviço e a instrução privada para a IA;
 - bloqueio, compromisso pessoal, horário extra e indisponibilidade;
 - mudança de configuração: negócio, IA ligada/pausada/estilo, horários, regras de oferta, lembretes, avisos, retenção, WhatsApp e conta;
@@ -139,4 +141,6 @@ Cada negócio pode concluir apenas uma importação do Minha Agenda.
 - [[01-Regras/02-Agenda-e-Agendamentos]]
 - [[01-Regras/03-IA-e-Conversas]]
 - [[01-Regras/05-WhatsApp]]
+- [[02-Fluxos/06-Retorno-de-Clientes]]
+- [[02-Fluxos/07-Cobrancas]]
 - [[00-Produto/02-Escopo-do-MVP]]

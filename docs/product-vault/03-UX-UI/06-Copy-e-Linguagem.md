@@ -106,6 +106,9 @@ Mensagem após conclusão:
 - Negócio = unidade do profissional
 - Agenda = Agenda Avenly
 - Cliente = pessoa atendida
+- Agendado = horário marcado; Confirmado = a cliente confirmou que vem. Nunca chamar de confirmado o que só está marcado
+- Faturado = atendido; "em aberto" e "devendo" = não pago. Nunca chamar de recebido o que só foi atendido
+- Lembrete = mensagem de agendamento ou de cobrança. Com a cliente, falar em "valor em aberto", nunca em "dívida" ou "débito"
 - Profissional = conceito praticamente oculto no MVP; usar “minha agenda”, “meus horários” etc. na interface
 
 ## Relacionado

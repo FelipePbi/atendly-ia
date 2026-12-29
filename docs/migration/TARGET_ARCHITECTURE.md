@@ -1,5 +1,7 @@
 # Arquitetura alvo
 
+> **Proposta do Goal0, preservada como histórico.** A arquitetura que existe hoje está em [`../architecture/visao-geral.md`](../architecture/visao-geral.md).
+
 Proposta técnica do Astra, baseada em `5fb5d51`. [DECISIONS](DECISIONS.md) registra status, alternativas e condições de revisão. Este documento define o destino; não afirma que ele já existe nem autoriza implementação neste Goal 0.
 
 ## Decisão central

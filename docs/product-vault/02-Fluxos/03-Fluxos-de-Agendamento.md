@@ -65,7 +65,9 @@ Se o horário pedido não existir:
 
 ## Cliente insiste em exceção
 
-Explicar que a IA só consegue utilizar horários disponíveis e oferecer atendimento humano.
+Horário **fora do expediente**, em dia fechado ou feriado: a IA diz que vai confirmar, pergunta à profissional e segue a conversa. Com o Sim, aquele dia e aquela hora ficam liberados só para essa cliente, e a IA marca ([[../../migration/DECISIONS#D-237|D-237]]).
+
+Horário **ocupado** não vira pergunta: a IA oferece os mais próximos. Se a cliente insistir ou pedir a profissional, é atendimento humano.
 
 ## Cancelamento
 
@@ -101,7 +103,17 @@ Para serviço recorrente e pedido de múltiplos próximos atendimentos:
 
 Ao pedir confirmação de agendamento, remarcação ou cancelamento, a IA faz **uma única** pergunta clara ("Posso confirmar?"), sem repetir a pergunta nem pedir 2–3 confirmações para a mesma operação. Assim que a cliente confirma, a IA registra o efeito e só então responde com a conclusão.
 
-Ao concluir a operação, a resposta termina com uma mensagem curta de despedida, no estilo "Te vejo quarta-feira, obrigada, tenha um ótimo dia" — nunca uma frase de conclusão sobre algo que ainda não foi gravado.
+Ao concluir a operação, a IA diz o que ficou gravado e encerra curto: "Marcado! / Pedicure na quarta (20/01) às 9h / Te espero!" ([[../../migration/DECISIONS#D-234|D-234]]). Nunca uma frase de conclusão sobre algo que ainda não foi gravado.
+
+## Depois de marcar
+
+O agendamento nasce **Agendado**. O lembrete pergunta se a cliente vem; o "sim" dela o torna **Confirmado**, e um "não" abre remarcação ou cancelamento. A profissional também pode confirmar por ela ([[../../migration/DECISIONS#D-242|D-242]]). O que a cliente confirma, remarca ou cancela aparece para a profissional em "Novidades das clientes" ([[../../migration/DECISIONS#D-238|D-238]]).
+
+## Pela profissional
+
+- Tocar em qualquer horário vazio da grade do Dia ou da Semana abre o novo agendamento com dia e hora preenchidos ([[../../migration/DECISIONS#D-240|D-240]]).
+- Cliente com pagamento em aberto: a tela lembra ao escolhê-la, sem impedir de marcar ([[02-Fluxos/07-Cobrancas]]).
+- Um agendamento marcado pode ser editado inteiro, com o aviso à cliente opcional ([[../../migration/DECISIONS#D-236|D-236]]).
 
 ## Cliente some
 

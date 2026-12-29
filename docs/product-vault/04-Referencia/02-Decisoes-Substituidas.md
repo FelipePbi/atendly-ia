@@ -182,6 +182,36 @@ As demais hipóteses de monetização (404–434) continuam hipóteses, exceto o
 
 A série de atendimento era uma tela à parte, com formulário próprio, e só podia ser confirmada inteira. Direção atual: repetir é parte do novo agendamento ("Repetir este atendimento"), com revisão antes de confirmar e a possibilidade de pular a data com conflito. O link antigo abre o novo agendamento com a repetição ligada.
 
+## "Confirmado" como estado inicial do agendamento
+
+**Substituída em 2026-12-27** ([[../../migration/DECISIONS#D-242|D-242]]).
+
+Todo agendamento aparecia como Confirmado ao ser criado. Direção atual: nasce Agendado, e Confirmado é só depois da confirmação de presença.
+
+## Dia da Agenda em lista
+
+**Substituída em 2026-12-27** ([[../../migration/DECISIONS#D-240|D-240]]).
+
+O Dia era uma lista cronológica, sem mostrar todos os espaços vazios. Direção atual: grade das 24 horas, com qualquer espaço vazio clicável. A versão com blocos "Livre até" só entre atendimentos ([[../../migration/DECISIONS#D-236|D-236]]) durou menos de um dia.
+
+## Pagamento inteiramente fora do MVP
+
+**Refinada em 2026-12-27** ([[../../migration/DECISIONS#D-244|D-244]]).
+
+O produto não registrava nada sobre pagamento. Direção atual: Cobranças anota quem ficou devendo e ajuda a lembrar. Receber pelo Avenly, sinal e caixa continuam fora.
+
+## Mensagem retida pelo sandbox mostrada como enviada
+
+**Substituída em 2026-12-27** ([[../../migration/DECISIONS#D-239|D-239]]).
+
+Agora ela aparece como "Não enviada: modo sandbox ligado".
+
+## Tema claro único
+
+**Substituída em 2026-10-18** ([[../../migration/DECISIONS#D-181|D-181]]).
+
+A pessoa escolhe entre seis cores de destaque e o modo claro, escuro ou automático.
+
 ## Relacionado
 
 - [[04-Referencia/99-Perguntas-e-Respostas]]

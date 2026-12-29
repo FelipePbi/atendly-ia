@@ -39,6 +39,7 @@ Arquivos em `docs/design-reference/**/handoff/` e prompts copiados do Claude Des
 - Remarcação preserva o horário anterior até a nova opção ser confirmada.
 - Cancelamento preserva histórico.
 - Alterações no catálogo não reescrevem silenciosamente agendamentos já combinados.
+- Agendamento novo é `Agendado`; `Confirmado` é só depois que a cliente, ou a profissional por ela, confirma a presença (D-242).
 
 ### WhatsApp
 
@@ -48,7 +49,9 @@ Arquivos em `docs/design-reference/**/handoff/` e prompts copiados do Claude Des
 - Quando o profissional responde manualmente, a IA sai de cena naquela conversa.
 - Conversas são organizadas em `Comercial`, `Não classificadas` e `Pessoal`.
 - Contatos em `Ignorar IA` nunca devem ser atendidos/processados pela IA.
-- Grupos não são atendidos pela IA no MVP.
+- Grupos não são atendidos pela IA no MVP; canais, status e listas de transmissão não viram conversa.
+- Com o WhatsApp desconectado ou sem confirmação, nenhuma tela diz que a IA está ativa (D-243).
+- Todo envio a cliente passa pelo modo sandbox do negócio, e mensagem retida nunca aparece como enviada (D-199, D-239).
 
 ### IA
 
@@ -65,9 +68,11 @@ A IA:
 - fala em nome do negócio;
 - usa histórico para reduzir perguntas, mas confirma informações que alteram um agendamento;
 - não negocia desconto nem cria encaixe sozinha;
+- leva à profissional, como pergunta de Sim ou Não, o pedido fora do padrão que só ela decide (D-237);
 - faz handoff quando não consegue resolver com segurança;
 - não envia mensagens técnicas de “aguarde enquanto consulto”; 
-- nunca confirma uma ação antes de concluí-la.
+- nunca confirma uma ação antes de concluí-la;
+- nunca confirma pagamento nem negocia valor em aberto (D-244).
 
 ### MVP
 
@@ -92,7 +97,7 @@ Princípios:
 - simplicidade não significa tela crua;
 - usar ícones, assets, microanimações e feedback visual quando melhorarem compreensão e acabamento;
 - preservar acessibilidade, contraste e touch targets;
-- MVP em tema claro.
+- aparência escolhida pela pessoa: seis cores de destaque e modo claro, escuro ou automático (D-181); toda cor vem de token.
 
 ## Onboarding vigente
 
@@ -118,7 +123,7 @@ Ao tocar qualquer `.md` anterior ao product vault:
 - remover dois tons antigos de IA;
 - remover navegação desktop-first ou mobile com Clientes escondido em Mais;
 - remover “Avenly” como nome da IA;
-- remover métricas não aprovadas como “horas economizadas” ou receita estimada como requisito principal;
+- remover métricas não aprovadas, como “horas economizadas” ou receita estimada: o Faturamento só soma o que a agenda prova;
 - atualizar referências de fonte de verdade para `docs/product-vault/`.
 
 ## Limite entre produto e engenharia

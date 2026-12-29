@@ -4,9 +4,9 @@ Avenly é uma plataforma de atendimento por IA para profissionais autônomos de 
 
 ## Documentação
 
-A fonte soberana de produto e regras de UX é [`docs/product-vault/00-HOME.md`](docs/product-vault/00-HOME.md). A referência visual e comportamental aprovada do novo frontend está em [`docs/design-reference/claude-design/`](docs/design-reference/claude-design/README.md); ela não é uma aplicação, runtime nem fonte de arquitetura. O índice geral está em [`docs/README.md`](docs/README.md).
+A fonte soberana de produto e regras de UX é [`docs/product-vault/00-HOME.md`](docs/product-vault/00-HOME.md). A referência visual e comportamental aprovada do frontend está em [`docs/design-reference/claude-design/`](docs/design-reference/claude-design/README.md); ela não é uma aplicação, runtime nem fonte de arquitetura. O índice geral está em [`docs/README.md`](docs/README.md).
 
-O código ainda contém contratos e fluxos anteriores à definição vigente. Eles descrevem o runtime atual, não uma segunda versão do produto. O trabalho necessário para alinhá-los está delimitado em [`docs/PLANO_REFATORACAO.md`](docs/PLANO_REFATORACAO.md).
+Como o sistema está montado hoje (serviços, dados, rotinas em segundo plano e integrações) está em [`docs/architecture/visao-geral.md`](docs/architecture/visao-geral.md). Toda decisão, com contexto e prova, fica em [`docs/migration/DECISIONS.md`](docs/migration/DECISIONS.md).
 
 ## Aplicações
 
@@ -15,10 +15,10 @@ O código ainda contém contratos e fluxos anteriores à definição vigente. El
 | `apps/frontend` | Interface web |
 | `apps/bff` | Backend público do frontend |
 | `apps/ai-orchestrator` | Conversas e execução da IA |
-| `apps/scheduling-service` | Agenda, clientes, serviços e importação |
+| `apps/scheduling-service` | Agenda, clientes, serviços, faturamento, cobranças, retorno e importação |
 | `apps/evolution-go` | Transporte WhatsApp |
 
-Pacotes compartilhados entre apps: `packages/contracts` (contratos TypeScript/Zod) e `packages/legal-contract` (textos legais versionados).
+Pacotes compartilhados entre apps: `packages/public-api-contract` (contrato público entre BFF e frontend, em Zod) e `packages/legal-contract` (textos legais versionados).
 
 Para setup e limites técnicos, consulte o README e o `AGENTS.md` do app correspondente.
 

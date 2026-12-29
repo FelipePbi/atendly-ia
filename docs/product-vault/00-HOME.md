@@ -32,7 +32,8 @@ status: vigente
 3. [[02-Fluxos/03-Fluxos-de-Agendamento]]
 4. [[02-Fluxos/04-Handoff-e-Atendimento-Humano]]
 5. [[02-Fluxos/05-Importacao-Unica]]
-6. [[02-Fluxos/07-Cobrancas]]
+6. [[02-Fluxos/06-Retorno-de-Clientes]]
+7. [[02-Fluxos/07-Cobrancas]]
 
 ## UX/UI
 

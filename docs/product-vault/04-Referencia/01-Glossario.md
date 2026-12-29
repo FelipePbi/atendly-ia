@@ -43,6 +43,36 @@ Conversa em atendimento manual pelo profissional.
 ## Hold
 Reserva temporária de um horário enquanto o cliente decide/confirma.
 
+## Agendado
+Horário marcado, ainda sem a confirmação da cliente. É como todo agendamento nasce.
+
+## Confirmado
+Agendamento em que a cliente, ou a profissional por ela, confirmou a presença.
+
+## Pergunta da IA
+Pedido fora do padrão que a IA leva à profissional como Sim ou Não, sem parar a conversa.
+
+## Faturado
+Soma dos atendimentos concluídos, mesmo que ainda não pagos.
+
+## Previsto
+Soma dos atendimentos marcados que ainda não foram concluídos.
+
+## Cobrança
+O que uma cliente ficou devendo, com valor e prazo. Não altera o faturado.
+
+## Retorno
+Mensagem para trazer de volta quem já é cliente, sempre aprovada pela profissional. **Renovação** é para quem está no prazo de refazer o serviço; **Resgate**, para quem não vem há um tempo.
+
+## Aprovação
+Cada leva de mensagens de retorno que a profissional aprovou.
+
+## Modo sandbox
+Modo de teste em que nenhuma mensagem sai para clientes fora de uma lista de exceções.
+
+## Atividade
+Registro do que a pessoa e a IA fizeram no negócio, com o antes e o depois.
+
 ## Serviço
 Atendimento oferecido pelo negócio, com duração e regras comerciais.
 
@@ -60,5 +90,7 @@ Migração do Minha Agenda permitida uma única vez por negócio.
 
 ## Relacionado
 
+- [[02-Fluxos/06-Retorno-de-Clientes]]
+- [[02-Fluxos/07-Cobrancas]]
 - [[01-Regras/01-Regras-de-Negocio]]
 - [[00-HOME]]

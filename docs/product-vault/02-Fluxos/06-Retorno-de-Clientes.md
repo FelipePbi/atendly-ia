@@ -144,7 +144,7 @@ Onde isso aparece:
 - **Na visão geral do Retorno:** o que o retorno trouxe (faturado + marcado), quantas clientes voltaram, a parte das enviadas que virou horário, a situação de todas as mensagens e a fila dos próximos 7 dias.
 - **No Faturamento, bloco "O que a IA fez" (D-178):** "Retorno trouxe 6 clientes e R$ 640 este mês".
 
-## 6. Dados (rascunho)
+## 6. Dados
 
 - `ReturnCampaign` (rodada): tipo (`RENEWAL` ou `WINBACK`), criada por, regras de ritmo, incentivo (só no Resgate), estado (`ACTIVE`, `PAUSED`, `DONE`, `CANCELLED`) e datas.
 - `ReturnCampaignTarget` (cliente na rodada): cliente, serviço, data esperada de volta, horários oferecidos, estado (`QUEUED`, `SENT`, `REPLIED`, `BOOKED`, `DECLINED`, `SKIPPED` com motivo, `FAILED`), mensagem enviada, agendamento ligado e datas.
@@ -163,6 +163,8 @@ Onde isso aparece:
 - **Nada sai sem aprovação.** A rodada é aprovada pela profissional, e cada envio confere as regras de novo antes de sair.
 
 ## 8. Fases
+
+As três foram entregues, menos o que a linha **Status**, no topo, lista como "Ainda não".
 
 1. **Renovação com aprovação manual:** prazo de volta pelo serviço ou pela média, lista da semana, rodada com ritmo, horários de costume e a IA assumindo a conversa.
 2. **Resgate:** N dias configurável, incentivo, lembrete único e regras de saída.

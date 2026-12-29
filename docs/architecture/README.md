@@ -1,14 +1,12 @@
 # Arquitetura
 
-Local dos documentos arquiteturais e ADRs vigentes do Avenly.
+Local dos documentos de arquitetura vigentes do Avenly.
 
-Os ADRs anteriores foram removidos junto com a proposta substituída pelo product vault. Enquanto não houver decisão arquitetural nova registrada, use:
-
-- [`../PLANO_REFATORACAO.md`](../PLANO_REFATORACAO.md) — escopo do alinhamento técnico, sem decisões antecipadas;
+- [`visao-geral.md`](visao-geral.md) — serviços, dados, rotinas em segundo plano, segurança interna e integrações, como estão hoje;
+- [`../migration/DECISIONS.md`](../migration/DECISIONS.md) — cada decisão, com contexto, alternativas e prova;
 - [`../../apps/bff/PUBLIC_API_V1.md`](../../apps/bff/PUBLIC_API_V1.md) — contrato HTTP registrado hoje;
 - `AGENTS.md` e README de cada app — limites técnicos locais;
-- [`deploy-vm.md`](deploy-vm.md) — produção: VM na Oracle Cloud com Coolify, CI/CD, variáveis, DNS, e-mail, backup, acesso operacional e pendências.
-
+- [`deploy-vm.md`](deploy-vm.md) — produção: VM na Oracle Cloud com Coolify, CI/CD, variáveis, DNS, e-mail, backup, acesso operacional e pendências;
 - [`testes-da-ia.md`](testes-da-ia.md) — como a IA é testada, o estado atual dos testes e como retomar a bateria com o modelo de verdade.
 
-Ao registrar uma decisão nova, crie um arquivo `NNN-titulo.md` aqui, preserve decisões substituídas marcando-as como `superseded`/`deprecated` e siga a política de [`../AI_WORKFLOW.md`](../AI_WORKFLOW.md).
+Decisão nova entra em `DECISIONS.md`, como a próxima `D-NNN`. Se ela muda o que um documento daqui descreve, atualize o documento no mesmo commit. A decisão substituída continua no registro, dizendo qual a substituiu. Siga a política de [`../AI_WORKFLOW.md`](../AI_WORKFLOW.md).

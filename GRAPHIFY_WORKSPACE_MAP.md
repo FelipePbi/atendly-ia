@@ -7,9 +7,9 @@
 | `apps/frontend` | Interface web do produto |
 | `apps/bff` | Backend público consumido pelo frontend |
 | `apps/ai-orchestrator` | Conversas, handoff e execução da IA |
-| `apps/scheduling-service` | Agenda, serviços, clientes, disponibilidade e agendamentos |
+| `apps/scheduling-service` | Agenda, serviços, clientes, disponibilidade, agendamentos, faturamento, cobranças e retorno de clientes |
 | `apps/evolution-go` | Transporte WhatsApp |
-| `packages/contracts` | Contratos TypeScript/Zod compartilhados entre apps |
+| `packages/public-api-contract` | Contrato público entre BFF e frontend, em Zod |
 | `packages/legal-contract` | Textos legais versionados |
 
 ## Fontes para descoberta
@@ -19,6 +19,7 @@
 - Visual, layout, responsividade e microinterações do novo frontend: `docs/design-reference/claude-design/` (referência aprovada, não aplicação, runtime ou fonte de arquitetura).
 - Orientação global para agentes: `AGENTS.md`.
 - Setup e limites técnicos: README e `AGENTS.md` de cada app.
+- Arquitetura vigente: `docs/architecture/visao-geral.md`.
 - Contrato HTTP atualmente registrado pelo BFF: `apps/bff/PUBLIC_API_V1.md`.
 
 ## Graphify

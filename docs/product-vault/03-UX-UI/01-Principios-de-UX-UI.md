@@ -37,7 +37,6 @@ Usar criteriosamente:
 - microanimações;
 - feedback de sucesso;
 - transições suaves;
-- skeletons;
 - empty states bem compostos;
 - hierarquia tipográfica;
 - superfícies e bordas;
@@ -107,8 +106,9 @@ Combinar quando apropriado:
 
 ## Loading
 
-- skeleton para carregamento de conteúdo;
-- spinner para ações curtas;
+- o "A" animado da marca para tela ou parte de tela, e só depois de ~150 ms ([[../../migration/DECISIONS#D-235|D-235]]);
+- anel dentro do próprio botão para ações curtas;
+- conteúdo que já estava na tela fica à vista enquanto o novo não chega;
 - erros recuperáveis devem preservar a estrutura da tela e oferecer retry contextual.
 
 ## Ações destrutivas

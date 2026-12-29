@@ -38,8 +38,8 @@ A comunicação não deve atrair (o MVP não atende e prometer gera churn):
 
 - salões com recepção e vários profissionais;
 - negócios cujo atendimento principal é Instagram;
-- quem precisa cobrar sinal ou pagamento antecipado;
-- quem procura campanhas, reativação ou mensagens de aniversário.
+- quem precisa cobrar sinal ou pagamento antecipado (Cobranças só anota quem ficou devendo);
+- quem procura campanhas em massa ou mensagens de aniversário (o Retorno chama de volta quem já é cliente, com aprovação).
 
 ## Dores, em ordem de intensidade
 

@@ -105,7 +105,7 @@ Depois desse período, uma nova interação pode iniciar uma nova sessão, usand
 
 ## Mensagens fragmentadas
 
-Quando o cliente envia várias mensagens rápidas em sequência, a IA deve aguardar uma pequena janela, aproximadamente 2–3 segundos, para interpretar o conjunto antes de responder.
+Quando o cliente envia várias mensagens em sequência, a IA espera ele terminar para interpretar o conjunto antes de responder: de 8 a 18 segundos desde a última mensagem (mais tempo para texto longo ou várias seguidas, menos quando ela cobra resposta), e no máximo 60 desde a primeira. Saudação solta ("Oi") segue a espera maior de [[01-Regras/05-WhatsApp#Mensagem ambígua]].
 
 Se nova mensagem chegar enquanto uma resposta está sendo preparada, a IA deve reavaliar quando possível para evitar responder algo que já foi esclarecido.
 
@@ -164,7 +164,7 @@ Quando a pergunta secundária exigir atendimento humano, o ponto do fluxo deve p
 
 ## Cliente desaparece
 
-Não enviar follow-up automático apenas porque o cliente deixou de responder durante um fluxo de agendamento.
+Não enviar follow-up automático apenas porque o cliente deixou de responder durante um fluxo de agendamento. Mensagem que parte do negócio só existe com decisão da profissional: [[02-Fluxos/06-Retorno-de-Clientes|retorno]] e [[02-Fluxos/07-Cobrancas|cobrança]].
 
 Holds expiram, mas o contexto pode permanecer.
 
@@ -226,6 +226,8 @@ Horário ocupado (encaixe) não vira pergunta: a IA oferece os mais próximos. S
 
 Pedidos de desconto geram handoff.
 
+Cliente que responde a uma cobrança ([[../../migration/DECISIONS#D-244|D-244]]): a IA sabe do que se trata, mas não confere pagamento. Nunca diz que foi recebido, não negocia e não insiste. "Já paguei" ou uma data combinada vira pergunta à profissional; contestação passa para ela.
+
 ## Irritação e abuso
 
 Irritação não significa handoff automático se a solicitação continuar clara e resolvível. A IA deve ficar mais objetiva.
@@ -275,4 +277,5 @@ Não devem determinar fluxo operacional quando não houver intenção textual/co
 - [[01-Regras/05-WhatsApp]]
 - [[01-Regras/04-Clientes-e-Memoria]]
 - [[02-Fluxos/04-Handoff-e-Atendimento-Humano]]
+- [[02-Fluxos/07-Cobrancas]]
 - [[03-UX-UI/06-Copy-e-Linguagem]]

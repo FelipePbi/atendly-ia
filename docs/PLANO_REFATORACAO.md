@@ -1,5 +1,7 @@
 # Plano de alinhamento da implementação — Avenly
 
+> **Concluído. Documento histórico.** As seis frentes abaixo foram executadas nos Goals registrados em [`migration/`](migration/README.md): Agenda Avenly como único provedor, importação única, três estilos de IA, categorias de conversa e frontend alinhado ao vault. O estado atual está em [`architecture/visao-geral.md`](architecture/visao-geral.md).
+
 ## Objetivo
 
 Preparar a futura refatoração de código e protótipos para o produto definido em `product-vault/`, sem antecipar decisões de arquitetura, persistência ou contrato.

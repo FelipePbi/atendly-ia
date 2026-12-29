@@ -9,7 +9,7 @@ O `render.yaml` e o `apps/health-worker` saíram do repositório. O plano free
 do Render desligava os serviços ociosos, e o health-worker existia só para
 mantê-los acordados. A decisão está em D-172 (`docs/migration/DECISIONS.md`).
 
-## Estado atual (2026-10-15)
+## Estado atual (2026-12-28)
 
 | Item | Valor |
 | --- | --- |
@@ -126,7 +126,8 @@ dele. `SERVICE_FQDN_*` e `SERVICE_URL_*` são geradas pelo próprio Coolify.
 | Banco | `POSTGRES_PASSWORD`, `BFF_DB_PASSWORD`, `AI_DB_PASSWORD`, `SCHEDULING_DB_PASSWORD`, `EVOLUTION_DB_PASSWORD` | preenchidas; só valem na criação do volume |
 | Segredos internos | `INTERNAL_SERVICE_TOKEN`, `JWT_SECRET`, `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_SECRET`, `INTEGRATION_CREDENTIALS_KEY` | preenchidas |
 | Chaves de credencial | `WHATSAPP_CREDENTIAL_KEYS`, `WHATSAPP_CREDENTIAL_ACTIVE_KEY_ID`, `CHANNEL_CREDENTIAL_KEYS`, `CHANNEL_CREDENTIAL_ACTIVE_KEY_ID` | preenchidas |
-| IA | `OPENAI_API_KEY`, `OPENAI_MODEL` | preenchidas |
+| IA | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT` | chave preenchida; `OPENAI_MODEL=gpt-6-luna`; o raciocínio usa o padrão `none` |
+| Modelo reserva | `OLLAMA_MODEL`, `OLLAMA_BASE_URL` | vazias: sem crédito na OpenAI, a IA de produção não responde (D-232) |
 | E-mail | `RESEND_API_KEY`, `EMAIL_FROM` | preenchidas; seção "E-mail" |
 | Documentos legais | `AVENLY_*` (razão social, CNPJ, endereço, e-mails, encarregado, fornecedores, retenção, foro) | preenchidas; Termos e Privacidade sem marcadores e indexáveis (`AVENLY_LEGAL_REVIEW_APPROVED` e `AVENLY_LEGAL_INDEXABLE` em `true`) |
 | Número oficial | `PLATFORM_WHATSAPP_INSTANCE_ID`, `PLATFORM_WHATSAPP_CREDENTIAL`, `PLATFORM_WHATSAPP_NUMBER` | preenchidas, com o número final 9817; se a sessão cair, reconecte pelo QR (seção "Número oficial da plataforma") |
@@ -207,7 +208,7 @@ A página abre em `http://localhost:3199` e só este computador a alcança.
 
 ## E-mail
 
-O único e-mail do sistema hoje é o de recuperação de senha. Ele sai pelo
+O único e-mail do sistema é o de recuperação de senha. Ele sai pelo
 [Resend](https://resend.com) quando o BFF tem `RESEND_API_KEY` e
 `EMAIL_FROM` (`Avenly <nao-responda@avenly.com.br>`); o domínio do
 remetente precisa estar verificado no Resend, com os registros DNS dele na
@@ -295,6 +296,8 @@ provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
 
 ## Pendências
 
+- **Antes de atender clientes de verdade:** esvaziar `AI_REPLY_ONLY_PHONES` e publicar, e desligar o modo sandbox do negócio em Configurações › IA. São duas travas; confira antes a fila de lembretes, que passa a sair.
+- Modelo reserva ou alerta de saldo da OpenAI: hoje, se o crédito acabar, a IA para.
 - Uma segunda cópia do backup fora da Oracle (por exemplo, R2 da Cloudflare),
   para cobrir a perda da conta.
 - Alerta externo de e-mail (A-05/A-06) segue sem implementação (U-03).

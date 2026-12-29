@@ -46,7 +46,7 @@ Estados operacionais visíveis:
 
 Contato em `Ignorar IA` não deve ser atendido/processado pela IA.
 
-Quando humano envia mensagem manual, IA pausa naquela conversa.
+Quando humano envia mensagem manual, IA pausa naquela conversa. Canal, status e lista de transmissão não viram conversa.
 
 Nova sessão após aproximadamente 24h pode voltar à IA quando aplicável.
 
@@ -66,12 +66,14 @@ Handoff quando:
 
 - cliente pede humano;
 - não há confiança suficiente;
-- há negociação/exceção;
+- há negociação de preço, ou exceção que não se resolve com um sim ou não;
 - informação crítica não está cadastrada;
 - imagem exige interpretação;
 - há falha operacional;
 - ameaça/assédio persistente;
 - regra do serviço exige humano.
+
+Pedido fora do padrão que se resolve com um sim ou não da profissional (depois do horário, feriado, fiado) **não** é handoff: use `ask_owner`, e a conversa continua (D-237).
 
 ## Áudio e mídia
 
@@ -79,6 +81,14 @@ Handoff quando:
 - imagem: não interpretar no MVP; handoff;
 - documento: não interpretar no MVP;
 - sticker/GIF: não iniciar fluxo operacional sem intenção clara.
+
+## O que a cliente recebe
+
+- A resposta do modelo é conferida pelo servidor antes de sair: horário, dia, valor, efeito e serviço (`reply-review.ts`, D-216). Erro novo se corrige com trava no código e eval, não só com frase no prompt.
+- "Marcado", "remarcado" e "cancelado" só saem com o efeito gravado. Pergunta não vale como sim (D-234).
+- Todo ponto que envia a cliente monta o provedor com o `tenantSandboxGate` e entra no inventário de `tests/sandbox/sandbox-provider.test.ts`.
+- Mensagem composta pela plataforma sai em partes curtas ou numa só, conforme o negócio (D-208). Cobrança sai sempre numa só, com o texto que a profissional viu (D-244).
+- A IA não confere pagamento: nunca diz que foi recebido.
 
 ## Memória
 

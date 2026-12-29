@@ -20,7 +20,8 @@ Tudo o que é operação manual do negócio:
 - Agenda Avenly;
 - serviços;
 - agendamentos manuais;
-- faturamento (D-177: soma dos atendimentos por dia, semana, mês e ano, por serviço; não é financeiro nem pagamento).
+- faturamento (D-177: soma dos atendimentos por dia, semana, mês e ano, por serviço; não é financeiro nem pagamento);
+- cobranças ([[../../migration/DECISIONS#D-244|D-244]]): anotar e acompanhar quem ficou devendo.
 
 Em aberto: se **Clientes e histórico** entram no Grátis (presumido que sim, por fazerem parte da agenda — confirmar).
 
@@ -35,7 +36,9 @@ Em aberto: se **Clientes e histórico** entram no Grátis (presumido que sim, po
 - compreensão de áudio;
 - três estilos de linguagem;
 - atendimento humano com sugestões de resposta;
-- resumo do cliente por IA.
+- perguntas da IA à profissional;
+- retorno de clientes;
+- mensagem de cobrança pelo WhatsApp.
 
 Regra de corte: **se depende do WhatsApp ou da IA atendendo, é Pro.**
 

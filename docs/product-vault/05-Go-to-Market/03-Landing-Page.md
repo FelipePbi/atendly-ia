@@ -7,7 +7,7 @@ status: direcao
 
 # Landing Page
 
-Estratégia, estrutura e direção visual da landing page de aquisição, definidas na sessão de 2026-10-01. A copy completa está em [[05-Go-to-Market/04-Landing-Page-Copy]]. O brief técnico para prototipação fica fora do vault, em `docs/landing-page/BRIEF_PROTOTIPO.md`.
+Estratégia, estrutura e direção visual da landing page de aquisição, definidas na sessão de 2026-10-01. A copy completa está em [[05-Go-to-Market/04-Landing-Page-Copy]]. A landing está no ar em `https://avenly.com.br`, em repositório próprio (`avenly-lp`). O brief que a originou fica em `docs/landing-page/BRIEF_PROTOTIPO.md`.
 
 ## Objetivo
 

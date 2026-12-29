@@ -19,6 +19,8 @@ Bottom nav:
 - Clientes
 - Mais
 
+A partir de 600 px entram mais destinos, até todos em 960 px: [[00-Produto/04-Navegacao-e-Modulos]].
+
 ### Ação contextual
 
 Botão `+` pode mudar de função conforme módulo:
@@ -35,10 +37,10 @@ Fluxos complexos usam telas full-screen em vez de modais pequenos.
 
 - `Dia` como visualização principal e padrão;
 - `Semana` e `Mês` também disponíveis;
-- seletor horizontal de datas e lista cronológica de eventos na visualização `Dia`;
+- seletor horizontal de datas e grade das 24 horas na visualização `Dia`, com o espaço vazio clicável ([[../../migration/DECISIONS#D-240|D-240]]);
 - solução própria para cada visualização, sem comprimir uma grade desktop para caber no celular;
-- não mostrar todos os espaços vazios como slots;
-- `+` abre escolha Agendamento / Compromisso / Bloqueio.
+- a grade rola sozinha, sem rolar a página;
+- `+` abre a escolha Agendamento / Bloquear horário.
 
 ### Conversas
 
@@ -61,7 +63,7 @@ Fluxos complexos usam telas full-screen em vez de modais pequenos.
 
 ### Configurações
 
-`Mais` abre lista de destinos, não um painel cheio de cards.
+`Mais` abre um cartão no centro com os destinos que não couberam na barra ([[../../migration/DECISIONS#D-186|D-186]], [[../../migration/DECISIONS#D-204|D-204]]).
 
 ### Orientação
 
@@ -96,7 +98,7 @@ Quando largura permitir:
 
 ### Agenda
 
-- `Semana` pode ser a visualização padrão;
+- `Semana` é a visualização padrão até a pessoa escolher outra;
 - `Dia` e `Mês` permanecem disponíveis;
 - mostrar mais contexto conforme o espaço permitir, sem excesso de informação.
 

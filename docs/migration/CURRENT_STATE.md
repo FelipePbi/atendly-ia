@@ -1,5 +1,7 @@
 # Estado atual — baseline verificável
 
+> **Histórico até o Goal150 (2026-10-09).** O que veio depois está em [DECISIONS](DECISIONS.md), da D-165 em diante, e o sistema como está hoje, em [`../architecture/visao-geral.md`](../architecture/visao-geral.md).
+
 Auditado em 2026-09-05 no commit `5fb5d51abc1de58cb24718e7349d7a68ccaa7356`. A fotografia histórica abaixo é preservada; o delta aceito do Goal001 e o achado adicional estão ao final deste documento. Não é atestado de produção. Estado da retomada e alterações preexistentes: [AUDIT_PROGRESS](AUDIT_PROGRESS.md).
 
 **Convenções:** FATO = observado em código/configuração; INFERÊNCIA = conclusão técnica limitada à evidência; NÃO VERIFICADO = exige execução/ambiente adicional. Divergências ficam em [GAP_ANALYSIS](GAP_ANALYSIS.md); propostas, em [TARGET_ARCHITECTURE](TARGET_ARCHITECTURE.md).

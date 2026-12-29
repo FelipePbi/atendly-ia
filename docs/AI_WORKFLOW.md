@@ -43,6 +43,8 @@ Evite: busca → 15 arquivos → contexto enorme.
 | Visão, escopo do MVP, público | `product-vault/00-Produto/` |
 | Navegação e módulos | `product-vault/00-Produto/04-Navegacao-e-Modulos.md` |
 | Regras centrais de negócio | `product-vault/01-Regras/01-Regras-de-Negocio.md` |
+| Faturamento e cobranças | `product-vault/01-Regras/02-Agenda-e-Agendamentos.md#Faturamento` + `product-vault/02-Fluxos/07-Cobrancas.md` |
+| Retorno de clientes | `product-vault/02-Fluxos/06-Retorno-de-Clientes.md` |
 | Agenda, disponibilidade, agendamento, remarcação | `product-vault/01-Regras/02-Agenda-e-Agendamentos.md` + `product-vault/02-Fluxos/03-Fluxos-de-Agendamento.md` |
 | IA, estilos, conversas, handoff | `product-vault/01-Regras/03-IA-e-Conversas.md` + `product-vault/02-Fluxos/04-Handoff-e-Atendimento-Humano.md` |
 | Clientes e memória | `product-vault/01-Regras/04-Clientes-e-Memoria.md` |
@@ -54,20 +56,22 @@ Evite: busca → 15 arquivos → contexto enorme.
 | Comportamento, UX, navegação, regras, fluxos, requisitos de tela e responsividade como requisito de produto | `product-vault/03-UX-UI/` |
 | Aparência, layout, componentes, design system, assets, animações, microinterações e acabamento visual | `design-reference/claude-design/` |
 | Público-alvo, oferta/planos, landing page e copy de marketing | `product-vault/05-Go-to-Market/` |
-| Construção do protótipo da landing page (`apps/frontend-lp`) | `landing-page/BRIEF_PROTOTIPO.md` |
+| Origem da landing page (hoje no repositório `avenly-lp`) | `landing-page/BRIEF_PROTOTIPO.md` |
 | Termo desconhecido | `product-vault/04-Referencia/01-Glossario.md` |
 | "Isso não foi decidido diferente antes?" | `product-vault/04-Referencia/02-Decisoes-Substituidas.md` e `product-vault/04-Referencia/99-Perguntas-e-Respostas.md` |
-| Trabalho técnico de alinhamento | `PLANO_REFATORACAO.md` |
-| Ciclo de migração Tech Lead ↔ Developer via IA Loop: Goal vigente, baseline aceita, fechamento por commit | `migration/README.md`, `migration/MASTER_PLAN.md` e `migration/AGENT_ROLES.md` |
+| Por que algo foi decidido assim | `migration/DECISIONS.md` (busque por `D-NNN` ou pelo assunto) |
+| Histórico do desenvolvimento por Goals (encerrado no Goal150) | `migration/README.md` |
+| Produção, variáveis, backup | `architecture/deploy-vm.md` |
+| Testes e simulação da IA | `architecture/testes-da-ia.md` |
 | Contrato HTTP registrado hoje | `../apps/bff/PUBLIC_API_V1.md` |
-| ADRs / decisões arquiteturais | `architecture/` |
+| Arquitetura vigente: serviços, dados, rotinas | `architecture/visao-geral.md` |
 
 Se nenhuma entrada servir, comece por `product-vault/00-HOME.md` e escolha **um** caminho.
 
 ## Dúvida arquitetural
 
 1. procure a documentação arquitetural relevante;
-2. procure ADRs/decisões relacionadas em `architecture/`;
+2. procure a decisão relacionada em `migration/DECISIONS.md`;
 3. consulte o product vault se envolver domínio ou produto;
 4. use Graphify para confrontar com a implementação real;
 5. abra somente os arquivos de código identificados.
@@ -96,7 +100,7 @@ Critério único: *essa alteração faz algum documento atual mentir, ficar inco
 ### Mudança arquitetural
 
 1. atualize o documento arquitetural existente;
-2. atualize o ADR, se aplicável;
+2. registre a decisão em `migration/DECISIONS.md`;
 3. atualize as notas relacionadas pelos links necessários;
 4. preserve o histórico da decisão quando relevante — marque como `superseded`/`deprecated` em vez de apagar, registrando em `product-vault/04-Referencia/02-Decisoes-Substituidas.md` quando for decisão de produto.
 

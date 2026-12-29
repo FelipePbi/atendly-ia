@@ -16,6 +16,8 @@ Este arquivo não redefine arquitetura técnica; apenas fixa as premissas de pro
 - Conversas precisam suportar Comercial / Não classificadas / Pessoal e estados de atendimento humano/IA.
 - Cliente pode existir sem telefone em casos manuais específicos.
 - Serviços suportam preço fixo, a partir de, sob consulta e sem preço informado.
+- Agendamento marcado e presença confirmada são coisas distintas: `status` `CONFIRMED` é o horário marcado; `presenceConfirmedAt` é a confirmação da cliente (D-242).
+- Rota pública nova entra na tabela de `packages/public-api-contract/src/routes.ts` e em [`PUBLIC_API_V1.md`](PUBLIC_API_V1.md); a auditoria do `validate:core` reprova rota consumida sem contrato.
 
 ## Contratos de produto
 

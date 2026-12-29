@@ -7,7 +7,7 @@ status: vigente
 
 # Especificação das Telas
 
-Este documento lista as principais telas que o protótipo deve cobrir. Regras detalhadas estão nos documentos temáticos.
+Este documento descreve as principais telas do produto, como estão hoje. Regras detalhadas estão nos documentos temáticos.
 
 ## Autenticação
 
@@ -31,14 +31,10 @@ Quando a sessão acaba no meio do uso, o login diz isso, e quem entra de novo vo
 
 ### Recuperar senha
 
-No MVP, experiência visual apenas; ação real não precisa funcionar nesta fase.
-
-Telas previstas:
-
 - informar e-mail;
-- informar código;
-- nova senha;
-- sucesso.
+- "Solicitação enviada", com o mesmo texto exista ou não a conta;
+- link recebido por e-mail, que abre `Nova senha`;
+- link vencido ou já usado: tela própria, com o caminho para pedir outro.
 
 ## Onboarding
 
@@ -78,8 +74,9 @@ Telas previstas:
 - status IA/WhatsApp;
 - pendências, com as perguntas da IA primeiro: Sim e Não abrem a mensagem pronta, editável, e só "Enviar" a manda. No Sim fora do horário, dia e hora podem mudar ([[../../migration/DECISIONS#D-237|D-237]]);
 - novidades das clientes: quem confirmou, remarcou ou cancelou, até a profissional tocar em "Já vi" ([[../../migration/DECISIONS#D-238|D-238]]);
+- cobranças que vencem hoje ou já passaram, até três ([[#Cobranças]]);
 - próximos atendimentos;
-- poucas métricas secundárias.
+- faturamento de hoje e da semana ([[#Faturamento no Início]]).
 
 ### Desktop
 
@@ -104,7 +101,7 @@ O Início mostra o dinheiro por trás de cada número, na mesma ordem de leitura
 
 Regras das duas direções:
 
-- o mês mostra só o que já entrou e o que está confirmado pela frente ("R$ X a entrar até o fim do mês · faltam N dias"; no desktop do painel, também o dia da semana mais forte). **Sem meta mensal e sem projeção**: o app não guarda meta e projeção seria valor estimado;
+- o mês mostra só o que já entrou e o que está marcado pela frente ("R$ X a entrar até o fim do mês · faltam N dias"; no desktop do painel, também o dia da semana mais forte). **Sem meta mensal e sem projeção**: o app não guarda meta e projeção seria valor estimado;
 - a variação só aparece quando já houve faturamento e há com o que comparar;
 - no desktop, com a IA ativa, a faixa da IA sai do conteúdo (ela já vive na sidebar) e a saudação carrega "N conversas hoje, M aguardam você"; qualquer outro estado da faixa continua no conteúdo. No tablet, "M aguardam você" entra na linha da IA ativa;
 - "Precisa da sua atenção" e o checklist "Ative sua IA" continuam logo abaixo da faixa; com pendências, a agenda lista só quem está sendo atendida agora e quem ainda vem;
@@ -136,7 +133,6 @@ O Dia é uma grade das 24 horas, como numa agenda de papel: tocar em qualquer es
 
 - compromissos distribuídos entre os dias;
 - possibilidade de ser a visualização padrão em telas maiores;
-- filtros por status/serviço em telas maiores;
 - adaptação própria para mobile, tablet, notebook e desktop;
 - tocar no cabeçalho de um dia escolhe esse dia (coluna destacada) e o resumo abaixo da grade passa a mostrá-lo; `Abrir dia` no resumo é que leva ao Dia.
 
@@ -150,7 +146,7 @@ O Dia é uma grade das 24 horas, como numa agenda de papel: tocar em qualquer es
 
 - seletor entre `Dia`, `Semana` e `Mês`;
 - os três modos representam a mesma Agenda, sem criar fluxos separados;
-- filtros simples, botão `+`, hold visual e estados dos atendimentos permanecem coerentes entre os modos;
+- botão `+`, hold visual e estados dos atendimentos permanecem coerentes entre os modos;
 - o voltar do detalhe de um atendimento reabre a Agenda no dia de onde a pessoa saiu (sem origem, no dia do atendimento), na visualização que ela usava.
 
 ### Personalização dos dias visíveis
@@ -164,8 +160,8 @@ O Dia é uma grade das 24 horas, como numa agenda de papel: tocar em qualquer es
 
 ### Identidade visual do serviço nos eventos
 
-- exemplo de serviço com identidade visual/cor configurada, como `Manutenção de cílios` com rosa;
-- exemplo de serviço sem identidade configurada, usando o padrão da Agenda;
+- a cor do serviço, da paleta ou própria, numa faixa ao lado do atendimento;
+- serviço sem cor, por exceção, usa o padrão da Agenda;
 - representação que preserve a distinção entre atendimento, compromisso, bloqueio, hold `Em confirmação` e estados do agendamento;
 - apoio visual adicional à cor para que tipo e estado do evento continuem reconhecíveis.
 
@@ -191,6 +187,10 @@ O horário extra (disponibilidade fora do horário de sempre) não aparece aqui.
 
 Se o nome digitado é igual ao de alguém já cadastrado, a tela mostra o cadastro e pergunta quem é; cadastrar outra pessoa com o mesmo nome continua possível, num toque próprio.
 
+Cliente escolhida com pagamento em aberto: um aviso logo abaixo diz quanto e desde quando, com `Recebi`. Não impede de marcar ([[#Cobranças]]).
+
+Um agendamento marcado abre "Editar" com serviços, duração, dia e hora juntos ([[../../migration/DECISIONS#D-236|D-236]]).
+
 No novo agendamento (D-170, 2026-10-12), a tela revela uma etapa por vez: no começo só o Cliente; depois os Serviços; depois a Data (com o dia vindo da Agenda, ou hoje) e os Horários; com o horário, "Criar agendamento" e "Repetir este atendimento". O que já vem preenchido aparece de uma vez.
 
 Data e horário ficam num quadro só (Seletores-de-Data-e-Hora.dc.html, "No formulário"): no topo, o resumo grande repete o dia, o início e o fim, ao lado de quem, o quê e quanto tempo; embaixo, o calendário — que começa recolhido na semana do dia escolhido e abre o mês — e os horários livres, empilhados no celular e lado a lado no tablet e no desktop. Os horários oferecidos pela disponibilidade continuam sendo o caminho principal; "Outro horário" abre o tambor de horas e minutos, com o dia inteiro e começando no início do expediente, com aviso (nunca bloqueio) fora do horário de atendimento, e "Usar este horário" confirma.
@@ -205,22 +205,22 @@ Repetir (D-171): quantos atendimentos (2 a 12) e o intervalo, com o do serviço 
 
 ### Detalhes do agendamento
 
-- cliente;
-- serviços;
-- data/horário;
-- status;
-- confirmação do lembrete;
-- ações;
-- abrir conversa;
-- histórico de alterações.
+- data e horário, com o estado: Agendado, Confirmado, Concluído, Cancelado ou Não compareceu;
+- enquanto Agendado, "Esperando a cliente confirmar" e `Confirmar presença` ([[../../migration/DECISIONS#D-242|D-242]]);
+- cliente, com `Conversa`;
+- serviços, com duração e valor;
+- lembrete;
+- Pagamento, depois que o atendimento começa: "Marcar que ficou devendo" ou o que falta, com `Recebi` ([[../../migration/DECISIONS#D-244|D-244]]);
+- observação e histórico de alterações;
+- Editar, Remarcar e Cancelar.
 
-Remarcar e Cancelar só aparecem em agendamento confirmado. Depois de concluído, se a cliente não veio, a correção é `Não compareceu`.
+Editar, Remarcar e Cancelar só aparecem enquanto o agendamento está marcado (Agendado ou Confirmado). Depois de concluído, se a cliente não veio, a correção é `Não compareceu`.
 
 A observação é editada no próprio bloco, em qualquer estado. É anotação interna: a cliente não é avisada e o lembrete não muda; o histórico registra "Observação alterada".
 
 Cliente sem telefone: o detalhe, Remarcar e Cancelar dizem que ela não recebe lembrete nem aviso, no lugar da promessa de envio e da opção de avisar.
 
-Serviço com duração ajustada mostra "Duração ajustada neste agendamento · padrão 40 min" (D-207). Em agendamento confirmado com serviço do catálogo, "Ajustar duração" abre um modal centralizado com o mesmo − valor + por serviço e o horário novo (início – fim). Aumentar sobre outro compromisso ou fora do expediente mostra o mesmo aviso de recusa da criação, com "Motivo do encaixe" e "Encaixar mesmo assim"; salvo, o fim muda no detalhe e na Agenda, o histórico registra "Duração alterada" (40 min → 1 h) e a cliente não é avisada.
+Serviço com duração ajustada mostra "Duração ajustada neste agendamento · padrão 40 min" (D-207). Em agendamento marcado com serviço do catálogo, "Ajustar duração" abre um modal centralizado com o mesmo − valor + por serviço e o horário novo (início – fim). Aumentar sobre outro compromisso ou fora do expediente mostra o mesmo aviso de recusa da criação, com "Motivo do encaixe" e "Encaixar mesmo assim"; salvo, o fim muda no detalhe e na Agenda, o histórico registra "Duração alterada" (40 min → 1 h) e a cliente não é avisada.
 
 ## Conversas
 
@@ -281,6 +281,8 @@ Mobile: tela/drawer acionada pelo cabeçalho.
 
 ### Lista
 
+- abas Ativos e Inativos, com "Desativar em massa" na segunda, por tempo sem vir ([[../../migration/DECISIONS#D-185|D-185]]);
+- "Ordenar": nome, último atendimento, frequência ou próximo atendimento;
 - busca;
 - foto de perfil do WhatsApp quando disponível, senão iniciais;
 - nome;
@@ -304,6 +306,7 @@ Mobile: tela/drawer acionada pelo cabeçalho.
 - trocar de cliente com a lista ao lado: crossfade, sem esqueleto.
 - cabeçalho igual em Resumo, Atendimentos e Notas (nome, telefone, desde quando, tags, responsável confirmado, "Conversa" e "Agendar"): trocar de aba só troca o conteúdo abaixo;
 - "Conversa" fica sempre ao lado de "Agendar" e leva direto ao chat da pessoa (ou do responsável, se ela não tem telefone próprio); sem conversa ainda, aparece desabilitado; se a leitura falhar, vira "Tentar de novo";
+- pagamento em aberto: aviso no topo, com quanto, desde quando, `Recebi` e `Ver cobrança` ([[#Cobranças]]);
 - **Mensagens de retorno** no Resumo (D-206): se ela recebe convites e, quando não, por quê (recusou, até quando; pediu para parar; você bloqueou), a data do último convite e a ação "Voltar a enviar" ou "Não enviar mensagens de retorno", com toast.
 
 ## Retorno de clientes
@@ -372,14 +375,12 @@ Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novame
 - preço/tipo;
 - erro aparece no campo, com o bloco aberto e o foco nele; sair com mudança não salva pede confirmação;
 - descrição;
-- identidade visual/cor opcional;
-- preview simples da identidade visual quando apropriado;
+- cor obrigatória, da paleta ou própria ([[../../migration/DECISIONS#D-184|D-184]]);
 - ativo/inativo;
 - recorrência: folha "Este serviço costuma ser recorrente" com "A cada" N dias, semanas ou meses (mês = 30 dias) e o exemplo "Se a cliente pedir “as próximas 3”"; é referência para a IA, nunca série automática (D-202);
 - na edição, o tipo de preço abre a folha "Como cobrar …?", com cada tipo pela frase da IA (D-202);
 - buffers;
 - regras privadas para IA;
-- modalidade por serviço quando aplicável;
 - ao lado da lista (a partir de 1024 px), trocar de serviço mantém o anterior até o novo chegar e troca com um crossfade curto, sem esqueleto.
 
 ## Faturamento
@@ -397,7 +398,7 @@ Resumo:
 
 - **Faturado** em destaque, com a linha "Atendimentos concluídos, pelo preço combinado ou pelo valor final que você registrou.";
 - comparação com o período anterior de mesmo tamanho ("+12% que setembro", "−8% que ontem", "Igual a 2025"); com o período ainda correndo, compara o mesmo trecho até a mesma hora de agora, contando do anterior só o que já estava concluído naquela hora, e diz qual ("Comparando 1 a 16 de outubro com 1 a 16 de setembro, até as 15:00."); sem faturamento no anterior, só "Setembro não teve faturamento para comparar" ou, com o período correndo, "Setembro ainda não tinha faturamento até este ponto"; período que ainda não começou não se compara;
-- atendimentos concluídos e **Previsto** (confirmados que ainda não foram concluídos, com o que está em andamento), lado a lado e separados do faturado;
+- atendimentos concluídos e **Previsto** (os marcados que ainda não foram concluídos, com o que está em andamento), lado a lado e separados do faturado;
 - "N atendimentos concluídos sem valor (sob consulta, “a partir de” ou sem preço). Registre o valor final no atendimento para ele entrar aqui.", só quando houver; o aviso inteiro é clicável ("Ver qual" / "Ver quais") e abre a lista desses atendimentos ([[../../migration/DECISIONS#D-179|D-179]]).
 
 Gráficos:
@@ -473,7 +474,7 @@ A partir de 1024 px, a lista de Configurações fica ao lado da seção aberta, 
 
 ### Agenda
 
-- horários semanais — a Disponibilidade usa as mesmas peças do onboarding (dias em pílulas, horário de sempre em cartões, "Personalizar dias diferentes" com "Horários por dia" e "Copiar … para outros dias"), e aqui cada dia aceita mais de um intervalo ([[../../migration/DECISIONS#D-196|D-196]]); fechar um dia não mexe em quem já está marcada nele, e a tela diz quantos atendimentos confirmados continuam; sem nenhum dia marcado, avisa que a IA não tem horário para oferecer;
+- horários semanais — a Disponibilidade usa as mesmas peças do onboarding (dias em pílulas, horário de sempre em cartões, "Personalizar dias diferentes" com "Horários por dia" e "Copiar … para outros dias"), e aqui cada dia aceita mais de um intervalo ([[../../migration/DECISIONS#D-196|D-196]]); fechar um dia não mexe em quem já está marcada nele, e a tela diz quantos atendimentos marcados continuam; sem nenhum dia marcado, avisa que a IA não tem horário para oferecer;
 - antecedência mínima/máxima;
 - granularidade;
 - bloqueios e regras relacionadas.
@@ -483,8 +484,8 @@ A partir de 1024 px, a lista de Configurações fica ao lado da seção aberta, 
 - estilo;
 - "Como a IA envia as mensagens" ([[../../migration/DECISIONS#D-208|D-208]]): "Em várias mensagens curtas" (padrão) ou "Em uma mensagem só", com a explicação de onde vale e o exemplo de como chega para a cliente em balões, que muda ao vivo; salvar mostra o toast "Envio das mensagens salvo.";
 - comportamento geral;
-- status: com o WhatsApp desconectado, a IA aparece **pausada** ("IA pausada", sem "Pausar", com "Reconectar WhatsApp"), aqui e na lista de Configurações; ao reconectar, volta sozinha, sem mudar a escolha gravada. Pausada pela pessoa, a lista também diz "Pausada"; "Desligada" é só para quem ainda precisa do teste real. A confirmação de "Pausar" diz que lembretes e avisos de alteração do período não são enviados, nem depois de retomar;
-- "Modo sandbox", para testar sem afetar clientes ([[../../migration/DECISIONS#D-199|D-199]]): interruptor com explicação; ligado, as mensagens (respostas da IA, mensagens enviadas pelo app, lembretes e avisos de alteração) aparecem como enviadas, mas não chegam ao WhatsApp de quem não está na lista "Números que recebem de verdade" (até 20 números com DDD; vazia, nada sai). A IA, a agenda e os lembretes continuam funcionando. Enquanto ligado, toda tela mostra no topo o lembrete "Modo sandbox: mensagens não saem para clientes", sem opção de ocultar, que leva a esta seção;
+- status: com o WhatsApp desconectado, ou sem conseguir confirmar que está conectado ([[../../migration/DECISIONS#D-243|D-243]]), a IA aparece **pausada** ("IA pausada", sem "Pausar", com "Reconectar WhatsApp"), aqui e na lista de Configurações; ao reconectar, volta sozinha, sem mudar a escolha gravada. Pausada pela pessoa, a lista também diz "Pausada"; "Desligada" é só para quem ainda precisa do teste real. A confirmação de "Pausar" diz que lembretes e avisos de alteração do período não são enviados, nem depois de retomar;
+- "Modo sandbox", para testar sem afetar clientes ([[../../migration/DECISIONS#D-199|D-199]]): interruptor com explicação; ligado, as mensagens (respostas da IA, mensagens enviadas pelo app, lembretes, avisos, retorno e cobranças) não saem para o WhatsApp de quem não está na lista "Números que recebem de verdade" (até 20 números com DDD; vazia, nada sai), e aparecem como "Não enviada: modo sandbox ligado" ([[../../migration/DECISIONS#D-239|D-239]]). A IA, a agenda e os lembretes continuam funcionando. Enquanto ligado, toda tela mostra no topo o lembrete "Modo sandbox: mensagens não saem para clientes", sem opção de ocultar, que leva a esta seção;
 - FAQ/conhecimento acessado a partir dos módulos adequados.
 
 ### WhatsApp
@@ -558,6 +559,7 @@ Estados:
 
 Central com:
 
+- perguntas da IA e novidades das clientes, que levam à conversa ou ao agendamento;
 - informativas;
 - atenção;
 - críticas;

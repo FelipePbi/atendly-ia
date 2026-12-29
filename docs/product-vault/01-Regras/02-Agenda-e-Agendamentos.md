@@ -29,7 +29,7 @@ A última visualização escolhida pelo usuário (`Dia`, `Semana` ou `Mês`) fic
 
 ## Identidade visual do serviço
 
-Todo serviço tem uma identidade visual para facilitar o reconhecimento dos seus eventos na Agenda. No MVP, ela é uma cor da paleta de serviços.
+Todo serviço tem uma identidade visual para facilitar o reconhecimento dos seus eventos na Agenda: uma cor da paleta de serviços ou uma cor própria, escolhida pela profissional ([[../../migration/DECISIONS#D-184|D-184]]).
 
 Regra da cor (decisão de 2026-10-12):
 
@@ -88,7 +88,7 @@ Na interface (D-169, 2026-10-12), tirar horário da agenda é uma ação só: **
 
 - **Pausa no atendimento**: o padrão para um período. É o bloqueio operacional, que impede novos agendamentos no intervalo. Pode se repetir em dias fixos.
 - **Compromisso pessoal**: o mesmo período com a chave "É um compromisso pessoal" ligada. Ocupa o horário sem cliente. Também pode se repetir.
-- **Dia fechado**: a chave "Dia inteiro" ligada. É a indisponibilidade por data, do dia inteiro. Não se repete. Se cobrir atendimento confirmado, só segue com o motivo da decisão, e o atendimento existente não é alterado. Período parcial fechado não é mais criado por esta tela: período é sempre bloqueio.
+- **Dia fechado**: a chave "Dia inteiro" ligada. É a indisponibilidade por data, do dia inteiro. Não se repete. Se cobrir atendimento já marcado, só segue com o motivo da decisão, e o atendimento existente não é alterado. Período parcial fechado não é mais criado por esta tela: período é sempre bloqueio.
 
 Os três continuam sendo coisas distintas na agenda, e cada um mantém o próprio registro.
 
@@ -104,7 +104,7 @@ O negócio pode configurar:
 
 ### Editar o que já está na agenda
 
-Desde [[../../migration/DECISIONS#D-236|D-236]], um atendimento confirmado é editado inteiro: serviços, duração, dia e hora num ato só, com o aviso à cliente opcional. Mudar o dia ou a hora apaga a confirmação de presença, que valia para o horário antigo. O bloqueio também é editado (motivo, tipo, dia e horas), sem excluir e criar de novo.
+Desde [[../../migration/DECISIONS#D-236|D-236]], um atendimento marcado é editado inteiro: serviços, duração, dia e hora num ato só, com o aviso à cliente opcional. Mudar o dia ou a hora apaga a confirmação de presença, que valia para o horário antigo. O bloqueio também é editado (motivo, tipo, dia e horas), sem excluir e criar de novo.
 
 ### Horário liberado para um caso
 
@@ -237,7 +237,9 @@ Exceção na tela **Faturamento** (D-177): atendimento concluído sem valor fina
 
 Faturado é a soma dos atendimentos **concluídos**; previsto é a soma dos **agendados** (confirmados pela cliente ou não) que ainda não foram concluídos: os que vão acontecer e o que está em andamento. Agendado que terminou há mais de 24 horas sem ser concluído foi esquecido e fica fora dos dois. Os dois nunca se somam. Falta e cancelamento não entram em nenhum dos dois: aparecem à parte, com o valor do acordo que deixou de entrar.
 
-O preço é sempre o gravado no atendimento no dia em que foi confirmado (snapshot comercial): mudar o preço do serviço não muda o faturamento de períodos passados.
+O preço é sempre o gravado no atendimento quando ele foi marcado (snapshot comercial): mudar o preço do serviço não muda o faturamento de períodos passados.
+
+Faturamento responde quanto foi atendido, e não quanto entrou: atendimento concluído conta mesmo sem pagamento. Quem ficou devendo está em [[02-Fluxos/07-Cobrancas]].
 
 ## Recorrência por serviço
 

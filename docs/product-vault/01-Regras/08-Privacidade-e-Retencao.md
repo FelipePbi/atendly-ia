@@ -92,6 +92,8 @@ Conteúdo completo de conversa não deve ser tratado como requisito para todo lo
 
 O registro de atividade do negócio ([[01-Regras/01-Regras-de-Negocio#Registro de atividade]]) guarda nomes, telefones e valores de antes e depois, mas nunca senha, hash, token, credencial ou chave: troca de senha e conexão da Minha Agenda aparecem só como fato. Textos longos (perguntas frequentes, instrução para a IA, observações) entram cortados. O registro sai junto com o negócio na exclusão da conta.
 
+O histórico de conexão do número (quando conectou, quando caiu e por quê) fica guardado por 90 dias, sem conteúdo de conversa.
+
 ## Exclusão de cliente
 
 A interface do MVP não oferece um fluxo self-service de exclusão de dados do cliente por solicitação. Esse tema deve ser tratado posteriormente em especificação jurídica/operacional apropriada.
@@ -105,6 +107,8 @@ Ao iniciar exclusão:
 - automações são desligadas;
 - WhatsApp é desconectado;
 - usuário pode cancelar a exclusão dentro do prazo.
+
+Vencido o prazo, tudo do negócio é apagado em definitivo: conta, agenda, clientes, cobranças, conversas e registro de atividade. As cópias de segurança expiram em até 30 dias.
 
 Se restaurar a conta, precisa reconectar o WhatsApp e realizar novo teste de ativação.
 

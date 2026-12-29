@@ -27,7 +27,9 @@ O product vault prevalece sobre protótipos históricos/legados e mocks existent
 - IA possui `Profissional`, `Equilibrada` e `Descontraída`.
 - `Avenly` é a plataforma; usar `IA` nos estados da automação.
 - Conversas usam `Comercial / Não classificadas / Pessoal`.
-- Mobile bottom nav: `Início / Conversas / Agenda / Clientes / Mais`.
+- Mobile bottom nav: `Início / Conversas / Agenda / Clientes / Mais`. A partir de 600 px entram mais destinos, até todos em 960 px (`BOTTOM_NAV_TIERS`, D-194, D-244).
+- `Agendado` até a cliente confirmar; `Confirmado` depois (`appointmentStatusLabel`, D-242).
+- WhatsApp fora ou sem confirmação: nenhuma tela diz `IA ativa` (`whatsappKeepsAiOut`, D-243).
 - Um negócio usa um número de WhatsApp.
 
 ## Mobile-first
@@ -106,14 +108,14 @@ Preferir:
 
 Não adicionar UI para features fora do MVP sem decisão explícita, incluindo:
 
-- pagamento/sinal;
+- receber pagamento pelo app, link de pagamento ou sinal (Cobranças só anota quem deve, D-244);
 - fidelidade;
 - indicação;
 - multi-profissional;
 - múltiplos números;
 - Google Calendar;
 - lista de espera;
-- campanhas;
+- campanhas em massa (o Retorno chama só quem já é cliente, com aprovação, D-206);
 - app nativo;
 - IA interpretando imagem/documento.
 

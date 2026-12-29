@@ -32,11 +32,14 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 ### Conta e negócio
 
 - cadastro e login;
-- recuperação de senha apenas representada visualmente no frontend, sem serviço real nesta fase;
+- recuperação de senha por link enviado ao e-mail;
 - um usuário por negócio;
 - um profissional por negócio;
 - um número de WhatsApp por negócio;
-- dados básicos e modalidades do negócio.
+- dados básicos e modalidades do negócio;
+- aparência da conta: seis cores de destaque e modo claro, escuro ou automático ([[../../migration/DECISIONS#D-181|D-181]]);
+- registro de atividade do que a pessoa e a IA fizeram ([[../../migration/DECISIONS#D-176|D-176]]);
+- exclusão da conta, com 7 dias para desistir.
 
 ### Agenda
 
@@ -78,7 +81,10 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 - FAQ e conhecimento do negócio;
 - teste real de ativação;
 - lembretes de agendamento;
-- confirmação, cancelamento e remarcação via WhatsApp.
+- confirmação, cancelamento e remarcação via WhatsApp;
+- pergunta de Sim ou Não à profissional para pedido fora do padrão ([[../../migration/DECISIONS#D-237|D-237]]);
+- retorno de clientes: Renovação e Resgate, com aprovação da profissional ([[02-Fluxos/06-Retorno-de-Clientes]]);
+- modo sandbox, para testar sem mandar mensagem a clientes ([[../../migration/DECISIONS#D-199|D-199]]).
 
 ### Clientes
 
@@ -88,7 +94,8 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 - preferências;
 - relações entre clientes;
 - métricas básicas do cliente, em linguagem natural no perfil;
-- cliente sem telefone em casos manuais específicos.
+- cliente sem telefone em casos manuais específicos;
+- clientes ativos e inativos, com desativação em massa ([[../../migration/DECISIONS#D-185|D-185]]).
 
 ### Migração
 
@@ -107,7 +114,10 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 - Agenda;
 - Conversas;
 - Clientes;
+- Retorno;
 - Serviços;
+- Faturamento;
+- Cobranças;
 - Configurações;
 - notificações;
 - alertas críticos;
@@ -119,8 +129,8 @@ Não criar infraestrutura especial de beta apenas para esse momento.
 - fidelidade;
 - indicação;
 - página do cliente;
-- campanhas e marketing proativo;
-- reativação automática de clientes;
+- campanhas em massa e marketing para quem não é cliente;
+- mensagem de retorno sem aprovação da profissional;
 - aniversário;
 - pedido automático de avaliação;
 - receber pagamentos pelo Avenly;

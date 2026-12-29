@@ -12,6 +12,8 @@ conferências é a [D-216](../migration/DECISIONS.md).
 | Bateria com o modelo local | 86 conversas (as 59 e 27 adversas) nos três estilos; ver abaixo |
 | Bateria com a OpenAI | `gpt-6-luna`: 250 de 258 em 27/12/2026 (84, 82 e 84), cerca de US$ 0,49; antes, `gpt-5.4-mini`: 176 de 177 |
 | Depois da [D-234](../migration/DECISIONS.md) | `gpt-6-luna`: 284 de 288 em 27/12/2026 (95, 95 e 94 de 96), cerca de US$ 0,61; nas 86 de antes, 257 de 258. As falhas foram corrigidas depois e têm eval |
+| Pedido fora do padrão ([D-237](../migration/DECISIONS.md)) | `gpt-6-luna`: 9 conversas (Q01 a Q09), da pergunta à profissional até marcar |
+| Resposta a uma cobrança ([D-244](../migration/DECISIONS.md)) | `gpt-6-luna`: 6 de 6 (V01 a V06) em 27/12/2026, cerca de US$ 0,01 |
 
 ### Modelo local (`qwen3.5:4b`, reserva da [D-232](../migration/DECISIONS.md))
 
@@ -62,8 +64,8 @@ estilos, ler as respostas e atualizar esta seção. Sem crédito, o modelo respo
 a cliente recebe só "A profissional vai continuar seu atendimento por aqui, tá?".
 
 O `gpt-6-luna` ([D-233](../migration/DECISIONS.md)) já rodou as 86 conversas
-antes e depois da D-234. Dez conversas no ritmo real entraram na bateria, que tem
-agora 96.
+antes e depois da D-234, e é o modelo de produção. Com as dez no ritmo real, as
+nove de pedido fora do padrão e as seis de cobrança, o simulador tem 111.
 
 ## Camada 1: testes e evals, sem rede e sem custo
 
@@ -75,6 +77,8 @@ segue um roteiro; o resto (assistente, ferramentas, conferências) é o de verda
 | `tests/evals/conversas-simuladas.eval.test.ts` | cada conversa (A01 a F13), com a resposta errada que o modelo deu, palavra por palavra, insistida; confere o que chega na cliente e o que fica na agenda |
 | `tests/evals/modelo-local.eval.test.ts` | os erros do modelo local e do gpt-6-luna, do mesmo jeito: a resposta errada, insistida |
 | `tests/evals/conversa-real.eval.test.ts` | como cliente e profissional escrevem de verdade (D-234): o sim, o dia, a remarcação e o tamanho da resposta |
+| `tests/evals/fora-do-padrao.eval.test.ts` | pedido que só a profissional decide vira pergunta, sem parar a conversa, e a presença confirmada pode ser dita (D-237, D-238) |
+| `tests/charges/charge-message.test.ts` | a cobrança sai uma vez, respeita as travas e entra no contexto da conversa sem deixar a IA confirmar pagamento (D-244) |
 | `tests/evals/cobertura-conversas.eval.test.ts` | nenhuma das 59 conversas ficou sem teste |
 | `tests/evals/respostas-aprovadas.eval.test.ts` | as 254 respostas boas da rodada 21 passam pelas conferências sem mudar uma letra |
 | `tests/evals/reply-review.eval.test.ts` | o aviso volta ao modelo uma vez e, se ele insistir, sai o texto seguro |

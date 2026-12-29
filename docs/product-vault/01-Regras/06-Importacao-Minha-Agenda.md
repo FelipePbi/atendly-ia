@@ -96,6 +96,8 @@ Históricos devem preservar informações disponíveis, como:
 
 Cancelamentos e faltas devem ser preservados quando a origem oferecer essa informação.
 
+Atendimento que já passou e veio só como marcado é concluído pela regra normal da agenda ([[01-Regras/02-Agenda-e-Agendamentos#Conclusão e falta]]). É esse histórico que alimenta o faturamento, a frequência da cliente e o Retorno.
+
 ## Conflitos
 
 Caso o negócio já tenha dados na Avenly:

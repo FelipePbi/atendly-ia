@@ -63,7 +63,7 @@ O número vale do jeito que for digitado: com ou sem +55, com ou sem o nono díg
 
 ## Grupos
 
-A IA nunca participa de grupos no MVP.
+A IA nunca participa de grupos no MVP. Canal seguido pelo celular, status e lista de transmissão não viram conversa na Avenly.
 
 ## Conversa pessoal
 
@@ -128,6 +128,8 @@ Visualmente, a experiência histórica continua unificada; o usuário não preci
 ## Conexão
 
 O número fica conectado até o próprio dono desconectar ([[../../migration/DECISIONS#D-239|D-239]]). Queda de rede, reinício e publicação se refazem sozinhos. Só pede QR de novo quando o aparelho é removido no celular ou pelo WhatsApp.
+
+Sem WhatsApp, a IA não atende, e nenhuma tela diz o contrário ([[../../migration/DECISIONS#D-243|D-243]]). A escolha de ligar a IA não muda: quando a conexão volta, ela volta sozinha. Trocar de número exige refazer o teste real.
 
 ## Relacionado
 

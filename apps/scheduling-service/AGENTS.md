@@ -18,7 +18,7 @@ Não trate como requisito atual:
 - reimportação;
 - Agenda Avenly → Minha Agenda.
 
-Se o código atual ainda possui abstrações antigas para esses conceitos, sua remoção/refatoração é decisão técnica separada; não continue expandindo a premissa antiga por necessidade de produto.
+O código já não tem nada disso. A restrição do banco em `CalendarSettings.source` impede que volte.
 
 ## Regras de agenda
 
@@ -32,7 +32,17 @@ Se o código atual ainda possui abstrações antigas para esses conceitos, sua r
 - hold de 5 minutos durante confirmação;
 - remarcação preserva o horário antigo até confirmação do novo;
 - cancelamento preserva histórico;
-- agendamentos preservam valores/duração acordados quando catálogo muda.
+- agendamentos preservam valores/duração acordados quando catálogo muda;
+- todo agendamento nasce marcado, sem presença confirmada; mudar dia ou hora apaga a confirmação (D-242);
+- horário liberado pela profissional para um caso (`BookingGrant`) vale por cima do expediente e do bloqueio, nunca de outro atendimento (D-237).
+
+## Rotas só de pessoa
+
+Bloqueio, exceção, liberação de horário, retorno e cobrança são decisão da profissional: a rota chama `requireHumanCaller`, e a credencial da IA é recusada.
+
+## Tabela nova
+
+Toda tabela com `tenantId` entra em `TENANT_PURGE_TABLES` (`tenantPurge.ts`) e na semente de `goal025-tenant-purge.test.ts`, para sair com a exclusão da conta.
 
 ## Recorrência
 

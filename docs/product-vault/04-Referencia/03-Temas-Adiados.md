@@ -27,11 +27,11 @@ Seguem em aberto:
 - fidelidade;
 - indicação;
 - página do cliente;
-- campanhas e reativação;
+- campanhas em massa e automáticas (trazer de volta quem já é cliente, com aprovação, já existe: [[02-Fluxos/06-Retorno-de-Clientes]]);
 - aniversário;
 - avaliações;
-- pagamento/sinal;
-- financeiro;
+- receber pagamento e sinal pelo Avenly (anotar quem deve já existe: [[02-Fluxos/07-Cobrancas]]);
+- financeiro: despesas e caixa (o [[03-UX-UI/04-Especificacao-das-Telas#Faturamento|Faturamento]] só soma atendimentos);
 - multi-profissional;
 - equipe/permissões;
 - aplicativo nativo;
@@ -58,7 +58,7 @@ Este vault descreve comportamento de produto. Antes de lançamento comercial amp
 
 ## Engenharia
 
-Decisões sobre arquitetura, banco de dados, provedores, filas, APIs, armazenamento, segurança interna, observabilidade, modelos e infraestrutura não fazem parte deste vault e devem ser documentadas em um pacote técnico separado.
+Decisões sobre arquitetura, banco de dados, provedores, filas, APIs, armazenamento, segurança interna, observabilidade, modelos e infraestrutura não fazem parte deste vault. Ficam em `docs/architecture/` e `docs/migration/DECISIONS.md`.
 
 ## Relacionado
 

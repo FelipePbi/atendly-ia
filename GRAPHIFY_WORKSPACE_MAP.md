@@ -5,11 +5,12 @@
 | Projeto | Responsabilidade de alto nível |
 | --- | --- |
 | `apps/frontend` | Interface web do produto |
-| `apps/bff` | Backend público consumido pelo frontend |
+| `apps/admin` | Área administrativa da plataforma, separada do app |
+| `apps/bff` | Backend público consumido pelo frontend e pela área administrativa |
 | `apps/ai-orchestrator` | Conversas, handoff e execução da IA |
 | `apps/scheduling-service` | Agenda, serviços, clientes, disponibilidade, agendamentos, faturamento, cobranças e retorno de clientes |
 | `apps/evolution-go` | Transporte WhatsApp |
-| `packages/public-api-contract` | Contrato público entre BFF e frontend, em Zod |
+| `packages/public-api-contract` | Contrato do BFF com o frontend e com a área administrativa, em Zod |
 | `packages/legal-contract` | Textos legais versionados |
 
 ## Fontes para descoberta

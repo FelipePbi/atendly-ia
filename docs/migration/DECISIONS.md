@@ -8976,3 +8976,24 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Dados:** tabela `Charge` no Scheduling, apagada com a conta.
 
 **Prova:** `charges.integration.test.ts`, `charge-message.test.ts`, `cobrancas-routes.test.ts` e `cobrancas.test.tsx`. Com o modelo real, seis conversas de resposta à cobrança, seis certas.
+
+## D-245 — Área administrativa: a plataforma inteira em um site à parte
+
+**Data:** 2026-12-29. **Pedido do usuário.** Não havia como saber quantas pessoas usam a Avenly, quanto a IA custa, se há saldo ou se um serviço caiu. O número oficial só voltava com túnel SSH e um script.
+
+**Decisão.**
+
+- App próprio, `apps/admin` (Next.js), que fala só com o BFF, em `/v1/admin/*`. O visual é o do app: ele importa as folhas de estilo e copia marca, ícones e fontes de `apps/frontend` na hora do build, sem duplicar no repositório.
+- **Identidade separada.** `PlatformAdmin` não é `User`: outra tabela, outro cookie (`SameSite=Strict`), outra origem e CSRF próprio. Quem entra é `ADMIN_EMAILS`, conferido a cada requisição; vazia, as rotas respondem 404. O CORS separa as duas telas pelo caminho.
+- **Senha por link de uso único**, por e-mail ou por comando no servidor. Ninguém digita a senha de outra pessoa nem a põe em variável.
+- **Credencial interna própria**, uso `platform`, derivada como as outras. Só ela lê todos os negócios de uma vez, e ela não abre rota de negócio.
+- **Só contagens.** As respostas internas não têm texto, nome ou telefone de cliente.
+- **Consumo medido por chamada** (`AiUsageEvent`), com tokens, duração e o custo no preço do dia. Modelo sem preço fica nulo, nunca zero. A gravação não é esperada e a falha dela não atrapalha a resposta. A busca no conhecimento usa tokens estimados, porque a biblioteca não devolve o uso.
+- **Contagem por hora fora da retenção** (`ConversationUsageHour`). A retenção apaga `Message` e `AiRun` em 30 a 365 dias, e o filtro de um ano ficaria vazio. A contagem se refaz das mensagens recentes e nunca diminui.
+- **Saldo estimado.** A OpenAI não informa saldo pela API. Vale a leitura digitada menos o consumo medido.
+- **Inativar** marca `User.suspendedAt` e `AiTenantConfig.suspendedAt`. O segundo vence `enabled` e a trava de envio, sem mexer em nenhum dos dois: reativar devolve a escolha da profissional. A IA é avisada primeiro; se ela não responder, nada muda.
+- **Vigia no BFF** a cada minuto, com histórico somado por hora e aviso por e-mail quando algo cai e quando volta. Fecha a pendência do alerta de WhatsApp desconectado para o número oficial e a do alerta de saldo.
+
+**Não resolvido aqui:** o vigia mora no BFF e não avisa se o próprio BFF ou a VM caírem. Para isso é preciso um monitor de fora.
+
+**Prova:** `admin.integration.test.ts`, `admin-period.test.ts` e `admin-monitor.test.ts` no BFF; `platform-admin.test.ts` e `usage.test.ts` na IA; `platform-admin.integration.test.ts` na agenda; `connection_events_test.go` na Evolution Go; `apps/admin/tests`. Telas percorridas em três larguras, claro e escuro, com dados falsos de um ano.

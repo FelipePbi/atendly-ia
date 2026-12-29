@@ -53,6 +53,12 @@ Arquivos em `docs/design-reference/**/handoff/` e prompts copiados do Claude Des
 - Com o WhatsApp desconectado ou sem confirmação, nenhuma tela diz que a IA está ativa (D-243).
 - Todo envio a cliente passa pelo modo sandbox do negócio, e mensagem retida nunca aparece como enviada (D-199, D-239).
 
+### Área administrativa
+
+- É um site à parte (`apps/admin`), com identidade própria: conta de usuário nunca abre a administração, nem o contrário (D-245).
+- Mostra só contagens, custos e estado de serviço. Nunca texto de conversa, nome ou telefone de cliente, nem valor faturado pelo negócio.
+- Usuário inativado não entra, não tem IA e nada dele sai para clientes; reativar devolve tudo como estava.
+
 ### IA
 
 Estilos vigentes:

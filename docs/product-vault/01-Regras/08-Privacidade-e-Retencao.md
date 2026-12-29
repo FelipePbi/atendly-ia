@@ -94,6 +94,10 @@ O registro de atividade do negócio ([[01-Regras/01-Regras-de-Negocio#Registro d
 
 O histórico de conexão do número (quando conectou, quando caiu e por quê) fica guardado por 90 dias, sem conteúdo de conversa.
 
+## O que a administração da Avenly vê
+
+A [[00-Produto/06-Area-Administrativa|área administrativa]] lê só contagens: mensagens por hora, conversas, atendimentos, custo de IA e horas em que a pessoa abriu o app. Nunca texto de conversa, nome ou telefone de cliente. Essas contagens não seguem o prazo de retenção das conversas, porque não têm conteúdo; saem com o negócio na exclusão da conta.
+
 ## Exclusão de cliente
 
 A interface do MVP não oferece um fluxo self-service de exclusão de dados do cliente por solicitação. Esse tema deve ser tratado posteriormente em especificação jurídica/operacional apropriada.

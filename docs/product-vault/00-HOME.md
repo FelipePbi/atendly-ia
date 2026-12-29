@@ -13,6 +13,7 @@ status: vigente
 2. [[00-Produto/02-Escopo-do-MVP]]
 3. [[00-Produto/03-Publico-e-Proposta-de-Valor]]
 4. [[00-Produto/04-Navegacao-e-Modulos]]
+5. [[00-Produto/06-Area-Administrativa]]
 
 ## Regras do produto
 

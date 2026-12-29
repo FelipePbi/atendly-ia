@@ -15,6 +15,7 @@ mantê-los acordados. A decisão está em D-172 (`docs/migration/DECISIONS.md`).
 | --- | --- |
 | App | `https://app.avenly.com.br` (frontend) |
 | API pública | `https://api.avenly.com.br` (BFF) |
+| Administração | `https://admin.avenly.com.br` (admin); **falta ligar**, seção "Área administrativa" |
 | Painel do Coolify | `https://coolify.avenly.com.br` |
 | Landing | `https://avenly.com.br`, repositório `avenly-lp`, Cloudflare Workers (fora desta VM) |
 | VM | Oracle Cloud `avenly-prod`, região `sa-vinhedo-1`, VM.Standard.A1.Flex (ARM), 4 OCPU, 24 GB, disco de ~47 GB, Ubuntu 24.04 |
@@ -59,7 +60,8 @@ do produto é a API da OpenAI.
 | Serviço | Exposição | Observação |
 | --- | --- | --- |
 | `frontend` | pública (`APP_URL`), porta 3001 | `NEXT_PUBLIC_BFF_URL` e os `AVENLY_*` são embutidos no build |
-| `bff` | pública (`API_URL`), porta 3002 | CORS restrito a `APP_URL`, cookie `Secure`, `TRUST_PROXY_HOPS=1` (IP real para o rate limit) |
+| `admin` | pública (`ADMIN_URL`), porta 3004 | área administrativa (D-245); `NEXT_PUBLIC_BFF_URL` entra no build |
+| `bff` | pública (`API_URL`), porta 3002 | CORS restrito a `APP_URL` (e a `ADMIN_URL` em `/v1/admin`), cookie `Secure`, `TRUST_PROXY_HOPS=1` (IP real para o rate limit) |
 | `ai-orchestrator` | interna | recebe o webhook da Evolution pela rede do compose |
 | `scheduling-service` | interna | |
 | `evolution-go` | interna | `CONNECT_ON_STARTUP=true` reconecta as instâncias após restart |
@@ -123,6 +125,7 @@ dele. `SERVICE_FQDN_*` e `SERVICE_URL_*` são geradas pelo próprio Coolify.
 | Grupo | Variáveis | Estado |
 | --- | --- | --- |
 | Domínios e cookie | `APP_URL`, `API_URL`, `COOKIE_SAME_SITE` | preenchidas |
+| Administração | `ADMIN_URL`, `ADMIN_EMAILS` | **a preencher**; sem `ADMIN_EMAILS`, a área responde 404 |
 | Banco | `POSTGRES_PASSWORD`, `BFF_DB_PASSWORD`, `AI_DB_PASSWORD`, `SCHEDULING_DB_PASSWORD`, `EVOLUTION_DB_PASSWORD` | preenchidas; só valem na criação do volume |
 | Segredos internos | `INTERNAL_SERVICE_TOKEN`, `JWT_SECRET`, `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_SECRET`, `INTEGRATION_CREDENTIALS_KEY` | preenchidas |
 | Chaves de credencial | `WHATSAPP_CREDENTIAL_KEYS`, `WHATSAPP_CREDENTIAL_ACTIVE_KEY_ID`, `CHANNEL_CREDENTIAL_KEYS`, `CHANNEL_CREDENTIAL_ACTIVE_KEY_ID` | preenchidas |
@@ -195,8 +198,10 @@ QR novo; as demais quedas o servidor refaz sozinho (D-239).
 O serviço de IA confere essa sessão a cada 5 minutos
 (`PLATFORM_WHATSAPP_CHECK_ENABLED`, `PLATFORM_WHATSAPP_CHECK_INTERVAL_MS`).
 Se ela cair, o log ganha `"alert":"PLATFORM_WHATSAPP_OFFLINE"`, e o teste real
-passa a recusar o início dizendo que o problema é da Avenly. Para reconectar
-sem abrir o painel, com o túnel da Evolution Go aberto na porta 8085 e as três
+passa a recusar o início dizendo que o problema é da Avenly. **Para reconectar,
+abra a área administrativa em WhatsApp → Ler QR code.** O caminho abaixo fica
+para quando ela não estiver no ar, com o túnel da Evolution Go aberto na porta
+8085 e as três
 variáveis de produção num arquivo local fora do Git:
 
 ```bash
@@ -206,9 +211,39 @@ EVOLUTION_BASE_URL=http://localhost:8085 node --env-file=<arquivo> scripts/platf
 
 A página abre em `http://localhost:3199` e só este computador a alcança.
 
+## Área administrativa
+
+Site à parte (`apps/admin`), com entrada própria. O que ela mostra está em
+[Área Administrativa](../product-vault/00-Produto/06-Area-Administrativa.md).
+
+Para ligar em produção, nesta ordem:
+
+1. **DNS** na Cloudflare: registro `A` `admin` para `157.151.0.243`, em "DNS
+   only". Precisa ser subdomínio de `avenly.com.br`: o cookie é
+   `SameSite=Strict`.
+2. **Variáveis** no Coolify: `ADMIN_URL=https://admin.avenly.com.br` e
+   `ADMIN_EMAILS` com os e-mails, separados por vírgula.
+3. **Domínio** no Coolify: atribuir `https://admin.avenly.com.br` ao serviço
+   `admin`, porta 3004.
+4. Publicar.
+5. Abrir o site, escolher "Primeiro acesso ou esqueci a senha" e criar a senha
+   pelo link do e-mail.
+
+Sem e-mail, o link sai de dentro do container do BFF e vale 30 minutos:
+
+```bash
+sudo docker exec $(sudo docker ps -q --filter name=^bff-) node dist/scripts/admin-access-link.js <e-mail>
+```
+
+O vigia (`ADMIN_MONITOR_ENABLED`, ligado no compose) confere os serviços a cada
+minuto e manda e-mail a todos de `ADMIN_EMAILS` quando algo cai e quando volta;
+`ADMIN_ALERT_EMAILS_ENABLED=false` cala os e-mails. Ele mora no BFF: se o BFF ou
+a VM caírem, ninguém é avisado.
+
 ## E-mail
 
-O único e-mail do sistema é o de recuperação de senha. Ele sai pelo
+O sistema manda três: a recuperação de senha, o acesso à área administrativa e
+os alertas do vigia. Eles saem pelo
 [Resend](https://resend.com) quando o BFF tem `RESEND_API_KEY` e
 `EMAIL_FROM` (`Avenly <nao-responda@avenly.com.br>`); o domínio do
 remetente precisa estar verificado no Resend, com os registros DNS dele na
@@ -230,6 +265,7 @@ do Resend (`smtp.resend.com:465`, usuário `resend`), com uma chave própria
 | --- | --- | --- | --- |
 | `avenly.com.br` | Worker | `avenly-lp` (proxy) | landing |
 | `www` | AAAA | `100::` (proxy) + Redirect Rule 301 | `www` para o domínio sem `www` |
+| `admin` | A | `157.151.0.243` (DNS only), **a criar** | área administrativa |
 | `app`, `api`, `coolify` | A | `157.151.0.243` (DNS only) | VM |
 | `avenly.com.br` | MX | `route1/2/3.mx.cloudflare.net` | recebimento (Email Routing) |
 | `avenly.com.br` | TXT | `v=spf1 include:_spf.mx.cloudflare.net ~all` | SPF do Email Routing |
@@ -297,7 +333,9 @@ provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
 ## Pendências
 
 - **Antes de atender clientes de verdade:** esvaziar `AI_REPLY_ONLY_PHONES` e publicar, e desligar o modo sandbox do negócio em Configurações › IA. São duas travas; confira antes a fila de lembretes, que passa a sair.
-- Modelo reserva ou alerta de saldo da OpenAI: hoje, se o crédito acabar, a IA para.
+- **Ligar a área administrativa:** DNS, variáveis e domínio (seção "Área administrativa").
+- Monitor de fora da VM: o vigia interno não avisa se o BFF ou a VM caírem.
+- Modelo reserva da OpenAI: se o crédito acabar, a IA para. O saldo baixo agora gera alerta.
 - Uma segunda cópia do backup fora da Oracle (por exemplo, R2 da Cloudflare),
   para cobrir a perda da conta.
 - Alerta externo de e-mail (A-05/A-06) segue sem implementação (U-03).

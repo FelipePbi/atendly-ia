@@ -36,7 +36,7 @@ Seguem em aberto:
 - equipe/permissões;
 - aplicativo nativo;
 - push;
-- analytics avançado;
+- analytics avançado para o negócio (a visão da plataforma já existe: [[00-Produto/06-Area-Administrativa]]);
 - relatórios/exportação;
 - CRM/ERP;
 - personalização avançada da IA;

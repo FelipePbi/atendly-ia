@@ -13,12 +13,13 @@ Como o sistema está montado hoje (serviços, dados, rotinas em segundo plano e 
 | Diretório | Responsabilidade |
 | --- | --- |
 | `apps/frontend` | Interface web |
-| `apps/bff` | Backend público do frontend |
+| `apps/admin` | Área administrativa da plataforma, separada do app |
+| `apps/bff` | Backend público do frontend e da área administrativa |
 | `apps/ai-orchestrator` | Conversas e execução da IA |
 | `apps/scheduling-service` | Agenda, clientes, serviços, faturamento, cobranças, retorno e importação |
 | `apps/evolution-go` | Transporte WhatsApp |
 
-Pacotes compartilhados entre apps: `packages/public-api-contract` (contrato público entre BFF e frontend, em Zod) e `packages/legal-contract` (textos legais versionados).
+Pacotes compartilhados entre apps: `packages/public-api-contract` (contrato do BFF com o frontend e com a área administrativa, em Zod) e `packages/legal-contract` (textos legais versionados).
 
 Para setup e limites técnicos, consulte o README e o `AGENTS.md` do app correspondente.
 

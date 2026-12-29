@@ -73,6 +73,15 @@ Modo de teste em que nenhuma mensagem sai para clientes fora de uma lista de exc
 ## Atividade
 Registro do que a pessoa e a IA fizeram no negócio, com o antes e o depois.
 
+## Usuário
+Quem tem conta na Avenly. É a palavra da área administrativa; no app, falamos com "você".
+
+## Administrador
+Quem cuida da plataforma e entra na área administrativa. Não é uma conta de usuário.
+
+## Inativo
+Usuário cujo acesso o administrador pausou: não entra, a IA para e nada sai para clientes. Os dados ficam.
+
 ## Serviço
 Atendimento oferecido pelo negócio, com duração e regras comerciais.
 

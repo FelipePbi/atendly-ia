@@ -1,0 +1,80 @@
+---
+title: Área Administrativa
+aliases: [Admin, Administração da Avenly]
+tags: [avenly, administracao]
+status: vigente
+---
+
+# Área Administrativa
+
+**Status:** implementada em 2026-12-29 ([[../../migration/DECISIONS#D-245|D-245]]).
+
+É onde quem administra a Avenly acompanha a plataforma inteira. É um site à parte, com endereço e entrada próprios; a profissional nunca a vê e a conta dela nunca abre esta área.
+
+Aqui, **usuário** é quem tem conta na Avenly. **Cliente** continua sendo a pessoa atendida pelo usuário.
+
+## O que ela nunca mostra
+
+Texto de conversa, nome ou telefone de cliente e valor faturado pelo negócio. São só contagens, custos e estado dos serviços. Do usuário aparecem nome, e-mail, nome do negócio e os quatro últimos dígitos do WhatsApp.
+
+## Entrar
+
+- Só os e-mails definidos no servidor. Tirar um e-mail de lá encerra o acesso na hora.
+- Primeiro acesso e senha esquecida usam o mesmo caminho: um link por e-mail, que vale 30 minutos e uma vez. A resposta é igual para qualquer e-mail.
+- A senha tem pelo menos 12 caracteres, com letras e números. A sessão dura 12 horas.
+
+## Período
+
+Toda tela tem o mesmo filtro: 1 dia (últimas 24 horas), 1 semana, 1 mês, 1 ano (12 meses) ou personalizado, de até dois anos. Ele vale para tudo abaixo dele, fica no endereço e segue ao trocar de tela. O que é estado de agora, e não do período, vem escrito como "agora" ou "hoje".
+
+Os números comparam com o período anterior de mesma duração. As telas se atualizam sozinhas a cada 30 segundos enquanto a aba está à vista, e dizem a hora da última leitura.
+
+## Telas
+
+| Tela | Responde |
+| --- | --- |
+| Visão geral | O que precisa de atenção, quantos usuários existem e quantos usam, o que a IA fez e quanto custou, e onde as pessoas param entre o cadastro e o primeiro horário marcado pela IA |
+| Usuários | Quem usa, quanto consome, quantas clientes atende. Busca, situação, ordem e o detalhe de cada um |
+| Consumo da IA | Custo por dia, por uso, por modelo e por usuário; tempo de resposta, erros e saldo |
+| Saúde | Cada serviço agora e quanto ficou no ar; filas, rotinas, servidor e os problemas do período |
+| WhatsApp | O número oficial, com o QR code para reconectar, e a conexão de cada usuário, com quedas e motivos |
+| Registro | O que cada administrador fez |
+
+**Usuário ativo** é quem abriu o app no período. **Clientes atendidas** são pessoas diferentes com atendimento concluído no período. **Mensagens da IA** são as respostas que ela escreveu; as que falharam no envio ou ficaram retidas pelo modo sandbox aparecem à parte, em "Mensagens que não saíram". Uma resposta pode custar mais de uma chamada ao modelo: consulta à agenda e revisão contam.
+
+## Custo e saldo da IA
+
+- O custo é medido chamada a chamada, com o preço de tabela do dia. Começa na data em que a medição entrou no ar: antes dela não há número, e a tela diz isso. O valor cobrado de verdade é o do painel da OpenAI.
+- A OpenAI não informa o saldo. O administrador digita o que aparece no painel dela, e a tela desconta o que foi gasto depois e estima quantos dias restam. Sempre é chamado de **estimado**.
+- "Testar agora" faz uma chamada mínima ao modelo de verdade. É a prova de que a chave vale e há crédito.
+
+## Inativar um usuário
+
+Pede um motivo, que fica no registro. A partir daí:
+
+- a pessoa sai em todos os aparelhos e não entra mais; depois da senha certa, a entrada diz que o acesso está pausado e com quem falar;
+- a IA para de responder as clientes dela;
+- nada sai para clientes: resposta, lembrete, retorno ou cobrança;
+- nada é apagado.
+
+Reativar devolve tudo como estava, inclusive a escolha de ter a IA ligada ou não. O que venceu enquanto estava inativo não é enviado depois. Se o serviço de IA não responder, nada muda e a tela pede para tentar de novo: a conta nunca fica parada pela metade.
+
+Encerrar as sessões é outra ação: a pessoa sai de todos os aparelhos e pode entrar de novo.
+
+## Avisos
+
+Um vigia confere tudo a cada minuto. Dois erros seguidos abrem um problema, e o administrador recebe um e-mail quando ele começa e outro quando termina. Ele acusa: serviço fora do ar, número oficial desconectado, crédito esgotado, saldo acabando (menos de US$ 1 ou de 5 dias), mensagem parada na fila, lembrete atrasado e disco quase cheio. A Visão geral mostra a mesma lista, mais os usuários com a IA ligada e o WhatsApp desconectado.
+
+## Ideias que ficaram para depois
+
+- Plano, assinatura e margem por usuário, quando houver cobrança ([[04-Referencia/03-Temas-Adiados]]).
+- Limite de gasto de IA por usuário, com aviso antes de parar.
+- Recado da Avenly dentro do app, para manutenção ou novidade.
+- Usuário que parou de usar, para contato antes de perder.
+- Segundo fator na entrada.
+
+## Relacionado
+
+- [[00-Produto/04-Navegacao-e-Modulos]]
+- [[01-Regras/08-Privacidade-e-Retencao]]
+- [[04-Referencia/01-Glossario]]

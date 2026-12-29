@@ -32,6 +32,8 @@ Só o frontend, o admin e o BFF são públicos. Cada serviço escreve apenas no 
 
 ## Autenticação
 
+Quem alcança cada rota, isolamento no banco e limites de abuso: [`seguranca.md`](seguranca.md).
+
 - **Navegador e BFF:** cookie de sessão revogável e token de CSRF nas mutações. O negócio vem sempre da sessão, nunca do corpo ou da query.
 - **Administração e BFF:** identidade à parte (`PlatformAdmin`), com cookie, origem e CSRF próprios. Só entra quem está em `ADMIN_EMAILS`, conferido a cada requisição. A sessão do app não abre `/v1/admin`, nem o contrário.
 - **Entre serviços:** cada par (quem chama, quem recebe, para quê) tem o próprio token, derivado por HMAC de `INTERNAL_SERVICE_TOKEN`. Na IA, cada rota exige um escopo; rota sem escopo declarado é recusada.

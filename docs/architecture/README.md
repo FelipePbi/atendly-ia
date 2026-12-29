@@ -3,6 +3,7 @@
 Local dos documentos de arquitetura vigentes do Avenly.
 
 - [`visao-geral.md`](visao-geral.md) — serviços, dados, rotinas em segundo plano, segurança interna e integrações, como estão hoje;
+- [`seguranca.md`](seguranca.md) — quem alcança cada rota, isolamento entre negócios, limites de abuso e o que fazer ao criar tabela, rota ou tarefa;
 - [`../migration/DECISIONS.md`](../migration/DECISIONS.md) — cada decisão, com contexto, alternativas e prova;
 - [`../../apps/bff/PUBLIC_API_V1.md`](../../apps/bff/PUBLIC_API_V1.md) — contrato HTTP registrado hoje;
 - `AGENTS.md` e README de cada app — limites técnicos locais;

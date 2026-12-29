@@ -94,6 +94,10 @@ O registro de atividade do negócio ([[01-Regras/01-Regras-de-Negocio#Registro d
 
 O histórico de conexão do número (quando conectou, quando caiu e por quê) fica guardado por 90 dias, sem conteúdo de conversa.
 
+## Tentativas de entrada
+
+Errar a senha muitas vezes faz a conta esperar alguns minutos, nunca a bloqueia de vez. O aparelho que já entrou na conta não é afetado por erros feitos em outro lugar. A contagem não guarda o e-mail legível e some em uma hora. Um cookie identifica o aparelho conhecido por seis meses; ele não abre a conta.
+
 ## O que a administração da Avenly vê
 
 A [[00-Produto/06-Area-Administrativa|área administrativa]] lê só contagens: mensagens por hora, conversas, atendimentos, custo de IA e horas em que a pessoa abriu o app. Nunca texto de conversa, nome ou telefone de cliente. Essas contagens não seguem o prazo de retenção das conversas, porque não têm conteúdo; saem com o negócio na exclusão da conta.

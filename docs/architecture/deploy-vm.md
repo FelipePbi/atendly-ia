@@ -341,9 +341,24 @@ provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
 ## Pendências
 
 - **Antes de atender clientes de verdade:** esvaziar `AI_REPLY_ONLY_PHONES` e publicar, e desligar o modo sandbox do negócio em Configurações › IA. São duas travas; confira antes a fila de lembretes, que passa a sair.
-- **Ligar a área administrativa:** DNS, variáveis e domínio (seção "Área administrativa").
 - Monitor de fora da VM: o vigia interno não avisa se o BFF ou a VM caírem.
 - Modelo reserva da OpenAI: se o crédito acabar, a IA para. O saldo baixo agora gera alerta.
 - Uma segunda cópia do backup fora da Oracle (por exemplo, R2 da Cloudflare),
   para cobrir a perda da conta.
 - Alerta externo de e-mail (A-05/A-06) segue sem implementação (U-03).
+
+## Voltar de versão com RLS
+
+Desde a migração `20261230120000_tenant_isolation` (D-246), o banco nega tudo a quem não informa o negócio. Uma versão anterior a ela não informa: sobe saudável e **não acha dado nenhum**. Antes de voltar para uma versão assim, libere os papéis; vale nas conexões novas, e nada precisa ser desfeito nas tabelas:
+
+```bash
+sudo docker exec -i $(sudo docker ps -q --filter name=^postgres-) sh -c 'psql -U $POSTGRES_USER -d postgres' <<'SQL'
+ALTER ROLE bff SET app.tenant_id = '*';
+ALTER ROLE ai_orchestrator SET app.tenant_id = '*';
+ALTER ROLE scheduling SET app.tenant_id = '*';
+SQL
+```
+
+Ao subir de novo a versão atual, retire: `ALTER ROLE <papel> RESET app.tenant_id`. Enquanto o valor estiver no papel, código sem contexto enxerga todos os negócios.
+
+Backup e restauração usam o superusuário, que ignora RLS.

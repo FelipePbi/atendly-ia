@@ -8997,3 +8997,21 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Não resolvido aqui:** o vigia mora no BFF e não avisa se o próprio BFF ou a VM caírem. Para isso é preciso um monitor de fora.
 
 **Prova:** `admin.integration.test.ts`, `admin-period.test.ts` e `admin-monitor.test.ts` no BFF; `platform-admin.test.ts` e `usage.test.ts` na IA; `platform-admin.integration.test.ts` na agenda; `connection_events_test.go` na Evolution Go; `apps/admin/tests`. Telas percorridas em três larguras, claro e escuro, com dados falsos de um ano.
+
+## D-246 — Isolamento entre negócios também no banco, e limite por conta
+
+**Data:** 2026-12-29. **Pedido do usuário:** auditoria completa de segurança e isolamento.
+
+**Contexto.** O isolamento dependia de cada consulta filtrar por `tenantId` e das chaves compostas. A auditoria não achou leitura cruzada pela API pública, mas nada impediria uma consulta esquecida, e o guarda das rotas internas da IA comparava o texto da URL: com uma letra codificada, abria sem credencial (só pela rede interna).
+
+**Decisão.**
+
+- **Row-Level Security com `FORCE`** nas 68 tabelas de negócio. O negócio vai na conexão, em `app.tenant_id`, posto pelo pool a partir do contexto que a autenticação define. Sem contexto, o banco nega. `*` é o acesso explícito a todos, para a administração e o trabalho de fundo.
+- **Contexto no pool, não em cada consulta.** A alternativa documentada pelo Prisma, envolver cada operação numa transação, custaria três idas ao banco por consulta e quebraria transações interativas. A nossa toca uma parte interna do Prisma, e por isso o serviço recusa subir se ela mudar.
+- **Guarda pela rota resolvida**, e rota sem guarda impede o serviço de subir.
+- **Limite de tentativas por conta**, contado antes da senha, com aparelho conhecido à parte.
+- **CAPTCHA fica de fora por ora:** exige um fornecedor externo, e os limites por IP e por conta contêm o caso atual.
+
+**Consequências.** Código novo que rode fora de uma requisição precisa declarar o negócio. Voltar para uma versão anterior a esta exige liberar o papel do banco ([`deploy-vm.md`](../architecture/deploy-vm.md#voltar-de-versão-com-rls)).
+
+**Prova:** `scripts/tenant-isolation-rehearsal.mjs`, conferido também ao contrário: sem a posse da memória, sem a separação dos lotes do Prisma ou com o guarda antigo, ele reprova. Como funciona: [`seguranca.md`](../architecture/seguranca.md).

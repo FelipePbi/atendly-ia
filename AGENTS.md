@@ -132,6 +132,10 @@ Ao tocar qualquer `.md` anterior ao product vault:
 - remover métricas não aprovadas, como “horas economizadas” ou receita estimada: o Faturamento só soma o que a agenda prova;
 - atualizar referências de fonte de verdade para `docs/product-vault/`.
 
+## Isolamento entre negócios
+
+Um negócio nunca lê, altera nem infere dado de outro. O negócio vem da sessão ou da credencial interna, nunca do cliente. Antes de criar tabela, rota ou tarefa de fundo, leia "Ao criar tabela, rota ou tarefa" em `docs/architecture/seguranca.md`: sem isso o serviço não sobe, ou não enxerga dado nenhum.
+
 ## Limite entre produto e engenharia
 
 O product vault define **o que e como o produto deve se comportar para o usuário**. Ele não autoriza, por si só:

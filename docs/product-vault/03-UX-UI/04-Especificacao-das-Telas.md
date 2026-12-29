@@ -351,7 +351,7 @@ Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novame
 
 ### Fidelidade (em teste)
 
-Só nas contas liberadas ([[../02-Fluxos/08-Area-da-Cliente|fluxo]], [[../../migration/DECISIONS#D-247|D-247]]). Nelas, "Retorno" no menu vira "Fidelidade" (`/fidelidade`), e o Retorno é um atalho dentro dela. Para as outras contas nada muda.
+Só nas contas com a função ligada pela administração ([[../../migration/DECISIONS#D-248|D-248]]; [[../02-Fluxos/08-Area-da-Cliente|fluxo]], [[../../migration/DECISIONS#D-247|D-247]]). Nelas, "Retorno" no menu vira "Fidelidade" (`/fidelidade`), e o Retorno é um atalho dentro dela. Para as outras contas nada muda.
 
 - **`/fidelidade`**: Prêmios para usar; A uma visita do prêmio, com "Chamar" para quem está sem horário (abre o Retorno só com ela, em `/retorno/chamar?cliente=`); Prêmios do mês pelos horários marcados, com horas de agenda e valor; atalhos para Cartão fidelidade e Retorno; Clientes com cartão, com busca; e o texto pronto para postar. Sem cartão montado, os três passos de como funciona e "Montar meu cartão". Desligado com cartões abertos, um aviso diz que eles seguem.
 - **`/fidelidade/cartao`**: três etapas (Prêmio, Meta, Aparência) com o cartão ao vivo, em cima no celular e ao lado a partir de 900 px. A Meta mostra em quantas visitas a cliente completa e a quanto de desconto equivale. "Ajustes" fica na última etapa, fechado. No "⋯", desligar, dizendo quantas ainda podem completar.

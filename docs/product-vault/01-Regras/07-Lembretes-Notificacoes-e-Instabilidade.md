@@ -34,7 +34,7 @@ Informações padrão:
 
 Endereço não é repetido automaticamente; a IA responde quando o cliente perguntar ou quando o contexto exigir.
 
-Previsto com a Fidelidade e **ainda não implementado**: uma linha com os selos da cliente, que a profissional pode desligar ([[02-Fluxos/08-Area-da-Cliente#Como a cliente lembra do cartão]]).
+Com a Fidelidade ligada, uma linha com os selos da cliente, que a profissional pode desligar ([[02-Fluxos/08-Area-da-Cliente#Como a cliente lembra do cartão]]).
 
 ### Mensagem de exemplo
 
@@ -105,7 +105,8 @@ Eventos adequados:
 - configuração que impede atendimento;
 - importação concluída;
 - falha de lembrete;
-- IA ativada.
+- IA ativada;
+- função liberada ou desativada pela administração.
 
 Pergunta da IA que espera um Sim ou um Não ([[../../migration/DECISIONS#D-237|D-237]]) é de atenção e some quando respondida.
 

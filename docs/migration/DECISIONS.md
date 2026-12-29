@@ -9018,7 +9018,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 ## D-247 — Fidelidade: cartão, área da cliente e indicação
 
-**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para as contas de `LOYALTY_ACCOUNT_EMAILS`. **Falta:** medição, Carteira do Google e indicação.
+**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para quem a administração libera (D-248). **Falta:** medição, Carteira do Google e indicação.
 
 **Decisão.**
 
@@ -9050,3 +9050,23 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - teste de 3 meses, porque ninguém chegaria a usar um prêmio.
 
 **Detalhe:** [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md). **Plano técnico:** [`plano-fidelidade-etapa-1.md`](../architecture/plano-fidelidade-etapa-1.md).
+
+## D-248 — Funções liberadas por conta, na área administrativa
+
+**Data:** 2026-12-29. **Pedido do usuário.**
+
+**Decisão.**
+
+- A área administrativa ganha **Funções**: quem vê cada função do app, com liga e desliga para uma conta ou várias de uma vez. O detalhe do usuário mostra e muda as dele.
+- Uma função só, **Fidelidade**, vale para cartão, área da cliente e indique e ganhe. Ela substitui a variável `LOYALTY_ACCOUNT_EMAILS`, que saiu.
+- **Tudo nasce desligado**, inclusive para conta nova.
+- **Reflete sem sair e entrar:** o app relê as funções no ritmo do status, a cada 45 segundos e ao voltar para a aba.
+- **Toda mudança avisa a profissional** na central de notificações, e fica no registro da administração. Repetir o que já vale não muda nada nem avisa.
+- **Desligar não apaga.** O menu, a página da cliente, a linha do lembrete, a da mensagem de retorno e a IA param de falar do cartão. Nenhum cartão novo nasce; os abertos seguem somando em silêncio, e ligar de novo devolve tudo.
+- **Nunca pela metade:** a agenda, que decide lembrete, IA e retorno, é avisada antes. Se ela não responder, a conta fica como estava, e a tela diz o nome de quem não mudou.
+
+**Função nova:** entra em `packages/public-api-contract/src/features.ts`, com nome e textos, e em `projections` de `modules/admin/routes.ts` se outro serviço precisar saber.
+
+**Alternativas rejeitadas:** ferramenta externa de feature flags, porque são poucas funções e a conta já mora no BFF; lista de e-mails em variável, porque cada mudança pedia um deploy; mandar as funções na sessão, porque só mudariam ao entrar de novo.
+
+**Prova:** `apps/bff/tests/features.integration.test.ts`, `apps/admin/tests/flags.test.tsx`, `apps/frontend/tests/funcoes-da-conta.test.tsx` e "função retirada" em `loyalty-conversation.integration.test.ts`.

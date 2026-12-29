@@ -35,6 +35,7 @@ Os números comparam com o período anterior de mesma duração. As telas se atu
 | --- | --- |
 | Visão geral | O que precisa de atenção, quantos usuários existem e quantos usam, o que a IA fez e quanto custou, e onde as pessoas param entre o cadastro e o primeiro horário marcado pela IA |
 | Usuários | Quem usa, quanto consome, quantas clientes atende. Busca, situação, ordem e o detalhe de cada um |
+| Funções | Quem vê cada função do app, com liga e desliga para um ou vários |
 | Consumo da IA | Custo por dia, por uso, por modelo e por usuário; tempo de resposta, erros e saldo |
 | Saúde | Cada serviço agora e quanto ficou no ar; filas, rotinas, servidor e os problemas do período |
 | WhatsApp | O número oficial, com o QR code para reconectar, e a conexão de cada usuário, com quedas e motivos |
@@ -47,6 +48,15 @@ Os números comparam com o período anterior de mesma duração. As telas se atu
 - O custo é medido chamada a chamada, com o preço de tabela do dia. Começa na data em que a medição entrou no ar: antes dela não há número, e a tela diz isso. O valor cobrado de verdade é o do painel da OpenAI.
 - A OpenAI não informa o saldo. O administrador digita o que aparece no painel dela, e a tela desconta o que foi gasto depois e estima quantos dias restam. Sempre é chamado de **estimado**.
 - "Testar agora" faz uma chamada mínima ao modelo de verdade. É a prova de que a chave vale e há crédito.
+
+## Funções
+
+Uma função nova do app começa desligada para todo mundo, e a administração escolhe quem a vê ([[../../migration/DECISIONS#D-248|D-248]]). Hoje existe uma: **Fidelidade**, que vale para o cartão, a área da cliente e o indique e ganhe quando ele existir.
+
+- Liga e desliga em lote na tela Funções, ou para uma pessoa só no detalhe dela, que mostra quem mudou por último e quando.
+- A mudança chega ao app em até um minuto, sem sair e entrar, e a pessoa recebe uma notificação.
+- Desligar esconde a função e cala a IA, os lembretes e os retornos sobre ela. Nada é apagado: ligar de novo devolve tudo.
+- Se um serviço não responder, a conta fica como estava, e a tela diz para quem não mudou.
 
 ## Inativar um usuário
 

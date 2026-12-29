@@ -26,7 +26,7 @@ Quatro camadas, cada uma suficiente para o caso comum:
 1. **O negócio vem da sessão.** O BFF resolve o vínculo do usuário autenticado e manda o negócio aos serviços internos com credencial própria. `tenantId` em corpo, query ou cabeçalho do navegador é ignorado.
 2. **Toda consulta filtra por `tenantId`.**
 3. **Chaves estrangeiras compostas** (`tenantId`, `id`) na IA e na agenda: o banco recusa ligar registros de negócios diferentes.
-4. **Row-Level Security com `FORCE`** nas 73 tabelas de negócio dos três bancos.
+4. **Row-Level Security com `FORCE`** nas 75 tabelas de negócio dos três bancos.
 
 Referência entre serviços não tem chave estrangeira: quem recebe o ID confere a posse no dono do dado antes de gravar (cliente na memória, serviço no conhecimento).
 
@@ -81,7 +81,7 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 - **O código não é guardado.** Ele é o HMAC (192 bits) do negócio, da cliente e da versão com `INTERNAL_SERVICE_TOKEN`; o banco tem só o hash. Trocar o link sobe a versão. **Trocar `INTERNAL_SERVICE_TOKEN` derruba todos os links**: cada um volta a existir, com outro código, quando a profissional o abrir de novo no perfil.
 - **Credencial própria.** O BFF chama a agenda com o uso `customer-area`, que abre só `POST /internal/customer-area`. A agenda descobre o negócio pelo código e lê o resto restrita a ele.
 - **Lista fechada.** Sem preço, valor pago, dívida, telefone, observação, etiqueta, falta ou cancelamento. Serviço marcado como discreto e atendimento avulso saem como "Atendimento".
-- **Mesma resposta (`404`)** para código inexistente ou trocado, cliente que saiu ou virou dependente, conta fora do teste e conta suspensa.
+- **Mesma resposta (`404`)** para código inexistente ou trocado, cliente que saiu ou virou dependente, conta sem a função Fidelidade (D-248) e conta suspensa.
 - **Nas mensagens, quem põe o link é o código.** O modelo de linguagem escreve uma marca; o histórico que volta para ele também tem a marca no lugar do endereço.
 - A IA alcança só `/internal/loyalty/conversation`: lê o cartão de quem escreve pelo número, guarda prêmio para horário futuro e registra a saída. Dar selo e dar baixa são da profissional.
 - A página é só leitura. O que mexe na agenda abre o WhatsApp, e lá quem pede é o número que mandou a mensagem.

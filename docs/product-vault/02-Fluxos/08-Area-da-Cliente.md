@@ -1,6 +1,6 @@
 # Fidelidade: cartão, área da cliente e indicação
 
-**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, ligado só para a conta em teste:** o cartão, a tela da profissional, a área da cliente e a conversa (IA, lembrete, Retorno e saída pelo WhatsApp). **Ainda não:** a medição do teste, a Carteira do Google e a indicação. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
+**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, só para quem a administração libera** ([[00-Produto/06-Area-Administrativa#Funções]])**:** o cartão, a tela da profissional, a área da cliente e a conversa (IA, lembrete, Retorno e saída pelo WhatsApp). **Ainda não:** a medição do teste, a Carteira do Google e a indicação. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
 
 "Cliente" aqui é quem a profissional atende, não quem assina a Avenly.
 

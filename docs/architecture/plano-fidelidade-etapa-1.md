@@ -30,7 +30,7 @@ Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente
 
 ### Uma conta em teste
 
-Uma variável de ambiente lista os negócios que têm Fidelidade. Fora da lista, as rotas respondem como inexistentes, o menu continua "Retorno" e nenhum lembrete muda. Abrir para todas é tirar essa trava.
+A administração libera a Fidelidade por conta (D-248). Sem ela, as rotas respondem como inexistentes, o menu continua "Retorno" e nenhum lembrete muda.
 
 ### Selo por varredura, sem fila nova
 

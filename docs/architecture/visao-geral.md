@@ -74,7 +74,7 @@ A tela também não recebe nada por push: relê a cada 15 a 60 segundos e ao vol
 
 ## Dados principais
 
-- **BFF:** `User`, `UserSession`, `Tenant`, `BusinessProfile`, `WhatsAppInstance`, `AiSettings`, `TenantNotification`, `RetentionSettings`, `AccountDeletion`, `AppearancePreference`, `AgendaViewPreference`, `UserActivityHour`. Da administração: `PlatformAdmin` (com sessão, link e registro de ações), `AiBalanceReading`, `ServiceHealthHour`, `PlatformIncident`.
+- **BFF:** `User`, `UserSession`, `Tenant`, `TenantFeature`, `BusinessProfile`, `WhatsAppInstance`, `AiSettings`, `TenantNotification`, `RetentionSettings`, `AccountDeletion`, `AppearancePreference`, `AgendaViewPreference`, `UserActivityHour`. Da administração: `PlatformAdmin` (com sessão, link e registro de ações), `AiBalanceReading`, `ServiceHealthHour`, `PlatformIncident`.
 - **Scheduling:** `Customer`, `Service`, `Appointment` com `AppointmentItem` e `AppointmentEvent`, `AppointmentHold`, `TimeBlock`, `AvailabilityRule`, `AvailabilityException`, `AppointmentNotificationIntent`, `ReturnCampaign`, `BookingGrant`, `Charge`, `ImportSession`.
 - **IA:** `Conversation`, `ConversationSession`, `Message`, `Contact`, `AiRun`, `AiToolCall`, `Handoff`, `HumanTakeover`, `OwnerQuestion`, `ReturnInvitation`, `KnowledgeDocument`, `CustomerMemory`, `AiTenantConfig`, `AiUsageEvent`, `ConversationUsageHour`.
 - **Registro de atividade:** `ActivityLog` existe nos três, gravado na mesma transação da mudança; o BFF intercala na leitura.

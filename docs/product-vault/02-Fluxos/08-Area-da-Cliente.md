@@ -1,6 +1,6 @@
 # Área da cliente e Fidelidade: cartão, indicação e consulta
 
-**Status:** ideia fechada com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Nada implementado.** Esta nota descreve só o produto; a parte técnica ainda não foi discutida.
+**Status:** ideia fechada com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Nada implementado.** Esta nota descreve só o produto. Da parte técnica, só as exigências da Apple e do Google para o cartão na carteira foram levantadas.
 
 "Cliente" aqui é quem a profissional atende, não quem assina a Avenly.
 
@@ -8,7 +8,7 @@
 
 Fazer a cliente voltar mais vezes e trazer gente nova, sem instalar aplicativo e sem criar senha. São quatro partes:
 
-1. **Cartão fidelidade**, guardado na carteira do celular (Apple Wallet ou Google Wallet).
+1. **Cartão fidelidade**, que mora na área da cliente e pode ser guardado na Carteira do Google.
 2. **Indique e ganhe**, com recompensa escolhida pela profissional.
 3. **Área da cliente**, uma página pessoal só de consulta.
 4. **Fidelidade**, o lugar da profissional dentro da Avenly.
@@ -21,6 +21,7 @@ A mensagem que chama a cliente de volta já existe em [[02-Fluxos/06-Retorno-de-
 | --- | --- |
 | O que a cliente faz na área dela | Só consulta. Marcar, remarcar e cancelar abrem o WhatsApp com mensagem pronta, e a IA conduz |
 | Valores na área da cliente | Não aparecem |
+| Onde o cartão existe | Na área da cliente, para todas, e na Carteira do Google, para quem usa Android. Apple Wallet fora por agora |
 | Quantos cartões por negócio | Um só |
 | Validade dos selos | 12 meses sem visita, fixa para todas, com aviso antes de vencer |
 | Antecedência do aviso de vencimento | A profissional configura; vem preenchida com 30 dias |
@@ -32,6 +33,13 @@ A mensagem que chama a cliente de volta já existe em [[02-Fluxos/06-Retorno-de-
 | Plano | Pro |
 
 ## 1. Cartão fidelidade
+
+### Onde ele fica
+
+- **O cartão completo mora na área da cliente** e funciona em qualquer celular. É a referência de selos e prêmios.
+- **A Carteira do Google é uma cópia prática** para quem usa Android. Se ela falhar ou a cliente apagar o cartão de lá, nenhum selo se perde.
+- No iPhone, a cliente usa a página. Ela não recebe aviso de carteira.
+- O cartão leva o nome, a logo e as cores do negócio. Ao criar, a profissional autoriza a Avenly a usá-los no cartão: o Google exige essa autorização de quem emite em nome de outros.
 
 ### Montagem pela profissional
 
@@ -114,7 +122,7 @@ Uma página para cada cliente, aberta por um link só dela, com a marca do negó
 Nesta ordem:
 
 1. próximos horários: serviço, dia e hora;
-2. cartão: selos, quanto falta, prêmios liberados e o botão de guardar na carteira;
+2. cartão: selos, quanto falta, prêmios liberados e, no Android, o botão de guardar na Carteira do Google;
 3. marcar de novo;
 4. indicações: a oferta, o botão de convidar e, de cada amiga, só o primeiro nome e se já veio;
 5. histórico: serviço e data.
@@ -175,20 +183,23 @@ Ranking e totais ficam fora do Início, que responde "tem alguma coisa que eu pr
 
 ## Avisos e limites
 
-- **Apple:** a orientação oficial proíbe usar o aviso de atualização do cartão para marketing. O cartão avisa só fatos dele, como "selo novo" e "prêmio liberado". Promoção não sai por esse canal.
-- **Google:** no máximo 3 avisos em 24 horas.
+- **O cartão avisa só fatos dele**, como "selo novo" e "prêmio liberado". Promoção não sai por esse canal.
+- **Google:** no máximo 3 avisos em 24 horas, e pode limitar quem exagera. A conta de emissor passa por análise antes de o cartão chegar ao público; até lá, só contas de teste. O prazo da análise não é publicado.
 - **WhatsApp:** o número do negócio não é oficial, e volume é risco de banimento. Aqui quem começa a conversa é a cliente.
 
 ## Ordem de entrega
 
-1. Cartão fidelidade, com a área da cliente e a tela da profissional.
-2. Indique e ganhe.
+1. Cartão fidelidade na área da cliente, com a tela da profissional.
+2. Cartão na Carteira do Google.
+3. Indique e ganhe.
 
 Marcar e remarcar deixaram de ser uma etapa própria: são botões que abrem o WhatsApp, e entram junto com a área da cliente.
 
 ## Fora por agora
 
-Agendamento dentro da página, pontos, cashback, níveis, imagem de fundo no cartão e mais de um cartão por negócio.
+**Apple Wallet**, decidido em 2026-12-29. O contrato da Apple exige que o cartão saia sob a marca de quem assina e proíbe assinar cartão de terceiro. Não está claro se uma plataforma pode emitir para vários negócios: a mesma pergunta, feita no fórum da Apple em dezembro de 2026, estava sem resposta. A Apple pode revogar o certificado a qualquer momento, e os cartões já salvos parariam de funcionar direito. Para retomar, o primeiro passo é uma resposta por escrito da Apple. Custo previsto: US$ 99 por ano.
+
+Também ficam fora: agendamento dentro da página, pontos, cashback, níveis, imagem de fundo no cartão e mais de um cartão por negócio.
 
 ## Antes de lançar
 
@@ -199,7 +210,7 @@ A Política de Privacidade e os Termos precisam de texto novo sobre fidelidade, 
 Plano inicial do usuário (Customer Hub) e observação de três produtos em 2026-12-29:
 
 - **Voltei:** cartão no navegador; a profissional lê o QR Code ou a cliente encosta o celular numa tag. De lá vêm a montagem rápida com cartão ao vivo, os modelos por segmento e os selos de boas-vindas.
-- **Torna:** cartão na Apple Wallet e na Google Wallet; a equipe lê o QR Code. De lá vem o cartão na carteira, sem aplicativo.
+- **Torna:** cartão na Apple Wallet e na Google Wallet; a equipe lê o QR Code. De lá vem a ideia do cartão na carteira, sem aplicativo.
 - **Booksy:** selo automático por atendimento, dentro do aplicativo deles.
 
 O que não apareceu em nenhum dos três: selo extra por voltar no prazo, selo em dobro em dia fraco, IA que conhece o cartão, cartão família e previsão de prêmios pela agenda.

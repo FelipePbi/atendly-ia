@@ -9016,13 +9016,14 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 **Prova:** `scripts/tenant-isolation-rehearsal.mjs`, conferido também ao contrário: sem a posse da memória, sem a separação dos lotes do Prisma ou com o guarda antigo, ele reprova. Como funciona: [`seguranca.md`](../architecture/seguranca.md).
 
-## D-247 — Área da cliente e Fidelidade: cartão na carteira, indicação e consulta
+## D-247 — Área da cliente e Fidelidade: cartão, indicação e consulta
 
-**Data:** 2026-12-29. **Pedido do usuário.** Decisão de produto; a parte técnica ainda não foi discutida e **nada foi implementado**.
+**Data:** 2026-12-29. **Pedido do usuário.** Decisão de produto; **nada foi implementado**. Da parte técnica, só as exigências da Apple e do Google foram levantadas.
 
 **Decisão.**
 
-- Cartão fidelidade na Apple Wallet e na Google Wallet, com link para a área da cliente. Um cartão por negócio.
+- Cartão fidelidade na área da cliente, que é a referência, com cópia na Carteira do Google para quem usa Android. Um cartão por negócio, com a marca dele e autorização da profissional.
+- **Apple Wallet fora por agora.**
 - Selo automático por atendimento concluído, um por visita, liberado no fim do dia. Marcar falta depois remove o selo.
 - Selos vencem depois de 12 meses sem visita, prazo fixo. A profissional configura a antecedência do aviso (sugestão: 30 dias), a validade do prêmio liberado (sugestão: 90 dias) e, na criação do cartão, o selo extra por voltar no prazo (sugestão: 1).
 - Se a regra mudar, o cartão for desligado ou o negócio sair do Pro, o cartão em andamento termina na regra antiga e o prêmio já liberado continua valendo.
@@ -9031,6 +9032,8 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - Um prêmio por visita.
 - "Retorno" vira **Fidelidade** no menu, com Retorno, Cartão e Indicações.
 - Recurso do plano Pro. Política de Privacidade e Termos ganham texto novo antes do lançamento.
+
+**Por que sem a Apple:** o [contrato](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) (Attachment 5, item 1) exige o cartão sob a marca de quem assina e proíbe assinar cartão de terceiro. A [mesma dúvida de outra plataforma](https://developer.apple.com/forums/thread/864304) estava sem resposta, e um certificado revogado afeta os cartões já salvos. O Google [prevê quem emite em nome de outros](https://developers.google.com/wallet/terms-of-service), com autorização deles. Retomar depende de resposta por escrito da Apple.
 
 **Alternativas rejeitadas:** agendar dentro da página, porque quem tivesse o link mexeria na agenda da cliente (chegou a ser cogitado com código de confirmação); indicação paga só em selo, porque a profissional quer escolher; ler QR Code a cada visita, porque a agenda já sabe quem veio; valor mínimo por selo, porque o valor final é opcional; refazer o lembrete automático de retorno do plano inicial, porque o Retorno (D-206) já existe, com aprovação.
 

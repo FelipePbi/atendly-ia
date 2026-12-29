@@ -15,7 +15,7 @@ mantê-los acordados. A decisão está em D-172 (`docs/migration/DECISIONS.md`).
 | --- | --- |
 | App | `https://app.avenly.com.br` (frontend) |
 | API pública | `https://api.avenly.com.br` (BFF) |
-| Administração | `https://admin.avenly.com.br` (admin); **falta ligar**, seção "Área administrativa" |
+| Administração | `https://admin.avenly.com.br` (admin), no ar desde 29/12/2026 |
 | Painel do Coolify | `https://coolify.avenly.com.br` |
 | Landing | `https://avenly.com.br`, repositório `avenly-lp`, Cloudflare Workers (fora desta VM) |
 | VM | Oracle Cloud `avenly-prod`, região `sa-vinhedo-1`, VM.Standard.A1.Flex (ARM), 4 OCPU, 24 GB, disco de ~47 GB, Ubuntu 24.04 |
@@ -216,7 +216,7 @@ A página abre em `http://localhost:3199` e só este computador a alcança.
 Site à parte (`apps/admin`), com entrada própria. O que ela mostra está em
 [Área Administrativa](../product-vault/00-Produto/06-Area-Administrativa.md).
 
-Para ligar em produção, nesta ordem:
+Ligada em produção em 29/12/2026. Para refazer do zero, nesta ordem:
 
 1. **DNS** na Cloudflare: registro `A` `admin` para `157.151.0.243`, em "DNS
    only". Precisa ser subdomínio de `avenly.com.br`: o cookie é
@@ -228,6 +228,14 @@ Para ligar em produção, nesta ordem:
 4. Publicar.
 5. Abrir o site, escolher "Primeiro acesso ou esqueci a senha" e criar a senha
    pelo link do e-mail.
+
+Se o site subir antes do DNS, o Let's Encrypt recusa o certificado e o Traefik
+não tenta de novo sozinho: com o DNS no ar, reinicie só o container `admin`.
+
+O passo de deploy do CI fica verde quando o Coolify **aceita** o pedido, não
+quando termina. O build das imagens pode falhar depois disso (rede, instalações
+simultâneas) e a versão anterior continua no ar: confira a implantação no painel
+do Coolify e, se a causa for passageira, repita só o job de deploy.
 
 Sem e-mail, o link sai de dentro do container do BFF e vale 30 minutos:
 

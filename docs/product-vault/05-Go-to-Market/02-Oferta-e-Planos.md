@@ -42,7 +42,7 @@ Em aberto: se **Clientes e histórico** entram no Grátis (presumido que sim, po
 
 Regra de corte: **se depende do WhatsApp ou da IA atendendo, é Pro.**
 
-Exceção decidida em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]): a [[02-Fluxos/08-Area-da-Cliente|área da cliente]] (cartão fidelidade, marcar de novo e indicação) também será Pro, mesmo nas partes que não usam WhatsApp. Ainda não existe: não anunciar.
+Exceção decidida em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]): a [[02-Fluxos/08-Area-da-Cliente|área da cliente]] (cartão fidelidade, indicação e página de consulta) também será Pro, mesmo nas partes que não usam WhatsApp. Ainda não existe: não anunciar.
 
 O nome "Pro" foi escolhido por ser reconhecível pelo público (ex.: Canva Pro).
 

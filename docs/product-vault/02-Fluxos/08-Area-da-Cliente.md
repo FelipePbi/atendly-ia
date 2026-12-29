@@ -1,4 +1,4 @@
-# Área da cliente: cartão fidelidade, marcar de novo e indicação
+# Área da cliente e Fidelidade: cartão, indicação e consulta
 
 **Status:** ideia fechada com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Nada implementado.** Esta nota descreve só o produto; a parte técnica ainda não foi discutida.
 
@@ -6,27 +6,29 @@
 
 ## Objetivo
 
-Fazer a cliente voltar mais vezes e trazer gente nova, sem instalar aplicativo e sem criar senha. Três partes:
+Fazer a cliente voltar mais vezes e trazer gente nova, sem instalar aplicativo e sem criar senha. São quatro partes:
 
 1. **Cartão fidelidade**, guardado na carteira do celular (Apple Wallet ou Google Wallet).
-2. **Marcar de novo e remarcar**, sem precisar conversar no WhatsApp.
-3. **Indique e ganhe.**
+2. **Indique e ganhe**, com recompensa escolhida pela profissional.
+3. **Área da cliente**, uma página pessoal só de consulta.
+4. **Fidelidade**, o lugar da profissional dentro da Avenly.
 
-O cartão mora na carteira, mas a carteira não agenda. Por isso o cartão leva um link para uma página leve, a área da cliente, onde ela marca, vê os prêmios e indica.
-
-A mensagem que chama a cliente de volta não faz parte desta ideia: já existe em [[02-Fluxos/06-Retorno-de-Clientes]], com aprovação da profissional, e continua como está.
+A mensagem que chama a cliente de volta já existe em [[02-Fluxos/06-Retorno-de-Clientes]], com aprovação da profissional, e as regras dela continuam como estão.
 
 ## Decisões tomadas com o usuário
 
 | Pergunta | Decisão |
 | --- | --- |
-| Horário marcado pela área da cliente | Entra direto na agenda, como a IA já faz |
+| O que a cliente faz na área dela | Só consulta. Marcar, remarcar e cancelar abrem o WhatsApp com mensagem pronta, e a IA conduz |
+| Valores na área da cliente | Não aparecem |
 | Quantos cartões por negócio | Um só |
-| Validade dos selos | 12 meses sem visita, com aviso antes de vencer |
-| Antecedência do aviso de vencimento | A profissional configura; vem preenchido com 30 dias |
+| Validade dos selos | 12 meses sem visita, fixa para todas, com aviso antes de vencer |
+| Antecedência do aviso de vencimento | A profissional configura; vem preenchida com 30 dias |
 | Validade do prêmio liberado | A profissional configura; vem preenchida com 90 dias |
-| Selos extras | A profissional define ao criar o cartão; vem preenchido com 1 por voltar no prazo e 1 por indicação |
+| Selo extra por voltar no prazo | A profissional define ao criar o cartão; vem preenchido com 1 |
+| Recompensa da indicação | A profissional escolhe o que cada lado ganha |
 | Mudar a regra, desligar o cartão ou sair do Pro | Cartão em andamento termina na regra antiga; prêmio já liberado continua valendo |
+| Onde fica para a profissional | Tudo em **Fidelidade**: Retorno, Cartão e Indicações |
 | Plano | Pro |
 
 ## 1. Cartão fidelidade
@@ -38,9 +40,7 @@ A mensagem que chama a cliente de volta não faz parte desta ideia: já existe e
 - **A meta de selos é sugerida pelo ritmo do serviço.** Com retorno a cada 21 dias, 10 selos levam cerca de 7 meses e 6 levam cerca de 4. O prazo vem da recorrência do serviço ([[01-Regras/02-Agenda-e-Agendamentos#Recorrência por serviço]]).
 - **O custo do prêmio aparece na tela.** Exemplo: prêmio de R$ 60 depois de 6 visitas de R$ 90 equivale a 11% de desconto.
 - **O prêmio é um serviço do catálogo**, então o tempo dele já é reservado na agenda.
-- **Os selos extras são definidos na criação do cartão:** quantos por voltar no prazo e quantos por indicação.
-- **Os prazos são dela:** com quanta antecedência avisar que os selos vão vencer e por quanto tempo vale o prêmio liberado.
-- Tudo já vem preenchido com uma sugestão, para a montagem continuar rápida.
+- Selo extra por voltar no prazo, aviso de vencimento e validade do prêmio já vêm preenchidos com uma sugestão, para a montagem continuar rápida.
 
 ### Como a cliente ganha selo
 
@@ -57,6 +57,7 @@ A mensagem que chama a cliente de volta não faz parte desta ideia: já existe e
 
 - Cartão completo libera o prêmio, que fica ligado à cliente e vale pelo prazo que a profissional configurou.
 - O prêmio aparece no próprio atendimento, e a profissional dá baixa ali. Cada prêmio é usado uma vez só.
+- **Um prêmio por visita:** cartão e indicação não se somam no mesmo atendimento.
 - A IA conhece o cartão e pode usar isso na conversa: "falta 1 selo para sua hidratação". Ela não inventa prêmio nem promete o que não está liberado.
 
 ### Quando a regra muda
@@ -74,49 +75,124 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 | Selo colocado ou tirado à mão | Exige motivo e fica no histórico |
 | Cancelamento, falta ou remarcação | Não gera selo |
 
-## 2. Marcar de novo e remarcar
+## 2. Indique e ganhe
 
-- **"Marcar de novo"** repete o último serviço e mostra primeiro os horários de costume da cliente ([[02-Fluxos/06-Retorno-de-Clientes#3. Horários de costume da cliente]]).
-- **Remarcar e cancelar** seguem as mesmas regras que a IA já respeita: antecedência mínima e máxima, bloqueios, reserva temporária do horário e política de cancelamento.
-- O horário entra direto na agenda, sem esperar aprovação.
-- Quem ainda não é cliente não marca por aqui: segue pelo WhatsApp, com a IA.
+### Recompensa
 
-## 3. Indique e ganhe
+A profissional define separadamente o que ganha quem indicou e o que ganha a amiga, com opção de prêmio igual para as duas:
 
-1. A cliente compartilha o link dela.
-2. A amiga toca no link, e o WhatsApp da profissional abre com uma mensagem pronta.
-3. A IA atende já sabendo quem indicou e agenda normalmente.
-4. Depois do **primeiro atendimento concluído** da amiga, a indicação vale.
+- desconto em reais ou em porcentagem;
+- serviço grátis ou com preço especial;
+- selos no cartão, na quantidade que ela escolher;
+- outro, em texto livre.
 
-**Recompensas:** quem indicou ganha selo no cartão, na quantidade definida na criação dele, e não um valor em reais, para existir uma moeda só. A amiga ganha um mimo na primeira visita, definido pela profissional.
+O programa funciona mesmo sem o cartão fidelidade ligado; só a opção de selos depende dele. A recompensa usa a mesma validade configurada para os prêmios do cartão.
 
-**Regras:**
+### Três jeitos de registrar
 
-- clique, conversa ou horário só marcado não liberam nada;
+1. **Link:** a cliente compartilha o link de indicação, a amiga toca e cai no WhatsApp do negócio, já identificada.
+2. **Conversa:** a amiga escreve "a Maria me indicou". A IA anota e pede Sim ou Não à profissional.
+3. **Na mão:** a profissional anota, pelo perfil de quem indicou ou pelo atendimento da amiga.
+
+Os três caem na mesma lista. Quando uma cliente nova é atendida sem indicação registrada, o Início pergunta: "Ana veio pela primeira vez. Alguém indicou?"
+
+### Regras
+
+- a recompensa só libera depois do **primeiro atendimento concluído** da amiga: clique, conversa ou horário só marcado não valem;
 - telefone que o negócio já atendeu não conta como indicação;
 - ninguém indica a si mesma;
-- vale o primeiro link que a amiga usou.
+- vale a primeira indicação registrada;
+- indicação esquecida pode ser anotada até 30 dias depois da primeira visita;
+- não há limite de indicações por cliente.
+
+## 3. Área da cliente
+
+Uma página para cada cliente, aberta por um link só dela, com a marca do negócio. **É só consulta: nada na agenda muda por ali.**
+
+### O que ela vê
+
+Nesta ordem:
+
+1. próximos horários: serviço, dia e hora;
+2. cartão: selos, quanto falta, prêmios liberados e o botão de guardar na carteira;
+3. marcar de novo;
+4. indicações: a oferta, o botão de convidar e, de cada amiga, só o primeiro nome e se já veio;
+5. histórico: serviço e data.
+
+A responsável vê também os horários de quem depende dela.
+
+### O que nunca aparece
+
+Preço, valor pago, dívida, telefone, observações e tags. A oferta da indicação ("10% de desconto") aparece, porque é o convite, e não um valor da cliente.
+
+### Marcar, remarcar e cancelar
+
+O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só enviar:
+
+> Oi, Studio Bella! Quero marcar minha manutenção de novo.
+
+> Oi, Studio Bella! Preciso remarcar minha manutenção de sexta, 15/01, às 17h30.
+
+- A IA reconhece o pedido, sugere os horários e conclui pela conversa, com as regras de sempre ([[02-Fluxos/03-Fluxos-de-Agendamento]]), começando pelos horários de costume ([[02-Fluxos/06-Retorno-de-Clientes#3. Horários de costume da cliente]]).
+- **Quem pede é o número que mandou a mensagem, não o que o texto diz.** Alguém com o link da Maria não consegue mexer no horário da Maria pelo próprio celular.
+- A página não mostra horários livres.
+- Com a IA pausada ou desligada, a mensagem chega à profissional como qualquer outra.
+
+### O link
+
+- É pessoal e impossível de adivinhar. A profissional pode trocar o link, e o antigo para de funcionar.
+- Quem tiver o link consegue ver a página. Por isso ela não mostra nada além do que está acima.
+- O link de indicação é **outro** e não mostra nada da cliente.
+- Chega à cliente pela IA depois de um horário confirmado, pelo QR Code do balcão ou pelo botão no perfil dela. Nunca em disparo em massa.
+
+## 4. Fidelidade: a área da profissional
+
+O destino "Retorno" do menu passa a se chamar **Fidelidade** e reúne Retorno, Cartão e Indicações, em vez de o menu ganhar mais um item.
+
+### Cartão
+
+- quantas clientes têm cartão, quem está perto do prêmio e quais prêmios falta usar;
+- em cada cliente, os selos e, se houver horário marcado, o dia em que ela completa;
+- **previsão:** "Em janeiro, 5 prêmios devem sair: cerca de 4 horas e R$ 300", calculada pelos horários já marcados;
+- quem está perto e sem horário tem o botão "Chamar", com a aprovação, o ritmo e os limites do Retorno;
+- as configurações do cartão.
+
+### Indicações
+
+- quem mais indicou, quem veio por quem e em que ponto está cada indicação;
+- quanto as clientes indicadas já faturaram;
+- "Anotar indicação" e as configurações da recompensa.
+
+### Nas telas que já existem
+
+| Tela | O que entra |
+| --- | --- |
+| Perfil da cliente | Selos, prêmios, quem ela indicou, por quem veio e o link da área |
+| Atendimento | "Tem prêmio", com o botão de usar; "Completa o cartão hoje"; "Veio por indicação de" |
+| Início | Só o que pede ação: as etiquetas na agenda do dia e a pergunta da indicação |
+
+Ranking e totais ficam fora do Início, que responde "tem alguma coisa que eu preciso fazer agora?" ([[00-Produto/04-Navegacao-e-Modulos#Home]]).
 
 ## Avisos e limites
 
 - **Apple:** a orientação oficial proíbe usar o aviso de atualização do cartão para marketing. O cartão avisa só fatos dele, como "selo novo" e "prêmio liberado". Promoção não sai por esse canal.
 - **Google:** no máximo 3 avisos em 24 horas.
-- **WhatsApp:** o número do negócio não é oficial, e volume é risco de banimento. O link do cartão vai dentro de uma conversa já aberta, nunca em disparo.
-- Cada cliente vê só a própria área. O link é pessoal.
+- **WhatsApp:** o número do negócio não é oficial, e volume é risco de banimento. Aqui quem começa a conversa é a cliente.
 
 ## Ordem de entrega
 
-1. Cartão fidelidade, com a página mínima.
-2. Marcar de novo e remarcar.
-3. Indique e ganhe.
+1. Cartão fidelidade, com a área da cliente e a tela da profissional.
+2. Indique e ganhe.
+
+Marcar e remarcar deixaram de ser uma etapa própria: são botões que abrem o WhatsApp, e entram junto com a área da cliente.
 
 ## Fora por agora
 
-Pontos, cashback, níveis, imagem de fundo no cartão, mais de um cartão por negócio e painel de números separado.
+Agendamento dentro da página, pontos, cashback, níveis, imagem de fundo no cartão e mais de um cartão por negócio.
 
 ## Antes de lançar
 
-A Política de Privacidade e os Termos precisam de texto novo sobre fidelidade e indicação.
+A Política de Privacidade e os Termos precisam de texto novo sobre fidelidade, indicação e a página da cliente.
 
 ## De onde veio
 
@@ -126,11 +202,11 @@ Plano inicial do usuário (Customer Hub) e observação de três produtos em 202
 - **Torna:** cartão na Apple Wallet e na Google Wallet; a equipe lê o QR Code. De lá vem o cartão na carteira, sem aplicativo.
 - **Booksy:** selo automático por atendimento, dentro do aplicativo deles.
 
-O que não apareceu em nenhum dos três: selo extra por voltar no prazo, selo em dobro em dia fraco, IA que conhece o cartão e cartão família.
+O que não apareceu em nenhum dos três: selo extra por voltar no prazo, selo em dobro em dia fraco, IA que conhece o cartão, cartão família e previsão de prêmios pela agenda.
 
 ## Relacionado
 
 - [[02-Fluxos/06-Retorno-de-Clientes]]
-- [[01-Regras/02-Agenda-e-Agendamentos]]
+- [[02-Fluxos/03-Fluxos-de-Agendamento]]
 - [[01-Regras/04-Clientes-e-Memoria]]
 - [[05-Go-to-Market/02-Oferta-e-Planos]]

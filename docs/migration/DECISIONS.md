@@ -9016,22 +9016,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 **Prova:** `scripts/tenant-isolation-rehearsal.mjs`, conferido também ao contrário: sem a posse da memória, sem a separação dos lotes do Prisma ou com o guarda antigo, ele reprova. Como funciona: [`seguranca.md`](../architecture/seguranca.md).
 
-## D-247 — Área da cliente: cartão fidelidade na carteira, marcar de novo e indicação
+## D-247 — Área da cliente e Fidelidade: cartão na carteira, indicação e consulta
 
 **Data:** 2026-12-29. **Pedido do usuário.** Decisão de produto; a parte técnica ainda não foi discutida e **nada foi implementado**.
 
 **Decisão.**
 
-- Cartão fidelidade na Apple Wallet e na Google Wallet, com link para uma página leve onde a cliente marca, vê os prêmios e indica.
+- Cartão fidelidade na Apple Wallet e na Google Wallet, com link para a área da cliente. Um cartão por negócio.
 - Selo automático por atendimento concluído, um por visita, liberado no fim do dia. Marcar falta depois remove o selo.
-- Horário marcado pela área da cliente entra direto na agenda, com as regras que a IA já segue.
-- Um cartão por negócio. Selos vencem depois de 12 meses sem visita, com aviso antes.
-- A profissional configura a antecedência desse aviso (sugestão: 30 dias) e a validade do prêmio liberado (sugestão: 90 dias). Os selos extras, por voltar no prazo e por indicação, são definidos na criação do cartão (sugestão: 1 e 1).
+- Selos vencem depois de 12 meses sem visita, prazo fixo. A profissional configura a antecedência do aviso (sugestão: 30 dias), a validade do prêmio liberado (sugestão: 90 dias) e, na criação do cartão, o selo extra por voltar no prazo (sugestão: 1).
 - Se a regra mudar, o cartão for desligado ou o negócio sair do Pro, o cartão em andamento termina na regra antiga e o prêmio já liberado continua valendo.
-- Política de Privacidade e Termos ganham texto sobre fidelidade e indicação antes do lançamento.
-- Indicação abre o WhatsApp com a IA, paga em selo e só vale depois do primeiro atendimento concluído da amiga.
-- Recurso do plano Pro.
+- **Área da cliente só de consulta**, sem valores. Marcar, remarcar e cancelar abrem o WhatsApp com mensagem pronta, e a IA conduz. Quem pede é o número que mandou a mensagem.
+- **Indicação com recompensa escolhida pela profissional** para cada lado: desconto, serviço, selos ou texto livre. Registra-se por link, pela conversa com a IA (com Sim ou Não da profissional) ou à mão, e só vale depois do primeiro atendimento concluído da amiga.
+- Um prêmio por visita.
+- "Retorno" vira **Fidelidade** no menu, com Retorno, Cartão e Indicações.
+- Recurso do plano Pro. Política de Privacidade e Termos ganham texto novo antes do lançamento.
 
-**Alternativas rejeitadas:** ler QR Code a cada visita, porque a agenda já sabe quem veio; valor mínimo por selo, porque o valor final é opcional; recompensa de indicação em reais, porque criaria uma segunda moeda; refazer o lembrete automático de retorno do plano inicial, porque o Retorno (D-206) já existe, com aprovação.
+**Alternativas rejeitadas:** agendar dentro da página, porque quem tivesse o link mexeria na agenda da cliente (chegou a ser cogitado com código de confirmação); indicação paga só em selo, porque a profissional quer escolher; ler QR Code a cada visita, porque a agenda já sabe quem veio; valor mínimo por selo, porque o valor final é opcional; refazer o lembrete automático de retorno do plano inicial, porque o Retorno (D-206) já existe, com aprovação.
 
 **Detalhe:** [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md).

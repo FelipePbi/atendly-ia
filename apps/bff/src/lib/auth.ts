@@ -10,6 +10,7 @@ import {
   loadActiveSession,
   sessionCsrfTokenFor,
   sessionTtlSeconds,
+  touchSession,
 } from "./session.js";
 
 export type AuthenticatedUser = {
@@ -247,6 +248,7 @@ export async function requireAuth(request: FastifyRequest): Promise<void> {
     assertCsrfToken(request, session);
   }
 
+  void touchSession(session);
   request.user = {
     id: session.userId,
     email: session.email,

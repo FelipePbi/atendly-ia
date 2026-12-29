@@ -15,7 +15,9 @@ export type SessionRevocationReason =
   | "LOGOUT"
   | "LOGOUT_ALL_DEVICES"
   | "PASSWORD_CHANGED"
-  | "PASSWORD_RESET";
+  | "PASSWORD_RESET"
+  | "ACCOUNT_SUSPENDED"
+  | "ADMIN_SIGN_OUT";
 
 export interface IssuedSession {
   sessionId: string;
@@ -116,12 +118,12 @@ export async function loadActiveSession(
       csrfTokenHash: true,
       expiresAt: true,
       revokedAt: true,
-      user: { select: { email: true } },
+      user: { select: { email: true, suspendedAt: true } },
     },
   });
 
   if (!session) return null;
-  if (session.revokedAt) return null;
+  if (session.revokedAt || session.user.suspendedAt) return null;
   if (session.expiresAt.getTime() <= Date.now()) return null;
 
   return {
@@ -159,9 +161,35 @@ export async function revokeAllUserSessions(
   return result.count;
 }
 
-export async function touchSession(sessionId: string): Promise<void> {
-  await getPrisma().userSession.updateMany({
-    where: { id: sessionId, revokedAt: null },
-    data: { lastUsedAt: new Date() },
-  });
+const ACTIVITY_INTERVAL_MS = 5 * 60_000;
+const lastTouches = new Map<string, number>();
+
+/**
+ * Registra que a pessoa usou o app (D-245), no máximo uma vez a cada cinco
+ * minutos por sessão. Nunca atrasa nem derruba a requisição: quem chama não
+ * espera, e a falha é descartada.
+ */
+export async function touchSession(
+  session: Pick<ActiveSession, "id" | "userId">,
+  now = new Date(),
+): Promise<void> {
+  if (now.getTime() - (lastTouches.get(session.id) ?? 0) < ACTIVITY_INTERVAL_MS)
+    return;
+  // Sessão encerrada nunca volta: esvaziar custa só uma gravação a mais.
+  if (lastTouches.size > 10_000) lastTouches.clear();
+  lastTouches.set(session.id, now.getTime());
+  const hour = new Date(now);
+  hour.setUTCMinutes(0, 0, 0);
+  try {
+    await getPrisma().userSession.updateMany({
+      where: { id: session.id, revokedAt: null },
+      data: { lastUsedAt: now },
+    });
+    await getPrisma().userActivityHour.createMany({
+      data: [{ userId: session.userId, hour }],
+      skipDuplicates: true,
+    });
+  } catch {
+    lastTouches.delete(session.id);
+  }
 }

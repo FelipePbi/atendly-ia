@@ -1,5 +1,5 @@
 import { env } from "../config/env.js";
-import { AppError } from "../lib/errors.js";
+import { isEmailConfigured, sendEmail } from "./email.js";
 
 type PasswordResetDelivery = {
   to: string;
@@ -10,57 +10,16 @@ type PasswordResetDelivery = {
 
 /** A recuperação de senha só tem entrega com chave e remetente do Resend. */
 export function isPasswordResetDeliveryConfigured(): boolean {
-  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+  return isEmailConfigured();
 }
 
 export class PasswordResetDeliveryClient {
   async send(input: PasswordResetDelivery): Promise<void> {
-    if (!isPasswordResetDeliveryConfigured()) {
-      throw new AppError(
-        "CONFIGURATION_ERROR",
-        "Password reset delivery is not configured.",
-        500,
-      );
-    }
-    return this.sendWithResend(input);
-  }
-
-  private async sendWithResend(input: PasswordResetDelivery): Promise<void> {
-    const message = passwordResetEmail(input.resetUrl);
-    let response: Response;
-    try {
-      response = await fetch(env.RESEND_API_URL, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${env.RESEND_API_KEY}`,
-          // O Resend descarta a repetição de uma mesma requisição.
-          "idempotency-key": `password-reset/${input.requestId}`,
-        },
-        body: JSON.stringify({
-          from: env.EMAIL_FROM,
-          to: [input.to],
-          subject: message.subject,
-          html: message.html,
-          text: message.text,
-        }),
-        signal: AbortSignal.timeout(env.INTERNAL_HTTP_TIMEOUT_MS),
-      });
-    } catch {
-      throw new AppError(
-        "UPSTREAM_ERROR",
-        "Password reset delivery failed.",
-        502,
-      );
-    }
-    if (!response.ok) {
-      await response.text();
-      throw new AppError(
-        "UPSTREAM_ERROR",
-        "Password reset delivery failed.",
-        502,
-      );
-    }
+    await sendEmail({
+      ...passwordResetEmail(input.resetUrl),
+      to: [input.to],
+      idempotencyKey: `password-reset/${input.requestId}`,
+    });
   }
 }
 

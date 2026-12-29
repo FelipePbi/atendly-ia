@@ -47,6 +47,8 @@ export type ErrorCode =
   // para o frontend distinguir "link morto" (navega para /link-expirado) de
   // erro de campo (fica na tela).
   | "PASSWORD_RESET_TOKEN_INVALID"
+  | "ACCOUNT_SUSPENDED"
+  | "ACCESS_LINK_INVALID"
   // GET/PUT /v1/services/:id/ai-instruction com serviço inexistente ou de
   // outro negócio (Goal078). Posse conferida por `scheduling.listServices`
   // antes de chamar a IA: nenhuma chamada acontece quando o serviço não é

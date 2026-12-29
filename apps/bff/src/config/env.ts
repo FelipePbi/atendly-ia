@@ -171,6 +171,18 @@ const envSchema = z.object({
   RESEND_API_URL: stringEnv("https://api.resend.com/emails"),
   EMAIL_FROM: stringEnv(),
   EVOLUTION_WEBHOOK_SECRET: stringEnv(),
+  // Area administrativa (D-245). Sem ADMIN_EMAILS nao existe administrador e
+  // toda rota /v1/admin responde 404. Tirar um e-mail daqui encerra o acesso
+  // dele na proxima requisicao.
+  ADMIN_EMAILS: stringEnv(),
+  ADMIN_ORIGIN: stringEnv("http://localhost:3004"),
+  ADMIN_SESSION_TTL_HOURS: intEnv(12),
+  // Vigia: verifica os servicos a cada minuto, guarda o historico e avisa os
+  // administradores por e-mail quando algo cai e quando volta. Desligado por
+  // padrao porque grava e envia; as suites nunca o sobem.
+  ADMIN_MONITOR_ENABLED: boolEnv(false),
+  ADMIN_MONITOR_INTERVAL_SECONDS: intEnv(60),
+  ADMIN_ALERT_EMAILS_ENABLED: boolEnv(true),
 });
 
 export const env = envSchema.parse(process.env);

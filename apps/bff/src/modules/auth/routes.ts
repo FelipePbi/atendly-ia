@@ -172,6 +172,14 @@ export async function registerV1AuthRoutes(
       if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
         throw new AppError("UNAUTHORIZED", "Invalid credentials.", 401);
       }
+      // Só depois da senha certa: quem não é dono da conta não fica sabendo.
+      if (user.suspendedAt) {
+        throw new AppError(
+          "ACCOUNT_SUSPENDED",
+          "This account is suspended.",
+          403,
+        );
+      }
       await establishSession(
         reply,
         { id: user.id, email: user.email },

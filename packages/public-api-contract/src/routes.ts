@@ -96,6 +96,8 @@ import {
   whatsappQrResultSchema,
 } from "./schemas.js";
 
+import { adminApiRoutes } from "./admin.js";
+
 export type HttpMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 
 export interface PublicApiRoute {
@@ -345,7 +347,12 @@ function routeKey(method: HttpMethod, pathPattern: string): string {
 
 /** Keyed by `${method} ${pathPattern}`, e.g. from `request.method` + `request.routeOptions.url`. */
 export const publicApiRoutesByKey: ReadonlyMap<string, PublicApiRoute> = new Map(
-  publicApiRoutes.map((route) => [routeKey(route.method, route.pathPattern), route]),
+  // As rotas da área administrativa têm tabela própria: o app da profissional
+  // não as conhece, mas a conferência de resposta do BFF vale para as duas.
+  [...publicApiRoutes, ...adminApiRoutes].map((route) => [
+    routeKey(route.method, route.pathPattern),
+    route,
+  ]),
 );
 
 export function findPublicApiRoute(

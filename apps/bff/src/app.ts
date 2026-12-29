@@ -17,6 +17,9 @@ import { AccountPurgeWorker } from "./modules/account/worker.js";
 import { registerV1ActivationTestRoutes } from "./modules/activation-test/routes.js";
 import { registerV1ActivityRoutes } from "./modules/activity/routes.js";
 import { registerV1AddressRoutes } from "./modules/address/routes.js";
+import { PlatformMonitor } from "./modules/admin/monitor.js";
+import { registerV1AdminRoutes } from "./modules/admin/routes.js";
+import { isAdminPath } from "./modules/admin/session.js";
 import { registerV1AuthRoutes } from "./modules/auth/routes.js";
 import { registerV1CalendarRoutes } from "./modules/calendar/routes.js";
 import { registerV1ChargeRoutes } from "./modules/charges/routes.js";
@@ -75,8 +78,7 @@ export async function buildApp() {
   });
 
   await app.register(cookie);
-  await app.register(cors, {
-    origin: env.FRONTEND_ORIGIN ? [env.FRONTEND_ORIGIN] : false,
+  const corsOptions = {
     credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
@@ -91,6 +93,16 @@ export async function buildApp() {
     // BFF e frontend estão em hosts distintos, que é o caso do ambiente
     // publicado. A exposição vale só para a origem permitida.
     exposedHeaders: ["x-request-id", env.CSRF_HEADER_NAME],
+  };
+  // Cada tela só lê a sua parte da API (D-245): a área administrativa não abre
+  // rota da profissional, nem o contrário.
+  await app.register(cors, {
+    delegator: (request, callback) => {
+      const origin = isAdminPath(request.url ?? "")
+        ? env.ADMIN_ORIGIN
+        : env.FRONTEND_ORIGIN;
+      callback(null, { ...corsOptions, origin: origin ? [origin] : false });
+    },
   });
   await app.register(rateLimit, {
     max: 300,
@@ -148,6 +160,8 @@ export async function buildApp() {
   await registerV1ActivationTestRoutes(app);
   await registerV1ActivityRoutes(app);
   await registerV1AddressRoutes(app);
+  const platformMonitor = new PlatformMonitor(app.log);
+  await registerV1AdminRoutes(app, platformMonitor);
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
@@ -226,6 +240,7 @@ export async function buildApp() {
       )
     : null;
   accountPurge?.start();
+  if (env.ADMIN_MONITOR_ENABLED) platformMonitor.start();
 
   app.addHook("onClose", async () => {
     // Ordem deliberada: parar o laço antes de soltar o Prisma, para que o
@@ -234,6 +249,7 @@ export async function buildApp() {
     // desligamento não fica preso por causa de trabalho de fundo.
     await retentionSweep?.stop();
     await accountPurge?.stop();
+    await platformMonitor.stop();
     await disconnectPrisma();
   });
 

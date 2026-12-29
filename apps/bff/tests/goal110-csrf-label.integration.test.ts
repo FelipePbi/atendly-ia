@@ -137,7 +137,9 @@ describe.skipIf(!RUN_INTEGRATION)(
       const afterRead = await getPrisma().userSession.findUniqueOrThrow({
         where: { id: sessionId },
       });
-      expect(afterRead).toEqual(before);
+      // O uso da sessão é registrado (D-245); a identidade dela não muda.
+      const unchanged = { ...before, lastUsedAt: expect.anything() };
+      expect({ ...afterRead, lastUsedAt: 0 }).toEqual(unchanged);
 
       const accepted = await mutation(session, legacyToken, "Dona Goal110");
       expect(accepted.statusCode).toBe(200);
@@ -147,7 +149,7 @@ describe.skipIf(!RUN_INTEGRATION)(
       const afterMutation = await getPrisma().userSession.findUniqueOrThrow({
         where: { id: sessionId },
       });
-      expect(afterMutation).toEqual(before);
+      expect({ ...afterMutation, lastUsedAt: 0 }).toEqual(unchanged);
 
       const withNewLabel = await mutation(session, newToken, "Rótulo novo");
       expect(withNewLabel.statusCode).toBe(403);

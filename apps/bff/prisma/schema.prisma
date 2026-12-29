@@ -66,9 +66,14 @@ model User {
   /// Nome do dono da conta (Goal064). Nulo para conta anterior a este Goal;
   /// significa "não informado", nunca um nome inventado por backfill.
   name         String?
+  /// Conta inativada pelo administrador (D-245): nao entra, a IA para e nada
+  /// sai para clientes. Os dados ficam; reativar limpa os dois campos.
+  suspendedAt     DateTime?
+  suspendedReason String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  activityHours        UserActivityHour[]
   whatsappInstance     WhatsAppInstance?
   legalAcceptances     LegalAcceptance[]
   passwordResetTokens  PasswordResetToken[]
@@ -590,4 +595,108 @@ model ActivityLog {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, occurredAt(sort: Desc), sequence(sort: Desc)])
+}
+
+/// Horas em que a pessoa usou o app (D-245): e daqui que sai "contas ativas"
+/// em qualquer periodo. So a hora; nem tela, nem endereco de rede.
+model UserActivityHour {
+  userId String
+  hour   DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, hour])
+  @@index([hour])
+}
+
+/// Acesso a area administrativa (D-245). Separado de `User`: conta de cliente
+/// nunca vira administradora. Quem pode existir aqui e `ADMIN_EMAILS`, conferido
+/// a cada requisicao; tirar o e-mail de la encerra o acesso na hora.
+model PlatformAdmin {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  /// Nulo ate a pessoa criar a senha pelo link.
+  passwordHash String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  sessions PlatformAdminSession[]
+  tokens   PlatformAdminToken[]
+}
+
+model PlatformAdminSession {
+  id        String    @id @default(cuid())
+  adminId   String
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+}
+
+/// Link de uso unico para criar ou trocar a senha do administrador.
+model PlatformAdminToken {
+  id        String    @id @default(cuid())
+  adminId   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+}
+
+/// O que cada administrador fez. So cresce. Guarda o id da conta, nunca o nome:
+/// conta apagada some tambem daqui para quem le.
+model PlatformAdminAction {
+  id           String   @id @default(cuid())
+  adminEmail   String
+  action       String
+  targetUserId String?
+  detail       String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetUserId, createdAt])
+}
+
+/// Saldo da OpenAI lido no painel dela e digitado aqui. A API nao informa
+/// saldo: o estimado e a ultima leitura menos o consumo medido desde entao.
+model AiBalanceReading {
+  id        String   @id @default(cuid())
+  amountUsd Decimal  @db.Decimal(12, 2)
+  readAt    DateTime @default(now())
+  createdBy String
+
+  @@index([readAt])
+}
+
+/// Verificacoes de saude somadas por hora: uma linha por servico e hora.
+model ServiceHealthHour {
+  service        String
+  hour           DateTime
+  checks         Int      @default(0)
+  failures       Int      @default(0)
+  latencyTotalMs Int      @default(0)
+  latencyMaxMs   Int      @default(0)
+
+  @@id([service, hour])
+  @@index([hour])
+}
+
+/// Problema aberto pelo vigia. No maximo um aberto por chave (indice parcial na
+/// migration, que o Prisma nao expressa).
+model PlatformIncident {
+  id       String    @id @default(cuid())
+  key      String
+  detail   String?
+  openedAt DateTime  @default(now())
+  closedAt DateTime?
+
+  @@index([openedAt])
 }

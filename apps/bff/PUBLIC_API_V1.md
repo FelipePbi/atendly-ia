@@ -1,6 +1,6 @@
 # BFF Public API V1 — inventário do runtime
 
-Este arquivo registra as rotas atualmente montadas por `apps/bff/src/app.ts` e consumidas pelo frontend. Ele descreve o contrato existente; não define direção de produto nem propõe uma API nova.
+Este arquivo registra as rotas atualmente montadas por `apps/bff/src/app.ts` e consumidas pelo frontend e pela área administrativa. Ele descreve o contrato existente; não define direção de produto nem propõe uma API nova.
 
 Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](../../docs/product-vault/00-HOME.md).
 
@@ -36,6 +36,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | Registro de atividade (D-176) | `GET /v1/activity` |
 | Endereço pelo CEP (D-215) | `GET /v1/address/postal-code/:postalCode` |
 | Retorno de clientes (D-206) | `GET/PATCH /v1/customer-return/settings`; `GET /v1/customer-return/candidates`; `POST /v1/customer-return/plan`; `GET /v1/customer-return/overview`; `GET/POST /v1/customer-return/campaigns`; `GET /v1/customer-return/campaigns/:id`; `POST /v1/customer-return/campaigns/:id/:action` (`pause`, `resume`, `cancel`); `POST /v1/customer-return/campaigns/:id/targets/:targetId/skip`; `GET/PUT /v1/customers/:id/return-messages` |
+| Área administrativa (D-245) | `POST /v1/admin/auth/login`; `POST /v1/admin/auth/logout`; `GET /v1/admin/auth/session`; `POST /v1/admin/auth/request-access`; `POST /v1/admin/auth/set-password`; `GET /v1/admin/overview`; `GET /v1/admin/ai-usage`; `POST /v1/admin/ai-check`; `POST /v1/admin/ai-balance`; `GET /v1/admin/health`; `GET /v1/admin/whatsapp`; `POST /v1/admin/whatsapp/platform/qr`; `GET /v1/admin/users`; `GET /v1/admin/users/:id`; `POST /v1/admin/users/:id/suspend`; `POST /v1/admin/users/:id/reactivate`; `POST /v1/admin/users/:id/sign-out`; `GET /v1/admin/actions` |
 
 As rotas autenticadas resolvem o negócio a partir da sessão; `tenantId` enviado isoladamente pelo browser não concede autorização.
 
@@ -1370,3 +1371,17 @@ Grava o nome do dono da conta. Sob sessão e CSRF, como as demais mutações; n�
 ```json
 { "data": { "user": { "id": "...", "email": "...", "name": "Novo nome", "createdAt": "..." } } }
 ```
+
+## Área administrativa (D-245)
+
+As rotas `/v1/admin/*` são de `apps/admin` e não têm nada em comum com a sessão do app: cookie `avenly_admin`, origem `ADMIN_ORIGIN` e token de CSRF próprio, no mesmo header `x-csrf-token`. Sem `ADMIN_EMAILS`, todas respondem `404 NOT_FOUND`. O formato de cada resposta está em `packages/public-api-contract/src/admin.ts`.
+
+**Período.** As leituras aceitam `range` (`1d`, `7d`, `30d`, `365d` ou `custom`; padrão `7d`) e, no `custom`, `from` e `to` como `AAAA-MM-DD`, com o último dia incluído e até dois anos. O fuso é o de São Paulo. A resposta traz o período resolvido e o tamanho do ponto (`hour`, `day` ou `month`); ponto sem movimento vem zerado.
+
+**Serviço fora do ar.** A leitura responde `200` com o que deu para ler e lista o que faltou em `missing` (`ai`, `scheduling`, `whatsapp`).
+
+**Usuários.** `GET /v1/admin/users` aceita também `search`, `status` (`ACTIVE`, `ONBOARDING`, `SUSPENDED`, `DELETION_SCHEDULED`), `sort` (`cost`, `aiReplies`, `customersServed`, `lastSeen`, `created`, `name`) e `page`, com 25 por página.
+
+**Inativar.** `suspend` exige `{ "reason": string }` (3 a 300). A IA é avisada antes de qualquer gravação: se ela não responder, a rota devolve erro e nada muda. Depois disso, `POST /v1/auth/login` com a senha certa responde `403 ACCOUNT_SUSPENDED`, e com a senha errada segue `401`.
+
+**Entrada.** `request-access` responde igual para qualquer e-mail e `503 CONFIGURATION_ERROR` sem Resend. `set-password` responde `400 ACCESS_LINK_INVALID` para link vencido ou usado, e derruba as outras sessões do administrador. As rotas de entrada aceitam 10 tentativas a cada 15 minutos por IP.

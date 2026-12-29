@@ -65,6 +65,27 @@ describe("login e cadastro — integração real com erro junto ao campo", () =>
     expect(push).not.toHaveBeenCalled();
   });
 
+  // Conta inativada pela administração (D-245): dizer "e-mail ou senha não
+  // conferem" faria a pessoa trocar a senha à toa.
+  test("conta inativa diz que o acesso está pausado e com quem falar", async () => {
+    login.mockRejectedValueOnce(
+      new BffHttpError({
+        code: "ACCOUNT_SUSPENDED",
+        message: "This account is suspended.",
+        requestId: "req-1",
+        status: 403,
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AuthScreen scenario="login" />);
+    await user.type(screen.getByLabelText(/^E-mail/), "dona@studio.com");
+    await user.type(screen.getByLabelText(/^Senha/), "senha-digitada");
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(
+      await screen.findByText(/acesso à Avenly está pausado/),
+    ).toHaveTextContent("contato@avenly.com.br");
+  });
+
   test("login não tem o checkbox 'Manter acesso neste dispositivo'", () => {
     render(<AuthScreen scenario="login" />);
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

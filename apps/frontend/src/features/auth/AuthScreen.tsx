@@ -34,6 +34,8 @@ const PASSWORD_RULE_LABELS: Record<string, string> = {
   HAS_LETTER_AND_DIGIT: "Letras e números",
 };
 
+const ACCOUNT_SUSPENDED_MESSAGE =
+  "Seu acesso à Avenly está pausado. Seus dados continuam guardados. Fale com a gente em contato@avenly.com.br.";
 const INVALID_CREDENTIALS_MESSAGE =
   "E-mail ou senha não conferem. Confira e tente de novo ou recupere a senha.";
 
@@ -819,6 +821,9 @@ function mapAuthError(
       return {
         fieldErrors: { "login-password": INVALID_CREDENTIALS_MESSAGE },
       };
+    }
+    if (error.code === "ACCOUNT_SUSPENDED") {
+      return { fieldErrors: {}, formError: ACCOUNT_SUSPENDED_MESSAGE };
     }
     if (scenario === "signup" && error.code === "CONFLICT") {
       return {

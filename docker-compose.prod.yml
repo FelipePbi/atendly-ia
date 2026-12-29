@@ -1,9 +1,9 @@
 # Produção em uma VM única (Coolify ou `docker compose` puro).
 #
-# Público: só frontend (APP_URL) e bff (API_URL). IA, agenda, Evolution e
+# Público: só frontend (APP_URL), bff (API_URL) e admin (ADMIN_URL). IA, agenda, Evolution e
 # Postgres ficam na rede interna do compose e se enxergam pelo nome do serviço.
-# No Coolify, os domínios são atribuídos na UI a `frontend` (porta 3001) e a
-# `bff` (porta 3002). Variáveis: `.env.production.example`.
+# No Coolify, os domínios são atribuídos na UI a `frontend` (porta 3001), `bff`
+# (porta 3002) e `admin` (porta 3004). Variáveis: `.env.production.example`.
 #
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 
@@ -162,6 +162,10 @@ services:
       # Apaga de vez a conta excluída depois do prazo, sem volta. Ligada por
       # decisão do dono em 2026-12-26 (D-231).
       ACCOUNT_PURGE_ENABLED: "true"
+      # Área administrativa (D-245). Sem ADMIN_EMAILS, ela não existe.
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ADMIN_ORIGIN: ${ADMIN_URL:-}
+      ADMIN_MONITOR_ENABLED: "true"
     depends_on:
       postgres:
         condition: service_healthy
@@ -204,6 +208,24 @@ services:
         condition: service_started
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *node-healthcheck
+    restart: unless-stopped
+    logging: *logging
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_BFF_URL: ${API_URL:?}
+        BFF_BASE_URL: http://bff:3002
+    environment:
+      PORT: 3004
+    depends_on:
+      bff:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3004/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *node-healthcheck
     restart: unless-stopped
     logging: *logging

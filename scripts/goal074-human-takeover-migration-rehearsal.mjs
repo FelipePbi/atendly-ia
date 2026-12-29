@@ -163,6 +163,16 @@ const OWNER_QUESTION_MIGRATION_SQL = path.join(
   "migration.sql",
 );
 
+const PLATFORM_ADMIN_MIGRATION_SQL = path.join(
+  repositoryRoot,
+  "apps",
+  "ai-orchestrator",
+  "prisma",
+  "migrations",
+  "20261229120000_platform_admin",
+  "migration.sql",
+);
+
 function refuse(message) {
   console.error(`goal074:human-takeover-migration-rehearsal REFUSED — ${message}`);
   process.exit(2);
@@ -895,19 +905,21 @@ async function alignAiDurabilityTargetWithOwnerQuestion(target) {
       );
       return;
     }
-    const applied = await applyMigrationFile(
-      client,
+    for (const file of [
       OWNER_QUESTION_MIGRATION_SQL,
-    );
-    if (applied !== true) {
-      console.error(
-        `goal074:human-takeover-migration-rehearsal FAILED — durability target table failed applying ${OWNER_QUESTION_MIGRATION_SQL}: ${applied}`,
-      );
-      process.exitCode = 1;
-      return;
+      PLATFORM_ADMIN_MIGRATION_SQL,
+    ]) {
+      const applied = await applyMigrationFile(client, file);
+      if (applied !== true) {
+        console.error(
+          `goal074:human-takeover-migration-rehearsal FAILED — durability target table failed applying ${file}: ${applied}`,
+        );
+        process.exitCode = 1;
+        return;
+      }
     }
     console.log(
-      `durability target aligned with the owner question table: ${database}_goal004`,
+      `durability target aligned with the owner question and platform admin tables: ${database}_goal004`,
     );
   } finally {
     await client.end();

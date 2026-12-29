@@ -1,0 +1,6 @@
+/* O visual é o do app: as mesmas folhas, sem cópia. Aqui só o que é da
+ * administração, com prefixo adm-. */
+@import "../../../frontend/src/shared/styles/tokens.css";
+@import "../../../frontend/src/shared/styles/themes.css";
+@import "../../../frontend/src/shared/styles/avenly.css";
+@import "./admin.css";

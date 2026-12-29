@@ -33,6 +33,7 @@ export const coreSteps = [
   },
   npm("apps/bff", "build:bff", "run", "build"),
   npm("apps/frontend", "build:frontend", "run", "build"),
+  npm("apps/admin", "build:admin", "run", "build"),
 
   npm("apps/ai-orchestrator", "test:ai-orchestrator", "test"),
   // Regras de identidade de cliente que não dependem de banco: telefone não
@@ -42,6 +43,17 @@ export const coreSteps = [
   // Adapter HTTP do frontend: sessão/CSRF sem cookie jar compartilhado. Não
   // abre banco nem rede, então pertence ao core.
   npm("apps/frontend", "test:frontend", "test"),
+  npm("apps/admin", "test:admin", "test"),
+  // Período, saldo, vigia e textos da área administrativa: sem banco. As rotas
+  // dela ficam em validate:integration, com a suíte do BFF.
+  npm(
+    "apps/bff",
+    "test:bff-admin-unit",
+    "test",
+    "--",
+    "tests/admin-period.test.ts",
+    "tests/admin-monitor.test.ts",
+  ),
 
   {
     name: "build:evolution-go",

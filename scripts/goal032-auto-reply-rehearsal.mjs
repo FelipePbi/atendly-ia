@@ -545,9 +545,13 @@ export function rehearsalEnvironment({
     NOTIFICATION_DELIVERY_ENABLED: "false",
     RETENTION_SWEEP_ENABLED: "false",
     ACCOUNT_PURGE_ENABLED: "false",
+    ADMIN_MONITOR_ENABLED: "false",
     // As janelas que adiam o trabalho, encurtadas **por ambiente**. É o que
     // substitui o relógio falso: o código de produção continua sendo o mesmo,
     // com a configuração que ele já aceita.
+    // Vazia de propósito: a lista do .env local faria todo contato do ensaio
+    // cair em `ignored_contact`.
+    AI_REPLY_ONLY_PHONES: "",
     AI_DEBOUNCE_MIN_SECONDS: "1",
     AI_DEBOUNCE_MAX_SECONDS: "1",
     AI_DEBOUNCE_MAX_WAIT_SECONDS: "1",

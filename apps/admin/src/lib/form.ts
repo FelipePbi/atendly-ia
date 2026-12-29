@@ -1,0 +1,5 @@
+/** Texto de um campo do formulário, sem espaço nas pontas. */
+export function formText(form: HTMLFormElement, name: string): string {
+  const value = new FormData(form).get(name);
+  return typeof value === "string" ? value.trim() : "";
+}

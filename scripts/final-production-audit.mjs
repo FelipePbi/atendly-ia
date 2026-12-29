@@ -21,6 +21,7 @@ const results = [];
 // arquivo e não expõe rota HTTP.
 const expectedApplicationServices = [
   "frontend",
+  "admin",
   "bff",
   "ai-orchestrator",
   "scheduling-service",
@@ -65,6 +66,7 @@ export async function main() {
         ?.healthcheck?.includes("/health"),
     ) &&
       read("apps/frontend/src/app/health/route.ts").includes("function GET") &&
+      read("apps/admin/src/app/health/route.ts").includes("function GET") &&
       read("apps/bff/src/routes/health.ts").includes('app.get("/health"') &&
       read("apps/ai-orchestrator/src/app.ts").includes('app.get("/health"') &&
       read("apps/scheduling-service/src/app/health.ts").includes(
@@ -345,7 +347,7 @@ export async function main() {
     missingLoopFlags.length === 0,
     missingLoopFlags.length
       ? missingLoopFlags.join(", ")
-      : "RETENTION_SWEEP_ENABLED, ACCOUNT_PURGE_ENABLED, INBOX_WORKER_ENABLED, NOTIFICATION_DELIVERY_ENABLED and CALENDAR_AUTO_COMPLETE_ENABLED all have an explicit value in docker-compose.prod.yml",
+      : "RETENTION_SWEEP_ENABLED, ACCOUNT_PURGE_ENABLED, ADMIN_MONITOR_ENABLED, INBOX_WORKER_ENABLED, NOTIFICATION_DELIVERY_ENABLED and CALENDAR_AUTO_COMPLETE_ENABLED all have an explicit value in docker-compose.prod.yml",
   );
 
   const developmentDefaultViolations = findDevelopmentDefaultViolations(
@@ -761,6 +763,7 @@ export const HMAC_DERIVED_SERVICE_TOKEN_KEYS = [
 export const LOOP_FLAG_OWNERS = Object.freeze({
   RETENTION_SWEEP_ENABLED: "bff",
   ACCOUNT_PURGE_ENABLED: "bff",
+  ADMIN_MONITOR_ENABLED: "bff",
   INBOX_WORKER_ENABLED: "ai-orchestrator",
   NOTIFICATION_DELIVERY_ENABLED: "ai-orchestrator",
   CALENDAR_AUTO_COMPLETE_ENABLED: "scheduling-service",

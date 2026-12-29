@@ -55,6 +55,8 @@ function composeYaml({
   bffCookieSecure = '"true"',
   bffRetentionFlag = '      RETENTION_SWEEP_ENABLED: "false"\n',
   bffAccountPurgeFlag = '      ACCOUNT_PURGE_ENABLED: "false"\n',
+  // Vigia da área administrativa (D-245).
+  bffMonitorFlag = '      ADMIN_MONITOR_ENABLED: "true"\n',
   aiScheduling = "http://scheduling-service:3003",
   aiInboxFlag = '      INBOX_WORKER_ENABLED: "true"\n',
   aiNotificationFlag = '      NOTIFICATION_DELIVERY_ENABLED: "true"\n',
@@ -81,7 +83,7 @@ services:
       COOKIE_SECURE: ${bffCookieSecure}
 ${bffNodeEnv}      # Comentário dentro do bloco não vira variável.
       INTERNAL_SERVICE_TOKEN: \${INTERNAL_SERVICE_TOKEN}
-${bffPasswordResetDeliveryToken}${bffPasswordResetPublicUrl}${bffRetentionFlag}${bffAccountPurgeFlag}    healthcheck:
+${bffPasswordResetDeliveryToken}${bffPasswordResetPublicUrl}${bffRetentionFlag}${bffAccountPurgeFlag}${bffMonitorFlag}    healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health')"]
 
   ai-orchestrator:
@@ -195,7 +197,7 @@ test("production_config_compose_env_coverage: does not reprove an HMAC-derived t
   assert.ok(!missing.includes("AI_ORCHESTRATOR_PROVISIONING_TOKEN"));
 });
 
-test("production_config_loop_flags_explicit: passes when all five flags have an explicit value", () => {
+test("production_config_loop_flags_explicit: passes when all six flags have an explicit value", () => {
   assert.deepEqual(findMissingExplicitLoopFlags(composeYaml()), []);
 });
 

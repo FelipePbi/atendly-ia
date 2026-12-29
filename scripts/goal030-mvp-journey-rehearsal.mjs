@@ -757,6 +757,7 @@ function runJourney(plan) {
     NOTIFICATION_DELIVERY_ENABLED: "false",
     RETENTION_SWEEP_ENABLED: "false",
     ACCOUNT_PURGE_ENABLED: "false",
+    ADMIN_MONITOR_ENABLED: "false",
     // Cinto e suspensório do "nenhum endereço fora de loopback": as duas
     // fronteiras externas do produto apontam para uma porta de loopback onde
     // nada escuta. Nenhum caminho deste percurso as chama; se algum passasse a

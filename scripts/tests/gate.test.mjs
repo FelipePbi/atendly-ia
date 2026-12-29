@@ -76,6 +76,8 @@ test("validate:core declares the Scheduling Service build", () => {
     "build:public-api-contract",
     "build:bff",
     "build:frontend",
+    "build:admin",
+    "test:admin",
     "test:ai-orchestrator",
     "build:evolution-go",
     "vet:evolution-go",
@@ -103,6 +105,10 @@ test("validate:core builds the public API contract package before the apps that 
   const contractIndex = executed.indexOf("build:public-api-contract");
   const bffIndex = executed.indexOf("build:bff");
   const frontendIndex = executed.indexOf("build:frontend");
+  assert.ok(
+    contractIndex < executed.indexOf("build:admin"),
+    "build:public-api-contract must precede build:admin",
+  );
   assert.ok(
     contractIndex < bffIndex,
     "build:public-api-contract must precede build:bff",

@@ -1019,6 +1019,7 @@ async function runStackChild() {
   process.env.NOTIFICATION_DELIVERY_ENABLED = "false";
   process.env.RETENTION_SWEEP_ENABLED = "false";
   process.env.ACCOUNT_PURGE_ENABLED = "false";
+  process.env.ADMIN_MONITOR_ENABLED = "false";
   // Fronteira do LLM: chave sintética e endereço de loopback onde nada escuta.
   // Nenhum caminho deste ensaio a chama; se algum passasse a chamar, a chamada
   // morreria aqui dentro em vez de sair da máquina.

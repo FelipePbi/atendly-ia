@@ -422,7 +422,12 @@ describe.skipIf(!connectionString)("fidelidade na conversa", () => {
           },
           payload: { tenantId, enabled },
         })
-        .then((response) => response.statusCode);
+        // O BFF lê `{ ok: true }` direto, como nas outras rotas da administração:
+        // com um envelope em volta, ligar a função falhava sempre (simulação de
+        // 2026-12-29).
+        .then((response) =>
+          response.body === '{"ok":true}' ? response.statusCode : response.body,
+        );
     expect(await set(false, "command")).not.toBe(200);
     expect(await set(false)).toBe(200);
     expect(await seen()).toEqual({ talk: 0, line: false, near: 0 });

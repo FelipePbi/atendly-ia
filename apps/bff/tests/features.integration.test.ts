@@ -185,6 +185,35 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
     expect(await notices(ana)).toEqual([]);
   });
 
+  // A resposta da agenda é `{ ok: true }`, sem envelope: a simulação de
+  // 2026-12-29 mostrou a função que nunca ligava, com os dois lados testados
+  // separados e os dois verdes.
+  it("fala com a agenda pelo contrato de verdade", async () => {
+    vi.restoreAllMocks();
+    const seen: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(url as RequestInfo, init);
+      seen.push([
+        `${request.method} ${new URL(request.url).pathname}`,
+        await request.json(),
+      ]);
+      return Response.json({ ok: true });
+    });
+    try {
+      expect((await change([ana.userId], true)).data?.changed).toEqual([
+        ana.userId,
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(seen).toEqual([
+      [
+        "PUT /internal/platform/loyalty-access",
+        { tenantId: ana.tenantId, enabled: true },
+      ],
+    ]);
+  });
+
   it("a administração vê quem tem, quem mudou e quando", async () => {
     await change([ana.userId], true);
     const read = (url: string) =>

@@ -1193,13 +1193,13 @@ export class AssistantToolRegistry {
 
     const unclearDay = await this.lateNightDayQuestion(context);
     if (unclearDay) return unclearDay;
-    const otherService = await this.otherServiceAsked(
-      serviceResult.services,
+    const rewarded = await this.withChosenReward(serviceResult, context);
+    if (!rewarded.ok) return rewarded;
+    const otherService = await this.otherServiceBesidesReward(
+      rewarded,
       context,
     );
     if (otherService) return otherService;
-    const rewarded = await this.withChosenReward(serviceResult, context);
-    if (!rewarded.ok) return rewarded;
     serviceResult = rewarded;
     const today = localDateOf(
       this.now().toISOString(),
@@ -2083,11 +2083,8 @@ export class AssistantToolRegistry {
     const identity = await this.resolveScheduleCustomer(args, context);
     if ("ok" in identity) return identity;
 
-    // O servico do premio nao e pedido dela: a conferencia olha so os pagos.
-    const otherService = await this.otherServiceAsked(
-      serviceResult.services.filter(
-        (service) => service.id !== reward?.serviceId,
-      ),
+    const otherService = await this.otherServiceBesidesReward(
+      serviceResult,
       context,
     );
     if (otherService) return otherService;
@@ -2380,6 +2377,26 @@ export class AssistantToolRegistry {
     if (date && date !== pending.date) return undefined;
     const reply = (await this.latestInboundText(context)) ?? "";
     return swapsChoice(reply) ? pending.startTime : undefined;
+  }
+
+  /**
+   * `otherServiceAsked` com premio no meio. A cliente pode citar o servico do
+   * premio ("quero cilios e usar minha hidratacao") ou nao ("quero usar meu
+   * premio"): vale se o pedido bate com ele ou sem ele. Olhando so os pagos, a
+   * primeira frase recusava toda tentativa, ate a conversa cair para a
+   * profissional (simulacao de 2026-12-29).
+   */
+  private async otherServiceBesidesReward(
+    result: { services: ServiceSummary[]; reward: ChosenReward | null },
+    context: ToolExecutionContext,
+  ) {
+    const all = await this.otherServiceAsked(result.services, context);
+    const serviceId = result.reward?.serviceId;
+    if (!all || !serviceId) return all;
+    return this.otherServiceAsked(
+      result.services.filter((service) => service.id !== serviceId),
+      context,
+    );
   }
 
   /** Servico diferente do que a cliente pediu, ver `serviceMismatch`. */
@@ -3035,7 +3052,7 @@ export class AssistantToolRegistry {
       chosen: true,
       reward: rewardNotice(reward),
       nextStep:
-        "Agora consulte get_availability (ou prepare o horario) com os servicos que ela paga. Se ja havia horario preparado, prepare de novo.",
+        "Se a cliente ja escolheu ou aceitou dia e hora, chame create_appointment com action=prepare nesse mesmo dia e hora, com os servicos que ela paga. So consulte get_availability se ainda nao ha hora escolhida.",
     };
   }
 

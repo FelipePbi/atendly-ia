@@ -23,6 +23,9 @@
 // A lista de rotas é a que o BFF registrou (`app.routeAccess`): rota nova entra
 // no ensaio sozinha. Sem registro de exemplo para um ID, o ensaio falha em vez
 // de pular.
+//
+// O preparo (bancos, serviços, navegador, negócio) também serve ao simulador da
+// Fidelidade, `loyalty-simulation.mjs`.
 
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -44,12 +47,13 @@ const requireFrom = (app) =>
 const { Client } = requireFrom("bff")("pg");
 
 const APP_ROLE = "avenly_isolation_app";
-const PASSWORD = "Senha-do-ensaio-2026";
+export const PASSWORD = "Senha-do-ensaio-2026";
 const JWT_SECRET = "isolation-only-session-secret-0123456789";
-const WEBHOOK_TOKEN = "isolation-only-webhook";
-const ADMIN_EMAIL = "admin@example.invalid";
-const APP_ORIGIN = "http://127.0.0.1:1";
-const ADMIN_ORIGIN = "http://127.0.0.1:2";
+export const WEBHOOK_TOKEN = "isolation-only-webhook";
+export const ADMIN_EMAIL = "admin@example.invalid";
+export const APP_ORIGIN = process.env.SIM_APP_ORIGIN ?? "http://127.0.0.1:1";
+export const ADMIN_ORIGIN =
+  process.env.SIM_ADMIN_ORIGIN ?? "http://127.0.0.1:2";
 const MISSING_ID = "cmzzzzzzzzzzzzzzzzzzzzzzz";
 const SERVICES = [
   ["scheduling-service", "scheduling"],
@@ -160,7 +164,8 @@ async function run() {
 
 // --- preparo ---------------------------------------------------------------
 
-async function prepareDatabases() {
+/** `migrateAi` troca a migração da IA onde não há pgvector (só simulação). */
+export async function prepareDatabases({ migrateAi } = {}) {
   const base = new URL(process.env.BFF_TEST_DATABASE_URL);
   const prefix = decodeURIComponent(base.pathname.slice(1));
   const urlFor = (database, role) => {
@@ -199,6 +204,10 @@ async function prepareDatabases() {
         app: urlFor(database, role),
         owner: urlFor(database),
       };
+      if (key === "ai" && migrateAi) {
+        await migrateAi(databases[key].app);
+        continue;
+      }
       if (key === "ai") {
         const client = new Client({ connectionString: databases[key].owner });
         await client.connect();
@@ -235,8 +244,10 @@ async function prepareDatabases() {
 }
 
 /** WhatsApp, modelo e e-mail falsos: nada sai da máquina. */
-async function startDoubles() {
+export async function startDoubles() {
   const instances = new Map();
+  /** Mensagens que sairiam para o WhatsApp. */
+  const sent = [];
   const instanceOf = (token) => {
     if (!instances.has(token)) {
       const hash = createHash("sha1").update(token).digest("hex");
@@ -310,6 +321,7 @@ async function startDoubles() {
     if (url.pathname.startsWith("/instance/")) return send(200, { data: {} });
     if (url.pathname === "/user/contacts") return send(200, { data: [] });
     if (url.pathname === "/send/text") {
+      sent.push({ from: instance.phone, to: String(body.number), text: body.text });
       return send(200, {
         messageId: randomBytes(8).toString("hex"),
         data: { Info: { ID: randomBytes(8).toString("hex") } },
@@ -321,11 +333,12 @@ async function startDoubles() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     ports: {},
+    sent,
     close: () => server.close(),
   };
 }
 
-async function startServices(databases, doubles) {
+export async function startServices(databases, doubles, overrides = {}) {
   const key = Buffer.alloc(32, 7).toString("base64");
   const common = {
     NODE_ENV: "test",
@@ -380,7 +393,7 @@ async function startServices(databases, doubles) {
     scheduling: "SCHEDULING_SERVICE_BASE_URL",
     ai: "AI_ORCHESTRATOR_BASE_URL",
   };
-  Object.assign(process.env, common);
+  Object.assign(process.env, common, overrides);
   const apps = [];
   let bff;
   let baseUrl = "";
@@ -394,7 +407,10 @@ async function startServices(databases, doubles) {
     );
     const app = await buildApp();
     app.log.level = "silent";
-    await app.listen({ host: "127.0.0.1", port: 0 });
+    await app.listen({
+      host: "127.0.0.1",
+      port: service === "bff" ? Number(process.env.SIM_BFF_PORT ?? 0) : 0,
+    });
     const { port } = app.server.address();
     doubles.ports[database] = port;
     if (urlVariable[database]) {
@@ -413,7 +429,7 @@ async function startServices(databases, doubles) {
 
 let nextAddress = 0;
 /** Navegador: cookies, CSRF, origem e um IP próprio atrás do proxy. */
-function browser(baseUrl, origin = APP_ORIGIN) {
+export function browser(baseUrl, origin = APP_ORIGIN) {
   const jar = new Map();
   let csrf = "";
   const address = () => {
@@ -457,7 +473,7 @@ function browser(baseUrl, origin = APP_ORIGIN) {
   };
 }
 
-async function expectStatus(promise, status, label) {
+export async function expectStatus(promise, status, label) {
   const result = await promise;
   if (result.status !== status) {
     throw new Error(
@@ -467,7 +483,7 @@ async function expectStatus(promise, status, label) {
   return result.data;
 }
 
-async function createBusiness(baseUrl, direct, name) {
+export async function createBusiness(baseUrl, direct, name) {
   const client = browser(baseUrl);
   const { CURRENT_LEGAL_VERSIONS } = await import(
     pathToFileURL(path.join(root, "apps/bff/src/config/legal-versions.ts")).href
@@ -1474,7 +1490,7 @@ async function administratorStillSeesAll(baseUrl, a, b) {
   );
 }
 
-function isoDay(offset) {
+export function isoDay(offset) {
   return new Date(Date.now() - 3 * 3_600_000 + offset * 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -1484,7 +1500,7 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-if (process.argv.includes("--run")) {
+if (process.argv.includes("--run") && isMain(import.meta.url)) {
   run().then(
     (code) => process.exit(code),
     (error) => {

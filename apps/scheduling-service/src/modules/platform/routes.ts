@@ -75,7 +75,7 @@ export async function registerPlatformRoutes(
         create: { tenantId, ...data },
         update: data,
       });
-      return { data: { ok: true }, requestId: request.id };
+      return { ok: true };
     },
   );
 

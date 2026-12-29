@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { PrismaClient } from "../../src/generated/prisma/client.js";
+import {
+  factTopic,
+  unknownFact,
+} from "../../src/modules/assistant/reply-review.js";
 import { composeReturnText } from "../../src/modules/customer-return/return-message.js";
 import type { ReturnFacts } from "../../src/modules/customer-return/return-types.js";
 import {
@@ -311,6 +315,29 @@ describe("prêmio combinado no agendamento", () => {
     expect(world.store.state.loyaltyReward).toBeUndefined();
   });
 
+  // Simulação de 2026-12-29: citar o serviço do prêmio fazia toda tentativa ser
+  // recusada, e a conversa ia para a profissional.
+  it.each([
+    "quero marcar cílios dia 15/01 às 10h e usar meu prêmio da hidratação",
+    "quero marcar cílios dia 15/01 às 10h e usar meu prêmio",
+  ])("marca com ou sem ela dizer o nome do prêmio: %s", async (inbound) => {
+    const world = harness({ inbound });
+    await world.call("use_loyalty_reward", { rewardId: "reward-spa" });
+    for (const serviceIds of [["lash"], ["lash", "spa"]]) {
+      expect(
+        await world.call("create_appointment", {
+          action: "prepare",
+          serviceIds,
+          date: "2027-01-15",
+          startTime: "10:00",
+        }),
+      ).toMatchObject({
+        ok: true,
+        data: { pendingAction: { serviceIds: ["lash", "spa"] } },
+      });
+    }
+  });
+
   it("desconto não muda serviço nem tempo; é acertado no dia", async () => {
     const world = harness({});
     await world.call("use_loyalty_reward", { rewardId: "reward-discount" });
@@ -544,5 +571,32 @@ describe("linha do Retorno", () => {
         composeReturnText({ style: "BALANCED", facts: facts(extra) }),
       ).not.toMatch(/fidelidade/u);
     }
+  });
+});
+
+// Simulação de 2026-12-29: a cliente perguntou dos selos, e a trava trocou a
+// resposta por "não tenho essa informação", lendo "cartão" como pagamento.
+describe("cartão fidelidade não é forma de pagamento", () => {
+  const reply = "Você tem 2 de 4 selos!";
+  const facts = ["Fidelidade: selos da cliente"];
+
+  it.each([
+    "quantos selos eu tenho no cartão fidelidade?",
+    "me manda o link do meu cartão?",
+    "Oi, Studio Bella! Não quero mais participar do cartão fidelidade.",
+  ])("%s", (question) => {
+    expect(factTopic(question)).toBe("cartão fidelidade");
+    expect(unknownFact(question, reply, facts)).toBeNull();
+    // Conta sem Fidelidade: a IA não inventa um cartão.
+    expect(unknownFact(question, reply, [])).toBe("cartão fidelidade");
+  });
+
+  it.each([
+    "vocês aceitam cartão?",
+    "posso passar no meu cartão de crédito?",
+    "parcela no cartão?",
+  ])("pagamento continua sendo pagamento: %s", (question) => {
+    expect(factTopic(question)).toBe("cartão");
+    expect(unknownFact(question, "Aceitamos sim!", facts)).toBe("cartão");
   });
 });

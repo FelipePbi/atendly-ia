@@ -259,6 +259,20 @@ export function asksForException(text: string): boolean {
   );
 }
 
+/**
+ * Pediu para sair do cartão fidelidade, como a mensagem pronta da página dela
+ * ("Não quero mais participar do cartão fidelidade"). Só pedido claro.
+ */
+export function asksToLeaveLoyalty(text: string): boolean {
+  const said = fold(text);
+  return (
+    /\b(fidelidade|cartao de selos|programa de selos)\b/u.test(said) &&
+    /\bnao quero (mais )?(participar|fazer parte)\b|(?<!nao )\b(quero|pode|gostaria de) (me )?(sair|tirar)\b|\bme (tira|tire|remove|remova|exclui|exclua)\b/u.test(
+      said,
+    )
+  );
+}
+
 const FACT_TOPICS: ReadonlyArray<readonly [string, RegExp]> = [
   ["nota fiscal", /\bnota fiscal|\bnfs?e?\b/u],
   ["estacionamento", /\bestacion|\bvaga (pra|para|de) carro/u],
@@ -266,6 +280,13 @@ const FACT_TOPICS: ReadonlyArray<readonly [string, RegExp]> = [
   ["crianças", /\bcrianca|\bfilh[oa]s? pequen/u],
   ["animais", /\bcachorr|\bpet\b|\bgato\b/u],
   ["acessibilidade", /\bacessib|\bcadeira de rodas|\bcadeirante|\belevador/u],
+  // Antes de "cartão", que é forma de pagamento: "quantos selos tenho no cartão
+  // fidelidade?" virava "não tenho essa informação" (simulação de 2026-12-29).
+  // "Meu cartão" só é o de selos quando não se fala em pagar.
+  [
+    "cartão fidelidade",
+    /\bfidelidade\b|\bselos?\b|^(?!.*\b(pag|pass|aceit|parcel|credito|debito|maquin)).*\bmeu cartao\b/u,
+  ],
   ["pix", /\bpix\b/u],
   ["cartão", /\bcartao|\bcredito\b|\bdebito\b/u],
   ["parcelamento", /\bparcel/u],

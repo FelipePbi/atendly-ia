@@ -117,6 +117,7 @@ import {
   asksIfBot,
   asksPrice,
   asksToCancel,
+  asksToLeaveLoyalty,
   asksToReschedule,
   asksWhichService,
   capitalizeSentences,
@@ -1021,6 +1022,9 @@ export class AssistantService {
         businessContext.address ?? "",
         ...businessDetails(businessContext).map(([, value]) => value),
         ...(input.retrievedKnowledge ?? []).map((item) => item.content),
+        // O que a IA diz dos selos esta no prompt dela. Sem a palavra "cartao",
+        // que liberaria resposta inventada sobre forma de pagamento.
+        loyalty.length > 0 ? "Fidelidade: selos da cliente" : "",
       ].filter(Boolean),
       tone: aiSettings.tone,
       businessContext,
@@ -1057,6 +1061,26 @@ export class AssistantService {
     const aiRunId =
       session.aiRunId ?? (await this.createGraphAiRun(session)).id;
     const toolContext = graphToolContext(session, aiRunId);
+    // O modelo dizia "vou registrar que você saiu" sem registrar (simulação de
+    // 2026-12-29). O pedido vem do botão da página dela, sempre igual: o
+    // registro é do runtime, e o modelo só escreve a resposta.
+    if (leavesLoyalty(session)) {
+      return {
+        session: { ...session, aiRunId },
+        response: {
+          id: `runtime-loyalty:${aiRunId}`,
+          text: "",
+          toolCalls: [
+            {
+              id: `runtime-loyalty:${aiRunId}`,
+              name: "set_loyalty_participation",
+              args: { participates: false },
+            },
+          ],
+          continuation: null,
+        },
+      };
+    }
     const response = await this.modelProvider.invoke({
       instructions: session.instructions,
       messages: session.input,
@@ -3898,6 +3922,19 @@ function incompleteBusinessContextDecision(): AiDecision {
     internalNotes:
       "IA bloqueada porque as configuracoes do negocio estao incompletas.",
   };
+}
+
+/** Pediu para sair do cartao, participa dele e nada foi registrado no turno. */
+function leavesLoyalty(session: AssistantGraphSession): boolean {
+  return (
+    (session.loyalty ?? []).some((card) => card.participates) &&
+    asksToLeaveLoyalty(latestCustomerText(session)) &&
+    !(session.turns ?? []).some((turn) =>
+      turn.response.toolCalls.some(
+        (call) => call.name === "set_loyalty_participation",
+      ),
+    )
+  );
 }
 
 function graphToolContext(session: AssistantGraphSession, aiRunId: string) {

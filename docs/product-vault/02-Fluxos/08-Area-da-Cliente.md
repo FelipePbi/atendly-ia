@@ -1,6 +1,6 @@
 # Fidelidade: cartão, área da cliente e indicação
 
-**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, ligado só para a conta em teste:** o cartão, a tela da profissional e a área da cliente. **Ainda não:** a parte da conversa (IA, lembrete, Retorno e saída pelo WhatsApp), a medição do teste, a Carteira do Google e a indicação. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
+**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, ligado só para a conta em teste:** o cartão, a tela da profissional, a área da cliente e a conversa (IA, lembrete, Retorno e saída pelo WhatsApp). **Ainda não:** a medição do teste, a Carteira do Google e a indicação. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
 
 "Cliente" aqui é quem a profissional atende, não quem assina a Avenly.
 
@@ -72,6 +72,8 @@ No primeiro cartão, os selos iniciais adiantam o prêmio: com meta 10, a pontua
 - O selo que sobra ao completar um cartão não passa para o próximo.
 - O valor do prêmio não entra no Faturamento.
 - A IA não inventa prêmio nem promete o que não está liberado.
+- A IA só combina prêmio em horário **novo**. Em horário já marcado, ela pergunta à profissional.
+- Desconto combinado pela IA fica reservado, sem mexer no valor: o atendimento lembra a profissional de registrar o valor final já com ele.
 
 ### Quando algo muda
 
@@ -97,6 +99,8 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 - O link vai só em três momentos: na primeira vez, quando falta 1 visita e quando o prêmio libera.
 - O aviso de selos vencendo aparece na página e nessa mesma linha.
 - A IA também comenta quando falta 1 visita.
+- A linha e o link só vão para o número da dona do cartão. Quem depende dela e tem número próprio recebe o lembrete sem eles.
+- Na conversa, a IA manda o link quando a cliente pede.
 - **Não há disparo de lançamento.** A profissional ganha um texto pronto para postar no status ou no Instagram, se quiser.
 
 ## 2. Área da cliente
@@ -176,7 +180,7 @@ A tela mostra, nesta ordem:
 3. ranking de quem mais indicou, quem veio por quem e quanto as indicadas já faturaram;
 4. com 3 meses de dados, "suas clientes voltam X dias mais cedo".
 
-**Chamar quem está perto e sem horário** abre o Retorno com ela já marcada, e a mensagem ganha a linha "falta 1 visita para o seu prêmio". Não existe um terceiro tipo de mensagem: valem a mesma aprovação e os mesmos limites.
+**Chamar quem está perto e sem horário** abre o Retorno com ela já marcada, e a mensagem ganha a linha "Falta 1 visita para o seu prêmio do cartão fidelidade". Quem não entra em nenhuma lista do Retorno não pode ser chamada, e a tela diz por quê. Não existe um terceiro tipo de mensagem: valem a mesma aprovação e os mesmos limites.
 
 ### Nas telas que já existem
 

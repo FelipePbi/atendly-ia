@@ -1,6 +1,6 @@
 # Plano técnico: Fidelidade, etapa 1
 
-**Status:** entregas 1 a 4 implementadas em 2026-12-29; faltam a 5 (conversa) e a 6 (medição). Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
+**Status:** entregas 1 a 5 implementadas em 2026-12-29; falta a 6 (medição). Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
 
 Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega cartão, área da cliente e tela da profissional, para uma conta em teste por 4 meses. Carteira do Google e logo são a etapa 2; indicação, a etapa 3.
 
@@ -81,7 +81,7 @@ Código inválido, trocado, de cliente excluída ou que saiu do programa recebe 
 | `LoyaltyReward` | Prêmio liberado, validade, reserva, uso e em qual atendimento |
 | `CustomerAreaLink` | Hash do código, versão e troca |
 
-A situação da cliente (saiu, foi tirada, voltou) ficou em colunas de `Customer`. Quais links ela já recebeu entra na entrega 5, que é quem os manda.
+A situação da cliente (saiu, foi tirada, voltou) ficou em colunas de `Customer`. Os momentos em que o link já foi no lembrete ficam em `CustomerAreaLink.announced`.
 
 `Service` ganha a marca "aparece só como Atendimento". Todas as tabelas têm `tenantId`, chave composta, RLS com `FORCE` e entrada na exclusão da conta. Ajuste manual, uso de prêmio, mudança de regra, saída do programa e troca de link vão para o registro de atividade.
 
@@ -116,7 +116,7 @@ Cada uma termina com testes e pode ir para a `main` sozinha.
 2. **Rotas da profissional** (feita)**:** trava da conta em teste, contrato público, BFF e atividade.
 3. **Tela da profissional** (feita)**:** menu, Fidelidade, montagem, perfil, atendimento e Início.
 4. **Área da cliente** (feita)**:** link, credencial, rota pública e página.
-5. **Conversa:** IA, lembrete, Retorno e saída do programa. Leva junto o ajuste "Linha de selos no lembrete", que a montagem ainda não mostra, e o botão "Chamar".
+5. **Conversa** (feita)**:** IA, lembrete, Retorno e saída do programa. O modelo escreve `[link do cartao]` e o código troca pelo endereço na hora de gravar: ele nunca vê nem escreve o link. O prêmio aceito fica no estado da conversa por 2 dias e entra sozinho na consulta e no agendamento.
 6. **Medição do teste:** intervalo entre visitas de cada cliente, antes e depois.
 
 ## Provas

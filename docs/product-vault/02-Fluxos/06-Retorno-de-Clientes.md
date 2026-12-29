@@ -162,9 +162,9 @@ Onde isso aparece:
 - **LGPD.** O envio se apoia no interesse legítimo de quem já é cliente, com saída fácil: o pedido de parar é respeitado na hora e registrado. A Política de Privacidade deve citar mensagens de retorno.
 - **Nada sai sem aprovação.** A rodada é aprovada pela profissional, e cada envio confere as regras de novo antes de sair.
 
-## Previsto com a Fidelidade
+## Com a Fidelidade
 
-Decidido em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]), **ainda não implementado**: "Retorno" vira uma parte de **Fidelidade** no menu, e a mensagem de quem está a 1 visita do prêmio ganha uma linha sobre ele. Ritmo, aprovação e limites não mudam. Ver [[02-Fluxos/08-Area-da-Cliente]].
+Decidido em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]) e implementado para as contas em teste: "Retorno" vira uma parte de **Fidelidade** no menu, e a mensagem de quem está a 1 visita do prêmio ganha uma linha sobre ele. Ritmo, aprovação e limites não mudam. Ver [[02-Fluxos/08-Area-da-Cliente]].
 
 ## 8. Fases
 

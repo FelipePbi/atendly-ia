@@ -9018,7 +9018,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 ## D-247 — Fidelidade: cartão, área da cliente e indicação
 
-**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional e área da cliente, só para as contas de `LOYALTY_ACCOUNT_EMAILS`. **Falta:** conversa (IA, lembrete, Retorno e saída), medição, Carteira do Google e indicação.
+**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para as contas de `LOYALTY_ACCOUNT_EMAILS`. **Falta:** medição, Carteira do Google e indicação.
 
 **Decisão.**
 

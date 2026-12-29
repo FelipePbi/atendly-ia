@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { env } from "../../src/config/env.js";
 import { PrismaClient } from "../../src/generated/prisma/client.js";
 import { buildConversationKey } from "../../src/modules/inbox/inbox-policy.js";
 import { InboxStore } from "../../src/modules/inbox/InboxStore.js";
@@ -21,6 +22,7 @@ import { MessageMediaService } from "../../src/modules/media/message-media-servi
  * a suíte é pulada; validate:integration a fornece.
  */
 const databaseUrl = process.env.AI_TEST_DATABASE_URL?.trim();
+env.EVOLUTION_MEDIA_ORIGIN = "https://storage.example";
 
 const TENANT_A = "tenant-media-a";
 const TENANT_B = "tenant-media-b";

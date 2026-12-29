@@ -14,7 +14,12 @@ export async function registerHealthRoutes(
     }),
   );
 
-  app.get("/health/dependencies", async (request) => {
+  // Pública, mas cada leitura consulta três serviços: limite próprio, e só o
+  // estado sai — a causa de uma falha descreve a rede interna.
+  const limited = {
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  };
+  app.get("/health/dependencies", limited, async (request) => {
     const [aiOrchestrator, schedulingService, evolutionGo] =
       await Promise.allSettled([
         checkHealth(env.AI_ORCHESTRATOR_BASE_URL, "/health", request.id),
@@ -63,9 +68,6 @@ function resultValue<T>(
   if (result.status === "fulfilled") return result.value;
   return {
     ok: false,
-    error:
-      result.reason instanceof Error
-        ? result.reason.message
-        : String(result.reason),
+    error: "unavailable",
   };
 }

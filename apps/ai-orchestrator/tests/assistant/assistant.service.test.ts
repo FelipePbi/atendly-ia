@@ -1546,7 +1546,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
           // vencido da CDN, pelas rotas do modo sandbox (D-199) e pelo schema
           // da lista do retorno (D-206) e pelo modo de envio (D-208); a linha
           // é o número real, não um valor escolhido.
-          line: 1108,
+          line: 1133,
           category: "person_typed_text",
           origin: undefined,
         },
@@ -1951,7 +1951,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           },
           {
             // D-237: a resposta que a profissional viu e enviou.
-            at: "modules/owner-question/OwnerQuestionService.ts:241",
+            at: "modules/owner-question/OwnerQuestionService.ts:238",
             callerFunction: "answer",
             category: "person_typed_text",
             origin: undefined,
@@ -2859,12 +2859,12 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // Foto de perfil da cliente (2026-10-15): o link vem da Evolution, mas
         // o destino é a origem da CDN fixada em configuração.
         file: "bff/src/modules/whatsapp/contact-photo.ts",
-        line: 123,
+        line: 124,
         category: "env_var_WHATSAPP_PROFILE_PHOTO_ORIGIN",
       },
       {
         file: "bff/src/routes/health.ts",
-        line: 46,
+        line: 51,
         category: "caller_resolved_base_url_via_checkHealth",
       },
     ]);
@@ -6588,7 +6588,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // e os oito modelos gerados no BFF. A 5ª ligação é a da leitura de todas as
     // instâncias, em modules/admin/sources.ts, com três requisições; a IA soma
     // as três da sessão do número oficial.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(282);
+    // +7 em 2026-12-29 (D-246): lib/db-scope.ts na IA e no BFF; route-access,
+    // auth-throttle, safe-media e trusted-proxy, e um modelo gerado, no BFF.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(289);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12289,7 +12291,7 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // e os oito modelos gerados no BFF. A 5ª ligação é a da leitura de todas as
     // instâncias, em modules/admin/sources.ts, com três requisições; a IA soma
     // as três da sessão do número oficial.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(282);
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(289);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

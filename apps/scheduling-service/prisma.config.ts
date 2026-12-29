@@ -8,8 +8,18 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url:
+    url: withAllTenants(
       process.env.DATABASE_URL ??
       "postgresql://app:app@localhost:5434/avenly_scheduling",
+    ),
   },
 });
+
+/**
+ * As tabelas de negocio negam tudo sem `app.tenant_id` (RLS, D-246). A migracao
+ * trata de todos os negocios: sem isto, um backfill futuro nao acharia linha
+ * nenhuma e terminaria "com sucesso".
+ */
+function withAllTenants(url: string): string {
+  return url + (url.includes("?") ? "&" : "?") + "options=-c%20app.tenant_id%3D*";
+}

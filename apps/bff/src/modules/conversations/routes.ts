@@ -10,6 +10,7 @@ import {
   parseParams,
   parseQuery,
 } from "../../lib/http.js";
+import { sendUntrustedFile } from "../../lib/safe-media.js";
 import {
   currentTenantContext,
   requireTenantContext,
@@ -196,18 +197,11 @@ export async function registerV1ConversationRoutes(
     async (request, reply) => {
       const { id, messageId } = parseParams(mediaParamsSchema, request.params);
       const media = await ai.getMedia(internalContext(request), id, messageId);
-      reply.header("content-type", media.contentType);
       // A mídia de uma mensagem nunca muda, e cada busca é uma ida ao
       // WhatsApp: o navegador de quem viu guarda por um dia, só para si
       // (`private`). Recusas saem pelo tratador de erro, sem este cabeçalho.
       reply.header("cache-control", "private, max-age=86400");
-      if (media.fileName) {
-        reply.header(
-          "content-disposition",
-          `inline; filename="${media.fileName.replace(/"/gu, "")}"`,
-        );
-      }
-      return reply.send(media.body);
+      return sendUntrustedFile(reply, media);
     },
   );
 

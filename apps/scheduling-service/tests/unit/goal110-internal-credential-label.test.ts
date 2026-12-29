@@ -21,6 +21,7 @@ import {
   deriveInternalToken,
   SERVICE_AUDIENCE,
 } from "../../src/shared/auth/internal-credentials.js";
+import { registerRequestDbScope } from "../../src/shared/db-scope.js";
 import { AppError } from "../../src/shared/errors/app-error.js";
 import { TEST_INTERNAL_SERVICE_TOKEN } from "./support/test-env.js";
 
@@ -40,6 +41,7 @@ function derive(
 
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify();
+  registerRequestDbScope(app);
   app.get("/internal/probe", { preHandler: requireInternalAuth }, (request) => ({
     caller: request.internalContext?.caller,
   }));

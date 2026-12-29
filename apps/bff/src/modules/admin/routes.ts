@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { isEmailConfigured, sendEmail } from "../../clients/email.js";
+import { withinSendQuota } from "../../lib/auth-throttle.js";
 import { AppError } from "../../lib/errors.js";
 import {
   dataResponse,
@@ -28,7 +29,7 @@ import {
   assertAdminOrigin,
   createAccessLink,
   currentAdmin,
-  isAdminPath,
+  isAdminRoute,
   loginAdmin,
   logoutAdmin,
   requireAdmin,
@@ -85,7 +86,7 @@ export async function registerV1AdminRoutes(
     resolvePeriod(parseQuery(periodQuerySchema, request.query));
 
   app.addHook("onSend", async (request, reply, payload) => {
-    if (isAdminPath(request.url)) reply.header("cache-control", "no-store");
+    if (isAdminRoute(request)) reply.header("cache-control", "no-store");
     return payload;
   });
 
@@ -93,7 +94,7 @@ export async function registerV1AdminRoutes(
     const body = parseBody(loginSchema, request.body);
     return dataResponse(
       request,
-      await loginAdmin(reply, body.email, body.password),
+      await loginAdmin(request, reply, body.email, body.password),
     );
   });
 
@@ -107,21 +108,22 @@ export async function registerV1AdminRoutes(
     }
     const { email } = parseBody(requestAccessSchema, request.body);
     // A resposta é a mesma para qualquer e-mail, também quando a entrega falha.
-    try {
+    // Sem esperar a entrega: a demora contaria quem é administrador.
+    void (async () => {
+      if (!(await withinSendQuota("admin-access", email))) return;
       const link = await createAccessLink(email);
-      if (link) {
-        await sendEmail({
-          ...accessEmail(link),
-          to: [email],
-          idempotencyKey: `admin-access/${request.id}`,
-        });
-      }
-    } catch (error) {
+      if (!link) return;
+      await sendEmail({
+        ...accessEmail(link),
+        to: [email],
+        idempotencyKey: `admin-access/${request.id}`,
+      });
+    })().catch((error: unknown) =>
       request.log.warn(
         { error: error instanceof Error ? error.name : "DELIVERY_ERROR" },
         "Admin access email unavailable",
-      );
-    }
+      ),
+    );
     return dataResponse(request, { ok: true });
   });
 

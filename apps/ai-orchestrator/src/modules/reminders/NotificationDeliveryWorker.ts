@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import type { DiagnosticLogger } from "../../lib/diagnostic-log.js";
 import { noopDiagnosticLogger } from "../../lib/diagnostic-log.js";
 import { toErrorMessage } from "../../lib/errors.js";
@@ -155,7 +156,7 @@ export class NotificationDeliveryWorker {
    */
   private async execute(intent: ClaimedNotificationIntent): Promise<void> {
     try {
-      await this.handler.deliver(intent);
+      await withDbScope(intent.tenantId, () => this.handler.deliver(intent));
     } catch (error) {
       this.logger.error(
         {
@@ -173,7 +174,7 @@ export class NotificationDeliveryWorker {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.cycle = this.runOnce()
+      this.cycle = withDbScope(ALL_TENANTS, () => this.runOnce())
         .then((delivered) => {
           this.schedule(delivered > 0 ? 0 : this.options.pollIntervalMs);
         })

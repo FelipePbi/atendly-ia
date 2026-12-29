@@ -6,6 +6,11 @@ import Fastify from "fastify";
 import { env, requireEnv } from "./config/env.js";
 import { isPlatformWhatsAppConfigured } from "./config/platform-whatsapp.js";
 import { prisma } from "./db/prisma.js";
+import {
+  ALL_TENANTS,
+  registerRequestDbScope,
+  withDbScope,
+} from "./lib/db-scope.js";
 import { AppError, toErrorMessage } from "./lib/errors.js";
 import { redactSensitive } from "./lib/redact.js";
 import { ChannelConnectionService } from "./modules/channel/ChannelConnectionService.js";
@@ -47,15 +52,25 @@ export async function buildApp() {
         "body.instanceToken",
         "body.credentials",
       ],
+      serializers: {
+        // O webhook traz o token na query: o registro guarda só o caminho.
+        req: (request) => ({
+          method: request.method,
+          url: request.url.split("?")[0],
+          remoteAddress: request.socket?.remoteAddress,
+        }),
+      },
     },
     genReqId: (request) => {
       const requestId = request.headers["x-request-id"];
-      return Array.isArray(requestId)
-        ? requestId[0]
-        : requestId || randomUUID();
+      return typeof requestId === "string" &&
+        /^[\w.:-]{1,128}$/u.test(requestId)
+        ? requestId
+        : randomUUID();
     },
   });
 
+  registerRequestDbScope(app);
   await app.register(cors, { origin: false });
 
   app.addHook("onRequest", async (request, reply) => {
@@ -156,11 +171,11 @@ export async function buildApp() {
   // A contagem precisa andar mesmo sem ninguem com a area administrativa
   // aberta: a retencao apaga as mensagens de onde ela sai.
   const countUsage = () =>
-    platformUsage
-      .refresh({ force: true })
-      .catch((error: unknown) =>
-        app.log.warn({ err: toErrorMessage(error) }, "Usage count failed"),
-      );
+    withDbScope(ALL_TENANTS, () =>
+      platformUsage.refresh({ force: true }),
+    ).catch((error: unknown) =>
+      app.log.warn({ err: toErrorMessage(error) }, "Usage count failed"),
+    );
   const usageTimer = setInterval(() => void countUsage(), 15 * 60_000);
   usageTimer.unref();
 

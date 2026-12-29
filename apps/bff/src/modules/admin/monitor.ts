@@ -9,6 +9,11 @@ import {
 
 import { isEmailConfigured, sendEmail } from "../../clients/email.js";
 import { env } from "../../config/env.js";
+import {
+  forgetExpiredAttempts,
+  recentlyBlockedAccounts,
+} from "../../lib/auth-throttle.js";
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { toErrorMessage } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { aiBalance } from "./balance.js";
@@ -47,6 +52,8 @@ export interface PlatformSnapshot {
     diskFreeBytes: number | null;
   };
   lowBalance: string | null;
+  /** Contas com login bloqueado por tentativas na última hora. */
+  blockedAccounts: number;
 }
 
 export interface Condition {
@@ -62,6 +69,8 @@ const SNAPSHOT_TTL_MS = 15_000;
 /** Uma falha só pode ser um reinício; a segunda seguida abre o problema. */
 const FAILURES_TO_OPEN = 2;
 const DISK_FREE_ALERT = 0.1;
+/** Uma pessoa que esqueceu a senha não é ataque; várias na mesma hora, sim. */
+const BLOCKED_ACCOUNTS_ALERT = 3;
 /** Sem conversa, ninguém provaria que a OpenAI voltou: o vigia testa. */
 const AI_RECHECK_MS = 10 * 60_000;
 
@@ -86,7 +95,7 @@ export class PlatformMonitor {
   start(): void {
     if (this.timer) return;
     const tick = () => {
-      this.cycle ??= this.run()
+      this.cycle ??= withDbScope(ALL_TENANTS, () => this.run())
         .catch((error: unknown) =>
           this.logger.warn(
             { err: toErrorMessage(error) },
@@ -128,6 +137,7 @@ export class PlatformMonitor {
     const snapshot = await this.snapshot({ fresh: true });
     await this.record(snapshot);
     await this.settle(conditionsOf(snapshot));
+    await forgetExpiredAttempts();
     const aiState = snapshot.ai?.ai.state;
     if (
       (aiState === "NO_CREDIT" || aiState === "FAILING") &&
@@ -185,6 +195,7 @@ export class PlatformMonitor {
         diskFreeBytes: disk ? disk.bavail * disk.bsize : null,
       },
       lowBalance: await this.lowBalance(),
+      blockedAccounts: await recentlyBlockedAccounts().catch(() => 0),
     };
   }
 
@@ -324,6 +335,12 @@ export function conditionsOf(snapshot: PlatformSnapshot): Condition[] {
         probe.detail === "WRONG_NUMBER" ? "Conectou um número diferente." : null,
       );
     }
+  }
+  if (snapshot.blockedAccounts >= BLOCKED_ACCOUNTS_ALERT) {
+    add(
+      "login-attack",
+      counted(snapshot.blockedAccounts, "conta bloqueada", "contas bloqueadas"),
+    );
   }
   if (snapshot.lowBalance) add("openai-low-balance", snapshot.lowBalance);
   const stuck = snapshot.ai?.inbox.stuck ?? 0;

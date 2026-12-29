@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { PrismaClient } from "../../generated/prisma/client.js";
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import {
   type DiagnosticLogger,
   noopDiagnosticLogger,
@@ -160,7 +161,9 @@ export class ReturnDeliveryWorker {
       );
       for (const target of claimed) {
         try {
-          await this.handler.deliver(target);
+          await withDbScope(target.tenantId, () =>
+            this.handler.deliver(target),
+          );
         } catch (error) {
           // O lease vence e a cliente volta para a fila com tentativa contada.
           this.logger.error(
@@ -183,7 +186,7 @@ export class ReturnDeliveryWorker {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.cycle = this.runOnce()
+      this.cycle = withDbScope(ALL_TENANTS, () => this.runOnce())
         .then(() => this.schedule(this.options.pollIntervalMs))
         .catch((error) => {
           this.logger.error(

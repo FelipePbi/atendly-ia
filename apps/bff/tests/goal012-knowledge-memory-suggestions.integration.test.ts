@@ -317,6 +317,23 @@ describe.skipIf(!RUN_INTEGRATION)("Goal012: conhecimento, memória, resumo e sug
   it("cria, lista, altera permissão e remove memória por /v1/customers/:id/memory", async () => {
     const owner = await business("customer-memory-crud");
     stubUpstream((call) => {
+      // Posse conferida na agenda antes de gravar na IA (D-246).
+      if (call.path === "/internal/customers/customer-1" && call.method === "GET") {
+        return {
+          status: 200,
+          body: {
+            data: {
+              id: "customer-1",
+              name: "Cliente de Teste",
+              phone: null,
+              active: true,
+              createdAt: "2026-09-13T12:00:00.000Z",
+              updatedAt: "2026-09-13T12:00:00.000Z",
+            },
+            requestId: "up-0",
+          },
+        };
+      }
       if (call.path === "/internal/customers/customer-1/memory" && call.method === "POST") {
         return {
           status: 201,
@@ -362,8 +379,8 @@ describe.skipIf(!RUN_INTEGRATION)("Goal012: conhecimento, memória, resumo e sug
     expect(createdMemory.statusCode).toBe(201);
     // Origem nunca vem do corpo: cadastro pelo painel é sempre PROFESSIONAL, e
     // a permissão nasce negada quando não declarada.
-    expect(upstream[0]?.body).toEqual({ kind: "PREFERRED_PERIOD", value: "tarde", aiAllowed: false });
-    expect(upstream[0]?.body).not.toHaveProperty("origin");
+    expect(upstream[1]?.body).toEqual({ kind: "PREFERRED_PERIOD", value: "tarde", aiAllowed: false });
+    expect(upstream[1]?.body).not.toHaveProperty("origin");
     expect(createdMemory.json().data.origin).toBe("PROFESSIONAL");
 
     const list = await app.inject({
@@ -408,6 +425,29 @@ describe.skipIf(!RUN_INTEGRATION)("Goal012: conhecimento, memória, resumo e sug
     expect(response.statusCode).toBe(403);
     expect(response.json().error.code).toBe("CSRF_TOKEN_REJECTED");
     expect(upstream).toHaveLength(0);
+  });
+
+  it("não grava memória para cliente que não é do negócio", async () => {
+    const owner = await business("customer-memory-foreign");
+    stubUpstream((call) => {
+      if (call.path !== "/internal/customers/de-outro") {
+        throw new Error(`unexpected upstream call: ${call.method} ${call.path}`);
+      }
+      return {
+        status: 404,
+        body: { error: { code: "CUSTOMER_NOT_FOUND", message: "Customer was not found." } },
+      };
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/customers/de-outro/memory",
+      headers: browserMutation(owner),
+      payload: { kind: "PREFERRED_PERIOD", value: "tarde" },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(upstream).toHaveLength(1);
   });
 
   it("gera resumo do cliente por POST /v1/customers/:id/summary", async () => {

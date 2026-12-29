@@ -99,6 +99,8 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       EVOLUTION_BASE_URL: http://evolution-go:8080
+      # A Evolution não hospeda mídia aqui: nenhum endereço externo é buscado.
+      EVOLUTION_MEDIA_ORIGIN: ""
       EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_SECRET:?}
       SCHEDULING_SERVICE_BASE_URL: http://scheduling-service:3003

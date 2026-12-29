@@ -381,11 +381,11 @@ export async function registerV1CustomerRoutes(
     async (request, reply) => {
       const { id } = parseParams(idSchema, request.params);
       const body = parseBody(createMemorySchema, request.body);
-      const memory = await ai.createCustomerMemory(
-        internalContext(request),
-        id,
-        body,
-      );
+      const context = internalContext(request);
+      // A memória mora na IA, que não conhece a carteira: sem conferir aqui,
+      // qualquer ID ganhava memória, inclusive o de cliente de outro negócio.
+      await scheduling.getCustomer(context, id);
+      const memory = await ai.createCustomerMemory(context, id, body);
       return reply.code(201).send(dataResponse(request, memory));
     },
   );

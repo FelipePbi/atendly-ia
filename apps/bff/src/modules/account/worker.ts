@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { toErrorMessage } from "../../lib/errors.js";
 import {
   type AccountPurgeLogger,
@@ -85,13 +86,15 @@ export class AccountPurgeWorker {
     }
     this.running = true;
     try {
-      return await runAccountPurge(this.prisma, this.ports, {
-        owner: this.owner,
-        leaseTtlSeconds: this.options.leaseTtlSeconds,
-        accountBatchLimit: this.options.accountBatchLimit,
-        maxRowsPerStore: this.options.maxRowsPerStore,
-        logger: this.logger,
-      });
+      return await withDbScope(ALL_TENANTS, () =>
+        runAccountPurge(this.prisma, this.ports, {
+          owner: this.owner,
+          leaseTtlSeconds: this.options.leaseTtlSeconds,
+          accountBatchLimit: this.options.accountBatchLimit,
+          maxRowsPerStore: this.options.maxRowsPerStore,
+          logger: this.logger,
+        }),
+      );
     } finally {
       this.running = false;
     }

@@ -700,3 +700,16 @@ model PlatformIncident {
 
   @@index([openedAt])
 }
+
+/// Tentativas de login, de troca de senha e de pedido de link, por conta
+/// (D-246). A chave e um HMAC: o e-mail nao fica legivel. Some sozinha.
+model AuthThrottle {
+  key          String    @id
+  kind         String
+  attempts     Int
+  blockedUntil DateTime? @db.Timestamptz(3)
+  expiresAt    DateTime  @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([blockedUntil])
+}

@@ -2,6 +2,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 import { env } from "../../config/env.js";
 import { PrismaClient } from "../../generated/prisma/client.js";
+import {
+  createScopedPool,
+  isolatePrismaBatches,
+} from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 
 let prisma: PrismaClient | undefined;
@@ -15,12 +19,14 @@ export function getPrisma(): PrismaClient {
     );
   }
 
-  prisma ??= new PrismaClient({
-    adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+  if (prisma) return prisma;
+  prisma = new PrismaClient({
+    adapter: new PrismaPg(createScopedPool(env.DATABASE_URL), {
+      disposeExternalPool: true,
+    }),
     log: env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
-
-  return prisma;
+  return isolatePrismaBatches(prisma);
 }
 
 export async function checkDatabaseConnection(): Promise<void> {

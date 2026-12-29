@@ -17,6 +17,8 @@ import {
   importWorkFailure,
 } from "../modules/migrations/index.js";
 import { registerPlatformRoutes } from "../modules/platform/routes.js";
+import { enforceInternalRoutes } from "../shared/auth/route-access.js";
+import { registerRequestDbScope } from "../shared/db-scope.js";
 import { AppError, toErrorMessage } from "../shared/errors/app-error.js";
 import { registerHealthRoute } from "./health.js";
 
@@ -59,12 +61,14 @@ export async function buildApp(options: BuildAppOptions = {}) {
     },
     genReqId: (request) => {
       const requestId = request.headers["x-request-id"];
-      return Array.isArray(requestId)
-        ? requestId[0]
-        : requestId || randomUUID();
+      return typeof requestId === "string" && /^[\w.:-]{1,128}$/u.test(requestId)
+        ? requestId
+        : randomUUID();
     },
   });
 
+  enforceInternalRoutes(app);
+  registerRequestDbScope(app);
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);
   });

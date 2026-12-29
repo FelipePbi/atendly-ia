@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { requireEnv } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
+import { withDbScope } from "../lib/db-scope.js";
 import { OpenAIEmbeddingProvider } from "../modules/knowledge/embedding-provider.js";
 import { PgVectorKnowledgeChunkIndexer } from "../modules/knowledge/knowledge-chunk-indexer.js";
 import { KnowledgeDocumentService } from "../modules/knowledge/knowledge-document-service.js";
@@ -49,13 +50,14 @@ const service = new KnowledgeDocumentService(
 );
 
 try {
-  const result =
+  const result = await withDbScope(tenantId, () =>
     seed.type === "BUSINESS_INFO"
-      ? await service.saveOtherInfo({
+      ? service.saveOtherInfo({
           tenantId,
           content: seed.chunks.map((chunk) => chunk.content).join("\n\n"),
         })
-      : await service.create({ tenantId, ...seed });
+      : service.create({ tenantId, ...seed }),
+  );
   process.stdout.write(`${JSON.stringify(result)}\n`);
 } finally {
   await prisma.$disconnect();

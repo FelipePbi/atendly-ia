@@ -8,6 +8,7 @@ import {
   currentInternalContext,
   requireInternalAuth,
 } from "../../shared/auth/internal-auth.js";
+import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { actorFromContext } from "../activity/activity-log.js";
 import { AvenlyAppointmentSeriesService } from "../appointments/appointment-series-service.js";
@@ -233,6 +234,7 @@ export async function registerCalendarRoutes(
 ): Promise<void> {
   let calendar: CalendarService | undefined;
   const calendarService = () => (calendar ??= new CalendarService(getPrisma()));
+  registerRequestDbScope(app);
   const internalOnly = { preHandler: requireInternalAuth };
 
   app.get("/internal/services", internalOnly, async (request) => ({

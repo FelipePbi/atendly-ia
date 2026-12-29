@@ -364,7 +364,7 @@ describe.skipIf(!RUN_INTEGRATION)(
           payload: { email: session.email },
         });
         expect(forgot.statusCode).toBe(200);
-        expect(sent).toHaveLength(1);
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
         expect(sent[0].url).toBe("http://127.0.0.1:9/emails");
         expect(sent[0].to).toEqual([session.email]);
 

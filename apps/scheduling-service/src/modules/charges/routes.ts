@@ -8,6 +8,7 @@ import {
   requireHumanCaller,
   requireInternalAuth,
 } from "../../shared/auth/internal-auth.js";
+import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ChargeService } from "./charge-service.js";
 
@@ -80,6 +81,7 @@ export async function registerChargeRoutes(
   app: FastifyInstance,
   prisma: PrismaClient = getPrisma(),
 ): Promise<void> {
+  registerRequestDbScope(app);
   const internalOnly = { preHandler: requireInternalAuth };
   const service = async (request: FastifyRequest) => {
     const context = currentInternalContext(request);

@@ -1,6 +1,7 @@
 import type { FastifyRequest } from "fastify";
 
 import { currentUser, requireAuth } from "./auth.js";
+import { ALL_TENANTS, setDbScope, withDbScope } from "./db-scope.js";
 import { AppError } from "./errors.js";
 import { getPrisma } from "./prisma.js";
 
@@ -14,17 +15,20 @@ export async function resolveTenantContext(
   request: FastifyRequest,
 ): Promise<void> {
   const user = currentUser(request);
-  const memberships = await getPrisma().tenantMember.findMany({
-    where: { userId: user.id },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: 2,
-    select: {
-      tenantId: true,
-      userId: true,
-      role: true,
-      tenant: { select: { id: true } },
-    },
-  });
+  // Única leitura antes de saber o negócio: a do vínculo do próprio usuário.
+  const memberships = await withDbScope(ALL_TENANTS, async () =>
+    getPrisma().tenantMember.findMany({
+      where: { userId: user.id },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 2,
+      select: {
+        tenantId: true,
+        userId: true,
+        role: true,
+        tenant: { select: { id: true } },
+      },
+    }),
+  );
 
   if (memberships.length === 0) {
     throw new AppError(
@@ -51,6 +55,8 @@ export async function resolveTenantContext(
     );
   }
 
+  // Daqui em diante o banco só devolve linha deste negócio.
+  setDbScope(membership.tenant.id);
   request.tenantContext = {
     userId: membership.userId,
     tenantId: membership.tenant.id,

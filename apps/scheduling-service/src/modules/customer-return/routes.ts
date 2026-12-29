@@ -9,6 +9,7 @@ import {
   requireHumanCaller,
   requireInternalAuth,
 } from "../../shared/auth/internal-auth.js";
+import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import {
   claimDueReturnTargets,
@@ -112,6 +113,7 @@ export async function registerCustomerReturnRoutes(
   prismaClient: PrismaClient = getPrisma(),
 ): Promise<void> {
   const prisma = prismaClient;
+  registerRequestDbScope(app);
   const internalOnly = { preHandler: requireInternalAuth };
   const service = (request: FastifyRequest) =>
     new CustomerReturnService(prisma, currentInternalContext(request).tenantId);

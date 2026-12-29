@@ -53,6 +53,7 @@ export const coreSteps = [
     "--",
     "tests/admin-period.test.ts",
     "tests/admin-monitor.test.ts",
+    "tests/security.test.ts",
   ),
 
   {

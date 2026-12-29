@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { EvolutionClient } from "../../clients/evolution/index.js";
 import { env } from "../../config/env.js";
 import { normalizeWhatsappPhone } from "../../lib/phone.js";
+import { sendUntrustedFile } from "../../lib/safe-media.js";
 import { currentTenantContext } from "../../lib/tenant-context.js";
 import {
   findLinkedInstance,
@@ -182,8 +183,11 @@ export async function replyContactPhoto(
       .header("cache-control", `private, max-age=${BROWSER_MISSING_MAX_AGE_S}`)
       .send();
   }
-  return reply
-    .header("content-type", photo.contentType)
-    .header("cache-control", `private, max-age=${BROWSER_PHOTO_MAX_AGE_S}`)
-    .send(photo.body);
+  return sendUntrustedFile(
+    reply.header(
+      "cache-control",
+      `private, max-age=${BROWSER_PHOTO_MAX_AGE_S}`,
+    ),
+    photo,
+  );
 }

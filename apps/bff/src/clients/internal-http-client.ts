@@ -73,7 +73,7 @@ export class InternalHttpClient {
     context: InternalRequestContext;
     query?: Record<string, string | number | boolean | undefined>;
   }): Promise<{ body: Buffer; contentType: string; fileName: string | null }> {
-    const url = new URL(input.path, normalizedBaseUrl(this.baseUrl));
+    const url = internalUrl(input.path, this.baseUrl);
     for (const [key, value] of Object.entries(input.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
@@ -138,7 +138,7 @@ export class InternalHttpClient {
   private async perform<T>(
     input: InternalJsonRequest<T>,
   ): Promise<{ data: T; status: number }> {
-    const url = new URL(input.path, normalizedBaseUrl(this.baseUrl));
+    const url = internalUrl(input.path, this.baseUrl);
     for (const [key, value] of Object.entries(input.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
@@ -235,6 +235,19 @@ function normalizedBaseUrl(baseUrl: string): string {
     ? trimmed
     : `http://${trimmed}`;
   return `${normalized}/`;
+}
+
+/**
+ * O caminho leva IDs que vieram da URL pública. `encodeURIComponent` não toca em
+ * `.` nem `..`, e `new URL` os resolve: `/internal/x/../y` chegaria a outra
+ * rota interna, com a credencial do BFF. Nenhum ID válido é só pontos.
+ */
+function internalUrl(path: string, baseUrl: string): URL {
+  const segments = path.split("?")[0]?.split("/") ?? [];
+  if (segments.some((segment) => /^(?:\.|%2e){1,2}$/iu.test(segment))) {
+    throw new AppError("NOT_FOUND", "Resource was not found.", 404);
+  }
+  return new URL(path, normalizedBaseUrl(baseUrl));
 }
 
 async function parseJson(response: Response): Promise<unknown> {

@@ -234,6 +234,21 @@ export class AvenlyAppointmentHoldService {
         bufferAfterMinutes,
         ownerBooking: source === "USER",
       });
+      if (input.customerId) {
+        const customer = await transaction.customer.findUnique({
+          where: {
+            tenantId_id: { tenantId: this.tenantId, id: input.customerId },
+          },
+          select: { id: true },
+        });
+        if (!customer) {
+          throw new AppError(
+            "CUSTOMER_NOT_FOUND",
+            "Customer was not found.",
+            404,
+          );
+        }
+      }
       const now = await databaseNow(transaction);
       const created = (await transaction.appointmentHold.create({
         data: {

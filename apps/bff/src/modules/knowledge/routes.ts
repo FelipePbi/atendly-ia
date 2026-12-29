@@ -6,6 +6,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { AiOrchestratorClient } from "../../clients/ai-orchestrator/index.js";
+import type { InternalRequestContext } from "../../clients/internal-http-client.js";
+import { SchedulingClient } from "../../clients/scheduling/index.js";
+import { AppError } from "../../lib/errors.js";
 import {
   dataResponse,
   parseBody,
@@ -74,6 +77,19 @@ export async function registerV1KnowledgeRoutes(
 ): Promise<void> {
   const ai = new AiOrchestratorClient();
   const authenticated = { preHandler: requireTenantContext };
+  const scheduling = new SchedulingClient();
+
+  /** O serviço mora na agenda: a IA gravaria o ID de qualquer negócio. */
+  async function requireOwnService(
+    context: InternalRequestContext,
+    serviceId: string | null | undefined,
+  ): Promise<void> {
+    if (!serviceId) return;
+    const services = await scheduling.listServices(context);
+    if (!services.some((service) => service.id === serviceId)) {
+      throw new AppError("SERVICE_NOT_FOUND", "Service was not found.", 404);
+    }
+  }
 
   app.get("/v1/knowledge/documents", authenticated, async (request) => {
     const query = parseQuery(listQuerySchema, request.query);
@@ -88,6 +104,7 @@ export async function registerV1KnowledgeRoutes(
     authenticated,
     async (request, reply) => {
       const body = parseBody(createDocumentSchema, request.body);
+      await requireOwnService(internalContext(request), body.serviceId);
       const document = await ai.createKnowledgeDocument(
         internalContext(request),
         body,
@@ -107,6 +124,7 @@ export async function registerV1KnowledgeRoutes(
   app.put("/v1/knowledge/documents/:id", authenticated, async (request) => {
     const { id } = parseParams(idSchema, request.params);
     const body = parseBody(editDocumentSchema, request.body);
+    await requireOwnService(internalContext(request), body.serviceId);
     return dataResponse(
       request,
       await ai.editKnowledgeDocument(internalContext(request), id, body),

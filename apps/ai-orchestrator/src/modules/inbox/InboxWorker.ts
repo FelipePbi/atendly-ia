@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import type { DiagnosticLogger } from "../../lib/diagnostic-log.js";
 import { noopDiagnosticLogger } from "../../lib/diagnostic-log.js";
 import { toErrorMessage } from "../../lib/errors.js";
@@ -111,7 +112,9 @@ export class InboxWorker {
     const ids = claim.events.map((event) => event.id);
     const heartbeat = this.startLeaseHeartbeat(claim, ids);
     try {
-      const outcome = await this.handler.dispatch(claim);
+      const outcome = await withDbScope(claim.events[0].tenantId, () =>
+        this.handler.dispatch(claim),
+      );
       const applied = await this.inbox.complete({
         ids,
         leaseToken: claim.leaseToken,
@@ -204,7 +207,7 @@ export class InboxWorker {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.cycle = this.runOnce()
+      this.cycle = withDbScope(ALL_TENANTS, () => this.runOnce())
         .then((processed) => {
           this.schedule(processed > 0 ? 0 : this.options.pollIntervalMs);
         })

@@ -7,8 +7,11 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { env } from "../../src/config/env.js";
 import type { PrismaClient } from "../../src/generated/prisma/client.js";
 import { MessageMediaService } from "../../src/modules/media/message-media-service.js";
+
+env.EVOLUTION_MEDIA_ORIGIN = "https://storage.example";
 
 const TENANT = "tenant-1";
 const CONVERSATION = "conversation-1";
@@ -127,7 +130,36 @@ describe("MessageMediaService.resolve", () => {
     expect(Buffer.from(result.media.data).toString()).toBe("bytes-hospedados");
     expect(result.media.mimetype).toBe("image/jpeg");
     expect(result.media.fileName).toBe("foto.jpg");
-    expect(fetchMedia).toHaveBeenCalledWith("https://storage.example/foto.jpg");
+    expect(fetchMedia).toHaveBeenCalledWith(
+      new URL("https://storage.example/foto.jpg"),
+      expect.objectContaining({ redirect: "error" }),
+    );
+  });
+
+  it.each([
+    "http://127.0.0.1:3003/internal/customers",
+    "http://169.254.169.254/latest/meta-data",
+    "https://storage.example.invasor.test/foto.jpg",
+    "file:///etc/passwd",
+    "nao-e-url",
+  ])("nunca busca endereço de outra origem: %s", async (mediaUrl) => {
+    const fetchMedia = vi.fn();
+    const service = new MessageMediaService(
+      fakePrisma(
+        baseMessage({
+          rawPayload: {},
+          attachments: [
+            { id: "a1", kind: "IMAGE", mimetype: null, fileName: null, mediaUrl, tooLarge: false },
+          ],
+        }),
+      ),
+      () => ({}),
+      fetchMedia as unknown as typeof fetch,
+    );
+    await expect(
+      service.resolve({ tenantId: TENANT, conversationId: CONVERSATION, messageId: MESSAGE }),
+    ).resolves.toEqual({ ok: false, reason: "MEDIA_UNAVAILABLE" });
+    expect(fetchMedia).not.toHaveBeenCalled();
   });
 
   it("recusa MEDIA_UNAVAILABLE quando a URL hospedada falha, sem cair para o download sob demanda", async () => {

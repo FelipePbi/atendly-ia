@@ -1,6 +1,7 @@
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { openDbScope, setDbScope } from "../db-scope.js";
 import { AppError } from "../errors/app-error.js";
 import {
   identifyInternalClient,
@@ -63,6 +64,7 @@ export async function requirePlatformAuth(
   request: FastifyRequest,
 ): Promise<void> {
   authenticate(request, "platform");
+  openDbScope();
 }
 
 export async function requireInternalAuth(
@@ -80,6 +82,7 @@ export async function requireInternalAuth(
     );
   }
 
+  setDbScope(parsedHeaders.data["x-tenant-id"]);
   request.internalContext = {
     tenantId: parsedHeaders.data["x-tenant-id"],
     userId: parsedHeaders.data["x-user-id"],
@@ -150,4 +153,5 @@ export function requireDeliveryCaller(
       403,
     );
   }
+  openDbScope();
 }

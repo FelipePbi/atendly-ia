@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { requirePlatformAuth } from "../../shared/auth/internal-auth.js";
+import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 
 const usageQuerySchema = z.object({
@@ -45,6 +46,7 @@ export async function registerPlatformRoutes(
   app: FastifyInstance,
   prisma: PrismaClient = getPrisma(),
 ): Promise<void> {
+  registerRequestDbScope(app);
   const platformOnly = { preHandler: requirePlatformAuth };
 
   app.get("/internal/platform/usage", platformOnly, async (request) => {

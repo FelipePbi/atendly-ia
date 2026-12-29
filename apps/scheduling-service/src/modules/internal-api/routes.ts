@@ -24,6 +24,7 @@ import {
   timeFromMinutes,
   weekdayIndex,
 } from "../../shared/date-time/calendar-date-time.js";
+import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import {
   ACTIVITY_AREAS,
@@ -691,6 +692,7 @@ export async function registerManagementRoutes(
   options: ManagementRoutesOptions = {},
 ): Promise<void> {
   const prisma = prismaClient;
+  registerRequestDbScope(app);
   const internalOnly = { preHandler: requireInternalAuth };
   // Quem nao recebe o conjunto de fora (teste de rota) cria o seu e o
   // espera no proprio `onClose`; `buildApp` passa o dele e o espera antes

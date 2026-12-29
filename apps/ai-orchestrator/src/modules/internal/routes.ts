@@ -9,6 +9,11 @@ import {
   startOfTodayInTimeZone,
   startOfWeekInTimeZone,
 } from "../../lib/dates.js";
+import {
+  openDbScope,
+  registerRequestDbScope,
+  setDbScope,
+} from "../../lib/db-scope.js";
 import { AppError, toErrorMessage } from "../../lib/errors.js";
 import {
   authorizeInternalRequest,
@@ -483,6 +488,13 @@ export interface InternalRoutesOptions {
   >;
 }
 
+/** Únicas rotas sem credencial interna. O webhook confere o token dele. */
+const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
+  "/health",
+  "/healthy",
+  "/webhooks/evolution",
+]);
+
 export async function registerInternalRoutes(
   app: FastifyInstance,
   prisma: PrismaClient,
@@ -596,12 +608,25 @@ export async function registerInternalRoutes(
       );
     });
 
-  // Autorização por escopo, com negação por omissão: um caminho `/internal/`
-  // sem escopo declarado no mapa abaixo é recusado, então rota nova não nasce
-  // aberta por esquecimento. A recusa acontece antes de qualquer efeito.
-  app.addHook("preHandler", async (request) => {
-    if (!request.url.startsWith("/internal/")) return;
-    authorizeInternalRequest(request, requiredScope(request));
+  // Autorização por escopo, com negação por omissão: toda rota que não esteja
+  // na lista pública exige credencial, e caminho sem escopo declarado no mapa
+  // abaixo é recusado, então rota nova não nasce aberta por esquecimento. A
+  // recusa acontece antes de o corpo ser lido.
+  //
+  // Vale a rota que o roteador resolveu, nunca o texto da URL: o roteador
+  // decodifica `/%69nternal/` e aceita URL absoluta, e comparar o texto cru
+  // deixava as duas formas passarem sem credencial.
+  registerRequestDbScope(app);
+  app.addHook("onRequest", async (request) => {
+    const route = request.routeOptions.url;
+    if (route !== undefined && PUBLIC_ROUTES.has(route)) return;
+    // Caminho inexistente: 404 fora de `/internal/`, recusa dentro.
+    if (route === undefined && !request.url.startsWith("/internal/")) return;
+    const caller = authorizeInternalRequest(request, requiredScope(request));
+    // Daqui em diante o banco só devolve linha do negócio de quem chamou. Sem
+    // o cabeçalho, nega tudo, e a rota responde a falta dele.
+    if (caller.use === "platform") openDbScope();
+    else if (tenantHeader(request)) setDbScope(tenantHeader(request) as string);
   });
 
   app.put("/internal/channel-connections/evolution", async (request, reply) => {
@@ -2547,7 +2572,7 @@ function trustedTenantContext(request: FastifyRequest): {
   tenantId: string;
   userId: string;
 } {
-  const tenantId = stringHeader(request.headers["x-tenant-id"]);
+  const tenantId = tenantHeader(request);
   const userId = stringHeader(request.headers["x-user-id"]);
   if (!tenantId || !userId) {
     throw new AppError("Trusted tenant context is required.", {
@@ -2556,6 +2581,10 @@ function trustedTenantContext(request: FastifyRequest): {
     });
   }
   return { tenantId, userId };
+}
+
+function tenantHeader(request: FastifyRequest): string | undefined {
+  return stringHeader(request.headers["x-tenant-id"]);
 }
 
 function stringHeader(
@@ -2573,7 +2602,10 @@ function stringHeader(
  * cai em `internal:unmapped`, que nenhuma credencial possui.
  */
 export function requiredScope(request: FastifyRequest): InternalScope {
-  const path = request.url.split("?")[0] ?? "";
+  const path =
+    (request.routeOptions as { url?: string } | undefined)?.url ??
+    request.url.split("?")[0] ??
+    "";
   const method = request.method.toUpperCase();
 
   if (path === "/internal/channel-connections/evolution" && method === "PUT") {

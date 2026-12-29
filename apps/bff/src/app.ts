@@ -3,14 +3,17 @@ import { randomUUID } from "node:crypto";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
 
 import { env } from "./config/env.js";
 import { sendCsrfToken, sessionCsrfToken } from "./lib/auth.js";
+import { registerRequestDbScope } from "./lib/db-scope.js";
 import { AppError, toErrorMessage } from "./lib/errors.js";
 import { redactRequestUrl } from "./lib/logging.js";
 import { disconnectPrisma, getPrisma } from "./lib/prisma.js";
 import { registerResponseContractCheck } from "./lib/response-contract.js";
+import { enforceRouteAccess } from "./lib/route-access.js";
+import { trustedProxy } from "./lib/trusted-proxy.js";
 import { defaultAccountPurgePorts } from "./modules/account/purge.js";
 import { registerV1AccountRoutes } from "./modules/account/routes.js";
 import { AccountPurgeWorker } from "./modules/account/worker.js";
@@ -19,7 +22,6 @@ import { registerV1ActivityRoutes } from "./modules/activity/routes.js";
 import { registerV1AddressRoutes } from "./modules/address/routes.js";
 import { PlatformMonitor } from "./modules/admin/monitor.js";
 import { registerV1AdminRoutes } from "./modules/admin/routes.js";
-import { isAdminPath } from "./modules/admin/session.js";
 import { registerV1AuthRoutes } from "./modules/auth/routes.js";
 import { registerV1CalendarRoutes } from "./modules/calendar/routes.js";
 import { registerV1ChargeRoutes } from "./modules/charges/routes.js";
@@ -42,9 +44,24 @@ import { registerV1StatusRoutes } from "./modules/status/routes.js";
 import { registerV1WhatsAppRoutes } from "./modules/whatsapp/routes.js";
 import { registerHealthRoutes } from "./routes/health.js";
 
+/**
+ * O preflight chega antes de a rota ser resolvida, então aqui vale a URL — mas
+ * decodificada como o roteador a lê, ou `/v1/%61dmin/` pareceria rota do app.
+ */
+function isAdminUrl(url: string): boolean {
+  try {
+    const path = decodeURIComponent(
+      new URL(url, "http://bff.local").pathname,
+    ).toLowerCase();
+    return path.startsWith("/v1/admin/");
+  } catch {
+    return false;
+  }
+}
+
 export async function buildApp() {
   const app = Fastify({
-    trustProxy: env.TRUST_PROXY_HOPS || false,
+    trustProxy: trustedProxy(env.TRUST_PROXY_HOPS),
     logger: {
       redact: [
         "req.headers.authorization",
@@ -72,10 +89,17 @@ export async function buildApp() {
       },
     },
     genReqId: (request) => {
+      // Vai para o log, para a resposta e para os serviços internos: do cliente
+      // só serve o que tem forma de identificador.
       const header = request.headers["x-request-id"];
-      return Array.isArray(header) ? header[0] : header || randomUUID();
+      return typeof header === "string" && /^[\w.:-]{1,128}$/u.test(header)
+        ? header
+        : randomUUID();
     },
   });
+
+  enforceRouteAccess(app);
+  registerRequestDbScope(app);
 
   await app.register(cookie);
   const corsOptions = {
@@ -97,8 +121,8 @@ export async function buildApp() {
   // Cada tela só lê a sua parte da API (D-245): a área administrativa não abre
   // rota da profissional, nem o contrário.
   await app.register(cors, {
-    delegator: (request, callback) => {
-      const origin = isAdminPath(request.url ?? "")
+    delegator: (request: FastifyRequest, callback) => {
+      const origin = isAdminUrl(request.url)
         ? env.ADMIN_ORIGIN
         : env.FRONTEND_ORIGIN;
       callback(null, { ...corsOptions, origin: origin ? [origin] : false });
@@ -111,6 +135,17 @@ export async function buildApp() {
 
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);
+    // A API só entrega dados: nada aqui é página, moldura ou script.
+    reply.headers({
+      "content-security-policy":
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      ...(env.COOKIE_SECURE
+        ? { "strict-transport-security": "max-age=31536000" }
+        : {}),
+    });
   });
 
   // Toda resposta autenticada por cookie devolve o token de CSRF vigente da
@@ -118,6 +153,10 @@ export async function buildApp() {
   // sem depender de `document.cookie` — impossível de ler quando o cookie foi
   // gravado no host do BFF.
   app.addHook("onSend", async (request, reply, payload) => {
+    // Dado de cliente não fica em cache nenhum; foto e mídia definem o próprio.
+    if (!reply.hasHeader("cache-control")) {
+      reply.header("cache-control", "no-store");
+    }
     // Um handler que já estabeleceu sessão nova — troca de senha, por exemplo —
     // devolveu o token dela. Sobrescrever aqui entregaria o token da sessão
     // antiga, que acabou de ser revogada.
@@ -186,6 +225,16 @@ export async function buildApp() {
           message:
             "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
         },
+        requestId: request.id,
+      });
+    }
+
+    // Recusa do próprio Fastify (corpo vazio, JSON inválido, grande demais): é
+    // erro de quem chamou, não falha interna.
+    const status = (error as { statusCode?: unknown }).statusCode;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      return reply.code(status).send({
+        error: { code: "VALIDATION_ERROR", message: "Invalid request." },
         requestId: request.id,
       });
     }

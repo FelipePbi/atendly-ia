@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.stubEnv("INTERNAL_SERVICE_TOKEN", "root-internal-secret-with-32-chars-min");
 vi.stubEnv("CHANNEL_CREDENTIAL_KEYS", `v1:${randomBytes(32).toString("base64")}`);
 vi.stubEnv("CHANNEL_CREDENTIAL_ACTIVE_KEY_ID", "v1");
+vi.stubEnv("EVOLUTION_MEDIA_ORIGIN", "https://storage.example");
 
 const [{ registerInternalRoutes }, { expectedToken }, mediaBytes, mediaService] =
   await Promise.all([

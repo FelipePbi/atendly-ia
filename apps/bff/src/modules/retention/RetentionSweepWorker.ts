@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { toErrorMessage } from "../../lib/errors.js";
 import {
   type RetentionPurgePorts,
@@ -83,14 +84,16 @@ export class RetentionSweepWorker {
     }
     this.running = true;
     try {
-      return await runRetentionSweep(this.prisma, this.ports, {
-        owner: this.owner,
-        leaseTtlSeconds: this.options.leaseTtlSeconds,
-        tenantBatchLimit: this.options.tenantBatchLimit,
-        maxRowsPerStore: this.options.maxRowsPerStore,
-        minTenantIntervalSeconds: this.options.minTenantIntervalSeconds,
-        logger: this.logger,
-      });
+      return await withDbScope(ALL_TENANTS, () =>
+        runRetentionSweep(this.prisma, this.ports, {
+          owner: this.owner,
+          leaseTtlSeconds: this.options.leaseTtlSeconds,
+          tenantBatchLimit: this.options.tenantBatchLimit,
+          maxRowsPerStore: this.options.maxRowsPerStore,
+          minTenantIntervalSeconds: this.options.minTenantIntervalSeconds,
+          logger: this.logger,
+        }),
+      );
     } finally {
       this.running = false;
     }

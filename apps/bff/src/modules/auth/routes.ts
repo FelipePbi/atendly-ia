@@ -17,7 +17,15 @@ import {
   presentedCredential,
   verifySessionToken,
 } from "../../lib/auth.js";
+import {
+  clearAttempts,
+  countAttempt,
+  knownDevice,
+  rememberDevice,
+  withinSendQuota,
+} from "../../lib/auth-throttle.js";
 import { assertAllowedOrigin, assertCsrfToken } from "../../lib/csrf.js";
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { businessProfileDto, tenantDto, userDto } from "../../lib/dto.js";
 import { AppError } from "../../lib/errors.js";
 import { dataResponse, parseBody } from "../../lib/http.js";
@@ -95,7 +103,12 @@ export async function registerV1AuthRoutes(
     },
   };
 
-  app.post("/v1/auth/register", originGuard, async (request, reply) => {
+  // Cada cadastro custa um hash de senha e cria um negócio inteiro.
+  const registerOptions = {
+    ...originGuard,
+    config: { rateLimit: { max: 60, timeWindow: "1 hour" } },
+  };
+  app.post("/v1/auth/register", registerOptions, async (request, reply) => {
     const body = parseBody(registerSchema, request.body);
     const prisma = getPrisma();
     if (
@@ -108,7 +121,9 @@ export async function registerV1AuthRoutes(
     }
 
     const passwordHash = await hashPassword(body.password);
-    const result = await prisma.$transaction(async (transaction) => {
+    // O negócio nasce aqui: ainda não há a quem restringir o banco.
+    const result = await withDbScope(ALL_TENANTS, async () =>
+      prisma.$transaction(async (transaction) => {
       const user = await transaction.user.create({
         data: {
           email: body.email,
@@ -143,7 +158,8 @@ export async function registerV1AuthRoutes(
         },
       });
       return { user, tenant };
-    });
+      }),
+    );
 
     await establishSession(
       reply,
@@ -169,9 +185,22 @@ export async function registerV1AuthRoutes(
       const user = await getPrisma().user.findUnique({
         where: { email: body.email },
       });
-      if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
+      const device = user && knownDevice(request, user.id);
+      const attempt = await countAttempt(
+        request,
+        "login",
+        device ? `${body.email}:${device}` : body.email,
+      );
+      // Sem conta, confere contra um hash qualquer: a resposta leva o mesmo
+      // tempo e não conta se o e-mail existe.
+      const matches = await verifyPassword(
+        body.password,
+        user?.passwordHash ?? (await decoyHash()),
+      );
+      if (!user || !matches) {
         throw new AppError("UNAUTHORIZED", "Invalid credentials.", 401);
       }
+      await attempt.succeeded();
       // Só depois da senha certa: quem não é dono da conta não fica sabendo.
       if (user.suspendedAt) {
         throw new AppError(
@@ -180,6 +209,7 @@ export async function registerV1AuthRoutes(
           403,
         );
       }
+      rememberDevice(request, reply, user.id);
       await establishSession(
         reply,
         { id: user.id, email: user.email },
@@ -247,6 +277,8 @@ export async function registerV1AuthRoutes(
         where: { id: sessionUser.id },
       });
       if (!user) throw new AppError("NOT_FOUND", "User was not found.", 404);
+      // Sessão esquecida aberta não vira lugar de testar senha.
+      const attempt = await countAttempt(request, "password-change", user.id);
       if (!(await verifyPassword(body.currentPassword, user.passwordHash))) {
         throw new AppError(
           "UNAUTHORIZED",
@@ -254,6 +286,7 @@ export async function registerV1AuthRoutes(
           401,
         );
       }
+      await attempt.succeeded();
       const passwordHash = await hashPassword(body.newPassword);
       await getPrisma().$transaction(async (tx) => {
         await tx.user.update({
@@ -311,12 +344,15 @@ export async function registerV1AuthRoutes(
         );
       }
       const body = parseBody(forgotPasswordSchema, request.body);
-      const user = await getPrisma().user.findUnique({
-        where: { email: body.email },
-        select: { id: true, email: true },
-      });
-      if (user) {
-        try {
+      // Sem esperar a entrega: a demora contaria se o e-mail tem conta. A cota
+      // por conta impede encher a caixa de alguém a partir de vários IPs.
+      const deliver = async () => {
+        if (!(await withinSendQuota("forgot-password", body.email))) return;
+        const user = await getPrisma().user.findUnique({
+          where: { email: body.email },
+          select: { id: true, email: true },
+        });
+        if (!user) return;
           const token = randomBytes(32).toString("base64url");
           const expiresAt = new Date(
             Date.now() + env.PASSWORD_RESET_TOKEN_TTL_MINUTES * 60_000,
@@ -341,13 +377,13 @@ export async function registerV1AuthRoutes(
             expiresAt: expiresAt.toISOString(),
             requestId: request.id,
           });
-        } catch (error) {
-          request.log.warn(
-            { error: error instanceof Error ? error.name : "DELIVERY_ERROR" },
-            "Password reset delivery unavailable",
-          );
-        }
-      }
+      };
+      void deliver().catch((error: unknown) =>
+        request.log.warn(
+          { error: error instanceof Error ? error.name : "DELIVERY_ERROR" },
+          "Password reset delivery unavailable",
+        ),
+      );
       return dataResponse(request, {
         message:
           "If an account exists for this email, recovery instructions will be sent.",
@@ -355,7 +391,11 @@ export async function registerV1AuthRoutes(
     },
   );
 
-  app.post("/v1/auth/reset-password", originGuard, async (request) => {
+  const resetOptions = {
+    ...originGuard,
+    config: { rateLimit: { max: 20, timeWindow: "15 minutes" } },
+  };
+  app.post("/v1/auth/reset-password", resetOptions, async (request) => {
     const body = parseBody(resetPasswordSchema, request.body);
     const prisma = getPrisma();
     const reset = await prisma.passwordResetToken.findUnique({
@@ -417,8 +457,16 @@ export async function registerV1AuthRoutes(
         data: { revokedAt: new Date(), revokedReason: "PASSWORD_RESET" },
       });
     });
+    // Provou que é dona do e-mail: as tentativas de outra pessoa não a seguram.
+    await clearAttempts("login", user.email);
     return dataResponse(request, { ok: true });
   });
+}
+
+let decoy: Promise<string> | undefined;
+function decoyHash(): Promise<string> {
+  decoy ??= hashPassword(randomBytes(24).toString("base64url"));
+  return decoy;
 }
 
 function tokenHash(token: string): string {

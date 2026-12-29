@@ -82,6 +82,8 @@ O token é estável enquanto a sessão viver, então uma segunda aba ou um reloa
 
 ## Nome da conta e regra de senha (Goal064/WU-01)
 
+Limites de tentativa (D-246): cadastro, login, recuperação, redefinição e troca de senha respondem `429 RATE_LIMITED` por IP e, no login e na troca de senha, também por conta, por até 15 minutos. A recuperação de senha responde sempre `200` com o mesmo texto, também quando a cota de e-mails da conta acabou. Tabela em [`seguranca.md`](../../docs/architecture/seguranca.md#entrada-e-abuso).
+
 `POST /v1/auth/register` exige `name`: texto aparado, de 1 a 120 caracteres. Ausente, vazio ou só espaço é `400 VALIDATION_ERROR` no campo `name`, antes de qualquer escrita — nenhuma linha de `User`, `Tenant` ou `LegalAcceptance` nasce. `confirmPassword` saiu do corpo de `register` e de `reset-password`; um corpo antigo que ainda o traga continua aceito, com o campo ignorado. `User.name` é nulável: conta cadastrada antes deste Goal tem `name: null`, que significa "não informado", nunca um nome inventado. `userDto` devolve `name` (texto ou `null`) em `register`, `login` e `GET /v1/auth/session`.
 
 A regra de senha (U-10 em [DECISIONS](../../docs/migration/DECISIONS.md)) — mínimo de 8 caracteres, pelo menos uma letra e pelo menos um número, máximo de 200 — é escrita uma vez em `packages/public-api-contract/src/password-policy.ts` (`passwordPolicySchema`) e usada por `POST /v1/auth/register`, `POST /v1/auth/reset-password` e `PATCH /v1/auth/password`. Recusa fora da regra é `400 VALIDATION_ERROR` com o campo da senha, no mesmo formato de `details` das demais validações. **Não** vale para `POST /v1/auth/login`: uma conta com senha gravada antes desta regra continua entrando com ela.

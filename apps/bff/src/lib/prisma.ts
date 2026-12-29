@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 import { env } from "../config/env.js";
 import { PrismaClient } from "../generated/prisma/client.js";
+import { createScopedPool, isolatePrismaBatches } from "./db-scope.js";
 import { AppError } from "./errors.js";
 
 const globalForPrisma = globalThis as unknown as {
@@ -19,11 +20,12 @@ export function getPrisma(): PrismaClient {
 
   if (!globalForPrisma.prisma) {
     globalForPrisma.prisma = new PrismaClient({
-      adapter: new PrismaPg({
-        connectionString: env.DATABASE_URL,
+      adapter: new PrismaPg(createScopedPool(env.DATABASE_URL), {
+        disposeExternalPool: true,
       }),
       log: env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
     });
+    isolatePrismaBatches(globalForPrisma.prisma);
   }
 
   return globalForPrisma.prisma;

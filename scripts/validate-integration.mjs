@@ -629,6 +629,16 @@ export function integrationSteps(target) {
       args: ["scripts/goal032-auto-reply-rehearsal.mjs"],
       env,
     },
+    // Isolamento entre negócios (D-246): os três serviços reais, com bancos de
+    // dono sem superusuário para o RLS valer, dois negócios, e a sessão de um
+    // tentando alcançar o outro por todas as rotas registradas e pelo banco.
+    {
+      name: "rehearse:tenant-isolation",
+      cwd: ".",
+      command: "node",
+      args: ["scripts/tenant-isolation-rehearsal.mjs"],
+      env,
+    },
     // Ensaio do gate renderizado nas telas AUTENTICADAS (Goal033, A-02 da
     // auditoria final): três bancos descartáveis próprios, os três serviços
     // reais em processo, um negócio semeado inteiramente pelas rotas do

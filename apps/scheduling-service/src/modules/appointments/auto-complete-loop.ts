@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
+import { ALL_TENANTS, withDbScope } from "../../shared/db-scope.js";
 import { toErrorMessage } from "../../shared/errors/app-error.js";
 import { databaseNow } from "../calendar/write-policy.js";
 import { completeAppointmentWithin } from "./appointment-lifecycle-service.js";
@@ -182,7 +183,7 @@ export class AutoCompleteLoop {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.cycle = this.runOnce()
+      this.cycle = withDbScope(ALL_TENANTS, () => this.runOnce())
         .catch((error) => {
           this.logger.error(
             { err: toErrorMessage(error) },

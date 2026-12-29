@@ -1,3 +1,4 @@
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { AppError } from "../../lib/errors.js";
 import {
   type CredentialBinding,
@@ -72,12 +73,16 @@ export async function resolveLinkState(
   tenant: TenantContext,
 ): Promise<LinkState> {
   const prisma = getPrisma();
-  const [byTenant, byUser] = await Promise.all([
-    prisma.whatsAppInstance.findUnique({
-      where: { tenantId: tenant.tenantId },
-    }),
-    prisma.whatsAppInstance.findUnique({ where: { userId: tenant.userId } }),
-  ]);
+  // Fora do negócio de propósito: a linha do usuário pode estar sem dono ou
+  // apontar para outro negócio, e é justamente isso que se recusa aqui.
+  const [byTenant, byUser] = await withDbScope(ALL_TENANTS, async () =>
+    Promise.all([
+      prisma.whatsAppInstance.findUnique({
+        where: { tenantId: tenant.tenantId },
+      }),
+      prisma.whatsAppInstance.findUnique({ where: { userId: tenant.userId } }),
+    ]),
+  );
 
   if (byTenant && byUser && byTenant.id !== byUser.id) {
     return { kind: "divergent" };

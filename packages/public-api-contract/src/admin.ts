@@ -462,6 +462,12 @@ export const ADMIN_CONDITIONS = {
     title: "O saldo da OpenAI está acabando",
     advice: "Adicione crédito e informe o novo saldo em Consumo da IA.",
   },
+  "login-attack": {
+    severity: "warning",
+    title: "Muitas tentativas de senha errada em várias contas",
+    advice:
+      "As contas ficam bloqueadas por alguns minutos sozinhas. Se continuar, alguém pode estar testando senhas.",
+  },
   "inbox-stuck": {
     severity: "critical",
     title: "Há mensagens de clientes paradas na fila",

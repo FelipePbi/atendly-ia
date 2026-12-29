@@ -2,8 +2,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { env } from "../../../config/env.js";
 import type { PrismaClient } from "../../../generated/prisma/client.js";
+import {
+  openDbScope,
+  registerRequestDbScope,
+  setDbScope,
+} from "../../../lib/db-scope.js";
 import { channelMessageLogContext } from "../../../lib/diagnostic-log.js";
 import { AppError, toErrorMessage } from "../../../lib/errors.js";
+import { constantTimeEquals } from "../../../lib/internal-credentials.js";
 import { redactSensitive } from "../../../lib/redact.js";
 import {
   buildConversationKey,
@@ -49,21 +55,29 @@ export async function registerEvolutionWebhookRoutes(
 ): Promise<void> {
   const channelConnections = new ChannelConnectionService(prisma);
   const inbox = options.inbox ?? new InboxStore(prisma, inboxRetryPolicyFromEnv());
+  registerRequestDbScope(app);
 
   app.post(
     "/webhooks/evolution",
     // Mídia inline chega em base64 dentro do corpo JSON: o limite padrão do
     // Fastify (1 MiB) rejeitaria um áudio ou imagem comuns antes de qualquer
     // mapeamento. O teto vale só para esta rota, não para o servidor inteiro.
-    { bodyLimit: env.EVOLUTION_WEBHOOK_BODY_LIMIT_BYTES },
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      if (!isValidWebhookToken(request)) {
+    {
+      bodyLimit: env.EVOLUTION_WEBHOOK_BODY_LIMIT_BYTES,
+      // Antes de ler o corpo: sem o token ninguém ocupa memória com 32 MiB.
+      onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
+        if (isValidWebhookToken(request)) return;
         app.log.warn(
           { requestId: request.id },
           "Evolution webhook rejected: invalid token",
         );
         return reply.code(401).send({ ok: false, error: "Unauthorized" });
-      }
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      // O dono do evento só é conhecido pelo vínculo da instância; achado, o
+      // banco fica restrito a ele.
+      openDbScope();
 
       // Saneamento antes de qualquer mapeamento: o payload que segue adiante —
       // e que termina em `rawPayload` de Message/ProcessedEvent — já não
@@ -125,6 +139,8 @@ export async function registerEvolutionWebhookRoutes(
       } catch (error) {
         return replyUnavailableOwner({ app, reply, request, error });
       }
+
+      setDbScope(message.tenantId);
 
       const conversationKey = buildConversationKey({
         tenantId: message.tenantId,
@@ -248,6 +264,7 @@ async function recordNonMessageEvent(input: {
       error,
     });
   }
+  setDbScope(connection.tenantId);
   const stored = await input.inbox.record({
     tenantId: connection.tenantId,
     channelId: connection.id,
@@ -346,5 +363,8 @@ function isValidWebhookToken(request: FastifyRequest): boolean {
   if (!env.EVOLUTION_WEBHOOK_TOKEN) return false;
 
   const query = request.query as Record<string, string | undefined>;
-  return query.token === env.EVOLUTION_WEBHOOK_TOKEN;
+  return (
+    typeof query.token === "string" &&
+    constantTimeEquals(query.token, env.EVOLUTION_WEBHOOK_TOKEN)
+  );
 }

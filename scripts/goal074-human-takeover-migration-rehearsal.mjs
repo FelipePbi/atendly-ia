@@ -173,6 +173,16 @@ const PLATFORM_ADMIN_MIGRATION_SQL = path.join(
   "migration.sql",
 );
 
+const TENANT_ISOLATION_MIGRATION_SQL = path.join(
+  repositoryRoot,
+  "apps",
+  "ai-orchestrator",
+  "prisma",
+  "migrations",
+  "20261230120000_tenant_isolation",
+  "migration.sql",
+);
+
 function refuse(message) {
   console.error(`goal074:human-takeover-migration-rehearsal REFUSED — ${message}`);
   process.exit(2);
@@ -926,6 +936,52 @@ async function alignAiDurabilityTargetWithOwnerQuestion(target) {
   }
 }
 
+/**
+ * Isolamento por negocio (D-246): o banco de durabilidade nao tem todas as
+ * tabelas da IA, entao a migracao entra tabela a tabela, na que existir. A
+ * suite roda como superusuario, que ignora RLS: isto confere que o SQL aplica,
+ * e quem prova a recusa e `tenant-isolation-rehearsal`.
+ */
+async function alignAiDurabilityTargetWithTenantIsolation(target) {
+  const database = decodeURIComponent(
+    target.maintenance.pathname.replace(/^\//u, ""),
+  );
+  const durability = new URL(target.maintenance.href);
+  durability.pathname = `/${database}_goal004`;
+
+  const client = new Client({ connectionString: durability.href });
+  try {
+    await client.connect();
+  } catch {
+    console.log(
+      "durability target not provisioned yet — skipping the tenant isolation policies",
+    );
+    return;
+  }
+  try {
+    const blocks = readFileSync(TENANT_ISOLATION_MIGRATION_SQL, "utf8")
+      .split(/(?=^ALTER TABLE "\w+" ENABLE ROW LEVEL SECURITY;)/mu)
+      .slice(1);
+    let applied = 0;
+    for (const block of blocks) {
+      const table = /^ALTER TABLE "(\w+)"/u.exec(block)[1];
+      const { rows } = await client.query(
+        `SELECT to_regclass($1) IS NOT NULL AS present,
+                EXISTS (SELECT 1 FROM pg_policies WHERE tablename = $2) AS protected`,
+        [`"${table}"`, table],
+      );
+      if (!rows[0].present || rows[0].protected) continue;
+      await client.query(block);
+      applied += 1;
+    }
+    console.log(
+      `durability target aligned with the tenant isolation policies on ${applied} tables: ${database}_goal004`,
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 export async function main() {
   const target = rehearsalTarget(process.env);
 
@@ -941,6 +997,7 @@ export async function main() {
   await alignAiDurabilityTargetWithReturnInvitation(target);
   await alignAiDurabilityTargetWithMessageParts(target);
   await alignAiDurabilityTargetWithOwnerQuestion(target);
+  await alignAiDurabilityTargetWithTenantIsolation(target);
 
   if (process.exitCode) {
     console.error(

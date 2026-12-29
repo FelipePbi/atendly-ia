@@ -4,6 +4,7 @@ import {
   openChannelCredential,
   sealChannelCredential,
 } from "../../lib/channel-credentials.js";
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { AppError } from "../../lib/errors.js";
 import type {
   AiConversationStyle,
@@ -45,14 +46,17 @@ export class ChannelConnectionService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async provisionEvolutionChannel(input: ProvisionEvolutionChannelInput) {
-    const existingInstance = await this.prisma.channelConnection.findUnique({
-      where: {
-        provider_externalInstanceId: {
-          provider: EVOLUTION_PROVIDER,
-          externalInstanceId: input.externalInstanceId,
+    // Fora do negócio de propósito: a pergunta é se a instância já é de outro.
+    const existingInstance = await withDbScope(ALL_TENANTS, async () =>
+      this.prisma.channelConnection.findUnique({
+        where: {
+          provider_externalInstanceId: {
+            provider: EVOLUTION_PROVIDER,
+            externalInstanceId: input.externalInstanceId,
+          },
         },
-      },
-    });
+      }),
+    );
 
     if (existingInstance && existingInstance.tenantId !== input.tenantId) {
       throw new AppError(

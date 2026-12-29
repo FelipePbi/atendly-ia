@@ -87,7 +87,9 @@ export async function verifySessionToken(
 ): Promise<SessionTokenClaims> {
   let payload: JWTPayload;
   try {
-    ({ payload } = await jwtVerify(token, secretKey()));
+    ({ payload } = await jwtVerify(token, secretKey(), {
+      algorithms: ["HS256"],
+    }));
   } catch {
     throw new AppError("UNAUTHORIZED", "Invalid or expired session.", 401);
   }

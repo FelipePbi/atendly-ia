@@ -224,7 +224,7 @@ function matchesAny(presented: string, expected: readonly string[]): boolean {
   return matched;
 }
 
-function constantTimeEquals(left: string, right: string): boolean {
+export function constantTimeEquals(left: string, right: string): boolean {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && timingSafeEqual(a, b);

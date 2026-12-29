@@ -3,6 +3,8 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 import { env } from "../../config/env.js";
+import { countAttempt, safeEqual } from "../../lib/auth-throttle.js";
+import { openDbScope } from "../../lib/db-scope.js";
 import { AppError } from "../../lib/errors.js";
 import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { getPrisma } from "../../lib/prisma.js";
@@ -24,8 +26,9 @@ export interface AdminIdentity {
   expiresAt: Date;
 }
 
-export function isAdminPath(url: string): boolean {
-  return url.startsWith("/v1/admin/");
+/** Pela rota resolvida: o texto da URL pode vir codificado (`/v1/%61dmin/`). */
+export function isAdminRoute(request: FastifyRequest): boolean {
+  return request.routeOptions.url?.startsWith("/v1/admin/") ?? false;
 }
 
 export function adminEmails(): string[] {
@@ -79,7 +82,8 @@ export async function requireAdmin(
   reply.header(env.CSRF_HEADER_NAME, csrfToken);
   if (request.method !== "GET" && request.method !== "HEAD") {
     assertAdminOrigin(request);
-    if (request.headers[env.CSRF_HEADER_NAME.toLowerCase()] !== csrfToken) {
+    const provided = request.headers[env.CSRF_HEADER_NAME.toLowerCase()];
+    if (typeof provided !== "string" || !safeEqual(provided, csrfToken)) {
       throw new AppError(
         "CSRF_TOKEN_REJECTED",
         "A valid CSRF token is required for this operation.",
@@ -87,6 +91,8 @@ export async function requireAdmin(
       );
     }
   }
+  // O administrador lê todos os negócios; ninguém mais chega aqui.
+  openDbScope();
   request.admin = {
     id: session.admin.id,
     email: session.admin.email,
@@ -107,10 +113,12 @@ export function currentAdmin(request: FastifyRequest): AdminIdentity {
 let decoyHash: Promise<string> | undefined;
 
 export async function loginAdmin(
+  request: FastifyRequest,
   reply: FastifyReply,
   email: string,
   password: string,
 ) {
+  const attempt = await countAttempt(request, "admin-login", email);
   decoyHash ??= hashPassword(randomBytes(24).toString("base64url"));
   const admin = await getPrisma().platformAdmin.findUnique({
     where: { email },
@@ -122,6 +130,7 @@ export async function loginAdmin(
   if (!admin?.passwordHash || !matches || !adminEmails().includes(email)) {
     throw new AppError("UNAUTHORIZED", "Invalid credentials.", 401);
   }
+  await attempt.succeeded();
   return openSession(reply, admin);
 }
 

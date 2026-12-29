@@ -159,10 +159,7 @@ export class OwnerQuestionService {
       this.prisma.channelConnection.findFirst({
         where: { tenantId: body.tenantId, id: question.channelId },
       }),
-      loadTenantExecutionContext(
-        this.prisma as unknown as PrismaClient,
-        body.tenantId,
-      ),
+      loadTenantExecutionContext(this.prisma, body.tenantId),
     ]);
     const disconnected = () =>
       new AppError("The WhatsApp channel is not connected.", {

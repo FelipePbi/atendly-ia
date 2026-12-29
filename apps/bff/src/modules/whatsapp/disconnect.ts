@@ -1,4 +1,5 @@
 import type { EvolutionClient } from "../../clients/evolution/index.js";
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { getPrisma } from "../../lib/prisma.js";
 import type { TenantContext } from "../../lib/tenant-context.js";
 import {
@@ -89,7 +90,11 @@ export async function disconnectWhatsApp(
       deps.requestId,
     )
     .catch(() => null);
-  await getPrisma().whatsAppInstance.delete({ where: { id: instance.id } });
+  // O vínculo pendente ainda não tem negócio: só `resolveLinkState` o entrega,
+  // já conferido como do próprio usuário.
+  await withDbScope(ALL_TENANTS, async () =>
+    getPrisma().whatsAppInstance.delete({ where: { id: instance.id } }),
+  );
   return {
     outcome: state.kind === "pending" ? "PENDING_DISCARDED" : "DISCONNECTED",
     instanceId: instance.id,

@@ -1,3 +1,4 @@
+import { env } from "../../config/env.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import type { DiagnosticLogger } from "../../lib/diagnostic-log.js";
 import { noopDiagnosticLogger } from "../../lib/diagnostic-log.js";
@@ -72,10 +73,22 @@ export function isMediaRetrievable(
   now: Date = new Date(),
 ): boolean {
   if (attachment.tooLarge) return false;
-  if (attachment.mediaUrl) return true;
+  if (hostedMediaUrl(attachment.mediaUrl)) return true;
   if (!readMediaProto(rawPayload)) return false;
   const expiry = readMediaExpiry(rawPayload);
   return !expiry || expiry.getTime() > now.getTime();
+}
+
+/** O endereço vem no evento: só a origem configurada é buscada, sem desvio. */
+function hostedMediaUrl(mediaUrl: string | null): URL | null {
+  if (!mediaUrl || !env.EVOLUTION_MEDIA_ORIGIN) return null;
+  try {
+    const allowed = new URL(env.EVOLUTION_MEDIA_ORIGIN).origin;
+    const url = new URL(mediaUrl);
+    return url.origin === allowed ? new URL(url.pathname + url.search, allowed) : null;
+  } catch {
+    return null;
+  }
 }
 
 export class MessageMediaService {
@@ -107,9 +120,13 @@ export class MessageMediaService {
     if (!attachment) return { ok: false, reason: "MESSAGE_ATTACHMENT_NOT_FOUND" };
     if (attachment.tooLarge) return { ok: false, reason: "MEDIA_TOO_LARGE" };
 
-    if (attachment.mediaUrl) {
+    const hosted = hostedMediaUrl(attachment.mediaUrl);
+    if (hosted) {
       try {
-        const response = await this.fetchHostedMedia(attachment.mediaUrl);
+        const response = await this.fetchHostedMedia(hosted, {
+          redirect: "error",
+          signal: AbortSignal.timeout(env.EVOLUTION_DOWNLOAD_MEDIA_TIMEOUT_MS),
+        });
         if (!response.ok) {
           throw new Error(`hosted media responded with HTTP ${response.status}`);
         }

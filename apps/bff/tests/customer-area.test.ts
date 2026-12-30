@@ -432,6 +432,11 @@ describe("foto da cliente", () => {
 /** O visual que a cliente escolhe (D-265, 2026-12-30). */
 describe("visual da cliente", () => {
   const mine = { color: "#c2506e", theme: "garden" };
+  // A mesma resposta serve às duas perguntas: de quem é o link, e o que gravou.
+  const saved = (look: unknown) => ({
+    data: { choice: { kind: "WHATSAPP" }, look, phone: null, tenantId: "tenant-ana" },
+    requestId: "up",
+  });
   const choose = (look: unknown) =>
     app.inject({
       method: "PUT",
@@ -467,12 +472,13 @@ describe("visual da cliente", () => {
   });
 
   it("grava, volta ao original e recusa o que não é modelo nem cor", async () => {
-    upstream.body = { data: { look: mine, tenantId: "tenant-ana" }, requestId: "up" };
+    upstream.body = saved(mine);
     expect((await choose(mine)).json()).toMatchObject({ data: { page: mine } });
     expect(calls).toMatchObject([
+      { url: "POST /internal/customer-area/photo" },
       { body: { look: mine, token: "codigo" }, url: "POST /internal/customer-area/look" },
     ]);
-    upstream.body = { data: { look: null, tenantId: "tenant-ana" }, requestId: "up" };
+    upstream.body = saved(null);
     expect((await choose(null)).json()).toMatchObject({
       data: { page: DEFAULT_APPEARANCE.page },
     });
@@ -487,12 +493,45 @@ describe("visual da cliente", () => {
     expect(calls).toEqual([]);
   });
 
+  // D-270 (2026-12-30): a profissional quer o mesmo visual para todas.
+  it("travado: vale o da profissional na página e no presente, e nada é gravado", async () => {
+    appearance = { cover: null, design: { ...DEFAULT_APPEARANCE, customerLook: false } };
+    upstream.body = { data: { ...area, look: mine }, requestId: "up" };
+    expect((await open()).json()).toMatchObject({
+      data: { appearance: { customerLook: false, page: DEFAULT_APPEARANCE.page } },
+    });
+    upstream.body = {
+      data: { look: mine, offer: "Um mimo", shareCode: null, tenantId: "tenant-ana" },
+      requestId: "up",
+    };
+    const invite = await app.inject({
+      method: "POST",
+      url: "/v1/referral-invite",
+      payload: { token: "K7M2P9QX4T" },
+    });
+    expect(invite.json()).toMatchObject({ data: { page: DEFAULT_APPEARANCE.page } });
+    // Página que já estava aberta quando ela travou.
+    calls.length = 0;
+    upstream.body = saved(mine);
+    expect((await choose(mine)).statusCode).toBe(409);
+    expect(calls.map((call) => call.url)).toEqual(["POST /internal/customer-area/photo"]);
+  });
+
+  it("visual salvo antes da opção existir continua liberado", async () => {
+    const { customerLook: _new, ...older } = DEFAULT_APPEARANCE;
+    appearance = { cover: null, design: older };
+    upstream.body = { data: { ...area, look: mine }, requestId: "up" };
+    expect((await open()).json()).toMatchObject({
+      data: { appearance: { customerLook: true, page: mine } },
+    });
+  });
+
   it("link que não abre, ou conta sem a função, responde como os outros", async () => {
     upstream = { status: 404, body: { error: { code: "CUSTOMER_AREA_NOT_FOUND", message: "x" } } };
     expect((await choose(mine)).statusCode).toBe(404);
     upstream = {
       status: 200,
-      body: { data: { look: mine, tenantId: "tenant-ana" }, requestId: "up" },
+      body: saved(mine),
     };
     allowed = false;
     expect((await choose(mine)).statusCode).toBe(404);

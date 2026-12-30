@@ -1,6 +1,7 @@
 import {
   AREA_COVER_MAX_BYTES,
   AREA_COVER_MAX_SIDE,
+  type AreaDesign,
   CARD_ART_MAX_BYTES,
   CARD_ART_MAX_SIDE,
   DEFAULT_APPEARANCE,
@@ -34,6 +35,17 @@ export async function readAppearance(
     art: row?.art ? PNG + Buffer.from(row.art).toString("base64") : null,
     invitePhoto: row?.invitePhoto ? toDataUrl(row.invitePhoto) : null,
   };
+}
+
+/**
+ * Página de uma cliente: a que ela escolheu, se a profissional deixa (D-270).
+ * Travar não apaga a escolha; ela volta a valer se for liberada de novo.
+ */
+export function pageOf(
+  { customerLook, page }: LoyaltyAppearance,
+  look: AreaDesign | null,
+): AreaDesign {
+  return (customerLook && look) || page;
 }
 
 export async function saveAppearance(

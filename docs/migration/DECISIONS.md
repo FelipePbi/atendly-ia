@@ -9412,3 +9412,17 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** Ao repetir um atendimento, o valor se muda em cada um depois de criados. A IA continua sem ler o valor definido (Goal103): se a cliente perguntar na conversa, ela ouve o preço do serviço.
 
 **Prova:** `agenda-editar-e-vagas.test.tsx`, `novo-agendamento-enxuto.test.tsx` e `notification-dispatch.test.ts`.
+
+## D-270 — A profissional decide se a cliente pode personalizar a página
+
+**Data:** 2026-12-30. **Pedido do usuário**, depois de ouvir profissionais que querem o mesmo visual para todas.
+
+**Decisão.**
+
+- Em Visual, "Área da cliente", uma opção libera ou trava a troca de modelo e cor pela cliente (D-265). Nasce liberada, como já era.
+- Travada, todas veem o visual da profissional, na página e no presente que mandam, inclusive quem já tinha escolhido outro. A escolha antiga não é apagada: se a profissional liberar de novo, ela volta.
+- O botão de personalizar some da página. Se o topo usa a foto da cliente (D-263), ele fica só para a foto, porque tirar a própria foto continua sendo direito dela.
+- O servidor recusa a troca numa página que já estava aberta.
+- Fica junto do visual, sem mudança no banco.
+
+**Prova:** `customer-area.test.ts` (BFF), `visual-do-cartao.test.tsx` e `area-da-cliente.test.tsx` (frontend).

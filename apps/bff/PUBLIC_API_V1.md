@@ -1309,7 +1309,7 @@ Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPA
 
 `recap`, em `POST /v1/customer-area`, é `{ year, visits, topMonth, favoriteService, since }`, ou nulo fora de dezembro a 10 de janeiro, sem a função, escondido pela profissional ou com menos de 3 visitas no ano (D-267).
 
-`PUT /v1/customer-area/look`, com `{ token, look }`, guarda o modelo e a cor que a cliente escolheu para a página dela; `look` nulo volta ao da profissional. Responde `{ page }`, o que passa a valer. Em `POST /v1/customer-area`, `appearance.page` já é o dela, e `businessPage`, o da profissional (D-265).
+`PUT /v1/customer-area/look`, com `{ token, look }`, guarda o modelo e a cor que a cliente escolheu para a página dela; `look` nulo volta ao da profissional. Responde `{ page }`, o que passa a valer. Em `POST /v1/customer-area`, `appearance.page` já é o dela, e `businessPage`, o da profissional (D-265). Com `appearance.customerLook` falso, a profissional travou a escolha: `appearance.page` é sempre o dela, também em `POST /v1/referral-invite`, e este `PUT` responde `409` (D-270).
 
 `POST /v1/customer-area/photo`, com `{ token }`, responde `{ photo, source }`: a foto da cliente pronta para o `src`, ou nula, e de onde veio (`WHATSAPP`, `OWN` ou `HIDDEN`). `PUT` no mesmo endereço, com `{ token, choice }`, troca: `{ kind: "OWN", photo }`, `{ kind: "WHATSAPP" }` ou `{ kind: "HIDDEN" }`. Só com `heroPhoto: "customer"` no visual; senão, `404` (D-263).
 

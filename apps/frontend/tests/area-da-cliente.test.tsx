@@ -784,6 +784,33 @@ describe("personalizar a página", () => {
     expect(theme()).toBe("garden");
   });
 
+  // A profissional quer o mesmo visual para todas (D-270, 2026-12-30).
+  test("travado pela profissional: some o botão, e sobra só a foto se ela puder trocar", async () => {
+    const locked = (heroPhoto: "business" | "customer") =>
+      area({
+        appearance: {
+          ...DEFAULT_APPEARANCE,
+          art: null,
+          cover: null,
+          customerLook: false,
+          heroPhoto,
+          invitePhoto: null,
+        },
+      });
+    customerArea.mockResolvedValue(locked("business"));
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    expect(screen.queryByRole("button", { name: "Personalizar esta página" })).toBeNull();
+    cleanup();
+    customerArea.mockResolvedValue(locked("customer"));
+    customerAreaPhoto.mockResolvedValue({ photo: null, source: "HIDDEN" });
+    render(<CustomerAreaScreen />);
+    const panel = await open();
+    expect(panel.queryByRole("radio")).toBeNull();
+    expect(panel.queryByRole("button", { name: "Salvar" })).toBeNull();
+    expect(panel.getAllByText(/foto/iu)[0]).toBeVisible();
+  });
+
   test("fechar sem salvar desfaz o que ela experimentou", async () => {
     render(<CustomerAreaScreen />);
     const panel = await open();

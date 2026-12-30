@@ -129,10 +129,12 @@ function Studio({
   const [invite, setInvite] = useState<InviteDesign>(saved.invite);
   const [invitePhoto, setInvitePhoto] = useState(saved.invitePhoto);
   const [heroPhoto, setHeroPhoto] = useState(saved.heroPhoto);
+  const [customerLook, setCustomerLook] = useState(saved.customerLook);
   const appearance = {
     art,
     card,
     cover,
+    customerLook,
     heroPhoto,
     invite,
     invitePhoto,
@@ -172,8 +174,8 @@ function Studio({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty =
-    JSON.stringify([card, heroPhoto, invite, page]) !==
-    JSON.stringify([saved.card, saved.heroPhoto, saved.invite, saved.page]);
+    JSON.stringify([card, customerLook, heroPhoto, invite, page]) !==
+    JSON.stringify([saved.card, saved.customerLook, saved.heroPhoto, saved.invite, saved.page]);
   const { dialog } = useLeaveGuard(
     dirty,
     BACK,
@@ -195,6 +197,7 @@ function Studio({
     try {
       const next = await getProductServices().loyalty.saveAppearance({
         card,
+        customerLook,
         heroPhoto,
         invite,
         page,
@@ -301,10 +304,12 @@ function Studio({
             <PageDesigner
               cardColor={hasCard ? card.base : null}
               cover={cover}
+              customerLook={customerLook}
               heroPhoto={heroPhoto}
               onChange={(values) =>
                 setPage((current) => ({ ...current, ...values }))
               }
+              onCustomerLook={setCustomerLook}
               onHeroPhoto={setHeroPhoto}
               onCover={(next) => {
                 setCover(next);

@@ -250,6 +250,7 @@ describe("estúdio", () => {
     const vinho = CARD_TEMPLATES.find(({ name }) => name === "Vinho")!.look;
     expect(loyalty.saveAppearance).toHaveBeenCalledExactlyOnceWith({
       card: { ...DEFAULT_APPEARANCE.card, ...vinho, stampShape: "heart" },
+      customerLook: true,
       heroPhoto: "business",
       invite: DEFAULT_APPEARANCE.invite,
       page: DEFAULT_APPEARANCE.page,
@@ -355,6 +356,23 @@ describe("estúdio", () => {
     await expectNoA11yViolations(container);
     await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
     expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({ heroPhoto: "customer" });
+  });
+
+  // Pedido de 2026-12-30 (D-270): há profissional que quer o mesmo visual para
+  // todas as clientes.
+  test("trava a personalização: explica o que muda e grava a escolha", async () => {
+    const { container } = render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("button", { name: "Área da cliente" }));
+    const option = screen.getByRole("checkbox", {
+      name: "Cada cliente pode mudar o visual dela",
+    });
+    expect(option).toBeChecked();
+    expect(option).toHaveAccessibleDescription(/ponto de partida/);
+    await userEvent.click(option);
+    expect(option).toHaveAccessibleDescription(/Todas as clientes veem este visual/);
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({ customerLook: false });
   });
 
   test("só com o indique e ganhe, sobra a página e nada fala de cartão", async () => {
@@ -585,6 +603,7 @@ describe("convite", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
     expect(loyalty.saveAppearance).toHaveBeenCalledExactlyOnceWith({
       card: DEFAULT_APPEARANCE.card,
+      customerLook: true,
       heroPhoto: "business",
       invite: { picture: "own", showName: false },
       page: DEFAULT_APPEARANCE.page,

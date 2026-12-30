@@ -259,6 +259,7 @@ function Setup({
       const { loyalty } = getProductServices();
       await loyalty.saveAppearance({
         card: draft.design,
+        customerLook: appearance.customerLook,
         heroPhoto: appearance.heroPhoto,
         invite: appearance.invite,
         page: appearance.page,

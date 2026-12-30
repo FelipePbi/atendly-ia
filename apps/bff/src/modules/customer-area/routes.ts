@@ -16,7 +16,7 @@ import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { loadActiveSession } from "../../lib/session.js";
 import { anyFeatureEnabled } from "../features/features.js";
-import { invitePicture, readAppearance } from "../loyalty/appearance.js";
+import { invitePicture, pageOf, readAppearance } from "../loyalty/appearance.js";
 import { readLogo } from "../loyalty/business-logo.js";
 import { referralInviteUrl } from "../loyalty/routes.js";
 import { photoBase64, shownPhoto, usesCustomerPhoto } from "./customer-photo.js";
@@ -54,7 +54,7 @@ export async function registerV1CustomerAreaRoutes(
         ...business,
         ...shown,
         // A escolha dela vence; a da profissional é o ponto de partida.
-        appearance: { ...appearance, page: look ?? appearance.page },
+        appearance: { ...appearance, page: pageOf(appearance, look) },
         businessPage: appearance.page,
         referral: referral && {
           friendOffer: referral.friendOffer,
@@ -77,6 +77,16 @@ export async function registerV1CustomerAreaRoutes(
         customerAreaLookInputSchema,
         request.body,
       );
+      // De quem é o link, antes de gravar: a profissional pode ter travado o
+      // visual com a página da cliente já aberta (D-270).
+      const open = await scheduling.customerAreaPhoto(token, request.id);
+      if (!open) throw linkNotFound();
+      const { customerLook } = await withDbScope(open.tenantId, () =>
+        readAppearance(open.tenantId),
+      );
+      if (!customerLook) {
+        throw new AppError("CONFLICT", "The business sets this page's look.", 409);
+      }
       const saved = await scheduling.chooseCustomerAreaLook(
         token,
         look,
@@ -88,7 +98,7 @@ export async function registerV1CustomerAreaRoutes(
         Promise.all([businessOf(tenantId), readAppearance(tenantId)]),
       );
       if (!business) throw linkNotFound();
-      return dataResponse(request, { page: saved.look ?? appearance.page });
+      return dataResponse(request, { page: pageOf(appearance, saved.look) });
     },
   );
 
@@ -174,7 +184,7 @@ export async function registerV1CustomerAreaRoutes(
         ...business,
         offer,
         // O convite sai com a cara da página de quem o manda (D-265).
-        page: look ?? appearance.page,
+        page: pageOf(appearance, look),
         picture: invitePicture(appearance, business.businessLogo),
         shareCode,
         showName: appearance.invite.showName,

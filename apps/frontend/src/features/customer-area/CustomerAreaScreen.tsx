@@ -161,6 +161,7 @@ export function CustomerAreaScreen() {
               />
             )}
             <AreaSettings
+              allowLook={state.area.appearance.customerLook}
               businessPage={state.area.businessPage}
               onPreview={setTrying}
               onSave={async (next) => {

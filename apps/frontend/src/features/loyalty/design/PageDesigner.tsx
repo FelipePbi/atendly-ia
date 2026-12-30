@@ -32,17 +32,22 @@ const COLOR_LABELS = Object.fromEntries(COLOR_NAMES.map((name) => [name, name]))
 export function PageDesigner({
   cardColor,
   cover,
+  customerLook,
   heroPhoto,
   onChange,
   onCover,
+  onCustomerLook,
   onHeroPhoto,
   page,
 }: {
   /** Cor do cartão, para a página combinar; nula sem cartão. */
   cardColor: string | null;
   cover: string | null;
+  /** A cliente pode trocar modelo e cor da página dela (D-270). */
+  customerLook: boolean;
   heroPhoto: LoyaltyAppearance["heroPhoto"];
   onChange: (values: Partial<AreaDesign>) => void;
+  onCustomerLook: (allowed: boolean) => void;
   onHeroPhoto: (value: LoyaltyAppearance["heroPhoto"]) => void;
   onCover: (cover: string | null) => void;
   page: AreaDesign;
@@ -115,6 +120,20 @@ export function PageDesigner({
           </button>
         )}
       </div>
+      <label className={clsx("loyalty-option", customerLook && "is-checked")}>
+        <input
+          aria-describedby="studio-customer-look"
+          checked={customerLook}
+          onChange={(event) => onCustomerLook(event.target.checked)}
+          type="checkbox"
+        />
+        <span>Cada cliente pode mudar o visual dela</span>
+      </label>
+      <p className="return-settings-help" id="studio-customer-look">
+        {customerLook
+          ? "Este visual é o ponto de partida. Quem não mudar nada acompanha você."
+          : "Todas as clientes veem este visual, também quem já tinha mudado o dela."}
+      </p>
       <div aria-label="Foto do topo" className="studio-align is-pair" role="group">
         <span className="label">Foto do topo</span>
         <div>

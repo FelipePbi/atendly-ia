@@ -33,12 +33,15 @@ const same = (left: AreaDesign, right: AreaDesign) =>
  * Enquanto ela escolhe, a página atrás já muda; só fica se ela salvar.
  */
 export function AreaSettings({
+  allowLook,
   businessPage,
   onPreview,
   onSave,
   page,
   photo,
 }: {
+  /** Falso quando a profissional quer o mesmo visual para todas (D-270). */
+  allowLook: boolean;
   /** O que a profissional definiu. */
   businessPage: AreaDesign;
   onPreview: (page: AreaDesign | null) => void;
@@ -78,6 +81,8 @@ export function AreaSettings({
     }
   }
 
+  // Travado e sem foto para trocar, não há o que abrir.
+  if (!allowLook && !photo?.shown) return null;
   return (
     <>
       <button
@@ -102,7 +107,7 @@ export function AreaSettings({
         title="Deixe com a sua cara"
       >
         <div className="area-settings">
-          <p>
+          {allowLook && (<><p>
             Escolha o modelo e a cor desta página. Ela fica assim toda vez que
             você abrir, e o presente que você manda para as amigas vai igual.
           </p>
@@ -155,7 +160,7 @@ export function AreaSettings({
             label="Outra cor"
             onChange={(color) => change({ color })}
             value={shown.color}
-          />
+          /></>)}
           {photo?.shown && (
             <PhotoField choose={photo.choose} shown={photo.shown} />
           )}
@@ -164,7 +169,7 @@ export function AreaSettings({
               {error}
             </p>
           )}
-          <div className="area-settings-save">
+          {allowLook && <div className="area-settings-save">
             <button
               className="area-btn"
               disabled={busy || same(shown, page)}
@@ -183,7 +188,7 @@ export function AreaSettings({
                 Voltar ao visual original
               </button>
             )}
-          </div>
+          </div>}
         </div>
       </Dialog>
     </>

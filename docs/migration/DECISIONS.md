@@ -9134,3 +9134,25 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - SVG não é aceito pelo servidor. O app converte o que o navegador souber abrir.
 
 **Limite.** A Carteira do Google lê a logo por um endereço público. Quando ela for feita, será preciso uma rota só para isso. A autorização de uso do nome e da logo, que o Google exige, também fica para lá.
+
+## D-253 — Privacidade e Termos passam a tratar da Fidelidade (versão 0.2, em revisão)
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- A Política ganha a seção 11, escrita para quem é atendido pelo negócio: cartão, página pessoal, indicações, e como sair ou pedir exclusão. O rodapé da área da cliente e do convite abre direto nela, em outra aba.
+- Os Termos ganham a seção 11, para a profissional: a oferta é dela e ela responde pelo prêmio; avisar, respeitar a saída, cuidar do link pessoal e conferir as regras da própria profissão.
+- Ao enviar nome e logo, a profissional declara que pode usá-los e autoriza a exibição no cartão, na página e no convite. Carteira digital de terceiros e divulgação da Avenly pedem autorização separada.
+- A Política também passa a citar as mensagens de retorno e o prazo da exclusão da conta.
+- O texto só afirma o que o código faz.
+
+**Falta a revisão jurídica.** Perguntas para ela:
+
+1. A participação automática no cartão se sustenta no interesse legítimo, ou precisa de aviso antes ou de aceite?
+2. É correto tratar a profissional como controladora e a Avenly como operadora no cartão, na página e na indicação?
+3. Guardar nome e telefone de quem foi indicado, antes da primeira visita, precisa de prazo próprio?
+4. O que muda quando a dependente é criança?
+5. As obrigações dadas à profissional sobre prêmios já conquistados estão adequadas ao Código de Defesa do Consumidor?
+
+**Ao publicar:** ajustar `TERMS_EFFECTIVE_DATE` e `PRIVACY_POLICY_EFFECTIVE_DATE`, em `packages/legal-contract`, para o dia da publicação. Quem já tem conta aceitou a versão 0.1, e o app não pede novo aceite: é preciso avisar por fora.

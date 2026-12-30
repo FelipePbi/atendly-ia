@@ -243,7 +243,7 @@ O recurso será do plano Pro quando os planos existirem.
 
 ## Antes de abrir para todas
 
-A Política de Privacidade e os Termos precisam de texto novo sobre fidelidade, indicação e a página da cliente.
+A Política de Privacidade e os Termos já têm texto sobre fidelidade, indicação e a página da cliente (versão 0.2, [[../../migration/DECISIONS#D-253|D-253]]). **Falta a revisão jurídica**; as perguntas para ela estão na decisão. O rodapé da página e do convite abre a seção escrita para a cliente.
 
 ## De onde veio
 

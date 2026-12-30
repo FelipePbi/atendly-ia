@@ -159,7 +159,7 @@ Onde isso aparece:
   - intervalo sorteado entre mensagens;
   - envio só para quem já foi atendida pelo negócio (o histórico de conversa da Avenly começa na conexão do WhatsApp, então "já conversou" não dá para provar; D-206);
   - mensagens personalizadas, nunca um texto idêntico em massa.
-- **LGPD.** O envio se apoia no interesse legítimo de quem já é cliente, com saída fácil: o pedido de parar é respeitado na hora e registrado. A Política de Privacidade deve citar mensagens de retorno.
+- **LGPD.** O envio se apoia no interesse legítimo de quem já é cliente, com saída fácil: o pedido de parar é respeitado na hora e registrado. A Política de Privacidade cita as mensagens de retorno desde a versão 0.2.
 - **Nada sai sem aprovação.** A rodada é aprovada pela profissional, e cada envio confere as regras de novo antes de sair.
 
 ## Com a Fidelidade

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import type { AreaDesign, CustomerArea } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
@@ -20,11 +20,14 @@ type Made = { failed: true } | { file: File; url: string };
  */
 export function StoryMaker({
   businessName,
+  colors,
   page,
   recap,
   referral,
 }: {
   businessName: string;
+  /** A escolha de cor, que vale também para as telas. */
+  colors: ReactNode;
   page: AreaDesign;
   recap: NonNullable<CustomerArea["recap"]>;
   referral: CustomerArea["referral"];
@@ -105,6 +108,7 @@ export function StoryMaker({
           </p>
         )}
       </div>
+      {colors}
       <fieldset>
         <legend>O que aparece</legend>
         {options.map(({ label, part }) => (

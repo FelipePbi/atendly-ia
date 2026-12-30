@@ -9374,6 +9374,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - Mês e serviço preferido só aparecem quando estão sozinhos na frente. O serviço discreto entra na conta: se for o preferido, a tela some, em vez de mostrar o segundo como se fosse o primeiro.
 - A imagem do story é desenhada no aparelho e não vai a servidor nenhum. O serviço vem desmarcado, e o único link oferecido é o do convite.
 - "RETROSPECTIVA" no WhatsApp é lido por código, com resposta pronta e sem chamar o modelo. Junto de outro assunto, o link entra antes da resposta dele. Número sem retrospectiva ouve só a regra. O prompt passa à versão 18.
+- **Cores**, pedido do mesmo dia: a cliente troca entre a cor da página e cinco prontas (rosa, verde, lilás, dourado e escuro), nas telas e no story, vendo na hora. Fica no aparelho, não muda a página nem o convite, e não depende da permissão da D-270.
 - Os acessos ganham `RECAP` e `STORY`. A Política de Privacidade passa à versão 0.6, em revisão.
 
 **Alternativas rejeitadas:** mandar o link para todas, pelo risco de banimento do número; comparar com o ano anterior, porque cobraria quem veio menos; deixar o modelo mandar o link, porque ele esquece.

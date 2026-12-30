@@ -17,6 +17,7 @@ import { cycleFocus } from "@/shared/ui/focusCycle";
 
 import { areaStyle } from "./areaPalette";
 import { whatsappUrl } from "./customerAreaCopy";
+import { RecapColors, useRecapColor } from "./RecapColors";
 import { firstBookingMessage, MONTHS, sinceLabel } from "./recapCopy";
 import { StoryMaker } from "./StoryMaker";
 
@@ -41,7 +42,10 @@ export function CustomerRecap({
   const [index, setIndex] = useState(0);
   const [making, setMaking] = useState(false);
   const root = useRef<HTMLElement>(null);
-  const style = useMemo(() => areaStyle(page), [page]);
+  const color = useRecapColor(page);
+  const [painting, setPainting] = useState(false);
+  const { design } = color.current;
+  const style = useMemo(() => areaStyle(design), [design]);
   const slides = slidesOf(area, recap);
   const last = slides.length - 1;
   const go = (step: number) =>
@@ -51,11 +55,14 @@ export function CustomerRecap({
   useEffect(() => {
     keys.current = (event) => {
       if (event.key === "Escape") {
-        if (making) setMaking(false);
+        if (painting) setPainting(false);
+        else if (making) setMaking(false);
         else onClose();
       }
-      if (!making && event.key === "ArrowRight") go(1);
-      if (!making && event.key === "ArrowLeft") go(-1);
+      // Nas cores, a seta troca de cor, e não de tela.
+      const picking = event.target instanceof HTMLInputElement;
+      if (!making && !picking && event.key === "ArrowRight") go(1);
+      if (!making && !picking && event.key === "ArrowLeft") go(-1);
       if (event.key === "Tab" && root.current) cycleFocus(root.current, event);
     };
   });
@@ -110,6 +117,17 @@ export function CustomerRecap({
             ))}
           </span>
         )}
+        {!making && (
+          <button
+            aria-expanded={painting}
+            aria-label="Mudar a cor"
+            className="recap-close"
+            onClick={() => setPainting((now) => !now)}
+            type="button"
+          >
+            <Icon name="palette" />
+          </button>
+        )}
         <button
           aria-label="Fechar retrospectiva"
           className="recap-close"
@@ -119,10 +137,16 @@ export function CustomerRecap({
           <Icon name="x" />
         </button>
       </header>
+      {painting && !making && (
+        <div className="recap-tray">
+          <RecapColors {...color} />
+        </div>
+      )}
       {making ? (
         <StoryMaker
           businessName={area.businessName}
-          page={page}
+          colors={<RecapColors {...color} />}
+          page={design}
           recap={recap}
           referral={area.referral}
         />
@@ -138,7 +162,10 @@ export function CustomerRecap({
                 <button
                   className="recap-btn"
                   data-act="STORY"
-                  onClick={() => setMaking(true)}
+                  onClick={() => {
+                    setPainting(false);
+                    setMaking(true);
+                  }}
                   type="button"
                 >
                   <Icon name="spark" />

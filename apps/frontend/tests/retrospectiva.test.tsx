@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
+import { recapColors } from "@/features/customer-area/RecapColors";
 import {
   announcementStory,
   storyContent,
@@ -258,6 +259,59 @@ describe("a imagem para postar", () => {
     for (let step = 0; step < 4; step += 1) forward();
     fireEvent.click(within(dialog).getByRole("button", { name: "Criar story" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Uma foto da tela");
+  });
+});
+
+/**
+ * Pedido de 2026-12-30 (D-267): a profissional pode não deixar personalizar a
+ * página, e a cor do que a cliente posta continua sendo dela.
+ */
+describe("as cores", () => {
+  const accentOf = (node: HTMLElement) => node.style.getPropertyValue("--area-accent");
+
+  test("mudam na hora, seguem para o story e ficam no aparelho", async () => {
+    const dialog = await openRecap();
+    const before = accentOf(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mudar a cor" }));
+    expect(within(dialog).getByRole("radio", { name: "Cor da página" })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Rosa" }));
+    const pink = accentOf(dialog);
+    expect(pink).not.toBe(before);
+    await expectNoA11yViolations(dialog);
+    // A seta, ali, é da cor: não passa a tela.
+    fireEvent.keyDown(within(dialog).getByRole("radio", { name: "Rosa" }), {
+      key: "ArrowRight",
+    });
+    expect(dialog).toHaveTextContent("este foi o");
+    for (let step = 0; step < 4; step += 1) forward();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar story" }));
+    await waitFor(() =>
+      expect(storyImage.mock.lastCall?.[1]).toMatchObject({ color: "#f2a3bb" }),
+    );
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Escuro" }));
+    await waitFor(() =>
+      expect(storyImage.mock.lastCall?.[1]).toMatchObject({ color: "#2c2723" }),
+    );
+    cleanup();
+    const again = await openRecap();
+    expect([before, pink]).not.toContain(accentOf(again));
+  });
+
+  test("a página atrás não muda, e nada é salvo no servidor", async () => {
+    const dialog = await openRecap();
+    const page = document.querySelector<HTMLElement>(".customer-area")!;
+    const before = accentOf(page);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mudar a cor" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Rosa" }));
+    expect(accentOf(page)).toBe(before);
+  });
+
+  test("a cor da página vem primeiro e não se repete", () => {
+    const green = recapColors({ color: "#1c5a50", theme: "atelier" });
+    expect(green.map((item) => item.label)).toEqual([
+      "Cor da página", "Rosa", "Lilás", "Dourado", "Escuro",
+    ]);
+    expect(recapColors({ color: "#2f5fae", theme: "garden" })).toHaveLength(6);
   });
 });
 

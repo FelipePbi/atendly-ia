@@ -125,7 +125,7 @@ dele. `SERVICE_FQDN_*` e `SERVICE_URL_*` são geradas pelo próprio Coolify.
 | Grupo | Variáveis | Estado |
 | --- | --- | --- |
 | Domínios e cookie | `APP_URL`, `API_URL`, `COOKIE_SAME_SITE` | preenchidas |
-| Administração | `ADMIN_URL`, `ADMIN_EMAILS` | **a preencher**; sem `ADMIN_EMAILS`, a área responde 404 |
+| Administração | `ADMIN_URL`, `ADMIN_EMAILS` | preenchidas; sem `ADMIN_EMAILS`, a área responde 404 |
 | Banco | `POSTGRES_PASSWORD`, `BFF_DB_PASSWORD`, `AI_DB_PASSWORD`, `SCHEDULING_DB_PASSWORD`, `EVOLUTION_DB_PASSWORD` | preenchidas; só valem na criação do volume |
 | Segredos internos | `INTERNAL_SERVICE_TOKEN`, `JWT_SECRET`, `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_SECRET`, `INTEGRATION_CREDENTIALS_KEY` | preenchidas |
 | Chaves de credencial | `WHATSAPP_CREDENTIAL_KEYS`, `WHATSAPP_CREDENTIAL_ACTIVE_KEY_ID`, `CHANNEL_CREDENTIAL_KEYS`, `CHANNEL_CREDENTIAL_ACTIVE_KEY_ID` | preenchidas |
@@ -273,7 +273,7 @@ do Resend (`smtp.resend.com:465`, usuário `resend`), com uma chave própria
 | --- | --- | --- | --- |
 | `avenly.com.br` | Worker | `avenly-lp` (proxy) | landing |
 | `www` | AAAA | `100::` (proxy) + Redirect Rule 301 | `www` para o domínio sem `www` |
-| `admin` | A | `157.151.0.243` (DNS only), **a criar** | área administrativa |
+| `admin` | A | `157.151.0.243` (DNS only) | área administrativa |
 | `app`, `api`, `coolify` | A | `157.151.0.243` (DNS only) | VM |
 | `avenly.com.br` | MX | `route1/2/3.mx.cloudflare.net` | recebimento (Email Routing) |
 | `avenly.com.br` | TXT | `v=spf1 include:_spf.mx.cloudflare.net ~all` | SPF do Email Routing |
@@ -337,6 +337,10 @@ token na VM.
 Para restaurar a partir do bucket, baixe a pasta da data pelo console (ou por
 um usuário com leitura) e use o `pg_restore` acima. A cópia fica no mesmo
 provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
+
+## Publicação da Fidelidade
+
+O roteiro, com o que conferir antes e depois, está em [`publicacao-fidelidade.md`](publicacao-fidelidade.md).
 
 ## Pendências
 

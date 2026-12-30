@@ -145,6 +145,14 @@ export const customerLoyaltySchema = z.object({
       date: dateSchema,
       reason: z.string().nullable(),
       voided: z.boolean(),
+      voidReason: z
+        .enum(["APPOINTMENT_DELETED", "NO_SHOW", "OWNER", "REFERRAL_UNDONE"])
+        .nullable(),
+      /** O que a profissional escreveu ao cancelar. */
+      voidNote: z.string().nullable(),
+      voidedOn: dateSchema.nullable(),
+      /** Do cartão que já completou, com o prêmio ainda por usar. */
+      completedCard: z.boolean(),
     }),
   ),
 });
@@ -158,8 +166,45 @@ export const loyaltyAdjustmentInputSchema = z
       .max(LOYALTY_STAMPS_MAX)
       .refine((value) => value !== 0, { message: "Expected a change." }),
     reason: z.string().trim().min(1).max(LOYALTY_REASON_MAX_LENGTH),
+    /**
+     * Um por folha aberta, e não por toque: repetido por toque duplo ou rede
+     * lenta, o selo entra uma vez só.
+     */
+    requestKey: z.string().min(8).max(64),
   })
   .strict();
+
+export const loyaltyCancelStampInputSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(LOYALTY_REASON_MAX_LENGTH),
+  })
+  .strict();
+
+/** Medição do teste (D-250): cada cliente comparada com ela mesma. */
+export const loyaltyMeasurementSchema = z.object({
+  startedOn: dateSchema.nullable(),
+  endsOn: dateSchema.nullable(),
+  /** Já passaram três meses. */
+  ready: z.boolean(),
+  /** Dez pessoas ou mais comparadas; com menos, é só indício. */
+  solid: z.boolean(),
+  goalPercent: z.number(),
+  customersWithCard: z.number().int().min(0),
+  compared: z.number().int().min(0),
+  notCompared: z.number().int().min(0),
+  /** Da cliente do meio (mediana): uma que sumiu não muda o número. */
+  beforeDays: z.number().nullable(),
+  afterDays: z.number().nullable(),
+  /** Negativo é voltar mais cedo. */
+  changePercent: z.number().nullable(),
+  earlier: z.number().int().min(0),
+  later: z.number().int().min(0),
+  rewardsIssued: z.number().int().min(0),
+  rewardsUsed: z.number().int().min(0),
+  leftProgram: z.number().int().min(0),
+  friendsCame: z.number().int().min(0),
+});
+export type LoyaltyMeasurement = z.output<typeof loyaltyMeasurementSchema>;
 
 export const loyaltyParticipationInputSchema = z
   .object({ participates: z.boolean() })

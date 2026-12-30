@@ -6,12 +6,24 @@ import type { AppointmentLoyalty } from "@/data";
 import { useFeature } from "@/shared/runtime/features";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 
+/** Cartão fidelidade, que a administração libera por conta (D-248). */
+export function useCardAccess(): boolean | null {
+  return useFeature("LOYALTY");
+}
+
+/** Indique e ganhe, liberado à parte (D-250). */
+export function useReferralAccess(): boolean | null {
+  return useFeature("REFERRAL");
+}
+
 /**
- * Se a conta enxerga a Fidelidade (D-247): a administração libera por conta
- * (D-248). `null` enquanto não se sabe.
+ * Se a conta enxerga alguma parte da Fidelidade: menu, prêmios e área da
+ * cliente existem com qualquer uma das duas. `null` enquanto não se sabe.
  */
 export function useLoyaltyAccess(): boolean | null {
-  return useFeature("LOYALTY");
+  const card = useCardAccess();
+  const referral = useReferralAccess();
+  return card === null || referral === null ? null : card || referral;
 }
 
 /**

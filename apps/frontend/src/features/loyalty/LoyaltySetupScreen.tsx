@@ -29,7 +29,7 @@ import { Dialog } from "@/shared/ui/Dialog";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
-import { useLoyaltyAccess } from "./loyaltyAccess";
+import { useCardAccess } from "./loyaltyAccess";
 import {
   averageVisitValue,
   CARD_COLORS,
@@ -98,14 +98,15 @@ function toInput(draft: Draft): LoyaltyProgramInput | null {
  */
 export function LoyaltySetupScreen() {
   const router = useRouter();
-  const access = useLoyaltyAccess();
+  const access = useCardAccess();
   const [state, setState] = useState<LoyaltyProgramState | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (access === false) router.replace("/retorno");
+    // A Fidelidade decide para onde ir se só a indicação estiver ligada.
+    if (access === false) router.replace("/fidelidade");
   }, [access, router]);
 
   useEffect(() => {

@@ -14,16 +14,18 @@ import { actorFromContext, recordActivity } from "../activity/activity-log.js";
 import { databaseNow } from "../calendar/write-policy.js";
 import { appointmentValueCents } from "../revenue/revenue-report.js";
 import {
+  accountAccess,
   cardHolderId,
   familyIds,
   lockLoyalty,
-  loyaltyWithdrawn,
   tenantTimeZone,
 } from "./loyalty-ledger.js";
 import {
   giveFriendWithin,
+  giveReferrerWithin,
   linkFriends,
   linkFriendWithin,
+  releaseReferrerWithin,
   takeBackWithin,
 } from "./referral-ledger.js";
 import {
@@ -435,7 +437,12 @@ export class ReferralService {
       { referredBy: ReferralItem | null; canNoteReferral: boolean }
     >();
     const customerIds = [...new Set(rows.map((row) => row.customerId))];
-    if (customerIds.length === 0) return found;
+    if (
+      customerIds.length === 0 ||
+      !(await accountAccess(this.prisma, tenantId)).referral
+    ) {
+      return found;
+    }
     await linkFriends(this.prisma, tenantId, customerIds);
     const [timeZone, now, program, referrals, attended, dependents] =
       await Promise.all([
@@ -583,6 +590,65 @@ export class ReferralService {
   }
 
   /**
+   * Era a outra Maria. Só a profissional troca. O que a primeira ganhou e não
+   * usou passa para a certa; o que ela já usou fica com ela, e a certa recebe o
+   * dela do mesmo jeito. A amiga não perde nada.
+   */
+  async changeReferrer(
+    referralId: string,
+    choice: ReferrerChoice,
+  ): Promise<ReferralItem> {
+    const { tenantId } = this;
+    const timeZone = await tenantTimeZone(this.prisma, tenantId);
+    return this.locked(async (transaction, now) => {
+      const row = await this.requireReferral(transaction, referralId);
+      if (!["CONFIRMED", "COMPLETED"].includes(row.status)) {
+        throw new AppError(
+          "REFERRAL_NOT_REGISTERED",
+          "Only a registered referral can change hands.",
+          409,
+        );
+      }
+      const chosen = await this.referrerFrom(transaction, choice);
+      await this.requireReferrer(transaction, chosen, {
+        customerId: row.friendCustomerId,
+        phone: row.friendPhone,
+      });
+      const referrerId = await cardHolderId(transaction, tenantId, chosen);
+      const include = itemInclude;
+      const where = { tenantId_id: { tenantId, id: row.id } };
+      // Dois toques, ou a mesma pessoa escolhida de novo.
+      if (referrerId === row.referrerId) {
+        return referralItem(
+          await transaction.referral.findUniqueOrThrow({ where, include }),
+          timeZone,
+          new Map(),
+        );
+      }
+      const before = row.referrerId
+        ? (await this.requireCustomer(transaction, row.referrerId)).name
+        : null;
+      if (row.status === "COMPLETED") {
+        await releaseReferrerWithin(transaction, row, now);
+      }
+      const updated = await transaction.referral.update({
+        where,
+        data: { referrerId },
+        include,
+      });
+      if (row.status === "COMPLETED") {
+        await giveReferrerWithin(transaction, updated, now);
+      }
+      await this.log(transaction, "referral.changed", {
+        entityId: row.id,
+        label: await this.friendLabel(transaction, row),
+        details: { before, referrer: updated.referrer?.name ?? null },
+      });
+      return referralItem(updated, timeZone, new Map());
+    });
+  }
+
+  /**
    * "Ninguém indicou" e "anotei errado": o que ainda não foi usado sai dos dois
    * lados, e a pergunta não volta.
    */
@@ -641,7 +707,7 @@ export class ReferralService {
   /** O que a IA sabe da indicação de quem escreve. Nunca diz quem indicou. */
   async byPhone(phone: string): Promise<ConversationReferral | null> {
     const { tenantId } = this;
-    if (await loyaltyWithdrawn(this.prisma, tenantId)) return null;
+    if (!(await accountAccess(this.prisma, tenantId)).referral) return null;
     const phones = phoneEquivalenceCandidates(normalizePhone(phone));
     const customers = await this.prisma.customer.findMany({
       where: { tenantId, normalizedPhone: { in: phones } },
@@ -719,7 +785,7 @@ export class ReferralService {
   }): Promise<{ registered: boolean; referral: ConversationReferral | null }> {
     const { tenantId } = this;
     const registered = await this.locked(async (transaction, now) => {
-      if (await loyaltyWithdrawn(transaction, tenantId)) return false;
+      if (!(await accountAccess(transaction, tenantId)).referral) return false;
       const program = await transaction.referralProgram.findUnique({
         where: { tenantId },
       });
@@ -937,7 +1003,8 @@ export class ReferralService {
         const card = await transaction.loyaltyProgram.count({
           where: { tenantId: this.tenantId, endedAt: null },
         });
-        if (card === 0) {
+        const access = await accountAccess(transaction, this.tenantId);
+        if (card === 0 || !access.card) {
           throw new AppError(
             "LOYALTY_NOT_ENABLED",
             "The loyalty program is not enabled.",
@@ -980,7 +1047,10 @@ export class ReferralService {
     const program = await database.referralProgram.findUnique({
       where: { tenantId: this.tenantId },
     });
-    if (!program?.enabled) {
+    if (
+      !program?.enabled ||
+      !(await accountAccess(database, this.tenantId)).referral
+    ) {
       throw new AppError(
         "REFERRAL_NOT_ENABLED",
         "The referral program is not enabled.",
@@ -1272,7 +1342,10 @@ export async function readReferralInvite(
     const program = await prisma.referralProgram.findUnique({
       where: { tenantId },
     });
-    if (!program?.enabled || (await loyaltyWithdrawn(prisma, tenantId))) {
+    if (
+      !program?.enabled ||
+      !(await accountAccess(prisma, tenantId)).referral
+    ) {
       return null;
     }
     return {
@@ -1308,7 +1381,9 @@ export async function areaReferral(
   const program = await prisma.referralProgram.findUnique({
     where: { tenantId },
   });
-  if (!program?.enabled) return null;
+  if (!program?.enabled || !(await accountAccess(prisma, tenantId)).referral) {
+    return null;
+  }
   return {
     friendOffer: offerText(readTerms(program.friendReward), hidden),
     referrerOffer: offerText(readTerms(program.referrerReward), hidden),

@@ -199,6 +199,10 @@ export function loyaltyError(caught: unknown, fallback: string): string {
       return "Esse total não cabe no cartão. Confira a quantidade.";
     case "LOYALTY_APPOINTMENT_NOT_ATTENDED":
       return "Atendimento cancelado ou com falta não usa prêmio.";
+    case "LOYALTY_REQUEST_ALREADY_APPLIED":
+      return "A correção anterior já tinha entrado. Feche e confira o total antes de fazer outra.";
+    case "LOYALTY_STAMP_SPENT":
+      return "Este selo já virou um prêmio usado, e não dá mais para cancelar.";
     case "LOYALTY_NOT_ENABLED":
       return "O cartão fidelidade está desligado.";
     case "LOYALTY_NOT_PARTICIPATING":

@@ -21,8 +21,10 @@ export function PickPersonDialog({
   onClose,
   onPick,
   title,
+  action = "Anotar indicação",
   withCode = false,
 }: {
+  action?: string;
   hint?: string;
   onClose: () => void;
   /** Grava; o que ela lança vira a mensagem de erro daqui. */
@@ -38,6 +40,7 @@ export function PickPersonDialog({
   async function save(event: FormEvent) {
     event.preventDefault();
     event.stopPropagation();
+    if (busy) return;
     const said = code.trim();
     if (!customer && !said) {
       setError(
@@ -105,7 +108,7 @@ export function PickPersonDialog({
             Cancelar
           </Button>
           <Button loading={busy} type="submit">
-            Anotar indicação
+            {action}
           </Button>
         </div>
       </form>

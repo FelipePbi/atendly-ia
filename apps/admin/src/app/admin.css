@@ -1064,3 +1064,17 @@ html[data-theme="dark"] .adm-when-dark {
     font-size: 14px;
   }
 }
+
+/* Medição do teste da Fidelidade (D-250). */
+.adm-loyalty-verdict {
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.adm-flag-list li + li {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}

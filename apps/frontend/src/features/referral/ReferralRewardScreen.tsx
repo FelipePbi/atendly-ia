@@ -14,7 +14,7 @@ import {
   type ReferralRewardInput,
   type Service,
 } from "@/data";
-import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
+import { useReferralAccess } from "@/features/loyalty/loyaltyAccess";
 import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
@@ -87,13 +87,13 @@ interface Loaded {
  */
 export function ReferralRewardScreen() {
   const router = useRouter();
-  const access = useLoyaltyAccess();
+  const access = useReferralAccess();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (access === false) router.replace("/retorno");
+    if (access === false) router.replace("/fidelidade");
   }, [access, router]);
 
   useEffect(() => {

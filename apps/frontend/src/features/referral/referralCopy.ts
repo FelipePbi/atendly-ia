@@ -52,6 +52,8 @@ export function referralError(caught: unknown, fallback: string): string {
       return "Ela já era cliente. Só dá para anotar até 30 dias depois da primeira visita.";
     case "REFERRAL_SELF":
       return "Quem indica precisa ser outra pessoa, fora do mesmo cartão e do mesmo telefone.";
+    case "REFERRAL_NOT_REGISTERED":
+      return "Esta indicação mudou enquanto a tela estava aberta. Confira de novo.";
     case "REFERRAL_NOT_ENABLED":
       return "O indique e ganhe está desligado.";
     case "LOYALTY_NOT_ENABLED":

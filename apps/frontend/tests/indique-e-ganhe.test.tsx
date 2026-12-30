@@ -26,6 +26,7 @@ import { expectNoA11yViolations } from "./support/a11y";
 
 const loyalty = {
   appointments: vi.fn(),
+  changeReferrer: vi.fn(),
   customerReferrals: vi.fn(),
   dismissReferral: vi.fn(),
   noReferrer: vi.fn(),
@@ -160,7 +161,7 @@ beforeEach(() => {
   for (const mock of [...Object.values(loyalty), ...Object.values(router)]) {
     mock.mockReset();
   }
-  listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
+  listFeatures.mockResolvedValue({ enabled: ["REFERRAL"] });
   listCustomers.mockReset().mockResolvedValue({
     items: [{ id: "c-maria", name: "Maria Silva", phone: "5511987650001" }],
   });
@@ -367,6 +368,29 @@ describe("perfil e atendimento", () => {
       "https://app.exemplo.com/i#K7M2P9QX4T",
     );
     expect(screen.getByText("MARIA4821")).toBeVisible();
+  });
+
+  // Marcou a Maria errada: só a profissional troca (D-250).
+  test("troca quem indicou, e avisa o que acontece com o prêmio", async () => {
+    loyalty.customerReferrals.mockResolvedValue(
+      referrals({ referred: [], referredBy: referral({ referrerName: "Maria B" }) }),
+    );
+    loyalty.changeReferrer.mockResolvedValue(referral());
+    render(<CustomerReferralCard customerId="c-ana" />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Trocar quem indicou" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Hoje está em nome de Maria B");
+    expect(dialog).toHaveTextContent("o que já usou fica com ela");
+    await userEvent.type(within(dialog).getByLabelText("Cliente"), "mar");
+    await userEvent.click(
+      await within(dialog).findByRole("button", { name: /Maria Silva/u }),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar troca" }));
+    expect(loyalty.changeReferrer).toHaveBeenCalledWith("ref-1", {
+      referrerId: "c-maria",
+    });
   });
 
   test("desfazer pede confirmação", async () => {

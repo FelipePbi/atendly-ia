@@ -108,6 +108,9 @@ describe("trava da função", () => {
       ["GET", "/v1/loyalty/overview"],
       ["GET", "/v1/loyalty/customers/c1"],
       ["POST", "/v1/loyalty/customers/c1/adjustments"],
+      ["POST", "/v1/loyalty/stamps/s1/cancel"],
+      ["GET", "/v1/loyalty/measurement"],
+      ["PUT", "/v1/loyalty/referrals/r1/referrer"],
       ["PUT", "/v1/loyalty/customers/c1/participation"],
       ["POST", "/v1/loyalty/customers/c1/area-link"],
       ["POST", "/v1/loyalty/rewards/r1/use"],
@@ -166,9 +169,16 @@ describe("rotas da profissional", () => {
     const adjust = await app.inject({
       method: "POST",
       url: "/v1/loyalty/customers/c1/adjustments",
-      payload: { quantity: 1, reason: "  " },
+      payload: { quantity: 1, reason: "  ", requestKey: "pedido-1234" },
     });
     expect(adjust.statusCode).toBe(400);
+    // Sem a chave do pedido, um toque duplo viraria dois selos (D-250).
+    const keyless = await app.inject({
+      method: "POST",
+      url: "/v1/loyalty/customers/c1/adjustments",
+      payload: { quantity: 1, reason: "Balcão" },
+    });
+    expect(keyless.statusCode).toBe(400);
     expect(calls).toEqual([]);
   });
 

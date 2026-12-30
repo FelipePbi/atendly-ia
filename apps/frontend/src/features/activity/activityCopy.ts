@@ -749,6 +749,8 @@ export function activitySentence(entry: ActivityEntry): string {
       return `${who} desligou o cartão fidelidade`;
     case "loyalty.adjusted":
       return `${who} corrigiu os selos de ${person}`;
+    case "loyalty.stamp_cancelled":
+      return `${who} cancelou um selo de ${person}${quoted(text(details.reason))}`;
     case "loyalty.link_rotated":
       return `${who} trocou o link da área de ${person}`;
     case "loyalty.left":
@@ -776,6 +778,8 @@ export function activitySentence(entry: ActivityEntry): string {
       return `${person} disse que foi indicada por ${text(details.claimedName) ?? "alguém"}`;
     case "referral.registered":
       return `${person} veio por indicação de ${text(details.referrer) ?? "outra cliente"}`;
+    case "referral.changed":
+      return `${who} trocou quem indicou ${person}: era ${text(details.before) ?? "outra cliente"}, agora ${text(details.referrer) ?? "outra cliente"}`;
     case "referral.undone":
       return `${who} desfez a indicação de ${person}`;
 

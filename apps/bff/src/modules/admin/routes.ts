@@ -88,7 +88,10 @@ export async function registerV1AdminRoutes(
     FeatureKey,
     (tenantId: string, enabled: boolean) => Promise<void>
   > = {
-    LOYALTY: (tenantId, enabled) => sources.setLoyaltyAccess(tenantId, enabled),
+    LOYALTY: (tenantId, enabled) =>
+      sources.setLoyaltyAccess(tenantId, "LOYALTY", enabled),
+    REFERRAL: (tenantId, enabled) =>
+      sources.setLoyaltyAccess(tenantId, "REFERRAL", enabled),
   };
   // Sem sessão ainda, a barreira é a origem, como no login do app.
   const entry = {

@@ -1,3 +1,8 @@
+import {
+  type FeatureKey,
+  type LoyaltyMeasurement,
+  loyaltyMeasurementSchema,
+} from "@avenly-ia/public-api-contract";
 import { z } from "zod";
 
 import { InternalHttpClient } from "../../clients/internal-http-client.js";
@@ -257,14 +262,30 @@ export class PlatformSources {
   }
 
   /** A agenda guarda uma cópia: lembrete, IA e Retorno decidem por ela (D-248). */
-  async setLoyaltyAccess(tenantId: string, enabled: boolean): Promise<void> {
+  async setLoyaltyAccess(
+    tenantId: string,
+    feature: FeatureKey,
+    enabled: boolean,
+  ): Promise<void> {
     await this.scheduling.request({
       method: "PUT",
       path: "/internal/platform/loyalty-access",
       use: "platform",
-      body: { tenantId, enabled },
+      body: { tenantId, feature, enabled },
       schema: z.object({ ok: z.literal(true) }),
     });
+  }
+
+  /** Medição do teste da Fidelidade: só contagens e médias (D-250). */
+  async loyaltyMeasurement(tenantId: string): Promise<LoyaltyMeasurement> {
+    const response = await this.scheduling.request({
+      method: "GET",
+      path: "/internal/platform/loyalty-measurement",
+      query: { tenantId },
+      use: "platform",
+      schema: z.object({ data: loyaltyMeasurementSchema }),
+    });
+    return response.data;
   }
 
   async schedulingUsage(

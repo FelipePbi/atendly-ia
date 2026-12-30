@@ -337,7 +337,9 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
         visitDate: "2026-12-30",
       },
     });
-    await prisma.loyaltyAccess.create({ data: { tenantId, enabled: true } });
+    await prisma.loyaltyAccess.create({
+      data: { tenantId, enabled: true, referralEnabled: true },
+    });
     const terms = {
       friendReward: { kind: "TEXT", name: "Mimo" },
       referrerReward: { kind: "TEXT", name: "Mimo" },

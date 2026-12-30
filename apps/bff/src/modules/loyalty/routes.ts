@@ -2,6 +2,7 @@ import {
   LOYALTY_APPOINTMENTS_MAX,
   loyaltyAdjustmentInputSchema,
   loyaltyAreaLinkInputSchema,
+  loyaltyCancelStampInputSchema,
   loyaltyParticipationInputSchema,
   loyaltyProgramInputSchema,
   loyaltyUseRewardInputSchema,
@@ -54,8 +55,17 @@ export async function registerV1LoyaltyRoutes(
   app: FastifyInstance,
 ): Promise<void> {
   const scheduling = new SchedulingClient();
+  /** Só do cartão. */
   const guarded = {
     preHandler: [requireTenantContext, requireFeature("LOYALTY")],
+  };
+  /** Só do indique e ganhe. */
+  const referral = {
+    preHandler: [requireTenantContext, requireFeature("REFERRAL")],
+  };
+  /** Prêmio, área da cliente e participação valem com qualquer uma (D-250). */
+  const either = {
+    preHandler: [requireTenantContext, requireFeature("LOYALTY", "REFERRAL")],
   };
 
   app.get("/v1/loyalty/program", guarded, async (request) =>
@@ -80,14 +90,14 @@ export async function registerV1LoyaltyRoutes(
     ),
   );
 
-  app.get("/v1/loyalty/overview", guarded, async (request) =>
+  app.get("/v1/loyalty/overview", either, async (request) =>
     dataResponse(
       request,
       await scheduling.loyaltyOverview(internalContext(request)),
     ),
   );
 
-  app.get("/v1/loyalty/customers/:id", guarded, async (request) => {
+  app.get("/v1/loyalty/customers/:id", either, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     return dataResponse(
       request,
@@ -108,9 +118,25 @@ export async function registerV1LoyaltyRoutes(
     },
   );
 
+  app.post("/v1/loyalty/stamps/:id/cancel", guarded, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    const body = parseBody(loyaltyCancelStampInputSchema, request.body);
+    return dataResponse(
+      request,
+      await scheduling.cancelLoyaltyStamp(internalContext(request), id, body),
+    );
+  });
+
+  app.get("/v1/loyalty/measurement", guarded, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.loyaltyMeasurement(internalContext(request)),
+    ),
+  );
+
   app.put(
     "/v1/loyalty/customers/:id/participation",
-    guarded,
+    either,
     async (request) => {
       const { id } = parseParams(paramsSchema, request.params);
       const { participates } = parseBody(
@@ -128,7 +154,7 @@ export async function registerV1LoyaltyRoutes(
     },
   );
 
-  app.post("/v1/loyalty/customers/:id/area-link", guarded, async (request) => {
+  app.post("/v1/loyalty/customers/:id/area-link", either, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     const { rotate } = parseBody(
       loyaltyAreaLinkInputSchema,
@@ -142,7 +168,7 @@ export async function registerV1LoyaltyRoutes(
     return dataResponse(request, { url: customerAreaUrl(code) });
   });
 
-  app.post("/v1/loyalty/rewards/:id/use", guarded, async (request) => {
+  app.post("/v1/loyalty/rewards/:id/use", either, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     const body = parseBody(loyaltyUseRewardInputSchema, request.body);
     return dataResponse(
@@ -151,7 +177,7 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
-  app.post("/v1/loyalty/rewards/:id/undo", guarded, async (request) => {
+  app.post("/v1/loyalty/rewards/:id/undo", either, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     return dataResponse(
       request,
@@ -159,7 +185,7 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
-  app.get("/v1/loyalty/appointments", guarded, async (request) => {
+  app.get("/v1/loyalty/appointments", either, async (request) => {
     const { ids } = parseQuery(appointmentsQuerySchema, request.query);
     return dataResponse(
       request,
@@ -169,14 +195,14 @@ export async function registerV1LoyaltyRoutes(
 
   // --- Indique e ganhe (D-249) ------------------------------------------------
 
-  app.get("/v1/loyalty/referral-program", guarded, async (request) =>
+  app.get("/v1/loyalty/referral-program", referral, async (request) =>
     dataResponse(
       request,
       await scheduling.referralProgram(internalContext(request)),
     ),
   );
 
-  app.put("/v1/loyalty/referral-program", guarded, async (request) => {
+  app.put("/v1/loyalty/referral-program", referral, async (request) => {
     const body = parseBody(referralProgramInputSchema, request.body);
     return dataResponse(
       request,
@@ -184,28 +210,28 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
-  app.delete("/v1/loyalty/referral-program", guarded, async (request) =>
+  app.delete("/v1/loyalty/referral-program", referral, async (request) =>
     dataResponse(
       request,
       await scheduling.turnOffReferrals(internalContext(request)),
     ),
   );
 
-  app.get("/v1/loyalty/referrals", guarded, async (request) =>
+  app.get("/v1/loyalty/referrals", referral, async (request) =>
     dataResponse(
       request,
       await scheduling.referrals(internalContext(request)),
     ),
   );
 
-  app.get("/v1/loyalty/referral-questions", guarded, async (request) =>
+  app.get("/v1/loyalty/referral-questions", referral, async (request) =>
     dataResponse(
       request,
       await scheduling.referralQuestions(internalContext(request)),
     ),
   );
 
-  app.post("/v1/loyalty/referrals", guarded, async (request) => {
+  app.post("/v1/loyalty/referrals", referral, async (request) => {
     const body = parseBody(referralInputSchema, request.body);
     return dataResponse(
       request,
@@ -213,7 +239,7 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
-  app.post("/v1/loyalty/referrals/:id/referrer", guarded, async (request) => {
+  app.post("/v1/loyalty/referrals/:id/referrer", referral, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     const choice = parseBody(referralReferrerInputSchema, request.body);
     return dataResponse(
@@ -226,7 +252,17 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
-  app.post("/v1/loyalty/referrals/:id/dismiss", guarded, async (request) => {
+  // Era a outra Maria: só a profissional troca (D-250).
+  app.put("/v1/loyalty/referrals/:id/referrer", referral, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    const choice = parseBody(referralReferrerInputSchema, request.body);
+    return dataResponse(
+      request,
+      await scheduling.changeReferrer(internalContext(request), id, choice),
+    );
+  });
+
+  app.post("/v1/loyalty/referrals/:id/dismiss", referral, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     return dataResponse(
       request,
@@ -234,7 +270,7 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
-  app.get("/v1/loyalty/customers/:id/referrals", guarded, async (request) => {
+  app.get("/v1/loyalty/customers/:id/referrals", referral, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     return dataResponse(
       request,
@@ -244,7 +280,7 @@ export async function registerV1LoyaltyRoutes(
 
   app.post(
     "/v1/loyalty/customers/:id/no-referrer",
-    guarded,
+    referral,
     async (request) => {
       const { id } = parseParams(paramsSchema, request.params);
       return dataResponse(
@@ -254,7 +290,7 @@ export async function registerV1LoyaltyRoutes(
     },
   );
 
-  app.post("/v1/loyalty/customers/:id/invite", guarded, async (request) => {
+  app.post("/v1/loyalty/customers/:id/invite", referral, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
     const { code, shareCode } = await scheduling.referralInviteCodes(
       internalContext(request),

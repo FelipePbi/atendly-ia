@@ -176,6 +176,23 @@ describe("seção do prompt", () => {
   });
 });
 
+// Só com a indicação ligada (D-250), a seção de prêmios abria vazia.
+it("conta sem cartão e sem prêmio: só a regra de sair", () => {
+  const lines = buildLoyaltyPrompt([
+    {
+      customerId: "c1",
+      customerName: "Ana",
+      participates: true,
+      cardEnabled: false,
+      card: null,
+      rewards: [],
+    },
+  ]);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain("set_loyalty_participation");
+  expect(lines[0]).not.toMatch(/selo|premio/u);
+});
+
 it("o convite enviado volta ao modelo como marca", () => {
   const sent = withInviteLink(
     "Aqui está: [link de indicação].",

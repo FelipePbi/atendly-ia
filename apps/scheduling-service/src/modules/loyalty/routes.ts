@@ -14,6 +14,7 @@ import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { readCustomerArea } from "./customer-area.js";
 import { loyaltyByPhone } from "./loyalty-conversation.js";
+import { loyaltyMeasurement } from "./loyalty-measurement.js";
 import { LoyaltyService } from "./loyalty-service.js";
 import { readReferralInvite, ReferralService } from "./referral-service.js";
 
@@ -55,7 +56,11 @@ const adjustmentBodySchema = z
       .max(30)
       .refine((value) => value !== 0),
     reason: z.string().trim().min(1).max(200),
+    requestKey: z.string().min(8).max(64),
   })
+  .strict();
+const cancelStampBodySchema = z
+  .object({ reason: z.string().trim().min(1).max(200) })
   .strict();
 const participationBodySchema = z
   .object({ participates: z.boolean() })
@@ -187,6 +192,23 @@ export async function registerLoyaltyRoutes(
     },
   );
 
+  app.post(
+    "/internal/loyalty/stamps/:id/cancel",
+    internalOnly,
+    async (request) => {
+      const { reason } = parse(cancelStampBodySchema, request.body);
+      const loyalty = service(request);
+      const { customerId } = await loyalty.cancelStamp(id(request), reason);
+      return data(request, await loyalty.customer(customerId));
+    },
+  );
+
+  app.get("/internal/loyalty/measurement", internalOnly, async (request) => {
+    const context = currentInternalContext(request);
+    requireHumanCaller(context);
+    return data(request, await loyaltyMeasurement(prisma, context.tenantId));
+  });
+
   app.put(
     "/internal/loyalty/customers/:id/participation",
     internalOnly,
@@ -247,6 +269,18 @@ export async function registerLoyaltyRoutes(
       return data(
         request,
         await referrals(request).resolve(id(request), choice),
+      );
+    },
+  );
+
+  app.put(
+    "/internal/loyalty/referrals/:id/referrer",
+    internalOnly,
+    async (request) => {
+      const choice = parse(resolveBodySchema, request.body);
+      return data(
+        request,
+        await referrals(request).changeReferrer(id(request), choice),
       );
     },
   );

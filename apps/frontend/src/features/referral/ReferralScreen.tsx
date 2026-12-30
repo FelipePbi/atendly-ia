@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Referral, ReferralOverview } from "@/data";
-import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
+import { useReferralAccess } from "@/features/loyalty/loyaltyAccess";
 import { dayMonth, plural } from "@/features/loyalty/loyaltyCopy";
 import { formatMoney } from "@/features/revenue/revenueFormat";
 import { Icon } from "@/shared/icons/Icon";
@@ -19,6 +19,7 @@ import { Button } from "@/shared/ui/Button";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
+import { ChangeReferrerDialog } from "./ChangeReferrerDialog";
 import {
   offerText,
   personName,
@@ -36,7 +37,7 @@ const REWARD_HREF = "/fidelidade/indicacoes/recompensa";
  */
 export function ReferralScreen() {
   const router = useRouter();
-  const access = useLoyaltyAccess();
+  const access = useReferralAccess();
   const [overview, setOverview] = useState<ReferralOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -44,7 +45,7 @@ export function ReferralScreen() {
   useLiveRefresh(refresh);
 
   useEffect(() => {
-    if (access === false) router.replace("/retorno");
+    if (access === false) router.replace("/fidelidade");
   }, [access, router]);
 
   useEffect(() => {
@@ -170,7 +171,7 @@ function Overview({
                   .join(" · ")}
           </p>
         </div>
-        <ReferralList items={items} />
+        <ReferralList items={items} onChanged={onChanged} />
       </section>
       {program?.enabled && (
         <Announcement
@@ -264,8 +265,15 @@ function Ranking({ overview }: { overview: ReferralOverview }) {
   );
 }
 
-function ReferralList({ items }: { items: Referral[] }) {
+function ReferralList({
+  items,
+  onChanged,
+}: {
+  items: Referral[];
+  onChanged: () => void;
+}) {
   const [all, setAll] = useState(false);
+  const [changing, setChanging] = useState<Referral | null>(null);
   if (items.length === 0) return null;
   return (
     <>
@@ -292,6 +300,14 @@ function ReferralList({ items }: { items: Referral[] }) {
                 // Abriu o convite e ainda não tem cadastro.
                 <span className="referral-row">{copy}</span>
               )}
+              <button
+                aria-label={`Trocar quem indicou ${personName(item.friendName)}`}
+                className="loyalty-call"
+                onClick={() => setChanging(item)}
+                type="button"
+              >
+                Trocar
+              </button>
             </li>
           );
         })}
@@ -304,6 +320,16 @@ function ReferralList({ items }: { items: Referral[] }) {
         >
           Ver todas ({items.length})
         </button>
+      )}
+      {changing && (
+        <ChangeReferrerDialog
+          onClose={() => setChanging(null)}
+          onDone={() => {
+            setChanging(null);
+            onChanged();
+          }}
+          referral={changing}
+        />
       )}
     </>
   );

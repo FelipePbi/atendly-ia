@@ -120,7 +120,10 @@ export function Section({
   wide?: boolean;
 }) {
   return (
-    <section className={wide ? "card adm-card is-wide" : "card adm-card"}>
+    <section
+      aria-label={title}
+      className={wide ? "card adm-card is-wide" : "card adm-card"}
+    >
       <header className="adm-card-head">
         <div>
           <h2>{title}</h2>

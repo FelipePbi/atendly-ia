@@ -33,7 +33,7 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
   let ana: SessionHandle;
   let bia: SessionHandle;
   let admin: { cookie: string; csrf: string };
-  let projected: Array<[string, boolean]>;
+  let projected: Array<[string, string, boolean]>;
 
   const change = (userIds: string[], enabled: boolean, feature = "LOYALTY") =>
     app
@@ -97,8 +97,8 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
     env.ADMIN_EMAILS = ADMIN;
     projected = [];
     vi.spyOn(PlatformSources.prototype, "setLoyaltyAccess").mockImplementation(
-      async (tenantId, enabled) => {
-        projected.push([tenantId, enabled]);
+      async (tenantId, feature, enabled) => {
+        projected.push([tenantId, feature, enabled]);
       },
     );
     for (const { tenantId } of [ana, bia]) {
@@ -135,7 +135,46 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
     // Passou da trava: sem agenda no teste, quem falha é a leitura dela.
     expect(await program(ana)).toBe(502);
     expect(await program(bia)).toBe(404);
-    expect(projected).toEqual([[ana.tenantId, true]]);
+    expect(projected).toEqual([[ana.tenantId, "LOYALTY", true]]);
+  });
+
+  // Pedido do usuário (D-250): cartão e indicação ligam e desligam separados.
+  it("cartão e indicação são funções separadas; prêmio vale com qualquer uma", async () => {
+    const reach = async () =>
+      Promise.all(
+        ["/v1/loyalty/program", "/v1/loyalty/referral-program", "/v1/loyalty/overview"].map(
+          async (url) =>
+            (await app.inject({ url, headers: browserRead(ana) })).statusCode !== 404,
+        ),
+      );
+    expect(await reach()).toEqual([false, false, false]);
+    await change([ana.userId], true, "REFERRAL");
+    expect([await enabledFor(ana), await reach()]).toEqual([
+      ["REFERRAL"],
+      [false, true, true],
+    ]);
+    await change([ana.userId], true);
+    expect(await reach()).toEqual([true, true, true]);
+    await change([ana.userId], false, "REFERRAL");
+    expect(await reach()).toEqual([true, false, true]);
+    await change([ana.userId], false);
+    expect(await reach()).toEqual([false, false, false]);
+  });
+
+  it("dois toques juntos valem um, e liga-desliga junto não deixa os dois lados diferentes", async () => {
+    vi.spyOn(PlatformSources.prototype, "setLoyaltyAccess").mockImplementation(
+      async (tenantId, feature, enabled) => {
+        // Agenda lenta: sem trava, as respostas se cruzavam.
+        await new Promise((resolve) => setTimeout(resolve, enabled ? 120 : 20));
+        projected.push([tenantId, feature, enabled]);
+      },
+    );
+    await Promise.all([1, 2, 3].map(() => change([ana.userId], true)));
+    expect(projected).toHaveLength(1);
+    expect(await notices(ana)).toHaveLength(1);
+    await Promise.all([change([ana.userId], false), change([ana.userId], true)]);
+    const last = projected.at(-1)?.[2];
+    expect((await enabledFor(ana)).includes("LOYALTY")).toBe(last);
   });
 
   it("várias de uma vez; repetir não muda nem avisa de novo", async () => {
@@ -209,7 +248,7 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
     expect(seen).toEqual([
       [
         "PUT /internal/platform/loyalty-access",
-        { tenantId: ana.tenantId, enabled: true },
+        { tenantId: ana.tenantId, feature: "LOYALTY", enabled: true },
       ],
     ]);
   });
@@ -227,11 +266,17 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
       list.accounts.find((item) => item.userId === session.userId)?.enabled;
     expect([of(ana), of(bia)]).toEqual([["LOYALTY"], []]);
     expect(await read(`/v1/admin/users/${ana.userId}`)).toMatchObject({
-      features: [{ feature: "LOYALTY", enabled: true, changedBy: ADMIN }],
+      features: [
+        { feature: "LOYALTY", enabled: true, changedBy: ADMIN },
+        { feature: "REFERRAL", enabled: false, changedBy: null },
+      ],
       actions: [{ action: "feature.enabled", detail: "LOYALTY" }],
     });
     expect(await read(`/v1/admin/users/${bia.userId}`)).toMatchObject({
-      features: [{ enabled: false, changedAt: null }],
+      features: [
+        { enabled: false, changedAt: null },
+        { enabled: false, changedAt: null },
+      ],
     });
   });
 

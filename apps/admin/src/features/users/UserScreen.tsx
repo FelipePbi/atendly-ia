@@ -24,6 +24,7 @@ import { Stat } from "@/ui/Stat";
 import { ActionList } from "../actions/ActionList";
 import { UserFlags } from "../flags/UserFlags";
 import { ConnectionEvents } from "../whatsapp/WhatsappScreen";
+import { LoyaltyTest } from "./LoyaltyTest";
 import { UserActions } from "./UserActions";
 
 export function UserScreen({ id }: { id: string }) {
@@ -115,6 +116,7 @@ export function UserScreen({ id }: { id: string }) {
                 onChanged={live.refresh}
               />
             </Section>
+            {data.loyalty && <LoyaltyTest data={data.loyalty} />}
             <div className="adm-stats is-six">
               <Stat
                 hint={plural(

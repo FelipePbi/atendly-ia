@@ -4,8 +4,9 @@ import { z } from "zod";
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 import { getPrisma } from "../../infrastructure/database/prisma.js";
 import { requirePlatformAuth } from "../../shared/auth/internal-auth.js";
-import { registerRequestDbScope } from "../../shared/db-scope.js";
+import { registerRequestDbScope, withDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import { loyaltyMeasurement } from "../loyalty/loyalty-measurement.js";
 
 const usageQuerySchema = z.object({
   from: z.iso.datetime(),
@@ -16,8 +17,16 @@ const usageQuerySchema = z.object({
 });
 
 const loyaltyAccessSchema = z
-  .object({ tenantId: z.string().min(1).max(128), enabled: z.boolean() })
+  .object({
+    tenantId: z.string().min(1).max(128),
+    feature: z.enum(["LOYALTY", "REFERRAL"]),
+    enabled: z.boolean(),
+  })
   .strict();
+
+const measurementQuerySchema = z.object({
+  tenantId: z.string().trim().min(1).max(128),
+});
 
 const BUCKET_FORMAT = {
   hour: 'YYYY-MM-DD"T"HH24:00',
@@ -53,8 +62,9 @@ export async function registerPlatformRoutes(
   registerRequestDbScope(app);
   const platformOnly = { preHandler: requirePlatformAuth };
 
-  // A unica escrita da area administrativa aqui (D-248): a liberacao da
-  // Fidelidade, que lembrete, IA e Retorno consultam.
+  // A unica escrita da area administrativa aqui (D-248): a liberacao do cartao
+  // e da indicacao, que lembrete, IA e Retorno consultam. Uma funcao por vez:
+  // mudar uma nunca leva junto uma copia velha da outra.
   app.put(
     "/internal/platform/loyalty-access",
     platformOnly,
@@ -68,14 +78,35 @@ export async function registerPlatformRoutes(
           z.flattenError(parsed.error).fieldErrors,
         );
       }
-      const { tenantId, enabled } = parsed.data;
-      const data = { enabled, changedAt: new Date() };
+      const { enabled, feature, tenantId } = parsed.data;
+      const data = {
+        ...(feature === "LOYALTY" ? { enabled } : { referralEnabled: enabled }),
+        changedAt: new Date(),
+      };
       await prisma.loyaltyAccess.upsert({
         where: { tenantId },
-        create: { tenantId, ...data },
+        create: { tenantId, enabled: false, referralEnabled: false, ...data },
         update: data,
       });
       return { ok: true };
+    },
+  );
+
+  // Medicao do teste da Fidelidade (D-250): so contagens e medias, sem nome.
+  app.get(
+    "/internal/platform/loyalty-measurement",
+    platformOnly,
+    async (request) => {
+      const parsed = measurementQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        throw new AppError("VALIDATION_ERROR", "Request validation failed.", 400);
+      }
+      const { tenantId } = parsed.data;
+      return {
+        data: await withDbScope(tenantId, () =>
+          loyaltyMeasurement(prisma, tenantId),
+        ),
+      };
     },
   );
 

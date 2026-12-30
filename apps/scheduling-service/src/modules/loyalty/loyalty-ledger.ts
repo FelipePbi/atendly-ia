@@ -49,8 +49,28 @@ export async function tenantTimeZone(
   return settings?.timezone ?? DEFAULT_TIMEZONE;
 }
 
+export interface AccountAccess {
+  card: boolean;
+  referral: boolean;
+}
+
 /**
- * A administração retirou a Fidelidade desta conta (D-248). A cliente não vê
+ * O que a administração deixa esta conta usar (D-248, D-250). Sem linha, a
+ * conta nunca teve função mudada: quem barra é o BFF, e aqui nada some.
+ */
+export async function accountAccess(
+  database: Pick<Transaction, "loyaltyAccess">,
+  tenantId: string,
+): Promise<AccountAccess> {
+  const row = await database.loyaltyAccess.findUnique({
+    where: { tenantId },
+    select: { enabled: true, referralEnabled: true },
+  });
+  return { card: row?.enabled ?? true, referral: row?.referralEnabled ?? true };
+}
+
+/**
+ * A administração retirou o cartão desta conta (D-248). A cliente não vê
  * nem ouve do cartão e nenhum cartão novo nasce; o aberto continua somando, e
  * tudo volta como estava se a função for liberada de novo.
  */
@@ -58,11 +78,7 @@ export async function loyaltyWithdrawn(
   database: Pick<Transaction, "loyaltyAccess">,
   tenantId: string,
 ): Promise<boolean> {
-  const access = await database.loyaltyAccess.findUnique({
-    where: { tenantId },
-    select: { enabled: true },
-  });
-  return access?.enabled === false;
+  return !(await accountAccess(database, tenantId)).card;
 }
 
 /** Dona do cartão: a responsável confirmada, ou a própria pessoa. */
@@ -519,6 +535,45 @@ export async function restoreAppointmentWithin(
       data: { finalValue: reward.previousFinalValue },
     });
   }
+}
+
+/**
+ * O atendimento com prêmio mudou de serviços. Sem o serviço grátis, o prêmio
+ * volta para a cliente em vez de contar como usado; incluído depois, o serviço
+ * do prêmio sai de graça. Quem chama já tem a trava da Fidelidade.
+ */
+export async function syncRewardWithin(
+  transaction: Transaction,
+  tenantId: string,
+  appointmentId: string,
+): Promise<void> {
+  const reward = await transaction.loyaltyReward.findFirst({
+    where: { tenantId, appointmentId, cancelledAt: null, kind: "SERVICE" },
+  });
+  if (!reward) return;
+  const items = await transaction.appointmentItem.findMany({
+    where: { tenantId, appointmentId },
+  });
+  const where = { tenantId_id: { tenantId, id: reward.id } };
+  if (reward.itemId) {
+    if (items.some((item) => item.id === reward.itemId)) return;
+    await transaction.loyaltyReward.update({ where, data: DETACHED });
+    return;
+  }
+  const item = items.find((row) => row.serviceId === reward.serviceId);
+  if (!item) return;
+  await transaction.appointmentItem.updateMany({
+    where: { tenantId, id: item.id },
+    data: { priceTypeSnapshot: "FIXED", priceSnapshot: 0 },
+  });
+  await transaction.loyaltyReward.update({
+    where,
+    data: {
+      itemId: item.id,
+      previousPriceType: item.priceTypeSnapshot,
+      previousPrice: item.priceSnapshot,
+    },
+  });
 }
 
 /** Último dia de visita do cartão, ou o dia em que ele nasceu. */

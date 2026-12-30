@@ -129,6 +129,8 @@ export async function takeBackWithin(
   referralId: string,
   sides: Side[],
   now: Date,
+  /** Só o cartão desta pessoa; sem ela, os dois lados. */
+  onlyCardOf?: string,
 ): Promise<void> {
   const today = instantToLocalDateTime(
     now,
@@ -154,16 +156,69 @@ export async function takeBackWithin(
   // Selo de indicação só sai na conclusão, dos dois lados juntos.
   if (!sides.includes("REFERRER")) return;
   const entries = await transaction.loyaltyEntry.findMany({
-    where: { tenantId, referralId, voidedAt: null },
-    select: { cardId: true },
+    where: {
+      tenantId,
+      referralId,
+      voidedAt: null,
+      ...(onlyCardOf ? { card: { customerId: onlyCardOf } } : {}),
+    },
+    select: { cardId: true, id: true },
   });
   await transaction.loyaltyEntry.updateMany({
-    where: { tenantId, referralId, voidedAt: null },
+    where: { tenantId, id: { in: entries.map((entry) => entry.id) } },
     data: { voidedAt: now, voidReason: "REFERRAL_UNDONE" },
   });
   for (const cardId of new Set(entries.map((entry) => entry.cardId))) {
     await reopenCardWithin(transaction, tenantId, cardId, now);
   }
+}
+
+/** Prêmio de quem indicou. Filho que virou dependente dela não conta. */
+export async function giveReferrerWithin(
+  transaction: Transaction,
+  referral: ReferralRow,
+  now: Date,
+): Promise<void> {
+  const { friendCustomerId, referrerId, tenantId } = referral;
+  if (!referrerId) return;
+  if (
+    friendCustomerId &&
+    (await cardHolderId(transaction, tenantId, friendCustomerId)) ===
+      (await cardHolderId(transaction, tenantId, referrerId))
+  ) {
+    return;
+  }
+  await giveWithin(transaction, referral, "REFERRER", referrerId, now);
+}
+
+/**
+ * Tira de quem foi anotada por engano o que ela não usou. O que usou fica com
+ * ela, solto da indicação, para a pessoa certa poder receber o seu.
+ */
+export async function releaseReferrerWithin(
+  transaction: Transaction,
+  referral: ReferralRow,
+  now: Date,
+): Promise<void> {
+  const { id: referralId, referrerId, tenantId } = referral;
+  if (!referrerId) return;
+  await takeBackWithin(
+    transaction,
+    tenantId,
+    referralId,
+    ["REFERRER"],
+    now,
+    await cardHolderId(transaction, tenantId, referrerId),
+  );
+  await transaction.loyaltyReward.updateMany({
+    where: {
+      tenantId,
+      referralId,
+      referralSide: "REFERRER",
+      cancelledAt: null,
+    },
+    data: { referralId: null },
+  });
 }
 
 /**
@@ -391,7 +446,5 @@ async function completeWithin(
       now,
     );
   }
-  if (referral.referrerId) {
-    await giveWithin(transaction, referral, "REFERRER", referral.referrerId, now);
-  }
+  await giveReferrerWithin(transaction, referral, now);
 }

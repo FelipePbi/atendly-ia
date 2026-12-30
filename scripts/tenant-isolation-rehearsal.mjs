@@ -121,7 +121,7 @@ async function run() {
     for (const { tenantId } of [a, b]) {
       await direct.bff.query(
         `INSERT INTO "TenantFeature" ("tenantId", "feature", "enabled", "changedAt", "changedBy")
-         VALUES ($1, 'LOYALTY', true, now(), 'isolation')`,
+         VALUES ($1, 'LOYALTY', true, now(), 'isolation'), ($1, 'REFERRAL', true, now(), 'isolation')`,
         [tenantId],
       );
     }
@@ -737,6 +737,11 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     customerId: customer.id,
     programId: program,
   });
+  const stamp = await insert("scheduling", "LoyaltyEntry", {
+    cardId: card,
+    kind: "MANUAL",
+    quantity: 1,
+  });
   const reward = await insert("scheduling", "LoyaltyReward", {
     customerId: customer.id,
     cardId: card,
@@ -775,6 +780,7 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     tag: tag.id,
     memory: memory.id,
     referral,
+    stamp,
     appointment: appointment.id ?? (await one("scheduling", "Appointment")),
     hold: hold.id ?? (await one("scheduling", "AppointmentHold")),
     charge: charge.id,
@@ -925,6 +931,7 @@ function victimId(route, parameter, ids) {
   if (parameter !== "id") return byParameter[parameter];
   const byPath = [
     ["/loyalty/rewards/", ids.reward],
+    ["/loyalty/stamps/", ids.stamp],
     ["/loyalty/referrals/", ids.referral],
     ["/appointments/", ids.appointment],
     ["/customers/", ids.customer],
@@ -972,7 +979,10 @@ function validBody(key, ids) {
     "POST /v1/loyalty/customers/:id/adjustments": {
       quantity: 1,
       reason: "invadido",
+      requestKey: "invadido-1234",
     },
+    "POST /v1/loyalty/stamps/:id/cancel": { reason: "invadido" },
+    "PUT /v1/loyalty/referrals/:id/referrer": { referrerId: ids.guardian },
     "PUT /v1/loyalty/customers/:id/participation": { participates: false },
     "POST /v1/loyalty/customers/:id/area-link": { rotate: true },
     "POST /v1/loyalty/referrals/:id/referrer": { referrerId: ids.guardian },

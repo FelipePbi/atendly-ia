@@ -7,6 +7,7 @@ import {
   customerLoyaltySchema,
   customerReferralsSchema,
   type LoyaltyAdjustmentInput,
+  loyaltyMeasurementSchema,
   loyaltyOverviewSchema,
   type LoyaltyProgramInput,
   loyaltyProgramSchema,
@@ -2167,6 +2168,29 @@ export class SchedulingClient {
     );
   }
 
+  /** Selo dado por engano: fica riscado, com o motivo (D-250). */
+  async cancelLoyaltyStamp(
+    context: InternalRequestContext,
+    id: string,
+    input: { reason: string },
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/loyalty/stamps/${encodeURIComponent(id)}/cancel`,
+      input,
+      customerLoyaltySchema,
+    );
+  }
+
+  async loyaltyMeasurement(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/measurement",
+      loyaltyMeasurementSchema,
+    );
+  }
+
   async setLoyaltyParticipation(
     context: InternalRequestContext,
     id: string,
@@ -2333,6 +2357,20 @@ export class SchedulingClient {
     return this.mutate(
       context,
       "POST",
+      `/internal/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
+      choice,
+      referralSchema,
+    );
+  }
+
+  async changeReferrer(
+    context: InternalRequestContext,
+    id: string,
+    choice: ReferrerChoice,
+  ) {
+    return this.mutate(
+      context,
+      "PUT",
       `/internal/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
       choice,
       referralSchema,

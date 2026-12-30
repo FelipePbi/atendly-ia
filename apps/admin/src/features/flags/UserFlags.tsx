@@ -2,6 +2,7 @@
 
 import {
   type AdminUserFeature,
+  customerAreaEnabled,
   FEATURES,
 } from "@avenly-ia/public-api-contract";
 import { useState } from "react";
@@ -26,6 +27,9 @@ export function UserFlags({
     failed: boolean;
     text: string;
   } | null>(null);
+  const areaOn = customerAreaEnabled(
+    features.filter((item) => item.enabled).map((item) => item.feature),
+  );
   return (
     <>
       <ul className="adm-flag-list">
@@ -64,6 +68,19 @@ export function UserFlags({
             </li>
           );
         })}
+        <li>
+          <div>
+            <strong>Área da cliente</strong>
+            <span>
+              Automática: existe com o cartão ou a indicação ligados, e some sem
+              nenhum dos dois.
+            </span>
+          </div>
+          <Badge
+            label={areaOn ? "Ligada" : "Desligada"}
+            tone={areaOn ? "success" : "neutral"}
+          />
+        </li>
       </ul>
       <p
         className={

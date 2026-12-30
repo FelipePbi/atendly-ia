@@ -14,11 +14,14 @@ import { setFinalValueWithin } from "../appointments/appointment-lifecycle-servi
 import { databaseNow } from "../calendar/write-policy.js";
 import { customerAreaCode, customerAreaHash } from "./customer-area-code.js";
 import {
+  type AccountAccess,
+  accountAccess,
   cardHolderId,
   DETACHED,
   familyIds,
   lockLoyalty,
   openCardWithin,
+  reopenCardWithin,
   restoreAppointmentWithin,
   settleCardWithin,
   stampsOf,
@@ -235,10 +238,15 @@ export class LoyaltyService {
     const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
     const now = await databaseNow(this.prisma);
     const today = instantToLocalDateTime(now, timeZone).date;
+    const access = await accountAccess(this.prisma, this.tenantId);
     const [{ program, openCards }, rewards, cards] = await Promise.all([
-      this.program(),
-      this.pendingRewards(today, timeZone),
-      this.cards(now, timeZone),
+      access.card
+        ? this.program()
+        : Promise.resolve({ program: null, openCards: 0 }),
+      this.pendingRewards(today, timeZone, access),
+      access.card
+        ? this.cards(now, timeZone)
+        : Promise.resolve({ items: [], projections: [] }),
     ]);
     const month = today.slice(0, 7);
     const completing = cards.projections.filter((card) =>
@@ -304,23 +312,33 @@ export class LoyaltyService {
     const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
     const now = await databaseNow(this.prisma);
     const today = instantToLocalDateTime(now, timeZone).date;
+    const access = await accountAccess(this.prisma, this.tenantId);
     const [program, cards, rewards, entries] = await Promise.all([
-      this.current(this.prisma),
-      this.cards(now, timeZone, [holderId]),
+      access.card ? this.current(this.prisma) : null,
+      access.card
+        ? this.cards(now, timeZone, [holderId])
+        : { items: [], projections: [] },
       this.prisma.loyaltyReward.findMany({
-        where: { tenantId: this.tenantId, customerId: holderId },
+        where: {
+          tenantId: this.tenantId,
+          customerId: holderId,
+          ...originFilter(access),
+        },
         include: rewardInclude,
         orderBy: { issuedAt: "desc" },
         take: 20,
       }),
-      this.prisma.loyaltyEntry.findMany({
-        where: {
-          tenantId: this.tenantId,
-          card: { customerId: holderId, status: "OPEN" },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 30,
-      }),
+      access.card
+        ? this.prisma.loyaltyEntry.findMany({
+            where: {
+              tenantId: this.tenantId,
+              card: { customerId: holderId, ...CORRECTABLE_CARD },
+            },
+            include: { card: { select: { status: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 60,
+          })
+        : [],
     ]);
     return {
       enabled: program !== null,
@@ -345,17 +363,47 @@ export class LoyaltyService {
           instantToLocalDateTime(entry.createdAt, timeZone).date,
         reason: entry.reason,
         voided: entry.voidedAt !== null,
+        voidReason: entry.voidReason as VoidReason | null,
+        voidNote: entry.voidNote,
+        voidedOn:
+          entry.voidedAt &&
+          instantToLocalDateTime(entry.voidedAt, timeZone).date,
+        /** Do cartão que já completou, com o prêmio ainda por usar. */
+        completedCard: entry.card.status === "COMPLETED",
       })),
     };
   }
 
-  /** Selo posto ou tirado à mão, sempre com o motivo. */
+  /**
+   * Selo posto ou tirado à mão, sempre com o motivo. `requestKey` é do pedido,
+   * não do selo: toque duplo e nova tentativa depois de rede lenta repetem a
+   * chave, e o selo entra uma vez só.
+   */
   async adjust(
     customerId: string,
-    input: { quantity: number; reason: string },
+    input: { quantity: number; reason: string; requestKey: string },
   ): Promise<void> {
     const customer = await this.requireCustomer(customerId);
     await this.locked(async (transaction, now) => {
+      const repeated = await transaction.loyaltyEntry.findFirst({
+        where: { tenantId: this.tenantId, requestKey: input.requestKey },
+        select: { quantity: true, reason: true },
+      });
+      if (repeated) {
+        if (
+          repeated.quantity === input.quantity &&
+          repeated.reason === input.reason
+        ) {
+          return;
+        }
+        // A resposta se perdeu, e ela mudou o número antes de tentar de novo:
+        // calar daria a impressão de que o segundo valeu.
+        throw new AppError(
+          "LOYALTY_REQUEST_ALREADY_APPLIED",
+          "The previous adjustment was already recorded.",
+          409,
+        );
+      }
       const holderId = await cardHolderId(
         transaction,
         this.tenantId,
@@ -387,6 +435,7 @@ export class LoyaltyService {
           kind: "MANUAL",
           quantity: input.quantity,
           reason: input.reason,
+          requestKey: input.requestKey,
           createdBy: this.context.userId,
         },
       });
@@ -401,6 +450,108 @@ export class LoyaltyService {
         changes: [{ field: "stamps", before, after }],
         details: { reason: input.reason },
       });
+    });
+  }
+
+  /**
+   * Cancela um selo dado por engano. Ele não some: fica riscado no extrato, com
+   * quem cancelou, quando e por quê. O extra por voltar no prazo cai junto com a
+   * visita. Se o cartão tinha completado por causa dele, o prêmio ainda não
+   * usado cai e o cartão volta a contar; prêmio usado não se desfaz por aqui.
+   */
+  async cancelStamp(
+    entryId: string,
+    reason: string,
+  ): Promise<{ customerId: string }> {
+    return this.locked(async (transaction, now) => {
+      const { tenantId } = this;
+      const entry = await transaction.loyaltyEntry.findFirst({
+        where: { tenantId, id: entryId },
+        include: {
+          card: {
+            include: {
+              customer: { select: { name: true } },
+              reward: {
+                include: { appointment: { select: { status: true } } },
+              },
+            },
+          },
+        },
+      });
+      if (!entry) {
+        throw new AppError(
+          "LOYALTY_STAMP_NOT_FOUND",
+          "Stamp was not found.",
+          404,
+        );
+      }
+      const { card } = entry;
+      const done = { customerId: card.customerId };
+      // Dois toques, ou duas pessoas: o primeiro cancelou.
+      if (entry.voidedAt) return done;
+      const today = instantToLocalDateTime(
+        now,
+        await tenantTimeZone(transaction, tenantId),
+      ).date;
+      if (
+        !["OPEN", "COMPLETED"].includes(card.status) ||
+        (card.status === "COMPLETED" &&
+          card.reward &&
+          rewardState(card.reward, today) === "USED")
+      ) {
+        throw new AppError(
+          "LOYALTY_STAMP_SPENT",
+          "This stamp belongs to a card whose reward was already used.",
+          409,
+        );
+      }
+      const together = await transaction.loyaltyEntry.findMany({
+        where: {
+          tenantId,
+          voidedAt: null,
+          OR: [
+            { id: entry.id },
+            ...(entry.kind === "VISIT" && entry.appointmentId
+              ? [{ appointmentId: entry.appointmentId, kind: "ON_TIME" }]
+              : []),
+          ],
+        },
+        select: { id: true, quantity: true },
+      });
+      const before = await stampsOf(transaction, tenantId, card.id);
+      const after =
+        before - together.reduce((sum, item) => sum + item.quantity, 0);
+      if (after < 0) {
+        throw new AppError(
+          "LOYALTY_ADJUSTMENT_OUT_OF_RANGE",
+          "The card would end up with fewer than zero stamps.",
+          409,
+          { stamps: before },
+        );
+      }
+      await transaction.loyaltyEntry.updateMany({
+        where: { tenantId, id: { in: together.map((item) => item.id) } },
+        data: {
+          voidedAt: now,
+          voidReason: "OWNER",
+          voidedBy: this.context.userId,
+          voidNote: reason,
+        },
+      });
+      await reopenCardWithin(transaction, tenantId, card.id, now);
+      // Cancelar uma correção que tirava selo pode completar o cartão.
+      await settleCardWithin(transaction, tenantId, card.id, now);
+      await recordActivity(transaction, tenantId, {
+        actor: actorFromContext(this.context),
+        area: "CUSTOMERS",
+        action: "loyalty.stamp_cancelled",
+        entityType: "loyaltyCard",
+        entityId: card.id,
+        entityLabel: card.customer.name,
+        changes: [{ field: "stamps", before, after }],
+        details: { reason },
+      });
+      return done;
     });
   }
 
@@ -493,9 +644,11 @@ export class LoyaltyService {
             expiresOn: { gte: today },
           },
         });
-        const inviting = await transaction.referralProgram.count({
-          where: { tenantId, enabled: true },
-        });
+        const inviting = (await accountAccess(transaction, tenantId)).referral
+          ? await transaction.referralProgram.count({
+              where: { tenantId, enabled: true },
+            })
+          : 0;
         if (rewards === 0 && inviting === 0) {
           throw new AppError(
             "LOYALTY_NOT_ENABLED",
@@ -758,12 +911,14 @@ export class LoyaltyService {
     const holderOf = (customerId: string) =>
       holders.get(customerId) ?? customerId;
     const holderIds = [...new Set(customerIds.map(holderOf))];
+    const access = await accountAccess(this.prisma, this.tenantId);
     const [rows, projections] = await Promise.all([
       this.prisma.loyaltyReward.findMany({
         where: {
           tenantId: this.tenantId,
           customerId: { in: holderIds },
           cancelledAt: null,
+          ...originFilter(access),
         },
         include: rewardInclude,
         orderBy: [{ expiresOn: "asc" }, { issuedAt: "asc" }],
@@ -803,7 +958,7 @@ export class LoyaltyService {
                     row.expiresOn >= day,
                 )
                 .map((row) => rewardItem(row, today, timeZone)),
-        completesCard: completing.has(appointment.id),
+        completesCard: access.card && completing.has(appointment.id),
         referredBy: referrals.get(appointment.id)?.referredBy ?? null,
         canNoteReferral:
           referrals.get(appointment.id)?.canNoteReferral ?? false,
@@ -843,11 +998,13 @@ export class LoyaltyService {
   private async pendingRewards(
     today: string,
     timeZone: string,
+    access: AccountAccess,
   ): Promise<RewardItem[]> {
     const rows = await this.prisma.loyaltyReward.findMany({
       where: {
         tenantId: this.tenantId,
         cancelledAt: null,
+        ...originFilter(access),
         OR: [
           { expiresOn: { gte: today } },
           { appointment: { status: "CONFIRMED" } },
@@ -1002,6 +1159,40 @@ export class LoyaltyService {
       details: { reward: reward.name },
     });
   }
+}
+
+type VoidReason =
+  | "APPOINTMENT_DELETED"
+  | "NO_SHOW"
+  | "OWNER"
+  | "REFERRAL_UNDONE";
+
+/**
+ * Cartões em que ainda dá para cancelar selo: o aberto e o que completou com o
+ * prêmio por usar. O engano que completa o cartão só aparece depois disso.
+ */
+const CORRECTABLE_CARD: Prisma.LoyaltyCardWhereInput = {
+  OR: [
+    { status: "OPEN" },
+    {
+      status: "COMPLETED",
+      reward: {
+        cancelledAt: null,
+        OR: [
+          { appointmentId: null },
+          { appointment: { status: { not: "COMPLETED" } } },
+        ],
+      },
+    },
+  ],
+};
+
+/** Prêmio de função desligada fica guardado, sem aparecer (D-250). */
+function originFilter(access: AccountAccess): Prisma.LoyaltyRewardWhereInput {
+  if (access.card && access.referral) return {};
+  if (access.card) return { referralSide: null };
+  if (access.referral) return { referralSide: { not: null } };
+  return { id: { in: [] } };
 }
 
 function sameProgram(

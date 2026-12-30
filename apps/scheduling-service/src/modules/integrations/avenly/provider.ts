@@ -48,6 +48,7 @@ import {
   intendedInterval,
   releaseHoldWithin,
 } from "../../holds/appointment-hold-service.js";
+import { lockLoyalty, syncRewardWithin } from "../../loyalty/loyalty-ledger.js";
 import { recomputeAppointmentIntentsWithin } from "../../reminders/notification-intent-service.js";
 import {
   AvenlyServiceService,
@@ -775,6 +776,8 @@ export class AvenlyCalendarProvider implements CalendarProvider {
     const currentDate = this.localDate(current.startAt);
 
     return runCalendarWrite(this.prisma, async (transaction) => {
+      // Antes de qualquer linha, como toda escrita que mexe em prêmio (D-250).
+      await lockLoyalty(transaction, this.tenantId);
       await lockCalendarDays(transaction, this.tenantId, [
         currentDate,
         input.date,
@@ -905,6 +908,9 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             id: { in: removed.map((item) => item.id) },
           },
         });
+      }
+      if (removed.length > 0 || added.size > 0) {
+        await syncRewardWithin(transaction, this.tenantId, persisted.id);
       }
       const updated = await transaction.appointment.update({
         where: {

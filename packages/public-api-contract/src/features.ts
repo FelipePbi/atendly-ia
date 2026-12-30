@@ -4,7 +4,7 @@ import { z } from "zod";
  * Funções que a administração libera por conta (D-248). Uma função nova entra
  * aqui e ganha nome e descrição em `FEATURES`; tudo nasce desligado.
  */
-export const featureKeySchema = z.enum(["LOYALTY"]);
+export const featureKeySchema = z.enum(["LOYALTY", "REFERRAL"]);
 export type FeatureKey = z.infer<typeof featureKeySchema>;
 
 /** O texto é um só para a área administrativa e para o aviso à profissional. */
@@ -13,17 +13,33 @@ export const FEATURES: Record<
   { name: string; description: string; enabledText: string; disabledText: string }
 > = {
   LOYALTY: {
-    name: "Fidelidade",
-    description:
-      "Cartão fidelidade, indique e ganhe e área da cliente.",
+    name: "Cartão fidelidade",
+    description: "Selos por visita e prêmio ao completar o cartão.",
     enabledText:
-      "Monte seu cartão fidelidade e premie quem indica uma amiga: suas clientes acompanham tudo em uma página só delas.",
+      "Monte seu cartão: suas clientes ganham selos por visita e acompanham tudo em uma página só delas.",
     disabledText:
-      "O cartão fidelidade, a indicação e a página das clientes saíram do ar. Selos e prêmios ficam guardados.",
+      "O cartão saiu do ar para você e para as clientes. Selos e prêmios ficam guardados.",
+  },
+  REFERRAL: {
+    name: "Indique e ganhe",
+    description: "Código e convite de cada cliente, e prêmio para as duas.",
+    enabledText:
+      "Escolha o que cada uma ganha: suas clientes recebem um código para indicar amigas.",
+    disabledText:
+      "O indique e ganhe saiu do ar para você e para as clientes. Indicações e prêmios ficam guardados.",
   },
 };
 
 export const FEATURE_KEYS = featureKeySchema.options;
+
+/**
+ * A área da cliente não tem função própria: existe com qualquer uma destas e
+ * some sozinha sem nenhuma (D-250).
+ */
+export function customerAreaEnabled(enabled: Iterable<FeatureKey>): boolean {
+  const on = new Set(enabled);
+  return on.has("LOYALTY") || on.has("REFERRAL");
+}
 
 /** `GET /v1/features`: o que esta conta tem liberado. */
 export const featureListSchema = z.object({

@@ -20,6 +20,9 @@ export function buildLoyaltyPrompt(
   // Cartao desligado e so premio de indicacao: nada de selo para falar.
   const hasCard = active.some((card) => card.card || card.cardEnabled !== false);
   const rewards = active.flatMap((card) => card.rewards);
+  // Conta so com a indicacao: ela esta aqui para poder sair, e nao ha o que
+  // contar de cartao nem de premio.
+  if (!hasCard && rewards.length === 0) return [LEAVE_RULE];
   const free = rewards.filter((reward) => !reward.reservedFor);
   return [
     hasCard
@@ -46,6 +49,9 @@ export function buildLoyaltyPrompt(
     ...(hasCard ? cardRules() : [NO_PROMISE]),
   ];
 }
+
+const LEAVE_RULE =
+  "- Se ela disser que nao quer mais participar da fidelidade, chame set_loyalty_participation com participates false na hora, sem perguntar o motivo, e confirme em uma frase que ela saiu.";
 
 const NO_PROMISE =
   "- Nao fale do cartao em toda mensagem e nao prometa selo, premio, desconto ou prazo que nao esteja aqui.";

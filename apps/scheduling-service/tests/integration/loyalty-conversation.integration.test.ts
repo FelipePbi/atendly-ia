@@ -421,7 +421,7 @@ describe.skipIf(!connectionString)("fidelidade na conversa", () => {
           headers: {
             authorization: `Bearer ${deriveInternalToken(TEST_INTERNAL_SERVICE_TOKEN, "bff", SERVICE_AUDIENCE, use)}`,
           },
-          payload: { tenantId, enabled },
+          payload: { tenantId, feature: "LOYALTY", enabled },
         })
         // O BFF lê `{ ok: true }` direto, como nas outras rotas da administração:
         // com um envelope em volta, ligar a função falhava sempre (simulação de
@@ -436,8 +436,10 @@ describe.skipIf(!connectionString)("fidelidade na conversa", () => {
     await expect(owner.areaCode(bia.id)).rejects.toMatchObject({
       code: "LOYALTY_NOT_ENABLED",
     });
-    expect((await owner.customer(ana)).card?.stamps).toBe(3);
+    expect((await owner.customer(ana)).card).toBeNull();
     expect(await set(true)).toBe(200);
+    // Desligar esconde, e não apaga: os selos continuam lá.
+    expect((await owner.customer(ana)).card?.stamps).toBe(3);
     expect(await seen()).toEqual({ talk: 1, line: true, near: 1 });
     await platform.close();
   });

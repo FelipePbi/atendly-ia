@@ -1037,7 +1037,9 @@ export class AssistantService {
         ...(input.retrievedKnowledge ?? []).map((item) => item.content),
         // O que a IA diz dos selos esta no prompt dela. Sem a palavra "cartao",
         // que liberaria resposta inventada sobre forma de pagamento.
-        loyalty.length > 0 ? "Fidelidade: selos da cliente" : "",
+        loyalty.some((card) => card.card || card.cardEnabled !== false)
+          ? "Fidelidade: selos da cliente"
+          : "",
         referral
           ? `Indicacao: ${[referral.friendOffer, referral.referrerOffer].filter(Boolean).join(", ")}`
           : "",

@@ -74,7 +74,10 @@ const SETUP_ISSUE_HREFS: Record<string, string> = {
 };
 
 /** Onde cada função começa. */
-const FEATURE_HREFS: Record<FeatureKey, string> = { LOYALTY: "/fidelidade" };
+const FEATURE_HREFS: Record<FeatureKey, string> = {
+  LOYALTY: "/fidelidade",
+  REFERRAL: "/fidelidade/indicacoes",
+};
 
 const KIND_TITLES: Record<NotificationKind, string> = {
   CUSTOMER_WAITING_HUMAN: "Cliente aguardando você",
@@ -347,7 +350,7 @@ function openCopy(notification: Notification, aiOn: boolean): NotificationCopy {
       return {
         description: on ? enabledText : disabledText,
         href: on ? FEATURE_HREFS[feature.data] : null,
-        title: on ? `${name} liberada` : `${name} desativada`,
+        title: on ? `${name} liberado` : `${name} desativado`,
       };
     }
     case "AI_ACTIVATED":

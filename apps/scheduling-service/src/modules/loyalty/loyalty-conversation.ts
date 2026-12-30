@@ -6,6 +6,7 @@ import {
   phoneEquivalenceCandidates,
 } from "../../shared/phone/phone.js";
 import {
+  accountAccess,
   cardHolderId,
   loyaltyWithdrawn,
   tenantTimeZone,
@@ -62,7 +63,8 @@ export async function loyaltyByPhone(
   phone: string,
 ): Promise<ConversationLoyalty[]> {
   const { tenantId } = context;
-  if (!(await usesLoyalty(prisma, tenantId))) return [];
+  const uses = await usesLoyalty(prisma, tenantId);
+  if (!uses.card && !uses.referral) return [];
   const customers = await prisma.customer.findMany({
     where: {
       tenantId,
@@ -82,7 +84,11 @@ export async function loyaltyByPhone(
     if (
       loyalty.isDependent ||
       loyalty.leftBy === "OWNER" ||
-      (!loyalty.enabled && !loyalty.card && rewards.length === 0)
+      // Com a indicação ligada, até quem não tem prêmio pode pedir para sair.
+      (!uses.referral &&
+        !loyalty.enabled &&
+        !loyalty.card &&
+        rewards.length === 0)
     ) {
       continue;
     }
@@ -340,8 +346,8 @@ export async function oneVisitFromReward(
 async function usesLoyalty(
   prisma: PrismaClient,
   tenantId: string,
-): Promise<boolean> {
-  const [program, referral, withdrawn] = await Promise.all([
+): Promise<{ card: boolean; referral: boolean }> {
+  const [program, referral, access] = await Promise.all([
     prisma.loyaltyProgram.findFirst({
       where: { tenantId },
       select: { id: true },
@@ -350,7 +356,10 @@ async function usesLoyalty(
       where: { tenantId },
       select: { tenantId: true },
     }),
-    loyaltyWithdrawn(prisma, tenantId),
+    accountAccess(prisma, tenantId),
   ]);
-  return (program !== null || referral !== null) && !withdrawn;
+  return {
+    card: program !== null && access.card,
+    referral: referral !== null && access.referral,
+  };
 }

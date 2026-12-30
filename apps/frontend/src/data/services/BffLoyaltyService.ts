@@ -5,6 +5,7 @@ import type {
   CustomerLoyalty,
   CustomerReferrals,
   LoyaltyAdjustmentInput,
+  LoyaltyMeasurement,
   LoyaltyOverview,
   LoyaltyProgram,
   LoyaltyProgramInput,
@@ -80,6 +81,30 @@ export class BffLoyaltyService {
         "POST",
         "/v1/loyalty/customers/:id/adjustments",
       ),
+    });
+  }
+
+  /** Selo dado por engano: fica riscado no extrato, com o motivo. */
+  cancelStamp(entryId: string, reason: string) {
+    return this.http.request({
+      body: { reason },
+      method: "POST",
+      path: `/v1/loyalty/stamps/${encodeURIComponent(entryId)}/cancel`,
+      schema: routeSchema<CustomerLoyalty>(
+        "POST",
+        "/v1/loyalty/stamps/:id/cancel",
+      ),
+    });
+  }
+
+  measurement(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/measurement",
+      schema: routeSchema<LoyaltyMeasurement>(
+        "GET",
+        "/v1/loyalty/measurement",
+      ),
+      signal,
     });
   }
 
@@ -225,6 +250,16 @@ export class BffLoyaltyService {
         "POST",
         "/v1/loyalty/referrals/:id/referrer",
       ),
+    });
+  }
+
+  /** Era outra pessoa: troca quem indicou uma indicação já registrada. */
+  changeReferrer(id: string, choice: ReferrerChoice) {
+    return this.http.request({
+      body: choice,
+      method: "PUT",
+      path: `/v1/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
+      schema: routeSchema<Referral>("PUT", "/v1/loyalty/referrals/:id/referrer"),
     });
   }
 

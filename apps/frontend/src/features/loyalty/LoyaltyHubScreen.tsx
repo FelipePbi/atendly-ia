@@ -21,7 +21,11 @@ import { Button } from "@/shared/ui/Button";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
-import { useLoyaltyAccess } from "./loyaltyAccess";
+import {
+  useCardAccess,
+  useLoyaltyAccess,
+  useReferralAccess,
+} from "./loyaltyAccess";
 import {
   announcement,
   customerName,
@@ -32,6 +36,7 @@ import {
   progressDetail,
   rewardDetail,
 } from "./loyaltyCopy";
+import { LoyaltyPaceCard } from "./LoyaltyPaceCard";
 
 const MEMORY_KEY = "loyalty:overview";
 const SHOWN = 5;
@@ -43,6 +48,8 @@ const SHOWN = 5;
 export function LoyaltyHubScreen() {
   const router = useRouter();
   const access = useLoyaltyAccess();
+  const cardOn = useCardAccess() === true;
+  const referralOn = useReferralAccess() === true;
   const [overview, setOverview] = useState<LoyaltyOverview | null>(
     () => recall<LoyaltyOverview>(MEMORY_KEY) ?? null,
   );
@@ -106,12 +113,26 @@ export function LoyaltyHubScreen() {
   }
 
   const { cards, program, rewards } = overview;
+  const others = [
+    ...(referralOn ? [REFERRAL_SHORTCUT] : []),
+    RETURN_SHORTCUT,
+  ];
+  // Só com a indicação ligada (D-250): nada aqui fala de cartão.
+  if (!cardOn) {
+    return (
+      <div className="return-hub">
+        <HubHeader />
+        {rewards.length > 0 && <RewardsCard rewards={rewards} />}
+        <Shortcuts items={others} />
+      </div>
+    );
+  }
   if (!program && cards.length === 0 && rewards.length === 0) {
     return (
       <div className="return-hub">
         <HubHeader />
         <Intro />
-        <Shortcuts items={[REFERRAL_SHORTCUT, RETURN_SHORTCUT]} />
+        <Shortcuts items={others} />
       </div>
     );
   }
@@ -138,11 +159,11 @@ export function LoyaltyHubScreen() {
             icon: "gift",
             title: "Cartão fidelidade",
           },
-          REFERRAL_SHORTCUT,
-          RETURN_SHORTCUT,
+          ...others,
         ]}
       />
       <AllCards cards={cards} total={overview.openCards} />
+      <LoyaltyPaceCard />
       {program && (
         <Announcement
           rewardName={program.reward.name}

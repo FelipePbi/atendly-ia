@@ -42,7 +42,9 @@ const loyalty = {
   adjust: vi.fn(),
   appointments: vi.fn(),
   areaLink: vi.fn(),
+  cancelStamp: vi.fn(),
   customer: vi.fn(),
+  measurement: vi.fn(),
   overview: vi.fn(),
   program: vi.fn(),
   saveProgram: vi.fn(),
@@ -173,6 +175,7 @@ beforeEach(() => {
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
   loyalty.overview.mockResolvedValue(overview());
   loyalty.program.mockResolvedValue({ openCards: 0, program: null });
+  loyalty.measurement.mockRejectedValue(new Error("sem medição"));
 });
 afterEach(cleanup);
 
@@ -286,6 +289,66 @@ describe("trava da conta em teste", () => {
     expect(container).toBeEmptyDOMElement();
     expect(loyalty.customer).not.toHaveBeenCalled();
     expect(loyalty.appointments).not.toHaveBeenCalled();
+  });
+});
+
+describe("duas funções (D-250)", () => {
+  test("só com a indicação, a tela não fala de cartão", async () => {
+    listFeatures.mockResolvedValue({ enabled: ["REFERRAL"] });
+    loyalty.overview.mockResolvedValue(
+      overview({ cards: [], openCards: 0, program: null, rewards: [] }),
+    );
+    render(<LoyaltyHubScreen />);
+    expect(await screen.findByRole("link", { name: /Indique e ganhe/u })).toBeVisible();
+    expect(screen.queryByText(/cartão/iu)).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  test("só com o cartão, a indicação não aparece", async () => {
+    render(<LoyaltyHubScreen />);
+    expect(await screen.findByText("Prêmios para usar")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Indique e ganhe/u })).toBeNull();
+  });
+
+  test("montar o cartão sem a função dele volta para a Fidelidade", async () => {
+    listFeatures.mockResolvedValue({ enabled: ["REFERRAL"] });
+    render(<LoyaltySetupScreen />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/fidelidade"));
+  });
+});
+
+describe("medição na tela (D-250)", () => {
+  const measurement = {
+    afterDays: 24,
+    beforeDays: 28.4,
+    changePercent: -15.5,
+    compared: 4,
+    customersWithCard: 9,
+    earlier: 3,
+    endsOn: "2027-04-29",
+    friendsCame: 0,
+    goalPercent: -10,
+    later: 1,
+    leftProgram: 0,
+    notCompared: 5,
+    ready: true,
+    rewardsIssued: 0,
+    rewardsUsed: 0,
+    solid: false,
+    startedOn: "2026-12-29",
+  };
+  test("depois de três meses, conta quantos dias mais cedo e avisa que é indício", async () => {
+    loyalty.measurement.mockResolvedValue(measurement);
+    render(<LoyaltyHubScreen />);
+    expect(
+      await screen.findByRole("region", { name: "Suas clientes voltam 4 dias mais cedo" }),
+    ).toHaveTextContent("Com poucas clientes, é só um indício.");
+  });
+  test("antes disso não mostra número nenhum", async () => {
+    loyalty.measurement.mockResolvedValue({ ...measurement, ready: false });
+    render(<LoyaltyHubScreen />);
+    await screen.findByText("Prêmios para usar");
+    expect(screen.queryByText(/Suas clientes voltam/u)).toBeNull();
   });
 });
 
@@ -454,6 +517,14 @@ describe("montagem do cartão", () => {
   });
 });
 
+const VALID = {
+  completedCard: false,
+  voidNote: null,
+  voided: false,
+  voidedOn: null,
+  voidReason: null,
+};
+
 describe("perfil da cliente", () => {
   const data = (extra: Partial<CustomerLoyalty> = {}): CustomerLoyalty => ({
     card: card("ana", { customerId: "c-ana" }),
@@ -465,7 +536,7 @@ describe("perfil da cliente", () => {
         kind: "ON_TIME",
         quantity: 1,
         reason: null,
-        voided: false,
+        ...VALID,
       },
     ],
     holderId: "c-ana",
@@ -501,7 +572,68 @@ describe("perfil da cliente", () => {
     expect(loyalty.adjust).toHaveBeenCalledWith("c-ana", {
       quantity: -1,
       reason: "Contei duas vezes",
+      requestKey: expect.stringMatching(/^[\w-]{36}$/u) as string,
     });
+  });
+
+  // Toque duplo e rede lenta não podem virar dois selos (D-250).
+  test("salvar de novo depois de a rede cair repete o mesmo pedido", async () => {
+    loyalty.customer.mockResolvedValue(data());
+    loyalty.adjust
+      .mockRejectedValueOnce(new Error("caiu"))
+      .mockResolvedValue(data({ card: card("ana", { stamps: 5 }) }));
+    const user = userEvent.setup();
+    render(<CustomerLoyaltyCard customerId="c-ana" />);
+    const open = async () =>
+      user.click(await screen.findByRole("button", { name: "Corrigir selos" }));
+    const save = async () => {
+      const dialog = within(screen.getByRole("dialog"));
+      await user.click(dialog.getByRole("button", { name: "Salvar" }));
+    };
+    await open();
+    await user.type(screen.getByLabelText("Motivo"), "Balcão");
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tente de novo");
+    await save();
+    await screen.findByText("5 de 10 selos");
+    await open();
+    await user.type(screen.getByLabelText("Motivo"), "Outro");
+    await save();
+    const keys = loyalty.adjust.mock.calls.map(
+      ([, input]) => (input as { requestKey: string }).requestKey,
+    );
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  test("cancela um selo por engano: pede o motivo, e ele fica riscado", async () => {
+    loyalty.customer.mockResolvedValue(data());
+    const cancelled = data({ card: card("ana", { stamps: 3 }) });
+    cancelled.entries[0] = {
+      ...cancelled.entries[0],
+      voided: true,
+      voidedOn: "2026-12-21",
+      voidNote: "Marquei duas vezes",
+      voidReason: "OWNER",
+    };
+    loyalty.cancelStamp.mockResolvedValue(cancelled);
+    const user = userEvent.setup();
+    const { container } = render(<CustomerLoyaltyCard customerId="c-ana" />);
+    await user.click(await screen.findByText("Extrato de selos"));
+    await user.click(
+      screen.getByRole("button", { name: "Cancelar selo de 20/12: Voltou no prazo" }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Cancelar selo" }));
+    expect(dialog.getByRole("alert")).toHaveTextContent("motivo");
+    await user.type(dialog.getByLabelText("Motivo"), "Marquei duas vezes");
+    await user.click(dialog.getByRole("button", { name: "Cancelar selo" }));
+    expect(loyalty.cancelStamp).toHaveBeenCalledWith("e1", "Marquei duas vezes");
+    expect(
+      await screen.findByText("Cancelado por você em 21/12: Marquei duas vezes"),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Cancelar selo de/u })).toBeNull();
+    await expectNoA11yViolations(container);
   });
 
   test("dependente mostra de quem é o cartão", async () => {

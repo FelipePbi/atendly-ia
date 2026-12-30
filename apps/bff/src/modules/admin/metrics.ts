@@ -259,8 +259,16 @@ export async function userDetail(
   const missing = new MissingSources();
   const [person] = await loadPeople(sources, missing, userId);
   if (!person) throw new AppError("NOT_FOUND", "Account was not found.", 404);
-  const [ai, scheduling, events, activeSessions, activity, actions, features] =
-    await Promise.all([
+  const [
+    ai,
+    scheduling,
+    events,
+    activeSessions,
+    activity,
+    actions,
+    features,
+    loyalty,
+  ] = await Promise.all([
       missing.guard("ai", sources.aiUsage(period, person.tenantId)),
       missing.guard(
         "scheduling",
@@ -273,6 +281,7 @@ export async function userDetail(
       userActivity(period, userId),
       listActions({ targetUserId: userId, limit: 20 }),
       featureStates(person.tenantId),
+      missing.guard("scheduling", sources.loyaltyMeasurement(person.tenantId)),
     ]);
   return {
     period: periodDto(period),
@@ -289,6 +298,7 @@ export async function userDetail(
       ...state,
       changedAt: state.changedAt?.toISOString() ?? null,
     })),
+    loyalty: loyalty?.startedOn ? loyalty : null,
   };
 }
 

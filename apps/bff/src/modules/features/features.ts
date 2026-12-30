@@ -33,6 +33,17 @@ export async function featureEnabled(
   return row?.enabled === true;
 }
 
+/** Basta uma ligada: é o que vale para prêmios e para a área da cliente. */
+export async function anyFeatureEnabled(
+  tenantId: string,
+  anyOf: readonly FeatureKey[],
+): Promise<boolean> {
+  const on = await Promise.all(
+    anyOf.map((feature) => featureEnabled(tenantId, feature)),
+  );
+  return on.includes(true);
+}
+
 /** Todas as funções conhecidas, com a situação desta conta. */
 export async function featureStates(tenantId: string): Promise<FeatureState[]> {
   const rows = await getPrisma().tenantFeature.findMany({
@@ -64,6 +75,9 @@ export async function enabledByTenant(): Promise<Map<string, FeatureKey[]>> {
   return found;
 }
 
+/** A agenda responde com a conta travada: mais folga que o padrão de 5 s. */
+const CHANGE_LIMITS = { maxWait: 15_000, timeout: 20_000 };
+
 /**
  * Liga ou desliga uma função de uma conta. Quem mais precisa saber
  * (`project`) é avisado antes: se não responder, nada muda aqui, e a tela não
@@ -79,9 +93,16 @@ export async function setFeature(input: {
   project: (tenantId: string, enabled: boolean) => Promise<void>;
 }): Promise<"changed" | "unchanged"> {
   const { tenantId, feature, enabled } = input;
-  if ((await featureEnabled(tenantId, feature)) === enabled) return "unchanged";
-  await input.project(tenantId, enabled);
-  await getPrisma().$transaction(async (transaction) => {
+  return getPrisma().$transaction(async (transaction) => {
+    // Uma mudança por vez nesta conta: "ligar" e "desligar" quase juntos, ou
+    // dois toques, deixavam a agenda com um valor e o app com outro.
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:feature:${feature}`}))`;
+    const current = await transaction.tenantFeature.findUnique({
+      where: { tenantId_feature: { tenantId, feature } },
+      select: { enabled: true },
+    });
+    if ((current?.enabled ?? false) === enabled) return "unchanged";
+    await input.project(tenantId, enabled);
     const changedAt = new Date();
     const data = { enabled, changedAt, changedBy: input.adminEmail };
     await transaction.tenantFeature.upsert({
@@ -106,18 +127,18 @@ export async function setFeature(input: {
         payload: { feature },
       },
     ]);
-  });
-  return "changed";
+    return "changed";
+  }, CHANGE_LIMITS);
 }
 
 /**
  * Guarda de rota: sem a função, a rota não existe. A recusa não conta que há
  * algo ali. Vem depois de `requireTenantContext`.
  */
-export function requireFeature(feature: FeatureKey) {
+export function requireFeature(...anyOf: [FeatureKey, ...FeatureKey[]]) {
   return async (request: FastifyRequest): Promise<void> => {
     const { tenantId } = currentTenantContext(request);
-    if (!(await featureEnabled(tenantId, feature))) {
+    if (!(await anyFeatureEnabled(tenantId, anyOf))) {
       throw new AppError("NOT_FOUND", "Route not found.", 404);
     }
   };

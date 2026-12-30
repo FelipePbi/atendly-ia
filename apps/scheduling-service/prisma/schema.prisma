@@ -1663,9 +1663,12 @@ model LoyaltyProgram {
 /// Copia da liberacao da Fidelidade, que e do BFF (D-248). Sem linha, ninguem
 /// mexeu nela: quem chega aqui ja passou pela trava de la.
 model LoyaltyAccess {
-  tenantId  String   @id
-  enabled   Boolean
-  changedAt DateTime @default(now())
+  tenantId        String   @id
+  /// Cartao fidelidade.
+  enabled         Boolean
+  /// Indique e ganhe. A area da cliente vale com qualquer um dos dois.
+  referralEnabled Boolean
+  changedAt       DateTime @default(now())
 }
 
 /// Indique e ganhe (D-249): o que cada lado ganha. Uma linha por negocio; cada
@@ -1792,7 +1795,13 @@ model LoyaltyEntry {
   createdBy          String?
   createdAt          DateTime  @default(now())
   voidedAt           DateTime?
+  /// `NO_SHOW`, `APPOINTMENT_DELETED`, `REFERRAL_UNDONE` ou `OWNER`.
   voidReason         String?
+  /// Quem cancelou a mao e por que (`OWNER`, D-250).
+  voidedBy           String?
+  voidNote           String?
+  /// Pedido que criou o selo a mao: repetido, vale um.
+  requestKey         String?
   /// Selo ganho por indicacao (`REFERRAL`, D-249).
   referralId         String?
 
@@ -1800,6 +1809,7 @@ model LoyaltyEntry {
   card        LoyaltyCard  @relation(fields: [tenantId, cardId], references: [tenantId, id], onDelete: Cascade, map: "LoyaltyEntry_card_fkey")
   appointment Appointment? @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: SetNull, map: "LoyaltyEntry_appointment_fkey")
 
+  @@unique([tenantId, requestKey])
   @@index([tenantId, cardId, createdAt])
   @@index([tenantId, referralId])
   @@index([tenantId, appointmentId])

@@ -94,12 +94,16 @@ test("o aviso diz o que mudou, e só o de ligada leva à tela", () => {
     });
   expect(notice("FEATURE_ENABLED", { feature: "LOYALTY" })).toMatchObject({
     href: "/fidelidade",
-    title: "Fidelidade liberada",
+    title: "Cartão fidelidade liberado",
   });
   expect(notice("FEATURE_DISABLED", { feature: "LOYALTY" })).toMatchObject({
     description: expect.stringContaining("ficam guardados") as string,
     href: null,
-    title: "Fidelidade desativada",
+    title: "Cartão fidelidade desativado",
+  });
+  expect(notice("FEATURE_ENABLED", { feature: "REFERRAL" })).toMatchObject({
+    href: "/fidelidade/indicacoes",
+    title: "Indique e ganhe liberado",
   });
   expect(notice("FEATURE_ENABLED", { feature: "FUTURA" })).toMatchObject({
     href: null,

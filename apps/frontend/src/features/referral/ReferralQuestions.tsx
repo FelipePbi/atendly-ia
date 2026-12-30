@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { ReferralQuestions as Questions, ReferrerChoice } from "@/data";
-import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
+import { useReferralAccess } from "@/features/loyalty/loyaltyAccess";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useLiveRefresh } from "@/shared/runtime/useLiveRefresh";
 import { showToast } from "@/shared/ui/toastBus";
@@ -71,7 +71,7 @@ function questionsFrom(data: Questions): Question[] {
  * lembrete ao lado do dia dela, e nunca o trava.
  */
 export function ReferralQuestions({ onChanged }: { onChanged?: () => void }) {
-  const access = useLoyaltyAccess();
+  const access = useReferralAccess();
   const [data, setData] = useState<Questions | null>(null);
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload((value) => value + 1), []);

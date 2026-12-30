@@ -1,4 +1,7 @@
-import { customerAreaInputSchema } from "@avenly-ia/public-api-contract";
+import {
+  customerAreaInputSchema,
+  type FeatureKey,
+} from "@avenly-ia/public-api-contract";
 import type { FastifyInstance } from "fastify";
 
 import { SchedulingClient } from "../../clients/scheduling/index.js";
@@ -7,7 +10,7 @@ import { AppError } from "../../lib/errors.js";
 import { dataResponse } from "../../lib/http.js";
 import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
-import { featureEnabled } from "../features/features.js";
+import { anyFeatureEnabled } from "../features/features.js";
 import { referralInviteUrl } from "../loyalty/routes.js";
 
 /** Um link inválido não diz se não existe, foi trocado ou perdeu a validade. */
@@ -64,7 +67,9 @@ export async function registerV1CustomerAreaRoutes(
       );
       if (!invite) throw linkNotFound();
       const { offer, tenantId } = invite;
-      const business = await withDbScope(tenantId, () => businessOf(tenantId));
+      const business = await withDbScope(tenantId, () =>
+        businessOf(tenantId, ["REFERRAL"]),
+      );
       if (!business) throw linkNotFound();
       return dataResponse(request, { ...business, offer });
     },
@@ -72,10 +77,13 @@ export async function registerV1CustomerAreaRoutes(
 }
 
 /** Nome e número do negócio; `null` se a conta não pode mostrar a área. */
-async function businessOf(tenantId: string) {
+async function businessOf(
+  tenantId: string,
+  anyOf: readonly FeatureKey[] = ["LOYALTY", "REFERRAL"],
+) {
   const prisma = getPrisma();
   const [allowed, owner, profile, instance] = await Promise.all([
-    featureEnabled(tenantId, "LOYALTY"),
+    anyFeatureEnabled(tenantId, anyOf),
     prisma.tenantMember.findFirst({
       where: { tenantId, role: "OWNER" },
       select: { user: { select: { suspendedAt: true } } },

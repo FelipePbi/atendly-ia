@@ -36,7 +36,7 @@ export function FlagsScreen() {
       live={live}
       period={false}
       readAt={(data) => data.generatedAt}
-      subtitle="Escolha quem vê cada função. A mudança chega ao app sozinha"
+      subtitle="Escolha quem vê cada função. A mudança chega ao app sozinha, e a área da cliente existe com qualquer uma ligada"
       title="Funções"
     >
       {(data) =>
@@ -186,7 +186,7 @@ function FlagCard({
                   <td>
                     <label className="adm-flag-check">
                       <input
-                        aria-label={`Marcar ${account.businessName}`}
+                        aria-label={`Marcar ${account.businessName} em ${name}`}
                         checked={selected.has(account.userId)}
                         onChange={(event) =>
                           select([account.userId], event.target.checked)

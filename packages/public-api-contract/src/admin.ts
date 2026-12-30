@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { featureKeySchema } from "./features.js";
+import { loyaltyMeasurementSchema } from "./loyalty.js";
 
 /**
  * Contrato da área administrativa (D-245), entre o BFF e `apps/admin`.
@@ -451,6 +452,8 @@ export const adminUserDetailSchema = z.object({
   events: z.array(connectionEventSchema),
   actions: z.array(adminActionSchema),
   features: z.array(adminUserFeatureSchema),
+  /** Medição do teste da Fidelidade; nula antes de ligar o cartão. */
+  loyalty: loyaltyMeasurementSchema.nullable(),
 });
 export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
 

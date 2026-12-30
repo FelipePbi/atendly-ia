@@ -553,12 +553,24 @@ describe.skipIf(!connectionString)("fidelidade", () => {
 
     it("correção à mão guarda o motivo e respeita os limites do cartão", async () => {
       await enable({ stampsRequired: 4 });
-      await service.adjust(ana, { quantity: 3, reason: "Cartão de papel" });
+      await service.adjust(ana, {
+        quantity: 3,
+        reason: "Cartão de papel",
+        requestKey: "pedido-1",
+      });
       expect(await stamps()).toBe(3);
       await expect(
-        service.adjust(ana, { quantity: -4, reason: "erro" }),
+        service.adjust(ana, {
+          quantity: -4,
+          reason: "erro",
+          requestKey: "pedido-2",
+        }),
       ).rejects.toMatchObject({ code: "LOYALTY_ADJUSTMENT_OUT_OF_RANGE" });
-      await service.adjust(ana, { quantity: 1, reason: "Último selo" });
+      await service.adjust(ana, {
+        quantity: 1,
+        reason: "Último selo",
+        requestKey: "pedido-3",
+      });
       expect(await rewards()).toMatchObject([{ state: "AVAILABLE" }]);
       const log = await prisma.activityLog.findMany({
         where: { tenantId, action: "loyalty.adjusted" },
@@ -632,7 +644,11 @@ describe.skipIf(!connectionString)("fidelidade", () => {
           "bff",
           "POST",
           `${root}/customers/${ana}/adjustments`,
-          { quantity: 2, reason: "Cartão de papel" },
+          {
+            quantity: 2,
+            reason: "Cartão de papel",
+            requestKey: "pedido-4",
+          },
         );
         expect(adjusted.data).toMatchObject({ card: { stamps: 2 } });
         expect(

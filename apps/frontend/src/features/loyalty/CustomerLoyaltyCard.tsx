@@ -31,6 +31,25 @@ const ENTRY_LABELS = {
   WELCOME: "Já era cliente",
 } as const;
 
+type Entry = CustomerLoyalty["entries"][number];
+
+/** Por que um selo deixou de valer. */
+function voidedLabel(entry: Entry): string {
+  const when = entry.voidedOn ? ` em ${dayMonth(entry.voidedOn)}` : "";
+  switch (entry.voidReason) {
+    case "OWNER":
+      return `Cancelado por você${when}${entry.voidNote ? `: ${entry.voidNote}` : ""}`;
+    case "NO_SHOW":
+      return `Desfeito${when}: ela faltou`;
+    case "APPOINTMENT_DELETED":
+      return `Desfeito${when}: atendimento excluído`;
+    case "REFERRAL_UNDONE":
+      return `Desfeito${when}: indicação desfeita ou trocada`;
+    default:
+      return `Desfeito${when}`;
+  }
+}
+
 /** Selos, prêmios e correções no perfil da cliente (D-247). */
 export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
   const headingId = useId();
@@ -44,6 +63,7 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
   const [adjusting, setAdjusting] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [cancelling, setCancelling] = useState<Entry | null>(null);
   const [busy, setBusy] = useState(false);
   const data = loaded?.customerId === customerId ? loaded.data : null;
   const apply = (next: CustomerLoyalty) =>
@@ -177,21 +197,35 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
           {data.entries.length > 0 && (
             <details className="loyalty-adjust">
               <summary>
-                Selos deste cartão <Icon name="chevron-down" />
+                Extrato de selos <Icon name="chevron-down" />
               </summary>
               <ul className="loyalty-entries">
                 {data.entries.map((entry) => (
-                  <li key={entry.id}>
+                  <li className={entry.voided ? "is-voided" : undefined} key={entry.id}>
                     <span>{dayMonth(entry.date)}</span>
                     <span>
-                      {ENTRY_LABELS[entry.kind]}
-                      {entry.reason ? `: ${entry.reason}` : ""}
-                      {entry.voided ? " (desfeito)" : ""}
+                      <span className="loyalty-entry-label">
+                        {ENTRY_LABELS[entry.kind]}
+                        {entry.reason ? `: ${entry.reason}` : ""}
+                      </span>
+                      {entry.completedCard && !entry.voided && (
+                        <small>Do cartão que completou</small>
+                      )}
+                      {entry.voided && <small>{voidedLabel(entry)}</small>}
                     </span>
                     <strong>
                       {entry.quantity > 0 ? "+" : "−"}
                       {Math.abs(entry.quantity)}
                     </strong>
+                    {!entry.voided && (
+                      <button
+                        aria-label={`Cancelar selo de ${dayMonth(entry.date)}: ${ENTRY_LABELS[entry.kind]}`}
+                        onClick={() => setCancelling(entry)}
+                        type="button"
+                      >
+                        Cancelar
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -234,6 +268,17 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
             showToast("Selos corrigidos.");
           }}
           stamps={card?.stamps ?? 0}
+        />
+      )}
+      {cancelling && (
+        <CancelStampDialog
+          entry={cancelling}
+          onClose={() => setCancelling(null)}
+          onSaved={(next) => {
+            apply(next);
+            setCancelling(null);
+            showToast("Selo cancelado.");
+          }}
         />
       )}
       {linking && (
@@ -399,6 +444,90 @@ function AreaLinkDialog({
   );
 }
 
+/** Selo por engano (D-250): cancela, com o motivo, e ele fica riscado. */
+function CancelStampDialog({
+  entry,
+  onClose,
+  onSaved,
+}: {
+  entry: Entry;
+  onClose: () => void;
+  onSaved: (next: CustomerLoyalty) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy) return;
+    if (!reason.trim()) {
+      setError("Conte o motivo: ele fica no extrato.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(
+        await getProductServices().loyalty.cancelStamp(entry.id, reason.trim()),
+      );
+    } catch (caught) {
+      setError(
+        loyaltyError(caught, "Não foi possível cancelar. Tente de novo."),
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      onClose={() => !busy && onClose()}
+      open
+      title="Cancelar este selo?"
+    >
+      <form className="charge-form" onSubmit={(event) => void save(event)}>
+        <p>
+          {ENTRY_LABELS[entry.kind]} de {dayMonth(entry.date)}. O selo sai da
+          conta e fica riscado no extrato.
+          {entry.kind === "VISIT" &&
+            " Se ela ganhou o extra por voltar no prazo nesta visita, ele sai junto."}
+          {entry.completedCard &&
+            " O prêmio deste cartão, que ainda não foi usado, deixa de valer."}
+        </p>
+        <label className="field">
+          <span className="label">Motivo</span>
+          <input
+            className="input"
+            maxLength={LOYALTY_REASON_MAX_LENGTH}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ex.: marquei duas vezes"
+            value={reason}
+          />
+        </label>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-actions">
+          <Button
+            disabled={busy}
+            onClick={onClose}
+            type="button"
+            variant="secondary"
+          >
+            Voltar
+          </Button>
+          <Button loading={busy} type="submit" variant="danger">
+            Cancelar selo
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 function AdjustDialog({
   customerId,
   onClose,
@@ -410,6 +539,9 @@ function AdjustDialog({
   onSaved: (next: CustomerLoyalty) => void;
   stamps: number;
 }) {
+  // Uma por folha aberta: tocar duas vezes, ou tentar de novo depois de a rede
+  // cair, repete o mesmo pedido e o selo entra uma vez só (D-250).
+  const [requestKey] = useState(() => crypto.randomUUID());
   const [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -421,6 +553,7 @@ function AdjustDialog({
   async function save(event: FormEvent) {
     event.preventDefault();
     event.stopPropagation();
+    if (busy) return;
     if (!reason.trim()) {
       setError("Conte o motivo: ele fica no histórico.");
       return;
@@ -432,6 +565,7 @@ function AdjustDialog({
         await getProductServices().loyalty.adjust(customerId, {
           quantity,
           reason: reason.trim(),
+          requestKey,
         }),
       );
     } catch (caught) {

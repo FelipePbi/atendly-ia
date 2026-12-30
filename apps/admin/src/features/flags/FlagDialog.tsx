@@ -33,7 +33,7 @@ export function flagOutcome(
   result: AdminFeatureChangeResult,
 ): { failed: boolean; text: string } {
   const done = result.changed.length + result.unchanged.length;
-  const verb = request.enabled ? "ligada" : "desligada";
+  const verb = request.enabled ? "ligado" : "desligado";
   const failed = request.accounts.filter((account) =>
     result.failed.includes(account.userId),
   );

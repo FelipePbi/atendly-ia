@@ -15,6 +15,7 @@ import {
   customerAreaSchema,
   customerLoyaltySchema,
   loyaltyAreaLinkSchema,
+  loyaltyMeasurementSchema,
   loyaltyOverviewSchema,
   loyaltyProgramSchema,
   loyaltyProgramStateSchema,
@@ -316,6 +317,9 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/undo", schema: loyaltyRewardSchema },
   { method: "GET", pathPattern: "/v1/loyalty/appointments", schema: z.array(appointmentLoyaltySchema) },
 
+  { method: "POST", pathPattern: "/v1/loyalty/stamps/:id/cancel", schema: customerLoyaltySchema },
+  { method: "GET", pathPattern: "/v1/loyalty/measurement", schema: loyaltyMeasurementSchema },
+
   // referral (D-249)
   { method: "GET", pathPattern: "/v1/loyalty/referral-program", schema: referralProgramStateSchema },
   { method: "PUT", pathPattern: "/v1/loyalty/referral-program", schema: referralProgramStateSchema },
@@ -324,6 +328,7 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "POST", pathPattern: "/v1/loyalty/referrals", schema: referralSchema },
   { method: "GET", pathPattern: "/v1/loyalty/referral-questions", schema: referralQuestionsSchema },
   { method: "POST", pathPattern: "/v1/loyalty/referrals/:id/referrer", schema: referralSchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/referrals/:id/referrer", schema: referralSchema },
   { method: "POST", pathPattern: "/v1/loyalty/referrals/:id/dismiss", schema: referralDismissedSchema },
   { method: "GET", pathPattern: "/v1/loyalty/customers/:id/referrals", schema: customerReferralsSchema },
   { method: "POST", pathPattern: "/v1/loyalty/customers/:id/no-referrer", schema: referralDismissedSchema },

@@ -8,13 +8,14 @@ import type {
   ReferralInput,
   ReferralInviteLink,
 } from "@/data";
-import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
+import { useReferralAccess } from "@/features/loyalty/loyaltyAccess";
 import { dayMonth } from "@/features/loyalty/loyaltyCopy";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Button } from "@/shared/ui/Button";
 import { Dialog } from "@/shared/ui/Dialog";
 import { showToast } from "@/shared/ui/toastBus";
 
+import { ChangeReferrerDialog } from "./ChangeReferrerDialog";
 import { PickPersonDialog } from "./PickPersonDialog";
 import { personName, referralError, statusLabel } from "./referralCopy";
 
@@ -24,7 +25,7 @@ const profileHref = (id: string) =>
 /** No perfil (D-249): por quem ela veio, quem ela indicou e o convite dela. */
 export function CustomerReferralCard({ customerId }: { customerId: string }) {
   const headingId = useId();
-  const access = useLoyaltyAccess();
+  const access = useReferralAccess();
   const [loaded, setLoaded] = useState<{
     customerId: string;
     data: CustomerReferrals;
@@ -32,7 +33,7 @@ export function CustomerReferralCard({ customerId }: { customerId: string }) {
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload((value) => value + 1), []);
   const [open, setOpen] = useState<
-    "friend" | "invite" | "referrer" | { undo: string; who: string } | null
+    "change" | "friend" | "invite" | "referrer" | { undo: string; who: string } | null
   >(null);
   const [busy, setBusy] = useState(false);
   const data = loaded?.customerId === customerId ? loaded.data : null;
@@ -169,6 +170,15 @@ export function CustomerReferralCard({ customerId }: { customerId: string }) {
         {referredBy && referredBy.status !== "PENDING" && (
           <button
             className="return-link-button"
+            onClick={() => setOpen("change")}
+            type="button"
+          >
+            Trocar quem indicou
+          </button>
+        )}
+        {referredBy && referredBy.status !== "PENDING" && (
+          <button
+            className="return-link-button"
             onClick={() =>
               setOpen({
                 undo: referredBy.id,
@@ -207,6 +217,16 @@ export function CustomerReferralCard({ customerId }: { customerId: string }) {
           }
           title="Quem indicou ela?"
           withCode
+        />
+      )}
+      {open === "change" && referredBy && (
+        <ChangeReferrerDialog
+          onClose={() => setOpen(null)}
+          onDone={() => {
+            setOpen(null);
+            refresh();
+          }}
+          referral={referredBy}
         />
       )}
       {open !== null && typeof open === "object" && (

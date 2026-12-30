@@ -471,7 +471,9 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
     await prisma.service.update({ where: { id: spa }, data: { discreet: true } });
     expect((await readReferralInvite(prisma, invite))?.offer).toBe("Um atendimento grátis");
     expect(await readReferralInvite(prisma, "A".repeat(10))).toBeNull();
-    await prisma.loyaltyAccess.create({ data: { tenantId, enabled: false } });
+    await prisma.loyaltyAccess.create({
+      data: { tenantId, enabled: false, referralEnabled: false },
+    });
     expect(await readReferralInvite(prisma, invite)).toBeNull();
     expect(await talk.byPhone("5511987650002")).toBeNull();
     await prisma.loyaltyAccess.deleteMany({ where: { tenantId } });

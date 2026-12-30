@@ -161,7 +161,11 @@ Enquanto carrega, a área da cliente mostra um cartão que se carimba, e o convi
 
 ### Foto do topo
 
-A profissional escolhe, em Visual > Área da cliente, entre a foto do negócio e **a da cliente** ([[../../migration/DECISIONS#D-263|D-263]]). Com a da cliente, vale a do WhatsApp, buscada na hora e não gravada; sem ela, a imagem do modelo. Na página, a cliente pode pôr outra, voltar à do WhatsApp ou não mostrar nenhuma. É a única coisa que ela muda por ali.
+A profissional escolhe, em Visual > Área da cliente, entre a foto do negócio e **a da cliente** ([[../../migration/DECISIONS#D-263|D-263]]). Com a da cliente, vale a do WhatsApp, buscada na hora e não gravada; sem ela, a imagem do modelo. A cliente pode pôr outra, voltar à do WhatsApp ou não mostrar nenhuma.
+
+### Visual escolhido pela cliente
+
+O modelo e a cor da profissional são o ponto de partida. Numa bolinha discreta no canto de cima, a cliente escolhe outros para a página dela, e troca a foto ([[../../migration/DECISIONS#D-265|D-265]]). Fica salvo, vai junto no convite que ela manda e não muda a página de mais ninguém. Visual e foto são as únicas coisas que ela muda por ali.
 
 ### Cartão sob medida
 

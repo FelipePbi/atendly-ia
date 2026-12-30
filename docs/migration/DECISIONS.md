@@ -9330,3 +9330,19 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** O navegador é quem pinta a borda, e o resultado final só se confere num iPhone.
 
 **Prova:** `area-da-cliente.test.tsx` e `convite-previa.test.ts`; abertura filmada no Chromium.
+
+## D-265 — A cliente escolhe o visual da própria página
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- O que a profissional define é o ponto de partida. Cada cliente pode trocar modelo e cor da página dela, e isso vai junto no convite que ela manda, também na prévia do WhatsApp. O cartão, a imagem e o nome do convite continuam sendo da profissional.
+- Entra por uma bolinha no canto de cima, discreta de propósito, que abre um painel explicando o que dá para mudar. A página atrás já muda enquanto ela escolhe, e só fica se ela salvar. A troca de foto (D-263) passou para o mesmo painel.
+- "Voltar ao visual original" apaga a escolha, em vez de copiar a da profissional: assim a página volta a acompanhar o que ela mudar.
+- Fica em `CustomerAreaLink`, então continua valendo se o link for trocado. Modelo que sair do contrato volta ao da profissional.
+- A Política de Privacidade passa à versão 0.5, em revisão.
+
+**Limite.** Quem tiver o link também consegue mudar. Trocar o link, no perfil, resolve.
+
+**Prova:** `customer-area.integration.test.ts` e `referral.integration.test.ts` (Scheduling), `customer-area.test.ts` (BFF), `area-da-cliente.test.tsx` (frontend) e a simulação.

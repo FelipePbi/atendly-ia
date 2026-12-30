@@ -22,6 +22,7 @@ import { prefersReducedMotion } from "@/shared/motion/reducedMotion";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { swatchProps } from "@/shared/serviceColor";
 import { Button } from "@/shared/ui/Button";
+import { CurrencyInput } from "@/shared/ui/CurrencyInput";
 import {
   capitalize,
   clockMinutes,
@@ -33,6 +34,7 @@ import {
   WEEKDAYS,
 } from "@/shared/ui/pickers/dateTime";
 import { TimeField } from "@/shared/ui/pickers/PickerFields";
+import { showToast } from "@/shared/ui/toastBus";
 
 import { appointmentHref, internalReturnTo } from "./agendaLinks";
 import {
@@ -226,6 +228,9 @@ export function AppointmentForm({
   const chooseWantedRef = useRef<(time: string) => void>(() => undefined);
   const [comments, setComments] = useState("");
   const [showComments, setShowComments] = useState(false);
+  /** Valor só deste atendimento (D-269); sem digitar, vale o do serviço. */
+  const [valueCents, setValueCents] = useState<number | null | undefined>();
+  const [showValue, setShowValue] = useState(false);
   // A cliente que o perfil deixou lembrada (o "Agendar" de Clientes): com
   // ela, a tela abre sem esperar a lista inteira de clientes, que segue
   // chegando por trás para a busca (2026-10-16).
@@ -510,6 +515,11 @@ export function AppointmentForm({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const repeating = repeat && !other && Boolean(startTime);
+  // "A partir de" e "sob consulta" não são preço fechado: o campo fica vazio.
+  const standardCents =
+    !other && total.type === "FIXED" && total.amount !== null
+      ? Math.round(total.amount * 100)
+      : null;
   const submitLabel = repeating
     ? `Revisar ${repeatCount} agendamentos`
     : "Criar agendamento";
@@ -634,6 +644,7 @@ export function AppointmentForm({
     setError(null);
     setOther(false);
     setServiceIds(next);
+    setValueCents(undefined);
     setSlotsLoading(next.length > 0);
     // O ajuste é do serviço neste atendimento: desmarcar o serviço o desfaz.
     if (!next.includes(service.id) && service.id in durationOverrides) {
@@ -673,6 +684,7 @@ export function AppointmentForm({
     setSlotsLoading(false);
     setError(null);
     setServiceIds([]);
+    setValueCents(undefined);
     setManualTime("");
     setOther((current) => !current);
   }
@@ -811,10 +823,23 @@ export function AppointmentForm({
         startTime,
         title: other ? otherTitle.trim() : undefined,
       };
-      const appointment = await getProductServices().calendar.createAppointment(
+      const { calendar: agenda } = getProductServices();
+      let appointment = await agenda.createAppointment(
         input,
         attemptKey(input),
       );
+      if (typeof valueCents === "number" && valueCents !== standardCents) {
+        try {
+          const { finalValue } = await agenda.setAppointmentFinalValue(
+            appointment.id,
+            { amount: valueCents / 100 },
+          );
+          appointment = { ...appointment, finalValue };
+        } catch {
+          // O horário já é dela: recusar tudo faria marcar duas vezes.
+          showToast("Agendado, mas o valor não foi salvo. Toque em Alterar valor.");
+        }
+      }
       // O que a Agenda leu antes da criação deixou de valer (D-167).
       forgetAgendaChanges();
       rememberAppointment(appointment);
@@ -1263,6 +1288,47 @@ export function AppointmentForm({
                           )}
                         </div>
                       )}
+                      {startTime &&
+                        !repeating &&
+                        (showValue ? (
+                          <div className="field">
+                            <label className="field">
+                              <span className="label">
+                                Valor deste agendamento
+                              </span>
+                              <CurrencyInput
+                                aria-describedby="agenda-new-value-help"
+                                className="input"
+                                // Trocar o serviço traz o preço dele de volta.
+                                key={serviceIds.join()}
+                                defaultValueCents={
+                                  valueCents === undefined
+                                    ? standardCents
+                                    : valueCents
+                                }
+                                onValueChange={setValueCents}
+                                placeholder="0,00"
+                              />
+                            </label>
+                            <p className="field-help" id="agenda-new-value-help">
+                              Vale só para este agendamento. O preço do serviço
+                              não muda.
+                            </p>
+                          </div>
+                        ) : (
+                          <button
+                            aria-expanded={false}
+                            className="booking-link"
+                            onClick={() => setShowValue(true)}
+                            type="button"
+                          >
+                            <Icon name="nav-wallet" />
+                            Alterar valor
+                            {!other && total.amount !== null
+                              ? ` · ${totalLabel(total)}`
+                              : ""}
+                          </button>
+                        ))}
                       {showComments ? (
                         <label className="field">
                           <span className="label">Observações</span>

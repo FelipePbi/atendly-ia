@@ -66,6 +66,7 @@ const listAvailabilityExceptions = vi.fn();
 const listTimeBlocks = vi.fn();
 const notificationsSummary = vi.fn();
 const releaseHold = vi.fn();
+const setAppointmentFinalValue = vi.fn();
 const serviceCatalogList = vi.fn();
 const settingsGet = vi.fn();
 const statusGet = vi.fn();
@@ -82,6 +83,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
       listAvailabilityExceptions,
       listTimeBlocks,
       releaseHold,
+      setAppointmentFinalValue,
     },
     customers: { list: customersList },
     notifications: { summary: notificationsSummary },
@@ -228,6 +230,7 @@ beforeEach(() => {
     listTimeBlocks,
     notificationsSummary,
     releaseHold,
+    setAppointmentFinalValue,
     serviceCatalogList,
     settingsGet,
     statusGet,
@@ -534,6 +537,48 @@ describe("3. Ver outros serviços", () => {
     );
     expect(serviceChips()).toEqual(MOST_USED);
     expect(opener).toHaveFocus();
+  });
+});
+
+// Desconto ou material a mais, já ao marcar (D-269, 2026-12-30).
+describe("valor deste agendamento", () => {
+  async function typeValue(value: string) {
+    const user = userEvent.setup();
+    const { container } = await renderNew(DESKTOP, "cus-ana");
+    await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
+    await user.click(await screen.findByRole("radio", { name: "09:00" }));
+    await user.click(
+      await screen.findByRole("button", { name: /^Alterar valor · R\$\s50,00$/ }),
+    );
+    const field = screen.getByLabelText("Valor deste agendamento");
+    expect(field).toHaveValue("R$\u00a050,00");
+    await expectNoA11yViolations(container);
+    await user.clear(field);
+    await user.type(field, value);
+    const cta = screen.getByRole("button", { name: "Criar agendamento" });
+    await waitFor(() => expect(cta).toBeEnabled());
+    await user.click(cta);
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+  }
+
+  test("vem o do serviço, e o que ela digitou vale só para este", async () => {
+    setAppointmentFinalValue.mockResolvedValue({ finalValue: 35 });
+    await typeValue("35");
+    expect(setAppointmentFinalValue).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      { amount: 35 },
+    );
+  });
+
+  test("o mesmo preço não grava nada; falha ao gravar não perde o horário", async () => {
+    await typeValue("50");
+    expect(setAppointmentFinalValue).not.toHaveBeenCalled();
+    cleanup();
+    router.replace.mockClear();
+    setAppointmentFinalValue.mockRejectedValue(new Error("fora do ar"));
+    await typeValue("80");
+    expect(createAppointment).toHaveBeenCalledTimes(2);
   });
 });
 

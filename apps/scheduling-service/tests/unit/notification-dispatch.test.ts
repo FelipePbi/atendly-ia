@@ -558,6 +558,7 @@ describe("fatos compostos pelo dono", () => {
     async function priceFor(
       pricePolicy: "NEVER" | "WHEN_FIXED",
       priceType: "FIXED" | "STARTING_AT",
+      finalValue: number | null = null,
     ): Promise<number | null> {
       const database = createDatabaseDouble();
       seedTenant(database, "tenant-a", {
@@ -570,6 +571,7 @@ describe("fatos compostos pelo dono", () => {
         startAt: inAnHour(),
         items: [{ name: "Corte", priceType, price: 50 }],
       });
+      database.tables.appointment.rows[0]!.finalValue = finalValue;
       seedIntent(database, {
         id: "intent-1",
         tenantId: "tenant-a",
@@ -585,6 +587,10 @@ describe("fatos compostos pelo dono", () => {
     expect(await priceFor("WHEN_FIXED", "FIXED")).toBe(50);
     expect(await priceFor("WHEN_FIXED", "STARTING_AT")).toBeNull();
     expect(await priceFor("NEVER", "FIXED")).toBeNull();
+    // Com desconto combinado, o lembrete não pode cobrar o preço cheio (D-269).
+    expect(await priceFor("WHEN_FIXED", "FIXED", 35)).toBe(35);
+    expect(await priceFor("WHEN_FIXED", "STARTING_AT", 80)).toBe(80);
+    expect(await priceFor("NEVER", "FIXED", 35)).toBeNull();
   });
 });
 

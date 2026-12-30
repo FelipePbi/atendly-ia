@@ -66,8 +66,10 @@ interface ConflictState {
  * serviço) e só com a caixa marcada.
  *
  * O que já começou também se edita (D-257): a cliente que veio para um serviço
- * e fez dois. Aí a tela mostra o valor cobrado, que é o que vai para o
- * faturamento, e não oferece aviso. O concluído fica no dia dele.
+ * e fez dois. Aí não oferece aviso, e o concluído fica no dia dele.
+ *
+ * O valor vale só para este atendimento (D-269): vem do serviço e pode subir ou
+ * descer, antes ou depois de acontecer. É ele que vai para o faturamento.
  */
 export function AppointmentEditDialog({
   appointment,
@@ -145,7 +147,6 @@ export function AppointmentEditDialog({
   // O valor acompanha os serviços: parte do que foi cobrado, soma o que entrou
   // e tira o que saiu. O que está na tela é o que vai ser gravado.
   const registered = appointment.finalValue ?? null;
-  const showsValue = started || registered !== null;
   const chargedBefore = registered ?? appointment.totalPrice;
   const priced = (list: Array<{ priceCents: number | null }>) =>
     list.reduce((sum, item) => sum + (item.priceCents ?? 0), 0);
@@ -175,8 +176,11 @@ export function AppointmentEditDialog({
       : manual || drafts.some((draft) => draft.priceCents === null)
         ? null
         : priced(drafts);
+  // Antes de acontecer, só grava valor que ela digitou: remarcar um "a partir de"
+  // não pode transformar o mínimo em preço fechado.
+  const settles = started || registered !== null || typedCents !== undefined;
   const finalValue =
-    showsValue && valueCents !== null && valueCents !== impliedCents
+    settles && valueCents !== null && valueCents !== impliedCents
       ? valueCents / 100
       : undefined;
   const changed =
@@ -469,16 +473,18 @@ export function AppointmentEditDialog({
           </p>
         )}
 
-        {showsValue && (
+        {complete && (
           <div className="field">
             <label className="field">
-              <span className="label">Valor cobrado</span>
+              <span className="label">
+                {started ? "Valor cobrado" : "Valor deste agendamento"}
+              </span>
               <CurrencyInput
                 aria-describedby="agenda-edit-value-help"
                 className="input"
                 // Serviço que entra ou sai reescreve o valor; digitar não.
                 key={drafts.map((draft) => draft.serviceId).join()}
-                defaultValueCents={valueCents}
+                defaultValueCents={settles ? valueCents : impliedCents}
                 onValueChange={setTypedCents}
                 placeholder="0,00"
               />
@@ -488,9 +494,13 @@ export function AppointmentEditDialog({
               className="field-help"
               id="agenda-edit-value-help"
             >
-              {withoutPrice.length > 0
+              {!settles && impliedCents === null
+                ? "Sem preço fechado: defina o valor ou deixe em branco."
+                : withoutPrice.length > 0
                 ? `${withoutPrice.map((draft) => draft.name).join(" e ")} não tem preço fixo: confira o valor.`
-                : "É o que entra no faturamento."}
+                : started
+                  ? "É o que entra no faturamento."
+                  : "Vale só para este agendamento. O preço do serviço não muda."}
             </p>
           </div>
         )}

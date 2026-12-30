@@ -667,6 +667,7 @@ export class AvenlyCustomerService {
         startAt: true,
         endAt: true,
         presenceConfirmedAt: true,
+        finalValue: true,
         items: {
           select: {
             serviceNameSnapshot: true,
@@ -686,7 +687,10 @@ export class AvenlyCustomerService {
           item.priceTypeSnapshot === "ON_REQUEST" ||
           item.priceTypeSnapshot === "NOT_INFORMED",
       );
-    const total = unpriced
+    const changed = (appointment.finalValue ?? null) !== null;
+    const total = changed
+      ? Number(appointment.finalValue)
+      : unpriced
       ? null
       : items.reduce((sum, item) => sum + Number(item.priceSnapshot ?? 0), 0);
     return {
@@ -704,7 +708,8 @@ export class AvenlyCustomerService {
       totalPriceType:
         total === null
           ? "NONE"
-          : items.every((item) => item.priceTypeSnapshot === "FIXED")
+          : changed ||
+              items.every((item) => item.priceTypeSnapshot === "FIXED")
             ? "FIXED"
             : "STARTING_AT",
       source: appointment.source,

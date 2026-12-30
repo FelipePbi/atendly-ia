@@ -236,7 +236,9 @@ Não comparecimento é marcado manualmente e pode ter observação opcional.
 
 ## Valor final
 
-O profissional pode registrar opcionalmente o valor efetivamente cobrado após o atendimento.
+O agendamento nasce com o preço do serviço. O profissional pode mudar o valor **daquele agendamento**, para mais ou para menos, ao marcar, antes ou depois de acontecer: um desconto, ou material a mais ([[../../migration/DECISIONS#D-269|D-269]], pedido do usuário em 2026-12-30). O preço do serviço no cadastro não muda, e a cliente não recebe aviso por causa disso. Numa série, o valor muda em cada agendamento, e não em todos.
+
+O valor definido vence o preço do serviço em todo lugar: agenda, faturado, previsto e lembrete que mostra preço. A IA não lê esse valor: na conversa, ela só conhece o preço do serviço.
 
 Se o valor final não for informado, não se deve assumir que o preço previsto representa receita efetivamente realizada.
 

@@ -9396,3 +9396,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** Quem pinta a barra é o Safari, e o resultado só se confere num iPhone. Os Termos de Uso ainda dizem "convites" num trecho: trocar texto publicado pede versão nova.
 
 **Prova:** `area-da-cliente.test.tsx`, `convite-previa.test.ts`, `indique-e-ganhe.test.tsx` e `referral-claim.test.ts`; cena percorrida no motor do Safari em três modelos.
+
+## D-269 — O valor de um agendamento pode mudar sem mudar o do serviço
+
+**Data:** 2026-12-30. **Pedido do usuário:** desconto para uma cliente, ou material a mais num atendimento.
+
+**Decisão.**
+
+- Usa o `finalValue` que já existia, agora também antes de o atendimento começar: em "Editar", em "Alterar valor" no detalhe e ao marcar. O preço do serviço e o preço gravado no acordo não mudam, então dá para ver os dois.
+- O valor definido vence na agenda, no previsto, no faturado, no lembrete com preço. Sem isso, o lembrete cobraria o preço cheio de quem ganhou desconto.
+- "A partir de" e "sob consulta" deixam o campo vazio até ela digitar: remarcar não pode transformar o mínimo em preço fechado.
+- Ao marcar, o valor é gravado logo depois do agendamento. Se só essa parte falhar, o horário fica e a tela avisa.
+
+**Limite.** Ao repetir um atendimento, o valor se muda em cada um depois de criados. A IA continua sem ler o valor definido (Goal103): se a cliente perguntar na conversa, ela ouve o preço do serviço.
+
+**Prova:** `agenda-editar-e-vagas.test.tsx`, `novo-agendamento-enxuto.test.tsx` e `notification-dispatch.test.ts`.

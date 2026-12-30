@@ -384,6 +384,7 @@ interface DispatchAppointmentRow {
   status: string;
   startAt: Date;
   title: string | null;
+  finalValue: unknown;
   notifiableVersion: number;
   customerId: string;
   customer: { id: string; name: string | null; phone: string | null } | null;
@@ -581,8 +582,13 @@ function composeFacts(
     price: item.priceSnapshot === null ? null : Number(item.priceSnapshot),
   }));
   const total = computeAgreementTotal(items);
-  const showsPrice =
-    context.pricePolicy === "WHEN_FIXED" && total.type === "FIXED";
+  // O valor que a profissional definiu para este atendimento vence o do serviço.
+  const agreed =
+    appointment.finalValue === null || appointment.finalValue === undefined
+      ? total.type === "FIXED"
+        ? total.amount
+        : null
+      : Number(appointment.finalValue);
   return {
     kind: intent.kind,
     appointmentStatus: appointment.status,
@@ -595,7 +601,7 @@ function composeFacts(
     date: local.date,
     time: local.time,
     startAt: appointment.startAt.toISOString(),
-    price: showsPrice ? total.amount : null,
+    price: context.pricePolicy === "WHEN_FIXED" ? agreed : null,
     confirmationRequested:
       intent.kind === "REMINDER" && context.confirmationEnabled,
     messageExample: intent.kind === "REMINDER" ? context.messageExample : null,

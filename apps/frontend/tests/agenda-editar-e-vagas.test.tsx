@@ -294,6 +294,57 @@ describe("editar agendamento", () => {
     ).toBeVisible();
   });
 
+  // Desconto ou material a mais num atendimento só (D-269, 2026-12-30): antes, o
+  // valor só podia mudar depois de o atendimento começar.
+  describe("valor deste agendamento, antes de acontecer", () => {
+    const field = (dialog: HTMLElement) =>
+      within(dialog).getByLabelText("Valor deste agendamento");
+    const sent = () => calendar.editAppointment.mock.calls[0]?.[1] as unknown;
+
+    beforeEach(() => {
+      calendar.editAppointment.mockResolvedValue(appointment());
+    });
+
+    test.each([
+      ["desconto", "35", 35],
+      ["material a mais", "72,50", 72.5],
+      ["cortesia", "0", 0],
+    ])("%s: vem o do serviço, e vale o que ela digitou", async (_name, typed, amount) => {
+      const user = userEvent.setup();
+      const { dialog } = open();
+      expect(field(dialog)).toHaveValue("R$\u00a050,00");
+      expect(within(dialog).getByText(/preço do serviço não muda/)).toBeVisible();
+      await user.clear(field(dialog));
+      await user.type(field(dialog), typed);
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(calendar.editAppointment).toHaveBeenCalled());
+      // Valor não é assunto de aviso à cliente.
+      expect(sent()).toMatchObject({ finalValue: amount, notifyCustomer: false });
+    });
+
+    test("mudar só a duração não grava valor nenhum", async () => {
+      const user = userEvent.setup();
+      const { dialog } = open();
+      await user.click(within(dialog).getByRole("button", { name: /Aumentar|Mais 5/ }));
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(calendar.editAppointment).toHaveBeenCalled());
+      expect(sent()).toMatchObject({ finalValue: undefined });
+    });
+
+    test("serviço sem preço fechado: campo vazio, e o mínimo não vira preço", async () => {
+      const user = userEvent.setup();
+      const { dialog } = open();
+      await user.click(
+        await within(dialog).findByRole("button", { name: "Adicionar serviço" }),
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Avaliação" }));
+      expect(field(dialog)).toHaveValue("");
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(calendar.editAppointment).toHaveBeenCalled());
+      expect(sent()).toMatchObject({ finalValue: undefined });
+    });
+  });
+
   describe("o que já aconteceu (D-257)", () => {
     const done = (overrides: Record<string, unknown> = {}) =>
       appointment({ status: "COMPLETED", ...overrides });

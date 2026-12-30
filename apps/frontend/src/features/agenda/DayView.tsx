@@ -781,7 +781,10 @@ function serviceLabel(appointment: Appointment): string {
 }
 
 function priceLabel(appointment: Appointment): string | null {
-  const { totalPrice, totalPriceType } = appointment;
+  const changed = appointment.finalValue ?? null;
+  const totalPrice = changed ?? appointment.totalPrice;
+  const totalPriceType =
+    changed === null ? appointment.totalPriceType : "FIXED";
   if (totalPrice === null || totalPrice === undefined) return null;
   if (totalPriceType === "NONE") return null;
   const digits = Number.isInteger(totalPrice) ? 0 : 2;

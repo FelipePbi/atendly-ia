@@ -27,7 +27,7 @@ import {
   recalledCalendar,
   rememberAppointment,
 } from "./agendaMemory";
-import { initials, totalPriceLabel } from "./AppointmentDetail";
+import { agreedPriceLabel, initials } from "./AppointmentDetail";
 import { AppointmentFlowShell, ReadOnlyState } from "./AppointmentFlowShell";
 import { readOccupancy } from "./AppointmentForm";
 import {
@@ -368,7 +368,7 @@ export function RescheduleFlow({
   const summaryMeta = appointment
     ? [
         formatDuration(appointment.durationMinutes),
-        totalPriceLabel(appointment),
+        agreedPriceLabel(appointment),
       ]
         .filter(Boolean)
         .join(" · ")

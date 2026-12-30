@@ -477,6 +477,7 @@ export function AppointmentDetailBody({
                   ? () => setDurationOpen(true)
                   : undefined
               }
+              onChangeValue={editable ? () => setEditOpen(true) : undefined}
               serviceColors={serviceColors}
             />
             {editOpen && (
@@ -794,11 +795,14 @@ function AppointmentCustomer({ appointment }: { appointment: Appointment }) {
 function AppointmentServices({
   appointment,
   onAdjustDuration,
+  onChangeValue,
   serviceColors,
 }: {
   appointment: Appointment;
   /** "Ajustar duração" (D-207); ausente quando o atendimento não permite. */
   onAdjustDuration?: () => void;
+  /** "Alterar valor" (D-269); ausente quando o atendimento não se edita. */
+  onChangeValue?: () => void;
   serviceColors: ServiceColorMap;
 }) {
   const colors = appointmentServiceColors(appointment, serviceColors);
@@ -862,9 +866,21 @@ function AppointmentServices({
         })
       )}
       <div className="agenda-appt-total">
-        <span>Total</span>
+        <span>
+          {appointment.finalValue === null ? "Total" : "Preço dos serviços"}
+        </span>
         <strong>{total}</strong>
       </div>
+      {appointment.finalValue !== null && (
+        <div className="agenda-appt-total">
+          <span>
+            {appointmentHasStarted(appointment)
+              ? "Valor final"
+              : "Valor deste agendamento"}
+          </span>
+          <strong>{formatMoney(appointment.finalValue)}</strong>
+        </div>
+      )}
       {onAdjustDuration && (
         <button
           aria-haspopup="dialog"
@@ -876,11 +892,16 @@ function AppointmentServices({
           Ajustar duração
         </button>
       )}
-      {appointment.finalValue !== null && (
-        <div className="agenda-appt-total">
-          <span>Valor final</span>
-          <strong>{formatMoney(appointment.finalValue)}</strong>
-        </div>
+      {onChangeValue && (
+        <button
+          aria-haspopup="dialog"
+          className="agenda-new-note-button agenda-appt-adjust"
+          onClick={onChangeValue}
+          type="button"
+        >
+          <Icon name="nav-wallet" />
+          Alterar valor
+        </button>
       )}
     </section>
   );
@@ -902,6 +923,13 @@ function servicePriceLabel(service: Appointment["services"][number]): string {
   return service.priceType === "STARTING_AT"
     ? `a partir de ${money(service.price)}`
     : money(service.price);
+}
+
+/** O que ela vai pagar: o valor definido neste atendimento, ou o do serviço. */
+export function agreedPriceLabel(appointment: Appointment): string {
+  return (appointment.finalValue ?? null) === null
+    ? totalPriceLabel(appointment)
+    : money(appointment.finalValue ?? 0);
 }
 
 export function totalPriceLabel(appointment: Appointment): string {

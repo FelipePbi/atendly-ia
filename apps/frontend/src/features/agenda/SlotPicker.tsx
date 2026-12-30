@@ -101,7 +101,7 @@ export function SlotPicker({
         </button>
         <p className="muted">
           Um horário fora dos oferecidos pode estar ocupado. Se estiver, a
-          agenda mostra o que ocupa o intervalo e sobrepor exige motivo.
+          agenda mostra o que ocupa o intervalo e você decide se marca mesmo assim.
         </p>
       </div>
       <p className="agenda-hold-status" role="status">

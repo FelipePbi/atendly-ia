@@ -9,7 +9,7 @@
  * com duração somada e disponibilidade consultada para o conjunto, nenhum
  * valor fechado quando algum serviço é `ON_REQUEST`/`NOT_INFORMED`, o ciclo
  * inteiro do hold (criar, consumir, liberar ao trocar, liberar ao abandonar,
- * expirar com mensagem própria) e sobreposição impossível sem motivo.
+ * expirar com mensagem própria) e sobreposição só por decisão explícita.
  *
  * As afirmações são sobre a requisição emitida e sobre o que a tela mostra —
  * nunca sobre classe CSS.
@@ -572,24 +572,16 @@ describe("conflito e sobreposição por decisão humana", () => {
     );
   });
 
-  test("encaixar sem motivo não envia; com motivo, overlapOverride vai no corpo", async () => {
+  test("encaixar com observação: overlapOverride e o texto vão no corpo", async () => {
     const user = await openConflict();
     const override = await screen.findByRole("button", {
       name: "Encaixar mesmo assim",
     });
     await waitFor(() => expect(override).toBeEnabled());
 
-    await user.click(override);
-
-    expect(
-      await screen.findByText(
-        "Descreva o motivo do encaixe. Sem motivo, o agendamento não é enviado.",
-      ),
-    ).toBeVisible();
     expect(createAppointment).not.toHaveBeenCalled();
-
     await user.type(
-      screen.getByLabelText("Motivo do encaixe"),
+      screen.getByLabelText("Observação (opcional)"),
       "Cliente antigo, encaixe combinado",
     );
     await user.click(
@@ -677,7 +669,7 @@ describe("remarcar", () => {
     });
   });
 
-  test("remarcar sobre horário ocupado exige motivo e manda overlapOverride", async () => {
+  test("remarcar sobre horário ocupado avisa e manda overlapOverride sem pedir motivo", async () => {
     createHold.mockRejectedValue(conflictError());
     listAppointments.mockResolvedValue([
       appointmentFixture({
@@ -704,20 +696,11 @@ describe("remarcar", () => {
     await user.click(
       screen.getByRole("button", { name: "Sobrepor mesmo assim" }),
     );
-    expect(rescheduleAppointment).not.toHaveBeenCalled();
-
-    await user.type(
-      screen.getByLabelText("Motivo da sobreposição"),
-      "Retorno urgente",
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Sobrepor mesmo assim" }),
-    );
 
     await waitFor(() => expect(rescheduleAppointment).toHaveBeenCalledTimes(1));
     expect(rescheduleAppointment.mock.calls[0][1]).toMatchObject({
       overlapOverride: true,
-      overlapOverrideReason: "Retorno urgente",
+      overlapOverrideReason: undefined,
       startTime: "14:00",
     });
   });

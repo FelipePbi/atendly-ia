@@ -438,7 +438,7 @@ describe("detalhe: duração ajustada depois de marcado", () => {
     );
   });
 
-  test("aumentar sobre outro atendimento mostra o mesmo aviso de recusa, e o encaixe exige motivo", async () => {
+  test("aumentar sobre outro atendimento mostra o mesmo aviso de recusa, e o encaixe sai sem pedir motivo", async () => {
     getAppointment.mockResolvedValue(appointmentFixture());
     listAppointments.mockResolvedValue([
       appointmentFixture(),
@@ -481,26 +481,12 @@ describe("detalhe: duração ajustada depois de marcado", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Encaixar mesmo assim" }),
     );
-    expect(
-      await within(dialog).findByText(
-        "Descreva o motivo do encaixe. Sem motivo, a duração não é salva.",
-      ),
-    ).toBeVisible();
-    expect(changeAppointmentDuration).toHaveBeenCalledTimes(1);
-
-    await user.type(
-      within(dialog).getByLabelText("Motivo do encaixe"),
-      "Caso especial",
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Encaixar mesmo assim" }),
-    );
     await waitFor(() =>
       expect(changeAppointmentDuration).toHaveBeenCalledTimes(2),
     );
     expect(changeAppointmentDuration.mock.calls[1][1]).toMatchObject({
       overlapOverride: true,
-      overlapOverrideReason: "Caso especial",
+      overlapOverrideReason: undefined,
     });
   });
 

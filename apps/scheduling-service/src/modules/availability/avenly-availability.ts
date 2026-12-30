@@ -140,6 +140,55 @@ export class AvenlyAvailability {
     return { startAt, endAt: addMinutes(startAt, input.durationMinutes) };
   }
 
+  /**
+   * O registro de um atendimento que ja comecou (D-257): expediente, dia
+   * fechado, grade e antecedencia nao valem para tras. So outro compromisso no
+   * mesmo horario ocupa, e a falta nao ocupou horario nenhum.
+   */
+  async assertUnoccupied(input: {
+    startAt: Date;
+    durationMinutes: number;
+    excludeAppointmentId: string;
+  }): Promise<{ startAt: Date; endAt: Date }> {
+    const { startAt } = input;
+    const endAt = addMinutes(startAt, input.durationMinutes);
+    const during = { startAt: { lt: endAt }, endAt: { gt: startAt } };
+    const now = await databaseNow(this.database);
+    const taken = await Promise.all([
+      this.database.appointment.findFirst({
+        where: {
+          tenantId: this.tenantId,
+          status: { notIn: ["CANCELLED", "NO_SHOW"] },
+          id: { not: input.excludeAppointmentId },
+          ...during,
+        },
+        select: { id: true },
+      }),
+      this.database.timeBlock.findFirst({
+        where: { tenantId: this.tenantId, ...during },
+        select: { id: true },
+      }),
+      this.database.appointmentHold.findFirst({
+        where: {
+          tenantId: this.tenantId,
+          consumedAt: null,
+          releasedAt: null,
+          expiresAt: { gt: now },
+          ...during,
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (taken.some(Boolean)) {
+      throw new AppError(
+        "SLOT_UNAVAILABLE",
+        "The time is taken by another entry of the calendar.",
+        409,
+      );
+    }
+    return { startAt, endAt };
+  }
+
   /** Regras de oferta vigentes do tenant (Goal009): sempre lidas do banco, nunca decididas por quem chama. */
   async offerRules(): Promise<OfferRules> {
     const settings = await this.database.calendarSettings.findUnique({

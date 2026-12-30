@@ -948,12 +948,13 @@ describe("revisão de 2026-12-25", () => {
     setViewport(NARROW);
   });
 
-  test("concluído não oferece Remarcar nem Cancelar; a correção é a falta, no menu", async () => {
+  test("concluído oferece Editar (D-257), e não Remarcar nem Cancelar; a correção é a falta, no menu", async () => {
     getAppointment.mockResolvedValue(
       appointmentFixture({ date: PAST_DATE, status: "COMPLETED" }),
     );
     renderIn(<AppointmentDetail appointmentId="apt-1" />);
     expect(await screen.findByText("Concluído")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Editar" })).toBeVisible();
     expect(
       screen.queryByRole("link", { name: "Remarcar" }),
     ).not.toBeInTheDocument();

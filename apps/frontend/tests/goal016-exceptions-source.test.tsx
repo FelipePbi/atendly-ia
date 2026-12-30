@@ -267,7 +267,7 @@ describe("disponibilidade extra e indisponibilidade podem ser criadas e removida
 });
 
 describe("indisponibilidade que cobre atendimento confirmado", () => {
-  test("mostra o que será afetado e só reenvia com decidedReason explícito", async () => {
+  test("mostra o que será afetado e só reenvia com a decisão explícita", async () => {
     getCalendar.mockResolvedValue(calendarFixture());
     listAppointments.mockResolvedValue([appointmentFixture()]);
     listTimeBlocks.mockResolvedValue([]);
@@ -309,18 +309,8 @@ describe("indisponibilidade que cobre atendimento confirmado", () => {
     expect(screen.getByText("Ana Paula")).toBeVisible();
     expect(createUnavailability).toHaveBeenCalledTimes(1);
 
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar mesmo assim" }),
-    );
-    expect(
-      await screen.findByText(
-        "Descreva o motivo da decisão. Sem motivo, o fechamento não é enviado.",
-      ),
-    ).toBeVisible();
-    expect(createUnavailability).toHaveBeenCalledTimes(1);
-
     await user.type(
-      screen.getByLabelText("Motivo da decisão"),
+      screen.getByLabelText("Observação (opcional)"),
       "Fechamento excepcional para reforma",
     );
     await user.click(
@@ -329,6 +319,7 @@ describe("indisponibilidade que cobre atendimento confirmado", () => {
 
     expect(createUnavailability).toHaveBeenCalledTimes(2);
     expect(createUnavailability).toHaveBeenNthCalledWith(2, {
+      confirmConflict: true,
       date: ISO_TODAY,
       decidedReason: "Fechamento excepcional para reforma",
       endTime: undefined,

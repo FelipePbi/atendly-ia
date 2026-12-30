@@ -169,6 +169,30 @@ describe("POST /v1/appointments/:id/duration (D-207)", () => {
     });
   });
 
+  it("edita o que já aconteceu com o valor cobrado, e o encaixe vai sem motivo (D-257)", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/appointments/apt-1/edit",
+      headers: { "idempotency-key": "key-edit" },
+      payload: {
+        date: "2026-10-01",
+        finalValue: 95.5,
+        overlapOverride: true,
+        services: [{ serviceId: "svc-corte" }],
+        startTime: "09:00",
+      },
+    });
+    const call = upstream.find((entry) => entry.url.pathname.endsWith("/edit"));
+    expect(call?.body).toEqual({
+      date: "2026-10-01",
+      finalValue: 95.5,
+      overlapOverride: true,
+      services: [{ serviceId: "svc-corte" }],
+      source: "USER",
+      startTime: "09:00",
+    });
+  });
+
   it("recusa duração inválida e falta de chave sem chamar o Scheduling", async () => {
     const invalid = await app.inject({
       method: "POST",

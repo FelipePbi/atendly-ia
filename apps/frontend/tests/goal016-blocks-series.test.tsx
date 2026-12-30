@@ -265,7 +265,7 @@ describe("BlockSeriesForm: série finita com exatamente um término", () => {
     expect(secondInput[0].forceOverlapReason).toBeUndefined();
   });
 
-  test("forçar sobreposição exige motivo e o envia ao repetir a chamada", async () => {
+  test("forçar sobreposição repete a chamada com a decisão e a observação", async () => {
     createBlockSeries
       .mockRejectedValueOnce(
         conflictError([{ appointmentId: "apt-9", date: "2026-09-28" }]),
@@ -279,16 +279,10 @@ describe("BlockSeriesForm: série finita com exatamente um término", () => {
     await user.click(screen.getByRole("button", { name: "Criar série" }));
     await screen.findByText("1 data já tem atendimento marcado");
 
-    await user.click(
-      screen.getByRole("button", { name: "Forçar sobreposição" }),
-    );
-    expect(
-      await screen.findByText("Informe o motivo da sobreposição."),
-    ).toBeVisible();
     expect(createBlockSeries).toHaveBeenCalledTimes(1);
 
     await user.type(
-      screen.getByLabelText("Motivo da sobreposição (para forçar)"),
+      screen.getByLabelText("Observação (opcional)"),
       "Cliente avisado",
     );
     await user.click(
@@ -301,6 +295,7 @@ describe("BlockSeriesForm: série finita com exatamente um término", () => {
       [CreateBlockSeriesInput],
     ];
     expect(secondInput[0]).toMatchObject({
+      forceOverlap: true,
       forceOverlapReason: "Cliente avisado",
     });
     expect(secondInput[0].skipConflicts).toBeUndefined();

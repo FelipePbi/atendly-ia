@@ -88,7 +88,7 @@ Na interface (D-169, 2026-10-12), tirar horário da agenda é uma ação só: **
 
 - **Pausa no atendimento**: o padrão para um período. É o bloqueio operacional, que impede novos agendamentos no intervalo. Pode se repetir em dias fixos.
 - **Compromisso pessoal**: o mesmo período com a chave "É um compromisso pessoal" ligada. Ocupa o horário sem cliente. Também pode se repetir.
-- **Dia fechado**: a chave "Dia inteiro" ligada. É a indisponibilidade por data, do dia inteiro. Não se repete. Se cobrir atendimento já marcado, só segue com o motivo da decisão, e o atendimento existente não é alterado. Período parcial fechado não é mais criado por esta tela: período é sempre bloqueio.
+- **Dia fechado**: a chave "Dia inteiro" ligada. É a indisponibilidade por data, do dia inteiro. Não se repete. Se cobrir atendimento já marcado, a tela avisa e só segue com a confirmação (a observação é opcional, [[../../migration/DECISIONS#D-257|D-257]]); o atendimento existente não é alterado. Período parcial fechado não é mais criado por esta tela: período é sempre bloqueio.
 
 Os três continuam sendo coisas distintas na agenda, e cada um mantém o próprio registro.
 
@@ -105,6 +105,15 @@ O negócio pode configurar:
 ### Editar o que já está na agenda
 
 Desde [[../../migration/DECISIONS#D-236|D-236]], um atendimento marcado é editado inteiro: serviços, duração, dia e hora num ato só, com o aviso à cliente opcional. Mudar o dia ou a hora apaga a confirmação de presença, que valia para o horário antigo. O bloqueio também é editado (motivo, tipo, dia e horas), sem excluir e criar de novo.
+
+O atendimento que já começou ou já foi concluído também é editado ([[../../migration/DECISIONS#D-257|D-257]]): a cliente que veio para um serviço e fez dois fica registrada, com o valor no faturamento. Regras:
+
+- continua concluído e no mesmo dia; horário, serviços, durações e valor cobrado mudam;
+- a cliente não é avisada;
+- expediente e antecedência não valem para trás: só outro compromisso no mesmo horário gera o aviso;
+- falta e cancelado não são editados; concluído não é remarcado nem cancelado.
+
+**Todo aviso é só um aviso.** Fora do expediente, em cima de outro atendimento, dia fechado ou data repetida: a tela diz o que está acontecendo e a profissional decide. A observação é um campo opcional, nunca uma condição.
 
 ### Horário liberado para um caso
 

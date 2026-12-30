@@ -975,7 +975,7 @@ export function createDatabaseDouble() {
     // Sem Fidelidade ligada (D-247): nenhum selo para desfazer.
     referral: { findFirst: async () => null },
     loyaltyReward: { findFirst: async () => null },
-    loyaltyEntry: { findMany: async () => [] },
+    loyaltyEntry: { count: async () => 0, findMany: async () => [] },
     appointmentNotificationIntent,
     blockSeries,
     appointmentSeries,

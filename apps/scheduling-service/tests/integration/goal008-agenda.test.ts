@@ -657,7 +657,7 @@ describeWithDatabase("goal008 agenda against PostgreSQL", () => {
       expect(tied[0].occurredAt).toBe(tied[1].occurredAt);
     });
 
-    it("accepts an overlap only from a human with a reason and refuses it from the AI", async () => {
+    it("accepts an overlap only from a human, note optional, and refuses it from the AI", async () => {
       await provider(tenantA).createAppointment(
         scheduleInput("20:00", "idem-overlap-first"),
       );
@@ -672,13 +672,17 @@ describeWithDatabase("goal008 agenda against PostgreSQL", () => {
         ),
       ).rejects.toMatchObject({ code: "OVERLAP_OVERRIDE_NOT_ALLOWED" });
 
-      await expect(
-        provider(tenantA).createAppointment(
-          scheduleInput("20:00", "idem-overlap-no-reason", {
-            overlapOverride: true,
-          }),
+      // Sem observação também vale (D-257): a decisão é a flag.
+      const silent = await provider(tenantA).createAppointment(
+        scheduleInput("20:00", "idem-overlap-no-reason", {
+          overlapOverride: true,
+        }),
+      );
+      expect(
+        (await listAppointmentEvents(prisma, tenantA, silent.id)).find(
+          (event) => event.type === "OVERLAP_OVERRIDE",
         ),
-      ).rejects.toMatchObject({ code: "OVERLAP_OVERRIDE_REASON_REQUIRED" });
+      ).toMatchObject({ reason: null, source: "USER" });
 
       const forced = await provider(tenantA).createAppointment(
         scheduleInput("20:00", "idem-overlap-human", {
@@ -689,7 +693,7 @@ describeWithDatabase("goal008 agenda against PostgreSQL", () => {
 
       const events = await listAppointmentEvents(prisma, tenantA, forced.id);
       const override = events.find((event) => event.type === "OVERLAP_OVERRIDE");
-      // A decisão humana fica registrada com o motivo: um encaixe sem dono no
+      // A decisão humana fica registrada com a observação: um encaixe sem dono no
       // histórico é indistinguível de um bug.
       expect(override?.reason).toBe("Cliente antiga, encaixe combinado");
       expect(override?.source).toBe("USER");

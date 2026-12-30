@@ -40,6 +40,12 @@ export function bookingError(caught: unknown, fallback: string): string {
       return finishedMessage(schedulingRefusalDetails(caught).status);
     case "APPOINTMENT_NOT_FOUND":
       return "Não encontramos este agendamento. Ele pode ter sido apagado.";
+    case "APPOINTMENT_EDIT_INVALID":
+      return String(schedulingRefusalDetails(caught).status) === "NO_SHOW"
+        ? "A falta deste atendimento já foi registrada. Ele não pode ser editado."
+        : "Este agendamento já foi cancelado.";
+    case "APPOINTMENT_COMPLETED_DATE_LOCKED":
+      return "Este atendimento já foi concluído: ele fica no mesmo dia e não pode começar num horário que ainda não chegou.";
     case "SERVICE_INACTIVE":
     case "SERVICE_NOT_FOUND":
     case "SERVICE_NEEDS_REVIEW":
@@ -65,6 +71,11 @@ export function canChangeBooking(status: string): boolean {
   return ["CONFIRMED", "SCHEDULED"].includes(status.toUpperCase());
 }
 
+/** Marcado ou já concluído (D-257): a cliente pode ter feito um serviço a mais. */
+export function canEditBooking(status: string): boolean {
+  return canChangeBooking(status) || status.toUpperCase() === "COMPLETED";
+}
+
 /** Por que um atendimento que já terminou não é remarcado nem cancelado. */
 export function closedBookingMessage(status: string): string {
   return status.toUpperCase() === "CANCELLED"
@@ -75,5 +86,5 @@ export function closedBookingMessage(status: string): string {
 function finishedMessage(status: unknown): string {
   return String(status).toUpperCase() === "NO_SHOW"
     ? "A falta deste atendimento já foi registrada. Ele não pode mais ser remarcado nem cancelado."
-    : "Este atendimento já foi concluído. Ele não pode mais ser remarcado nem cancelado. Se a cliente não veio, registre a falta no menu “•••” do agendamento.";
+    : "Este atendimento já foi concluído. Ele não pode mais ser remarcado nem cancelado, mas pode ser editado. Se a cliente não veio, registre a falta no menu “•••” do agendamento.";
 }

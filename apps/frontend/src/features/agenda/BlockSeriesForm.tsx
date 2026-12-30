@@ -90,7 +90,6 @@ export function BlockSeriesForm() {
   const [conflict, setConflict] = useState<{
     conflicts: SeriesOccurrenceConflict[];
     reason: string;
-    reasonError: string | null;
   } | null>(null);
   const [loading, setLoading] = useState(calendar === null);
   const [busy, setBusy] = useState(false);
@@ -171,7 +170,7 @@ export function BlockSeriesForm() {
     } catch (caught) {
       const conflicts = seriesConflicts(caught);
       if (conflicts) {
-        setConflict({ conflicts, reason: "", reasonError: null });
+        setConflict({ conflicts, reason: "" });
         return;
       }
       setError(blockRefusalText(caught, "Não foi possível criar a série."));
@@ -204,14 +203,6 @@ export function BlockSeriesForm() {
 
   async function forceOverlap() {
     if (!conflict || busy) return;
-    const reason = conflict.reason.trim();
-    if (!reason) {
-      setConflict({
-        ...conflict,
-        reasonError: "Informe o motivo da sobreposição.",
-      });
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
@@ -219,7 +210,8 @@ export function BlockSeriesForm() {
       if (!rule) return;
       setCreated(
         await getProductServices().calendar.createBlockSeries({
-          forceOverlapReason: reason,
+          forceOverlap: true,
+          forceOverlapReason: conflict.reason.trim() || undefined,
           rule,
         }),
       );
@@ -289,11 +281,10 @@ export function BlockSeriesForm() {
           onChooseAnother={() => setConflict(null)}
           onForce={() => void forceOverlap()}
           onReasonChange={(value) =>
-            setConflict({ ...conflict, reason: value, reasonError: null })
+            setConflict({ ...conflict, reason: value })
           }
           onSkip={() => void skipConflicts()}
           reason={conflict.reason}
-          reasonError={conflict.reasonError}
         />
       ) : (
         <div className="agenda-flow-layout">
@@ -527,7 +518,7 @@ function useConflictingAppointments(
 /**
  * Conflito de série: cada ocorrência listada cobre um atendimento confirmado.
  * A tela mostra a lista antes de perguntar — pular só estas ocorrências ou
- * forçar a sobreposição com motivo — porque é uma decisão humana (Goal009).
+ * forçar a sobreposição — porque é uma decisão humana (Goal009).
  */
 export function SeriesConflictPanel({
   busy,
@@ -537,7 +528,6 @@ export function SeriesConflictPanel({
   onReasonChange,
   onSkip,
   reason,
-  reasonError,
 }: {
   busy: boolean;
   conflicts: SeriesOccurrenceConflict[];
@@ -546,7 +536,6 @@ export function SeriesConflictPanel({
   onReasonChange: (value: string) => void;
   onSkip: () => void;
   reason: string;
-  reasonError: string | null;
 }) {
   const appointments = useConflictingAppointments(conflicts);
   return (
@@ -584,23 +573,17 @@ export function SeriesConflictPanel({
         </ul>
       )}
       <label className="field">
-        <span>Motivo da sobreposição (para forçar)</span>
+        <span>Observação (opcional)</span>
         <textarea
-          aria-invalid={reasonError ? true : undefined}
           maxLength={500}
           onChange={(event) => onReasonChange(event.target.value)}
           rows={3}
           value={reason}
         />
       </label>
-      {reasonError && (
-        <p className="form-error" role="alert">
-          {reasonError}
-        </p>
-      )}
       <p className="muted">
         Pular bloqueia só as outras datas. Forçar bloqueia todas: os
-        atendimentos acima continuam marcados, e o motivo fica no bloqueio.
+        atendimentos acima continuam marcados.
       </p>
       <div className="agenda-form-footer">
         <Button

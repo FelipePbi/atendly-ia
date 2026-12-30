@@ -80,7 +80,6 @@ export function ConflictPanel({
   onOverride,
   onReasonChange,
   reason,
-  reasonError,
 }: {
   /** Expediente e granularidade (Configurações > Agenda), para dizer o motivo real. */
   availability?: ConflictAvailability | null;
@@ -93,7 +92,6 @@ export function ConflictPanel({
   onOverride: () => void;
   onReasonChange: (value: string) => void;
   reason: string;
-  reasonError: string | null;
 }) {
   const start = timeToMinutes(interval.startTime);
   const range = `${minutesToTime(start)}–${minutesToTime(start + interval.durationMinutes)}`;
@@ -138,22 +136,16 @@ export function ConflictPanel({
         </ul>
       )}
       <label className="field">
-        <span>Motivo da sobreposição</span>
+        <span>Observação (opcional)</span>
         <textarea
-          aria-invalid={reasonError ? true : undefined}
+          maxLength={500}
           onChange={(event) => onReasonChange(event.target.value)}
           rows={3}
           value={reason}
         />
       </label>
-      {reasonError && (
-        <p className="form-error" role="alert">
-          {reasonError}
-        </p>
-      )}
       <p className="muted">
-        Sobrepor é decisão de quem está autenticado e fica registrada no
-        histórico do atendimento, com o motivo.
+        A sobreposição fica registrada no histórico do atendimento.
       </p>
       <div className="agenda-form-footer">
         <Button

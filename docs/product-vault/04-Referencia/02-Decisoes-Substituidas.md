@@ -212,6 +212,18 @@ Agora ela aparece como "Não enviada: modo sandbox ligado".
 
 A pessoa escolhe entre seis cores de destaque e o modo claro, escuro ou automático.
 
+## Atendimento concluído só mudava valor, observação e status
+
+**Substituída em 2026-12-30** ([[../../migration/DECISIONS#D-257|D-257]]).
+
+Agora também se editam serviços, durações e horário, no mesmo dia.
+
+## Motivo obrigatório para encaixar
+
+**Substituída em 2026-12-30** ([[../../migration/DECISIONS#D-257|D-257]]).
+
+O aviso continua; a observação virou opcional em todos eles.
+
 ## Relacionado
 
 - [[04-Referencia/99-Perguntas-e-Respostas]]

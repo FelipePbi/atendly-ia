@@ -214,13 +214,15 @@ Repetir (D-171): quantos atendimentos (2 a 12) e o intervalo, com o do serviço 
 - observação e histórico de alterações;
 - Editar, Remarcar e Cancelar.
 
-Editar, Remarcar e Cancelar só aparecem enquanto o agendamento está marcado (Agendado ou Confirmado). Depois de concluído, se a cliente não veio, a correção é `Não compareceu`.
+Remarcar e Cancelar só aparecem enquanto o agendamento está marcado (Agendado ou Confirmado). Editar aparece também no concluído ([[../../migration/DECISIONS#D-257|D-257]]). Se a cliente não veio, a correção é `Não compareceu`.
+
+Editar um atendimento que já começou mostra "Valor cobrado", que acompanha os serviços: soma o que entrou e tira o que saiu. Digitar por cima vale o digitado, e serviço sem preço fixo pede para conferir. O valor na tela é o que vai para o faturamento. Não há opção de avisar a cliente, e no concluído a data fica travada.
 
 A observação é editada no próprio bloco, em qualquer estado. É anotação interna: a cliente não é avisada e o lembrete não muda; o histórico registra "Observação alterada".
 
 Cliente sem telefone: o detalhe, Remarcar e Cancelar dizem que ela não recebe lembrete nem aviso, no lugar da promessa de envio e da opção de avisar.
 
-Serviço com duração ajustada mostra "Duração ajustada neste agendamento · padrão 40 min" (D-207). Em agendamento marcado com serviço do catálogo, "Ajustar duração" abre um modal centralizado com o mesmo − valor + por serviço e o horário novo (início – fim). Aumentar sobre outro compromisso ou fora do expediente mostra o mesmo aviso de recusa da criação, com "Motivo do encaixe" e "Encaixar mesmo assim"; salvo, o fim muda no detalhe e na Agenda, o histórico registra "Duração alterada" (40 min → 1 h) e a cliente não é avisada.
+Serviço com duração ajustada mostra "Duração ajustada neste agendamento · padrão 40 min" (D-207). Em agendamento marcado com serviço do catálogo, "Ajustar duração" abre um modal centralizado com o mesmo − valor + por serviço e o horário novo (início – fim). Aumentar sobre outro compromisso ou fora do expediente mostra o mesmo aviso de recusa da criação, com "Observação (opcional)" e "Encaixar mesmo assim"; salvo, o fim muda no detalhe e na Agenda, o histórico registra "Duração alterada" (40 min → 1 h) e a cliente não é avisada.
 
 ## Conversas
 

@@ -296,16 +296,25 @@ Holds só existem na Agenda Avenly, a única agenda operacional (Goal027).
 
 ### Sobreposição e atendimento manual: só por decisão humana
 
-`POST /v1/appointments` e `.../reschedule` aceitam `overlapOverride: true` com `overlapOverrideReason` obrigatório. Estas rotas sempre enviam `source: USER` — o override é uma decisão de quem está autenticado, registrada no histórico com o motivo. A IA não tem esse campo em nenhum contrato dela, e um override vindo de origem `AI` é recusado com `403 OVERLAP_OVERRIDE_NOT_ALLOWED`.
+`POST /v1/appointments` e `.../reschedule` aceitam `overlapOverride: true`, com `overlapOverrideReason` opcional (D-257). Estas rotas sempre enviam `source: USER` — o override é uma decisão de quem está autenticado, registrada no histórico com a observação, quando houver. A IA não tem esse campo em nenhum contrato dela, e um override vindo de origem `AI` é recusado com `403 OVERLAP_OVERRIDE_NOT_ALLOWED`.
 
 `serviceIds` pode vir vazio **apenas** para o atendimento manual excepcional sem serviço cadastrado, que exige `title` e `durationMinutes`. Ele nasce sem itens e, por consequência da regra única do acordo, sem total (`totalPriceType: NONE`) — nada de preço fabricado. Pela IA, é recusado com `403 MANUAL_APPOINTMENT_NOT_ALLOWED`.
+
+### Editar um atendimento (D-236, D-257)
+
+`POST /v1/appointments/:id/edit`, com `Idempotency-Key`, descreve o atendimento inteiro como deve ficar: `{ date, startTime, services: [{ serviceId, durationMinutes? }], title?, durationMinutes?, finalValue?, notifyCustomer?, overlapOverride?, overlapOverrideReason? }`. Serviço que já estava mantém o preço combinado; o que entra vem do catálogo.
+
+- **Estados:** `CONFIRMED` e `COMPLETED`. Cancelado ou falta responde `409 APPOINTMENT_EDIT_INVALID` (`details.status`).
+- **Já começou:** é registro, não marcação. Expediente, grade e antecedência não valem; `409 SLOT_UNAVAILABLE` só quando outro compromisso ocupa o horário. `notifyCustomer` é ignorado.
+- **Concluído:** continua `COMPLETED` e no mesmo dia; outra data ou início no futuro responde `409 APPOINTMENT_COMPLETED_DATE_LOCKED`.
+- **`finalValue`:** grava o valor cobrado no mesmo ato (`FINAL_VALUE_SET`); ausente mantém o que estava.
 
 ### Duração do serviço por atendimento (D-207)
 
 Um serviço que leva 40 min por padrão pode levar 60 num atendimento específico. O ajuste vale só para aquele atendimento: o catálogo não muda.
 
 - **Na criação:** `POST /v1/appointments`, `POST /v1/holds` e `POST /v1/appointments/series/preview` aceitam `serviceDurations: [{ serviceId, durationMinutes }]` (opcional, até 10, `durationMinutes` inteiro de 1 a 1440), só para serviços do próprio `serviceIds`; o serviço que não aparece usa o padrão do catálogo. `GET /v1/availability` aceita o mesmo ajuste como `serviceDurations=servico:minutos,servico:minutos`, e procura horários do tamanho ajustado. O hold guarda o ajuste, e a confirmação da série cria cada item com ele. A confirmação com `holdId` precisa do mesmo ajuste do hold: um intervalo maior do que o reservado responde `409 APPOINTMENT_HOLD_EXPIRED` (`SLOT_MISMATCH`).
-- **Depois de marcado:** `POST /v1/appointments/:id/duration` com `{ "services": [{ serviceId, durationMinutes }], "overlapOverride"?, "overlapOverrideReason"? }` e `Idempotency-Key`. Todo serviço do atendimento vem na lista, uma vez, e nenhum de fora (`400 SERVICE_DURATION_SERVICE_MISMATCH`). O início fica; o fim passa a ser o início mais a soma. Aumentar passa pela mesma validação da remarcação para o mesmo horário (expediente, grade, antecedência e ocupação, fora o próprio atendimento): recusa é `409 SLOT_UNAVAILABLE`, e o encaixe com motivo é a saída, como na remarcação. Diminuir não ocupa tempo novo e não é revalidado. Só atendimento `CONFIRMED` com serviço do catálogo: cancelado responde `409 APPOINTMENT_CANCELLED`, concluído ou falta `409 APPOINTMENT_DURATION_CHANGE_INVALID`, manual sem serviço `409 APPOINTMENT_WITHOUT_SERVICES`. Pedir a duração que já está gravada não é um segundo efeito.
+- **Depois de marcado:** `POST /v1/appointments/:id/duration` com `{ "services": [{ serviceId, durationMinutes }], "overlapOverride"?, "overlapOverrideReason"? }` e `Idempotency-Key`. Todo serviço do atendimento vem na lista, uma vez, e nenhum de fora (`400 SERVICE_DURATION_SERVICE_MISMATCH`). O início fica; o fim passa a ser o início mais a soma. Aumentar passa pela mesma validação da remarcação para o mesmo horário (expediente, grade, antecedência e ocupação, fora o próprio atendimento): recusa é `409 SLOT_UNAVAILABLE`, e o encaixe é a saída, como na remarcação. Diminuir não ocupa tempo novo e não é revalidado. Só atendimento `CONFIRMED` com serviço do catálogo: cancelado responde `409 APPOINTMENT_CANCELLED`, concluído ou falta `409 APPOINTMENT_DURATION_CHANGE_INVALID`, manual sem serviço `409 APPOINTMENT_WITHOUT_SERVICES`. Pedir a duração que já está gravada não é um segundo efeito.
 - **Resposta:** cada item de `services` traz `durationMinutes` (a duração deste atendimento) e `defaultDurationMinutes` (o padrão do catálogo quando o serviço entrou no atendimento; `null` quando desconhecido ou em resposta anterior). Diferentes, a duração foi ajustada.
 - **Cliente:** o ajuste depois de marcado não avisa o cliente e não mexe nos lembretes — o lembrete fala do dia, da hora de início e dos serviços, e nenhum deles muda. A rota não tem `notifyCustomer`.
 - **IA:** marca sempre com o padrão do catálogo. Ajuste vindo de origem `AI` é recusado com `403 SERVICE_DURATION_OVERRIDE_NOT_ALLOWED`.
@@ -396,7 +405,7 @@ O atendimento ocupa `[startAt − bufferBeforeMinutes, endAt + bufferAfterMinute
 | `POST /v1/availability-exceptions/unavailable` | cria indisponibilidade pontual (`date`, `startTime`/`endTime` opcionais para dia inteiro, `reason`) |
 | `DELETE /v1/availability-exceptions/:id` | remove |
 
-Exceção já coberta por outra do mesmo tipo na mesma data é recusada com `409 AVAILABILITY_EXCEPTION_DUPLICATE` (`details.available`: horário extra ou fechamento). Indisponibilidade que cobre um atendimento confirmado é recusada com `409 EXCEPTION_APPOINTMENT_CONFLICT`, salvo decisão humana explícita: `decidedReason` no corpo, gravada na própria exceção junto com quem decidiu. `decidedBy` não é mais um campo do corpo (Goal016): o ator é sempre derivado da sessão autenticada; um corpo antigo que ainda envie `decidedBy` é aceito e o valor é ignorado. A exceção nunca altera atendimento existente.
+Exceção já coberta por outra do mesmo tipo na mesma data é recusada com `409 AVAILABILITY_EXCEPTION_DUPLICATE` (`details.available`: horário extra ou fechamento). Indisponibilidade que cobre um atendimento confirmado é recusada com `409 EXCEPTION_APPOINTMENT_CONFLICT`, salvo decisão humana explícita: `confirmConflict: true` no corpo, com `decidedReason` opcional (D-257), gravados na própria exceção junto com quem decidiu. `decidedBy` não é mais um campo do corpo (Goal016): o ator é sempre derivado da sessão autenticada; um corpo antigo que ainda envie `decidedBy` é aceito e o valor é ignorado. A exceção nunca altera atendimento existente.
 
 ### Séries de bloqueio e compromisso pessoal
 
@@ -413,7 +422,7 @@ Desde 2026-10-12 a resposta de bloco também traz `createdAt` (instante ISO em q
 | `DELETE /v1/time-blocks/:id/occurrence` | remove uma única ocorrência, sem tocar a série |
 | `PATCH /v1/time-blocks/:id/occurrence` | move ou edita uma única ocorrência (`startAt`/`endAt`, e opcionais `kind`, `title` e `reason`; ausente preserva o gravado, D-236), sem tocar a série |
 
-Série sem `seriesEndDate` nem `occurrenceCount` (ou com os dois) é recusada com `400 INVALID_BLOCK_SERIES_TERMINATION` — não existe série infinita. Conflito de qualquer ocorrência com atendimento confirmado é recusado com `409 BLOCK_SERIES_APPOINTMENT_CONFLICT` (lista de ocorrências em conflito), salvo decisão humana: `skipConflicts: true` (pula as ocorrências em conflito) ou `forceOverlapReason` (força a sobreposição, com motivo).
+Série sem `seriesEndDate` nem `occurrenceCount` (ou com os dois) é recusada com `400 INVALID_BLOCK_SERIES_TERMINATION` — não existe série infinita. Conflito de qualquer ocorrência com atendimento confirmado é recusado com `409 BLOCK_SERIES_APPOINTMENT_CONFLICT` (lista de ocorrências em conflito), salvo decisão humana: `skipConflicts: true` (pula as ocorrências em conflito) ou `forceOverlap: true` (força a sobreposição, com `forceOverlapReason` opcional, D-257).
 
 Estas rotas exigem sessão de pessoa: a IA nunca cria exceção, bloqueio, compromisso pessoal ou série — não há contrato equivalente do lado dela.
 

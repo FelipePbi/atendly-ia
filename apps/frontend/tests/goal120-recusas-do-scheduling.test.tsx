@@ -464,7 +464,7 @@ describe("criação: o envelope real chega às telas já aceitas", () => {
 
     const notice = await settledCreateNotice();
     expect(notice).toHaveTextContent("Esse horário");
-    expect(screen.getByLabelText("Motivo do encaixe")).toBeVisible();
+    expect(screen.getByLabelText("Observação (opcional)")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Escolher outro horário" }),
     ).toBeVisible();
@@ -550,8 +550,8 @@ async function overrideButton() {
   return button;
 }
 
-describe("remarcação: o envelope real abre o ConflictPanel e o motivo manda", () => {
-  test("a recusa do hold abre o ConflictPanel; sem motivo nada é enviado, com motivo envia uma vez", async () => {
+describe("remarcação: o envelope real abre o ConflictPanel e a decisão manda", () => {
+  test("a recusa do hold abre o ConflictPanel; nada é enviado antes da decisão, e a observação vai aparada", async () => {
     createHold.mockRejectedValue(upstreamRefusal("SLOT_UNAVAILABLE"));
     rescheduleAppointment.mockResolvedValue(
       appointmentFixture({ id: "apt-novo" }),
@@ -564,14 +564,11 @@ describe("remarcação: o envelope real abre o ConflictPanel e o motivo manda", 
     expect(await findConflictPanel()).toBeVisible();
     expect(screen.queryByText(ENGLISH_SCHEDULING_MESSAGE)).toBeNull();
 
-    await user.click(await overrideButton());
-    expect(
-      await screen.findByText(/Descreva o motivo da sobreposição/),
-    ).toBeVisible();
+    await overrideButton();
     expect(rescheduleAppointment).not.toHaveBeenCalled();
 
     await user.type(
-      screen.getByLabelText("Motivo da sobreposição"),
+      screen.getByLabelText("Observação (opcional)"),
       "  Cliente antiga, combinado por telefone  ",
     );
     await user.click(
@@ -591,7 +588,7 @@ describe("remarcação: o envelope real abre o ConflictPanel e o motivo manda", 
     );
   });
 
-  test("a recusa da remarcação libera a reserva e abre o ConflictPanel; o motivo reenvia uma vez", async () => {
+  test("a recusa da remarcação libera a reserva e abre o ConflictPanel; a decisão reenvia uma vez, sem pedir motivo", async () => {
     rescheduleAppointment
       .mockRejectedValueOnce(upstreamRefusal("SLOT_UNAVAILABLE"))
       .mockResolvedValueOnce(appointmentFixture({ id: "apt-novo" }));
@@ -610,20 +607,11 @@ describe("remarcação: o envelope real abre o ConflictPanel e o motivo manda", 
     expect(screen.queryByText(ENGLISH_SCHEDULING_MESSAGE)).toBeNull();
 
     await user.click(await overrideButton());
-    expect(rescheduleAppointment).toHaveBeenCalledTimes(1);
-
-    await user.type(
-      screen.getByLabelText("Motivo da sobreposição"),
-      "  Encaixe combinado  ",
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Sobrepor mesmo assim" }),
-    );
 
     await waitFor(() => expect(rescheduleAppointment).toHaveBeenCalledTimes(2));
     const [, input] = rescheduleAppointment.mock.calls[1];
     expect(input.overlapOverride).toBe(true);
-    expect(input.overlapOverrideReason).toBe("Encaixe combinado");
+    expect(input.overlapOverrideReason).toBeUndefined();
     expect(input.holdId).toBeUndefined();
   });
 
@@ -658,8 +646,8 @@ describe("remarcação: o envelope real abre o ConflictPanel e o motivo manda", 
   );
 });
 
-describe("exceção do dia: o envelope real abre a decisão com motivo", () => {
-  test("indisponibilidade sobre atendimento confirmado só reenvia com decidedReason", async () => {
+describe("exceção do dia: o envelope real abre a decisão", () => {
+  test("indisponibilidade sobre atendimento confirmado só reenvia com a decisão", async () => {
     listAppointments.mockResolvedValue([
       appointmentFixture({ endTime: "11:00", startTime: "10:00" }),
     ]);
@@ -700,25 +688,12 @@ describe("exceção do dia: o envelope real abre a decisão com motivo", () => {
     await user.click(
       screen.getByRole("button", { name: "Confirmar mesmo assim" }),
     );
-    expect(
-      await screen.findByText(
-        "Descreva o motivo da decisão. Sem motivo, o fechamento não é enviado.",
-      ),
-    ).toBeVisible();
-    expect(createUnavailability).toHaveBeenCalledTimes(1);
-
-    await user.type(
-      screen.getByLabelText("Motivo da decisão"),
-      "Fechamento excepcional",
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar mesmo assim" }),
-    );
 
     await waitFor(() => expect(createUnavailability).toHaveBeenCalledTimes(2));
     expect(createUnavailability).toHaveBeenNthCalledWith(2, {
+      confirmConflict: true,
       date: ISO_TODAY,
-      decidedReason: "Fechamento excepcional",
+      decidedReason: undefined,
       endTime: undefined,
       reason: undefined,
       startTime: undefined,
@@ -757,10 +732,11 @@ describe("série de bloqueio: o envelope real abre o SeriesConflictPanel com ups
     await user.click(
       screen.getByRole("button", { name: "Forçar sobreposição" }),
     );
-    expect(
-      await screen.findByText("Informe o motivo da sobreposição."),
-    ).toBeVisible();
-    expect(createBlockSeries).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(createBlockSeries).toHaveBeenCalledTimes(2));
+    expect(createBlockSeries.mock.calls[1][0]).toMatchObject({
+      forceOverlap: true,
+      forceOverlapReason: undefined,
+    });
   });
 
   test("na edição (OccurrenceActions)", async () => {

@@ -11,7 +11,7 @@
  *  2. cliente novo pelo mesmo campo;
  *  3. `customerId` vindo de `/clientes` chega escolhido e é trocável;
  *  4. "Outro, sem cadastro": sem serviço, sem hold, CTA travado se incompleto;
- *  5. conflito abre o ConflictPanel e sobrepor exige motivo;
+ *  5. conflito abre o ConflictPanel e sobrepor é decisão explícita;
  *  6. nenhum texto de bastidor e nenhum campo sem classe.
  */
 
@@ -444,7 +444,7 @@ describe("prova 4 — Outro, sem cadastro", () => {
 });
 
 describe("prova 5 — conflito na criação", () => {
-  test("abre o conflito no formulário; encaixar sem motivo não envia e, com motivo, vai com overlapOverride", async () => {
+  test("abre o conflito no formulário; encaixar com observação vai com overlapOverride", async () => {
     createHold.mockRejectedValue(conflictError());
     listAppointments.mockResolvedValue([
       appointmentFixture({
@@ -473,16 +473,10 @@ describe("prova 5 — conflito na criação", () => {
     });
     await waitFor(() => expect(override).toBeEnabled());
 
-    await user.click(override);
-    expect(
-      await screen.findByText(
-        "Descreva o motivo do encaixe. Sem motivo, o agendamento não é enviado.",
-      ),
-    ).toBeVisible();
     expect(createAppointment).not.toHaveBeenCalled();
 
     await user.type(
-      screen.getByLabelText("Motivo do encaixe"),
+      screen.getByLabelText("Observação (opcional)"),
       "Encaixe combinado",
     );
     await user.click(

@@ -9196,3 +9196,19 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - **Motor próprio, pequeno** (`useAreaMotion`): escreve de 0 a 1 quanto cada cena andou, e a folha de estilo faz o resto. A rolagem animada em CSS puro só existe em celular novo, e quem tem iPhone depende desta página.
 - **Só esconde o que sabe mostrar.** Sem suporte, ou com menos movimento pedido no aparelho, tudo nasce visível e parado.
 - Movem-se só `transform` e `opacity`, salvo recortes pequenos, e o que sai da tela pausa.
+
+## D-257 — O que já aconteceu também se edita, e nenhum aviso exige motivo
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Contexto.** O atendimento passado é concluído sozinho, e concluído não aceitava edição: a cliente que veio para um serviço e fez dois não ficava registrada, nem o valor. E todo aviso (fora do expediente, em cima de outro atendimento, dia fechado, série) exigia um motivo para seguir.
+
+**Decisão.**
+
+- `POST /v1/appointments/:id/edit` aceita `COMPLETED`. Ele continua concluído e no mesmo dia: trocar a data mexeria no selo da Fidelidade, que é contado por dia de visita.
+- Atendimento que já começou é registro, não marcação: só outro compromisso no mesmo horário avisa, e a cliente nunca é avisada.
+- `finalValue` vai no mesmo ato. O faturamento usa o valor final quando ele existe; sem isso, o serviço que entrou não mudaria a receita.
+- Visita que não tinha dado selo é olhada de novo quando entra um serviço. Selo dado ou cancelado fica como está.
+- A decisão passa a ser a flag (`overlapOverride`, `forceOverlap`, `confirmConflict`), e a observação é opcional. A IA continua sem poder encaixar.
+
+**Prova:** `appointment-edit.test.ts`, `agenda-write-policy.test.ts` e `loyalty-corrections.integration.test.ts` (Scheduling), `appointment-duration-routes.test.ts` (BFF) e `agenda-editar-e-vagas.test.tsx` (frontend).

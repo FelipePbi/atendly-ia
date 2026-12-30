@@ -227,7 +227,7 @@ describe("editar atendimento (D-236)", () => {
     expect(forced.endTime).toBe("10:10");
   });
 
-  it("a IA não edita, e o que já terminou também não", async () => {
+  it("a IA não edita, e falta ou cancelado também não", async () => {
     const { calendar, database } = setup();
     const created = await calendar.createAppointment(context, createInput());
     await expect(
@@ -236,10 +236,113 @@ describe("editar atendimento (D-236)", () => {
         editInput(created.id, { source: "AI" }),
       ),
     ).rejects.toMatchObject({ code: "APPOINTMENT_EDIT_NOT_ALLOWED" });
-    database.tables.appointment.rows[0].status = "COMPLETED";
+    for (const status of ["CANCELLED", "NO_SHOW"]) {
+      database.tables.appointment.rows[0].status = status;
+      await expect(
+        calendar.editAppointment(context, editInput(created.id)),
+      ).rejects.toMatchObject({ code: "APPOINTMENT_EDIT_INVALID" });
+    }
+  });
+});
+
+describe("editar o que já aconteceu (D-257)", () => {
+  const yesterday = futureDate(-1);
+  const both = [{ serviceId }, { serviceId: otherServiceId }];
+
+  /** Atendimento de ontem, já concluído pela varredura. */
+  async function done(startTime = "09:00", status = "COMPLETED") {
+    const context_ = setup();
+    const { calendar, database } = context_;
+    const created = await calendar.createAppointment(
+      context,
+      createInput({ date: yesterday, startTime, overlapOverride: true }),
+    );
+    database.tables.appointment.rows[0].status = status;
+    return { ...context_, id: created.id };
+  }
+  const edit = (id: string, overrides: Record<string, unknown> = {}) =>
+    editInput(id, { date: yesterday, services: both, ...overrides });
+
+  it("o serviço a mais entra com preço, o total soma e ele continua concluído", async () => {
+    const { calendar, database, id } = await done();
+    const updated = await calendar.editAppointment(
+      context,
+      edit(id, { notifyCustomer: true }),
+    );
+    expect(updated).toMatchObject({
+      endTime: "10:10",
+      status: "COMPLETED",
+      totalPrice: 100,
+    });
+    // A cliente já foi atendida: nada sai para ela.
+    expect(database.tables.appointmentNotificationIntent.rows).toEqual([]);
+  });
+
+  it("fora do expediente não atrapalha; o passado não é uma marcação nova", async () => {
+    const { calendar, id } = await done("21:00");
     await expect(
-      calendar.editAppointment(context, editInput(created.id)),
-    ).rejects.toMatchObject({ code: "APPOINTMENT_EDIT_INVALID" });
+      calendar.editAppointment(context, edit(id, { startTime: "21:00" })),
+    ).resolves.toMatchObject({ endTime: "22:10" });
+  });
+
+  it("em cima de outro atendimento avisa, e a decisão basta, sem motivo", async () => {
+    const { calendar, database, id } = await done();
+    database.tables.appointment.rows.push({
+      ...database.tables.appointment.rows[0],
+      id: "neighbor",
+      startAt: localDateTimeToInstant(yesterday, "09:45", timeZone),
+      endAt: localDateTimeToInstant(yesterday, "10:30", timeZone),
+    });
+    await expect(
+      calendar.editAppointment(context, edit(id)),
+    ).rejects.toMatchObject({ code: "SLOT_UNAVAILABLE" });
+    await expect(
+      calendar.editAppointment(context, edit(id, { overlapOverride: true })),
+    ).resolves.toMatchObject({ endTime: "10:10" });
+  });
+
+  it("a falta de outra cliente não ocupa o horário", async () => {
+    const { calendar, database, id } = await done();
+    database.tables.appointment.rows.push({
+      ...database.tables.appointment.rows[0],
+      id: "neighbor",
+      status: "NO_SHOW",
+      startAt: localDateTimeToInstant(yesterday, "09:45", timeZone),
+      endAt: localDateTimeToInstant(yesterday, "10:30", timeZone),
+    });
+    await expect(
+      calendar.editAppointment(context, edit(id)),
+    ).resolves.toMatchObject({ endTime: "10:10" });
+  });
+
+  it("grava o valor cobrado junto, com o evento de valor", async () => {
+    const { calendar, database, id } = await done();
+    const updated = await calendar.editAppointment(
+      context,
+      edit(id, { finalValue: 90 }),
+    );
+    expect(updated.finalValue).toBe(90);
+    expect(
+      database.tables.appointmentEvent.rows.map((row) => row.type),
+    ).toContain("FINAL_VALUE_SET");
+  });
+
+  it("concluído não troca de dia nem vai para o futuro", async () => {
+    const { calendar, id } = await done();
+    await expect(
+      calendar.editAppointment(context, edit(id, { date })),
+    ).rejects.toMatchObject({ code: "APPOINTMENT_COMPLETED_DATE_LOCKED" });
+  });
+
+  it("marcado para a frente não vai para o passado sem aviso", async () => {
+    const { calendar } = setup();
+    const created = await calendar.createAppointment(context, createInput());
+    await expect(
+      calendar.editAppointment(
+        context,
+        editInput(created.id, { date: yesterday }),
+      ),
+    ).rejects.toMatchObject({ code: "SLOT_UNAVAILABLE" });
   });
 });
 

@@ -66,7 +66,7 @@ const STRIP_DAYS = 6;
 /**
  * Remarcação (quadro A9), com as mesmas regras da criação: o hold é do horário
  * **novo** — o antigo continua ocupado pelo próprio atendimento até a
- * remarcação commitar — e sobrepor exige motivo. "Confirmar novo horário" é o
+ * remarcação commitar — e sobrepor é decisão dela. "Confirmar novo horário" é o
  * único passo: não há diálogo de confirmação depois dele.
  */
 export function RescheduleFlow({
@@ -286,7 +286,6 @@ export function RescheduleFlow({
       entries: null,
       loading: true,
       reason: "",
-      reasonError: null,
       startTime: time,
     });
     const entries = await readOccupancy(date, calendar?.timezone);
@@ -312,7 +311,7 @@ export function RescheduleFlow({
     );
   }
 
-  async function reschedule(overlapReason?: string) {
+  async function reschedule(overlapNote?: string) {
     if (!appointment || !startTime || busy) return;
     setBusy(true);
     setError(null);
@@ -321,8 +320,8 @@ export function RescheduleFlow({
         date,
         holdId: hold.holdId ?? undefined,
         notifyCustomer: notifyCustomer && reachable,
-        overlapOverride: overlapReason ? true : undefined,
-        overlapOverrideReason: overlapReason,
+        overlapOverride: overlapNote === undefined ? undefined : true,
+        overlapOverrideReason: overlapNote || undefined,
         startTime,
       };
       const result = await getProductServices().calendar.rescheduleAppointment(
@@ -356,17 +355,8 @@ export function RescheduleFlow({
 
   function submitOverride() {
     if (!conflict) return;
-    const reason = conflict.reason.trim();
-    if (!reason) {
-      setConflict({
-        ...conflict,
-        reasonError:
-          "Descreva o motivo da sobreposição. Sem motivo, a remarcação não é enviada.",
-      });
-      return;
-    }
     setStartTime(conflict.startTime);
-    void reschedule(reason);
+    void reschedule(conflict.reason.trim());
   }
 
   const stripDates = Array.from({ length: STRIP_DAYS }, (_, index) =>
@@ -662,7 +652,7 @@ export function RescheduleFlow({
                           <p className="agenda-rs-hint">
                             Um horário fora dos oferecidos pode estar ocupado.
                             Se estiver, a agenda mostra o que ocupa o intervalo
-                            e sobrepor exige motivo.
+                            e você decide se marca mesmo assim.
                           </p>
                         </div>
                       )}
@@ -711,12 +701,11 @@ export function RescheduleFlow({
                     onReasonChange={(value) =>
                       setConflict((current) =>
                         current
-                          ? { ...current, reason: value, reasonError: null }
+                          ? { ...current, reason: value }
                           : current,
                       )
                     }
                     reason={conflict.reason}
-                    reasonError={conflict.reasonError}
                   />
                 )}
               </>
@@ -773,7 +762,6 @@ interface ConflictState {
   entries: AgendaEntry[] | null;
   loading: boolean;
   reason: string;
-  reasonError: string | null;
   startTime: string;
 }
 

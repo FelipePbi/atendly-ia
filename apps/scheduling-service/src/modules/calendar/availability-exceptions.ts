@@ -24,7 +24,8 @@ interface ExceptionScope {
 
 export interface HumanConflictDecision {
   decidedBy: string;
-  decidedReason: string;
+  /** Observação opcional (D-257). */
+  decidedReason: string | null;
 }
 
 function databaseTime(value: string): Date {
@@ -73,7 +74,7 @@ async function assertNoConfirmedConflict(
   if (conflict && !input.decision) {
     throw new AppError(
       "EXCEPTION_APPOINTMENT_CONFLICT",
-      "The unavailability covers a confirmed appointment; a human decision with a reason is required.",
+      "The unavailability covers a confirmed appointment; a human decision is required.",
       409,
       { appointmentId: conflict.id },
     );

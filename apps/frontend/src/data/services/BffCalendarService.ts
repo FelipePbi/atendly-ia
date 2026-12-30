@@ -47,7 +47,7 @@ export interface CreateAppointmentInput {
   durationMinutes?: number;
   /** Reserva criada antes de confirmar (Goal008). */
   holdId?: string;
-  /** Sobreposição por decisão humana; o motivo é obrigatório com ela. */
+  /** Sobreposição por decisão humana; a observação é opcional (D-257). */
   overlapOverride?: boolean;
   overlapOverrideReason?: string;
   /** Vazio só no atendimento manual excepcional, que exige `title`. */
@@ -71,6 +71,8 @@ export interface EditAppointmentInput {
   date: string;
   /** Só no atendimento sem serviço cadastrado, com `title`. */
   durationMinutes?: number;
+  /** Valor cobrado (D-257); ausente mantém o que estava. */
+  finalValue?: number;
   notifyCustomer?: boolean;
   overlapOverride?: boolean;
   overlapOverrideReason?: string;
@@ -139,6 +141,8 @@ export interface CreateUnavailabilityInput {
   endTime?: string;
   startTime?: string;
   reason?: string;
+  /** Fechar mesmo com atendimento marcado; `decidedReason` é a observação opcional (D-257). */
+  confirmConflict?: boolean;
   /** Decisão humana explícita quando a indisponibilidade cobre atendimento confirmado; o ator vem sempre da sessão (Goal016). */
   decidedReason?: string;
 }
@@ -157,6 +161,7 @@ export interface BlockSeriesRuleInput {
 export interface CreateBlockSeriesInput {
   rule: BlockSeriesRuleInput;
   skipConflicts?: boolean;
+  forceOverlap?: boolean;
   forceOverlapReason?: string;
 }
 
@@ -164,6 +169,7 @@ export interface EditBlockSeriesFromDateInput {
   fromDate: string;
   rule: Partial<BlockSeriesRuleInput>;
   skipConflicts?: boolean;
+  forceOverlap?: boolean;
   forceOverlapReason?: string;
 }
 

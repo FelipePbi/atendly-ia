@@ -683,7 +683,7 @@ Este arquivo registra a entrevista de produto realizada para redefinir a Avenly.
 591. **Cliente pode ter vários futuros?** — **A — Sim.** **Vigente.**
 592. **Mesmo serviço/data/horário duplicado?** — **B — Detectar e confirmar intenção.** **Vigente.**
 593. **Cliente já tem agendamento próximo?** — **A — Mencionar e confirmar antes de criar outro.** **Vigente.**
-594. **Editar atendimento concluído?** — **B — Apenas valor/observações/status.** **Vigente.**
+594. **Editar atendimento concluído?** — **B — Apenas valor/observações/status.** **Substituída em 2026-12-30:** serviços, durações, horário e valor também ([[../../migration/DECISIONS#D-257|D-257]]).
 595. **Concluído → Não compareceu?** — **A — Sim.** **Vigente.**
 596. **Apagar agendamento futuro?** — **B — Em geral cancelar e preservar histórico.** **Vigente.**
 597. **Agendamento manual criado por engano?** — **B — Pode excluir se não houve interação com cliente.** **Vigente.**

@@ -295,6 +295,29 @@ describe.skipIf(!connectionString)("correções da fidelidade", () => {
       expect(await priceOf(next)).toEqual({ Cílios: 90 });
     });
 
+    // Ela veio para um serviço e fez dois (D-257): o que entrou depois conta.
+    it("serviço incluído na visita concluída pode dar o selo, uma vez só", async () => {
+      await program({ eligibleServiceIds: [spa] });
+      const done = await visit(ana, 2);
+      await sweep();
+      expect(await stamps()).toBeNull();
+
+      await edit(done, [lash, spa]);
+      await sweep();
+      expect(await stamps()).toBe(1);
+      expect(
+        await prisma.appointment.findFirst({ where: { tenantId, id: done } }),
+      ).toMatchObject({ status: "COMPLETED" });
+
+      // Selo que ela cancelou não volta porque a visita foi editada de novo.
+      const [entry] = (await seen()).entries;
+      await service.cancelStamp(entry.id, "Engano");
+      await edit(done, [spa]);
+      await edit(done, [lash, spa]);
+      await sweep();
+      expect(await stamps()).toBe(0);
+    });
+
     // "Usar assim mesmo" e depois incluir o serviço cobrava o que era grátis.
     it("incluir o serviço do prêmio depois sai de graça, e desfazer devolve o preço", async () => {
       const reward = await earned();

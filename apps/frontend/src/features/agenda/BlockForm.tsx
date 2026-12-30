@@ -53,7 +53,7 @@ import {
   zonedDateTimeParts,
 } from "./occupancy";
 
-type Field = "date" | "decidedReason" | "endTime" | "startTime";
+type Field = "date" | "endTime" | "startTime";
 type FieldErrors = Partial<Record<Field, string>>;
 
 type Created =
@@ -250,10 +250,6 @@ export function BlockForm({ start = {} }: { start?: BlockStart } = {}) {
         errors.endTime = "O fim deve ser posterior ao início.";
       }
     }
-    if (allDay && conflict && !decidedReason.trim()) {
-      errors.decidedReason =
-        "Descreva o motivo da decisão. Sem motivo, o fechamento não é enviado.";
-    }
     return errors;
   }
 
@@ -263,7 +259,7 @@ export function BlockForm({ start = {} }: { start?: BlockStart } = {}) {
     const errors = validate();
     setFieldErrors(errors);
     const first = (
-      ["date", "startTime", "endTime", "decidedReason"] as const
+      ["date", "startTime", "endTime"] as const
     ).find((field) => errors[field]);
     if (first) {
       document.getElementById(`block-${first}`)?.focus();
@@ -313,7 +309,10 @@ export function BlockForm({ start = {} }: { start?: BlockStart } = {}) {
       const exception =
         await getProductServices().calendar.createUnavailability({
           date,
-          decidedReason: conflict ? decidedReason.trim() : undefined,
+          confirmConflict: conflict ? true : undefined,
+          decidedReason: conflict
+            ? decidedReason.trim() || undefined
+            : undefined,
           endTime: undefined,
           reason: reason.trim() || undefined,
           startTime: undefined,
@@ -565,7 +564,6 @@ export function BlockForm({ start = {} }: { start?: BlockStart } = {}) {
             <ClosedConflict
               conflict={conflict}
               decidedReason={decidedReason}
-              error={fieldErrors.decidedReason}
               onDecidedReason={(value) => {
                 setDecidedReason(value);
                 setFieldErrors((current) => ({
@@ -648,16 +646,14 @@ function BlockSwitch({
   );
 }
 
-/** O dia fechado cobre atendimento confirmado: o que é afetado e o motivo da decisão. */
+/** O dia fechado cobre atendimento confirmado: o que é afetado e uma observação opcional. */
 function ClosedConflict({
   conflict,
   decidedReason,
-  error,
   onDecidedReason,
 }: {
   conflict: Conflict;
   decidedReason: string;
-  error?: string;
   onDecidedReason: (value: string) => void;
 }) {
   return (
@@ -668,9 +664,8 @@ function ClosedConflict({
       title="Este fechamento cobre atendimento já confirmado"
     >
       <BlockField
-        error={error}
         id="block-decidedReason"
-        label="Motivo da decisão"
+        label="Observação (opcional)"
         wide
       >
         <input

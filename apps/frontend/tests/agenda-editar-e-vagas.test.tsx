@@ -5,11 +5,13 @@
  * 1. editar um agendamento: serviço, duração, dia e hora num ato só;
  * 2. o Dia é a grade das 24 horas, e tocar num horário leva dia e hora (D-240);
  * 3. o bloqueio que já existe é editado, e não só movido ou removido.
+ * 4. o atendimento que já aconteceu também se edita, com o valor cobrado (D-257).
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { BffHttpError } from "@/data/http/BffHttpClient";
 import { AppointmentEditDialog } from "@/features/agenda/AppointmentEditDialog";
 import { DayView } from "@/features/agenda/DayView";
 import {
@@ -37,6 +39,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
         items: [
           service("corte", "Corte", 40),
           service("escova", "Escova", 30),
+          service("avaliar", "Avaliação", 15),
           { ...service("antigo", "Antigo", 30), active: false },
         ],
       }),
@@ -46,7 +49,14 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 }));
 
 function service(id: string, name: string, durationMinutes: number) {
-  return { active: true, durationMinutes, id, name };
+  return {
+    active: true,
+    durationMinutes,
+    id,
+    name,
+    price: id === "avaliar" ? null : 50,
+    priceType: id === "avaliar" ? "ON_REQUEST" : "FIXED",
+  };
 }
 
 const DAY = "2027-02-02"; // terça-feira
@@ -60,6 +70,7 @@ function appointment(overrides: Record<string, unknown> = {}) {
     date: DAY,
     durationMinutes: 40,
     endTime: "09:40",
+    finalValue: null,
     id: "appt-1",
     services: [
       {
@@ -281,6 +292,104 @@ describe("editar agendamento", () => {
     expect(
       await within(dialog).findByRole("group", { name: "Adicionar serviço" }),
     ).toBeVisible();
+  });
+
+  describe("o que já aconteceu (D-257)", () => {
+    const done = (overrides: Record<string, unknown> = {}) =>
+      appointment({ status: "COMPLETED", ...overrides });
+    const value = (dialog: HTMLElement) =>
+      within(dialog).getByLabelText("Valor cobrado");
+    async function add(dialog: HTMLElement, name: string) {
+      const user = userEvent.setup();
+      await user.click(
+        await within(dialog).findByRole("button", {
+          name: "Adicionar serviço",
+        }),
+      );
+      await user.click(within(dialog).getByRole("button", { name }));
+      return user;
+    }
+
+    beforeEach(() => {
+      vi.setSystemTime(new Date("2027-02-03T12:00:00-03:00"));
+      calendar.editAppointment.mockResolvedValue(done());
+    });
+
+    test("serviço a mais no concluído: soma no valor, sem aviso e sem trocar o dia", async () => {
+      const { dialog } = open(done());
+      expect(value(dialog)).toHaveValue("R$\u00a050,00");
+      const user = await add(dialog, "Escova");
+      expect(value(dialog)).toHaveValue("R$\u00a0100,00");
+      expect(within(dialog).queryByRole("checkbox")).toBeNull();
+      expect(within(dialog).getByLabelText("Data")).toBeDisabled();
+      await expectNoA11yViolations(dialog);
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(calendar.editAppointment).toHaveBeenCalled());
+      // A soma dos preços já é o valor: nada a gravar por cima.
+      expect(calendar.editAppointment.mock.calls[0]?.[1]).toMatchObject({
+        finalValue: undefined,
+        notifyCustomer: false,
+        services: [{ serviceId: "corte" }, { serviceId: "escova" }],
+      });
+    });
+
+    test("valor final já registrado também recebe o serviço que entrou", async () => {
+      const { dialog } = open(done({ finalValue: 45 }));
+      const user = await add(dialog, "Escova");
+      expect(value(dialog)).toHaveValue("R$\u00a095,00");
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(calendar.editAppointment).toHaveBeenCalled());
+      expect(calendar.editAppointment.mock.calls[0]?.[1]).toMatchObject({
+        finalValue: 95,
+      });
+    });
+
+    test("serviço sem preço fixo pede para conferir, e o que está na tela é gravado", async () => {
+      const { dialog } = open(done());
+      const user = await add(dialog, "Avaliação");
+      expect(
+        within(dialog).getByText(/Avaliação não tem preço fixo/),
+      ).toBeVisible();
+      await user.clear(value(dialog));
+      await user.type(value(dialog), "80");
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(calendar.editAppointment).toHaveBeenCalled());
+      expect(calendar.editAppointment.mock.calls[0]?.[1]).toMatchObject({
+        finalValue: 80,
+      });
+    });
+
+    test("em cima de outro atendimento avisa, e salva sem exigir observação", async () => {
+      calendar.editAppointment
+        .mockReset()
+        .mockRejectedValueOnce(
+          new BffHttpError({
+            code: "SLOT_UNAVAILABLE",
+            message: "taken",
+            requestId: "req-1",
+            status: 409,
+          }),
+        )
+        .mockResolvedValue(done());
+      const { dialog } = open(done());
+      const user = await add(dialog, "Escova");
+      await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      const anyway = await within(dialog).findByRole("button", {
+        name: "Encaixar mesmo assim",
+      });
+      await waitFor(() => expect(anyway).toBeEnabled());
+      expect(
+        within(dialog).getByLabelText("Observação (opcional)"),
+      ).toHaveValue("");
+      await user.click(anyway);
+      await waitFor(() =>
+        expect(calendar.editAppointment).toHaveBeenCalledTimes(2),
+      );
+      expect(calendar.editAppointment.mock.calls[1]?.[1]).toMatchObject({
+        overlapOverride: true,
+        overlapOverrideReason: undefined,
+      });
+    });
   });
 });
 

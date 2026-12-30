@@ -161,7 +161,7 @@ export interface GetAvailabilityInput {
 
 /**
  * Sobreposicao por decisao humana (Goal008): so existe com `source: USER`,
- * flag explicita e motivo. A IA nunca a aplica, e a origem `AI` e recusada
+ * flag explicita; a observacao e opcional. A IA nunca a aplica, e a origem `AI` e recusada
  * — nao ha caminho em que um encaixe aconteca sem alguem assumi-lo.
  */
 export interface OverlapOverrideInput {
@@ -302,6 +302,8 @@ export interface EditCalendarAppointmentInput
   services: Array<{ serviceId: string; durationMinutes?: number }>;
   title?: string;
   durationMinutes?: number;
+  /** Valor cobrado (D-257); ausente mantem o que estava. */
+  finalValue?: number;
   idempotencyKey: string;
 }
 

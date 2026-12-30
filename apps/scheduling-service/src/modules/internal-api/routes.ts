@@ -529,7 +529,7 @@ const unavailabilityBodySchema = z
     endTime: timeSchema.optional(),
     reason: z.string().trim().max(500).optional(),
     // Decisao humana explicita para aceitar conflito com atendimento
-    // confirmado; os dois juntos ou nenhum.
+    // confirmado: o ator basta, e a observacao e opcional (D-257).
     decidedBy: z.string().trim().min(1).max(200).optional(),
     decidedReason: z.string().trim().min(1).max(500).optional(),
   })
@@ -551,10 +551,10 @@ const unavailabilityBodySchema = z
   )
   .refine(
     (value) =>
-      (value.decidedBy === undefined) === (value.decidedReason === undefined),
+      value.decidedReason === undefined || value.decidedBy !== undefined,
     {
-      path: ["decidedReason"],
-      message: "A human decision requires both an actor and a reason.",
+      path: ["decidedBy"],
+      message: "A human decision requires an actor.",
     },
   );
 
@@ -580,6 +580,7 @@ const blockSeriesRuleSchema = z
   });
 const blockSeriesDecisionShape = {
   skipConflicts: z.boolean().optional(),
+  forceOverlap: z.boolean().optional(),
   forceOverlapReason: z.string().trim().min(1).max(500).optional(),
 };
 const blockSeriesBodySchema = z.object({
@@ -1781,8 +1782,11 @@ export async function registerManagementRoutes(
         endTime: body.endTime ?? null,
         reason: body.reason ?? null,
         decision:
-          body.decidedBy && body.decidedReason
-            ? { decidedBy: body.decidedBy, decidedReason: body.decidedReason }
+          body.decidedBy
+            ? {
+                decidedBy: body.decidedBy,
+                decidedReason: body.decidedReason ?? null,
+              }
             : undefined,
       });
       await recordAgendaFact(
@@ -1841,6 +1845,7 @@ export async function registerManagementRoutes(
       rule: { ...body.rule, title: body.rule.title ?? null },
       createdBy: context.userId,
       skipConflicts: body.skipConflicts,
+      forceOverlap: body.forceOverlap,
       forceOverlapReason: body.forceOverlapReason,
     });
     await recordAgendaFact(
@@ -1870,6 +1875,7 @@ export async function registerManagementRoutes(
         rule: body.rule,
         createdBy: context.userId,
         skipConflicts: body.skipConflicts,
+        forceOverlap: body.forceOverlap,
         forceOverlapReason: body.forceOverlapReason,
       });
       await recordAgendaFact(

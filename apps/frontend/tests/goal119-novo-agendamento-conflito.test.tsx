@@ -2,7 +2,7 @@
 /**
  * Goal119 (WU-02): o conflito do quadro A7 dentro do formulário de novo
  * agendamento. A recusa de horário (hold ou criação) vira chip âmbar, aviso
- * `role="alert"`, campo "Motivo do encaixe" e rodapé de duas decisões — sem o
+ * `role="alert"`, campo "Observação (opcional)" e rodapé de duas decisões — sem o
  * CTA de criar. Remarcar continua com o `ConflictPanel`.
  */
 
@@ -311,7 +311,7 @@ describe("a recusa leva ao conflito do A7", () => {
     const chip = screen.getByRole("radio", { name: /12:00/ });
     expect(chip).toBeChecked();
     expect(chip.closest(".agenda-new-chip")).toHaveClass("is-conflict");
-    expect(screen.getByLabelText("Motivo do encaixe")).toBeVisible();
+    expect(screen.getByLabelText("Observação (opcional)")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Encaixar mesmo assim" }),
     ).toBeVisible();
@@ -388,7 +388,7 @@ describe("a recusa leva ao conflito do A7", () => {
       ).not.toBeInTheDocument(),
     );
     expect(
-      screen.queryByLabelText("Motivo do encaixe"),
+      screen.queryByLabelText("Observação (opcional)"),
     ).not.toBeInTheDocument();
   });
 });
@@ -555,45 +555,31 @@ describe("textos do aviso por caso", () => {
 });
 
 describe("encaixar mesmo assim", () => {
-  test("sem motivo não envia e mostra a mensagem junto ao campo", async () => {
-    const user = await openConflictByHold();
-    await settledNotice();
+  test.each(["", "   "])(
+    "sem observação (%j) encaixa do mesmo jeito",
+    async (note) => {
+      const user = await openConflictByHold();
+      await settledNotice();
+      const field = screen.getByLabelText("Observação (opcional)");
+      expect(field).not.toBeRequired();
+      if (note) await user.type(field, note);
+      await user.click(
+        screen.getByRole("button", { name: "Encaixar mesmo assim" }),
+      );
 
-    await user.click(
-      screen.getByRole("button", { name: "Encaixar mesmo assim" }),
-    );
+      await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
+      const body = createAppointment.mock.calls[0][0];
+      expect(body.overlapOverride).toBe(true);
+      expect(body.overlapOverrideReason).toBeUndefined();
+    },
+  );
 
-    const message = await screen.findByText(
-      "Descreva o motivo do encaixe. Sem motivo, o agendamento não é enviado.",
-    );
-    const field = screen.getByLabelText("Motivo do encaixe");
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field.getAttribute("aria-describedby")).toBe(message.id);
-    expect(field).toHaveFocus();
-    expect(createAppointment).not.toHaveBeenCalled();
-  });
-
-  test("motivo só com espaços também não envia", async () => {
-    const user = await openConflictByHold();
-    await settledNotice();
-
-    await user.type(screen.getByLabelText("Motivo do encaixe"), "   ");
-    await user.click(
-      screen.getByRole("button", { name: "Encaixar mesmo assim" }),
-    );
-
-    expect(createAppointment).not.toHaveBeenCalled();
-    expect(
-      await screen.findByText(/Descreva o motivo do encaixe/),
-    ).toBeVisible();
-  });
-
-  test("com motivo envia uma vez, com overlapOverride e o motivo aparado", async () => {
+  test("com observação envia uma vez, com overlapOverride e o texto aparado", async () => {
     const user = await openConflictByHold();
     await settledNotice();
 
     await user.type(
-      screen.getByLabelText("Motivo do encaixe"),
+      screen.getByLabelText("Observação (opcional)"),
       "  Cliente antiga, encaixe combinado  ",
     );
     await user.click(
@@ -634,7 +620,7 @@ describe("encaixar mesmo assim", () => {
       ).not.toBeInTheDocument(),
     );
     expect(
-      screen.queryByLabelText("Motivo do encaixe"),
+      screen.queryByLabelText("Observação (opcional)"),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(createAppointment).not.toHaveBeenCalled();
@@ -655,7 +641,7 @@ describe("encaixar mesmo assim", () => {
       ).not.toBeInTheDocument(),
     );
     expect(
-      screen.queryByLabelText("Motivo do encaixe"),
+      screen.queryByLabelText("Observação (opcional)"),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(createAppointment).not.toHaveBeenCalled();
@@ -676,7 +662,7 @@ describe("encaixar mesmo assim", () => {
       ).not.toBeInTheDocument(),
     );
     expect(
-      screen.queryByLabelText("Motivo do encaixe"),
+      screen.queryByLabelText("Observação (opcional)"),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Criar agendamento/ }),
@@ -724,7 +710,7 @@ describe("escolher outro horário", () => {
       screen.getByRole("radio", { name: /10:00/ }).closest(".agenda-new-chip"),
     ).toHaveClass("is-conflict");
     await user.type(
-      screen.getByLabelText("Motivo do encaixe"),
+      screen.getByLabelText("Observação (opcional)"),
       "Encaixe antigo",
     );
 
@@ -744,7 +730,7 @@ describe("escolher outro horário", () => {
 
     await user.click(screen.getByRole("radio", { name: "10:00" }));
     await settledNotice();
-    expect(screen.getByLabelText("Motivo do encaixe")).toHaveValue("");
+    expect(screen.getByLabelText("Observação (opcional)")).toHaveValue("");
   });
 
   test("o chip extra de 'Outro horário' some depois de escolher outro horário", async () => {
@@ -839,12 +825,9 @@ describe("remarcar não muda", () => {
     expect(
       screen.getByRole("button", { name: "Sobrepor mesmo assim" }),
     ).toBeVisible();
-    expect(screen.getByLabelText("Motivo da sobreposição")).toBeVisible();
+    expect(screen.getByLabelText("Observação (opcional)")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Encaixar mesmo assim" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Motivo do encaixe"),
     ).not.toBeInTheDocument();
   });
 });

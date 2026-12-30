@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Appointment } from "@/data";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -18,6 +18,7 @@ import {
   requestError,
   type ServiceColorMap,
 } from "./occupancy";
+import { OverlapNoteField } from "./OverlapNoteField";
 import { rangeLabel, ServiceDurationStepper } from "./ServiceDurationStepper";
 import {
   type ConflictAvailability,
@@ -37,14 +38,13 @@ interface ConflictState {
   entries: AgendaEntry[] | null;
   loading: boolean;
   reason: string;
-  reasonError: string | null;
 }
 
 /**
  * "Ajustar duração" do detalhe (D-207): um serviço que leva 40 min por padrão
  * pode levar 60 para esta cliente. O início fica; o fim muda. Crescer passa
  * pela mesma validação da remarcação — a recusa mostra o mesmo aviso do
- * quadro A7, e o encaixe com motivo é a saída. A cliente não é avisada: o
+ * quadro A7, e o encaixe é a saída. A cliente não é avisada: o
  * início não muda, e o lembrete continua o mesmo.
  */
 export function AppointmentDurationDialog({
@@ -73,7 +73,6 @@ export function AppointmentDurationDialog({
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [availability, setAvailability] =
     useState<ConflictAvailability | null>(null);
-  const reasonRef = useRef<HTMLInputElement>(null);
   const colors = appointmentServiceColors(appointment, serviceColors);
 
   // O expediente diz ao aviso de recusa o motivo verdadeiro, como na criação.
@@ -103,7 +102,7 @@ export function AppointmentDurationDialog({
   }
 
   async function openConflict() {
-    setConflict({ entries: null, loading: true, reason: "", reasonError: null });
+    setConflict({ entries: null, loading: true, reason: "" });
     const entries = await readOccupancy(appointment.date, timezone);
     setConflict((current) =>
       current
@@ -129,7 +128,7 @@ export function AppointmentDurationDialog({
     );
   }
 
-  async function save(overlapReason?: string) {
+  async function save(overlapNote?: string) {
     if (busy || !changed) return;
     setBusy(true);
     setError(null);
@@ -137,8 +136,8 @@ export function AppointmentDurationDialog({
       const updated = await getProductServices().calendar.changeAppointmentDuration(
         appointment.id,
         {
-          overlapOverride: overlapReason ? true : undefined,
-          overlapOverrideReason: overlapReason,
+          overlapOverride: overlapNote === undefined ? undefined : true,
+          overlapOverrideReason: overlapNote || undefined,
           services: appointment.services.map((service) => ({
             durationMinutes: durations[service.serviceId] ?? 0,
             serviceId: service.serviceId,
@@ -149,7 +148,7 @@ export function AppointmentDurationDialog({
       showToast("Duração salva.");
       onSaved(updated);
     } catch (caught) {
-      if (!overlapReason && isSlotConflictError(caught)) {
+      if (overlapNote === undefined && isSlotConflictError(caught)) {
         await openConflict();
         return;
       }
@@ -161,17 +160,7 @@ export function AppointmentDurationDialog({
 
   function saveAnyway() {
     if (!conflict || conflict.loading || busy) return;
-    const reason = conflict.reason.trim();
-    if (!reason) {
-      setConflict({
-        ...conflict,
-        reasonError:
-          "Descreva o motivo do encaixe. Sem motivo, a duração não é salva.",
-      });
-      reasonRef.current?.focus();
-      return;
-    }
-    void save(reason);
+    void save(conflict.reason.trim());
   }
 
   return (
@@ -224,39 +213,15 @@ export function AppointmentDurationDialog({
               loading={conflict.loading}
               startTime={appointment.startTime}
             />
-            <div className="agenda-new-block">
-              <label className="label" htmlFor="agenda-duration-reason">
-                Motivo do encaixe
-              </label>
-              <input
-                aria-describedby={
-                  conflict.reasonError ? "agenda-duration-reason-error" : undefined
-                }
-                aria-invalid={conflict.reasonError ? true : undefined}
-                className="input"
-                id="agenda-duration-reason"
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setConflict((current) =>
-                    current
-                      ? { ...current, reason: value, reasonError: null }
-                      : current,
-                  );
-                }}
-                ref={reasonRef}
-                type="text"
-                value={conflict.reason}
-              />
-              {conflict.reasonError && (
-                <p
-                  className="form-error"
-                  id="agenda-duration-reason-error"
-                  role="alert"
-                >
-                  {conflict.reasonError}
-                </p>
-              )}
-            </div>
+            <OverlapNoteField
+              id="agenda-duration-reason"
+              onChange={(reason) =>
+                setConflict((current) =>
+                  current ? { ...current, reason } : current,
+                )
+              }
+              value={conflict.reason}
+            />
           </>
         )}
         {error && (

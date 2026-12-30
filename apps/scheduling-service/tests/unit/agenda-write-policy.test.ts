@@ -481,15 +481,18 @@ describe("agenda: sobreposição e atendimento manual", () => {
     expect(database.tables.appointment.rows).toHaveLength(0);
   });
 
-  it("recusa sobreposição sem motivo, mesmo vinda de USER", async () => {
-    const { calendar } = setup();
+  it("a observação da sobreposição é opcional (D-257), e a decisão fica no histórico", async () => {
+    const { calendar, database } = setup();
 
-    await expect(
-      calendar.createAppointment(
-        context,
-        createInput({ source: "USER", overlapOverride: true }),
+    await calendar.createAppointment(
+      context,
+      createInput({ source: "USER", overlapOverride: true }),
+    );
+    expect(
+      database.tables.appointmentEvent.rows.find(
+        (row) => row.type === "OVERLAP_OVERRIDE",
       ),
-    ).rejects.toMatchObject({ code: "OVERLAP_OVERRIDE_REASON_REQUIRED" });
+    ).toMatchObject({ reason: null });
   });
 
   it("aceita sobreposição de origem USER também na remarcação", async () => {

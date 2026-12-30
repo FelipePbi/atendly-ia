@@ -80,7 +80,7 @@ function parseServiceIds(value: unknown): string[] {
 }
 /**
  * Sobreposição por decisão humana (Goal008). A rota apenas transporta a
- * flag e o motivo: quem recusa `source: AI` é o provider, num único lugar,
+ * flag e a observação: quem recusa `source: AI` é o provider, num único lugar,
  * porque a mesma regra tem de valer para todo caminho de escrita — não só
  * para o que passou por HTTP.
  */
@@ -168,6 +168,7 @@ const editBodySchema = z.object({
   durationMinutes: z.number().int().min(1).max(1_440).optional(),
   date: dateSchema,
   startTime: timeSchema,
+  finalValue: z.number().min(0).max(99_999_999.99).optional(),
   ...notifyCustomerShape,
   ...overlapOverrideShape,
 });

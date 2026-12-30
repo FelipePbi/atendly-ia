@@ -78,6 +78,7 @@ import {
   requestError,
   serviceColorMap,
 } from "./occupancy";
+import { OverlapNoteField } from "./OverlapNoteField";
 import {
   DEFAULT_REPEAT_INTERVAL,
   releaseHolds,
@@ -114,7 +115,7 @@ type AppointmentFormProps = {
  * Goal006 tirou do domínio e o Goal015 tirou do perfil; o horário escolhido é
  * reservado por um hold antes da criação, e a reserva perdida leva a
  * reescolher, não a um erro genérico; e sobrepor um intervalo ocupado é
- * decisão humana com motivo obrigatório.
+ * decisão humana, com observação opcional.
  *
  * "Outro, sem cadastro" é o atendimento manual excepcional do Goal008: sem
  * serviço, com título e duração, e sem hold — o hold exige serviço.
@@ -235,7 +236,6 @@ export function AppointmentForm({
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const timeFieldsetRef = useRef<HTMLFieldSetElement>(null);
   const timeLegendRef = useRef<HTMLLegendElement>(null);
-  const reasonInputRef = useRef<HTMLInputElement>(null);
   const [focusTimeRequest, setFocusTimeRequest] = useState(0);
 
   // "Escolher outro horário": o foco vai para o primeiro horário livre, ou
@@ -784,7 +784,6 @@ export function AppointmentForm({
       entries: null,
       loading: true,
       reason,
-      reasonError: null,
       startTime: time,
     });
     const entries = await readOccupancy(date, calendar?.timezone);
@@ -806,7 +805,7 @@ export function AppointmentForm({
     );
   }
 
-  async function create(overlapReason?: string) {
+  async function create(overlapNote?: string) {
     if (busy || !startTime) return;
     setBusy(true);
     setError(null);
@@ -821,8 +820,8 @@ export function AppointmentForm({
         date,
         durationMinutes: other ? otherMinutes : undefined,
         holdId: other ? undefined : (hold.holdId ?? undefined),
-        overlapOverride: overlapReason ? true : undefined,
-        overlapOverrideReason: overlapReason,
+        overlapOverride: overlapNote === undefined ? undefined : true,
+        overlapOverrideReason: overlapNote || undefined,
         serviceDurations:
           !other && serviceDurations.length ? serviceDurations : undefined,
         serviceIds: other ? [] : serviceIds,
@@ -851,7 +850,7 @@ export function AppointmentForm({
       }
       if (isSlotRefusal(caught)) {
         hold.release();
-        await openConflict(startTime, overlapReason);
+        await openConflict(startTime, overlapNote);
         return;
       }
       setError(bookingError(caught, "Não foi possível criar o agendamento."));
@@ -860,20 +859,8 @@ export function AppointmentForm({
 
   function submitOverride() {
     if (!conflict || conflict.loading || busy) return;
-    const reason = conflict.reason.trim();
-    if (!reason) {
-      // Sem motivo o encaixe nem sai da tela: o contrato exige o motivo, e
-      // enviar sem ele seria pedir uma recusa que ninguém entende.
-      setConflict({
-        ...conflict,
-        reasonError:
-          "Descreva o motivo do encaixe. Sem motivo, o agendamento não é enviado.",
-      });
-      reasonInputRef.current?.focus();
-      return;
-    }
     setStartTime(conflict.startTime);
-    void create(reason);
+    void create(conflict.reason.trim());
   }
 
   function chooseAnotherTime() {
@@ -1334,7 +1321,7 @@ export function AppointmentForm({
                           <p className="muted">
                             Um horário fora dos oferecidos pode estar ocupado.
                             Se estiver, a agenda mostra o que ocupa o intervalo
-                            e sobrepor exige motivo.
+                            e você decide se marca mesmo assim.
                           </p>
                         </div>
                       )}
@@ -1393,41 +1380,15 @@ export function AppointmentForm({
                     O encaixe não se repete: só este atendimento será criado.
                   </p>
                 )}
-                <div className="agenda-new-block">
-                  <label className="label" htmlFor="agenda-new-reason">
-                    Motivo do encaixe
-                  </label>
-                  <input
-                    aria-describedby={
-                      conflict.reasonError
-                        ? "agenda-new-reason-error"
-                        : undefined
-                    }
-                    aria-invalid={conflict.reasonError ? true : undefined}
-                    className="input"
-                    id="agenda-new-reason"
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setConflict((current) =>
-                        current
-                          ? { ...current, reason: value, reasonError: null }
-                          : current,
-                      );
-                    }}
-                    ref={reasonInputRef}
-                    type="text"
-                    value={conflict.reason}
-                  />
-                  {conflict.reasonError && (
-                    <p
-                      className="form-error"
-                      id="agenda-new-reason-error"
-                      role="alert"
-                    >
-                      {conflict.reasonError}
-                    </p>
-                  )}
-                </div>
+                <OverlapNoteField
+                  id="agenda-new-reason"
+                  onChange={(reason) =>
+                    setConflict((current) =>
+                      current ? { ...current, reason } : current,
+                    )
+                  }
+                  value={conflict.reason}
+                />
               </>
             )}
             {shownStage >= 2 && (
@@ -1555,7 +1516,6 @@ interface ConflictState {
   entries: AgendaEntry[] | null;
   loading: boolean;
   reason: string;
-  reasonError: string | null;
   startTime: string;
 }
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Appointment, Service } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Button } from "@/shared/ui/Button";
+import { CurrencyInput } from "@/shared/ui/CurrencyInput";
 import { Dialog } from "@/shared/ui/Dialog";
 import { DateField, TimeField } from "@/shared/ui/pickers/PickerFields";
 import { showToast } from "@/shared/ui/toastBus";
@@ -17,21 +18,34 @@ import { occupyingEntries } from "./ConflictPanel";
 import { isSlotConflictError, newIdempotencyKey } from "./holdSession";
 import {
   type AgendaEntry,
+  appointmentHasStarted,
   appointmentServiceColors,
   formatDuration,
   type ServiceColorMap,
 } from "./occupancy";
+import { OverlapNoteField } from "./OverlapNoteField";
 import { rangeLabel, ServiceDurationStepper } from "./ServiceDurationStepper";
 import {
   type ConflictAvailability,
   SlotConflictNotice,
 } from "./SlotConflictNotice";
 
+/** Preço fechado, em centavos; `null` quando o serviço não tem preço fixo. */
+function fixedCents(service: {
+  price: number | null;
+  priceType: string;
+}): number | null {
+  return service.priceType === "FIXED" && service.price !== null
+    ? Math.round(service.price * 100)
+    : null;
+}
+
 /** Um serviço como vai ficar no atendimento. */
 type Draft = {
   defaultMinutes: number | null;
   minutes: number;
   name: string;
+  priceCents: number | null;
   serviceId: string;
 };
 
@@ -39,7 +53,6 @@ interface ConflictState {
   entries: AgendaEntry[] | null;
   loading: boolean;
   reason: string;
-  reasonError: string | null;
 }
 
 /**
@@ -48,9 +61,13 @@ interface ConflictState {
  * cancelar e marcar de novo.
  *
  * Quem fica mantém o preço combinado; só o serviço que entra vem do catálogo.
- * O horário ocupado mostra o mesmo aviso da remarcação, com o encaixe com
- * motivo como saída. A cliente só é avisada do que precisa saber (dia, hora ou
+ * O horário ocupado mostra o mesmo aviso da remarcação, com o encaixe
+ * como saída. A cliente só é avisada do que precisa saber (dia, hora ou
  * serviço) e só com a caixa marcada.
+ *
+ * O que já começou também se edita (D-257): a cliente que veio para um serviço
+ * e fez dois. Aí a tela mostra o valor cobrado, que é o que vai para o
+ * faturamento, e não oferece aviso. O concluído fica no dia dele.
  */
 export function AppointmentEditDialog({
   appointment,
@@ -66,6 +83,8 @@ export function AppointmentEditDialog({
   timezone?: string | null;
 }) {
   const manual = appointment.services.length === 0;
+  const started = appointmentHasStarted(appointment);
+  const completed = appointment.status.toUpperCase() === "COMPLETED";
   const [date, setDate] = useState(appointment.date);
   const [startTime, setStartTime] = useState(appointment.startTime);
   const [drafts, setDrafts] = useState<Draft[]>(() =>
@@ -76,6 +95,7 @@ export function AppointmentEditDialog({
         service.durationMinutes ??
         (appointment.services.length === 1 ? appointment.durationMinutes : 30),
       name: service.name,
+      priceCents: fixedCents(service),
       serviceId: service.serviceId,
     })),
   );
@@ -87,6 +107,8 @@ export function AppointmentEditDialog({
     () => recalledServiceCatalog()?.items ?? [],
   );
   const [adding, setAdding] = useState(false);
+  /** O valor digitado aqui; `undefined` enquanto ele segue os serviços. */
+  const [typedCents, setTypedCents] = useState<number | null | undefined>();
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +116,6 @@ export function AppointmentEditDialog({
   const [availability, setAvailability] = useState<ConflictAvailability | null>(
     null,
   );
-  const reasonRef = useRef<HTMLInputElement>(null);
   const colors = appointmentServiceColors(appointment, serviceColors);
 
   useEffect(() => {
@@ -121,7 +142,45 @@ export function AppointmentEditDialog({
   const servicesChanged =
     drafts.length !== before.length ||
     drafts.some((draft) => !before.includes(draft.serviceId));
+  // O valor acompanha os serviços: parte do que foi cobrado, soma o que entrou
+  // e tira o que saiu. O que está na tela é o que vai ser gravado.
+  const registered = appointment.finalValue ?? null;
+  const showsValue = started || registered !== null;
+  const chargedBefore = registered ?? appointment.totalPrice;
+  const priced = (list: Array<{ priceCents: number | null }>) =>
+    list.reduce((sum, item) => sum + (item.priceCents ?? 0), 0);
+  const addedDrafts = drafts.filter(
+    (draft) => !before.includes(draft.serviceId),
+  );
+  const removedPrices = appointment.services
+    .filter(
+      (service) => !drafts.some((draft) => draft.serviceId === service.serviceId),
+    )
+    .map((service) => ({ priceCents: fixedCents(service) }));
+  const followedCents =
+    chargedBefore === null
+      ? null
+      : Math.max(
+          0,
+          Math.round(chargedBefore * 100) +
+            priced(addedDrafts) -
+            priced(removedPrices),
+        );
+  const valueCents = typedCents === undefined ? followedCents : typedCents;
+  const withoutPrice = addedDrafts.filter((draft) => draft.priceCents === null);
+  // O que a agenda concluiria sozinha: sem valor registrado, a soma dos preços.
+  const impliedCents =
+    registered !== null
+      ? Math.round(registered * 100)
+      : manual || drafts.some((draft) => draft.priceCents === null)
+        ? null
+        : priced(drafts);
+  const finalValue =
+    showsValue && valueCents !== null && valueCents !== impliedCents
+      ? valueCents / 100
+      : undefined;
   const changed =
+    finalValue !== undefined ||
     moved ||
     servicesChanged ||
     total !== appointment.durationMinutes ||
@@ -152,7 +211,7 @@ export function AppointmentEditDialog({
   }
 
   async function openConflict() {
-    setConflict({ entries: null, loading: true, reason: "", reasonError: null });
+    setConflict({ entries: null, loading: true, reason: "" });
     const entries = await readOccupancy(date, timezone);
     setConflict((current) =>
       current
@@ -174,7 +233,7 @@ export function AppointmentEditDialog({
     );
   }
 
-  async function save(overlapReason?: string) {
+  async function save(overlapNote?: string) {
     if (busy || !changed || !complete) return;
     setBusy(true);
     setError(null);
@@ -183,9 +242,10 @@ export function AppointmentEditDialog({
         appointment.id,
         {
           date,
-          notifyCustomer: relevant && reachable && notify,
-          overlapOverride: overlapReason ? true : undefined,
-          overlapOverrideReason: overlapReason,
+          finalValue,
+          notifyCustomer: relevant && reachable && !started && notify,
+          overlapOverride: overlapNote === undefined ? undefined : true,
+          overlapOverrideReason: overlapNote || undefined,
           services: drafts.map((draft) => ({
             durationMinutes: draft.minutes,
             serviceId: draft.serviceId,
@@ -200,7 +260,7 @@ export function AppointmentEditDialog({
       showToast("Agendamento salvo.");
       onSaved(updated);
     } catch (caught) {
-      if (!overlapReason && isSlotConflictError(caught)) {
+      if (overlapNote === undefined && isSlotConflictError(caught)) {
         await openConflict();
         return;
       }
@@ -216,17 +276,7 @@ export function AppointmentEditDialog({
       return;
     }
     if (conflict.loading || busy) return;
-    const reason = conflict.reason.trim();
-    if (!reason) {
-      setConflict({
-        ...conflict,
-        reasonError:
-          "Descreva o motivo do encaixe. Sem motivo, nada é salvo.",
-      });
-      reasonRef.current?.focus();
-      return;
-    }
-    void save(reason);
+    void save(conflict.reason.trim());
   }
 
   return (
@@ -248,6 +298,7 @@ export function AppointmentEditDialog({
             <span className="label">Data</span>
             <DateField
               className="input"
+              disabled={completed}
               onValueChange={(value) => {
                 setDate(value);
                 touch();
@@ -267,6 +318,12 @@ export function AppointmentEditDialog({
             />
           </label>
         </div>
+
+        {completed && (
+          <p className="agenda-duration-hint">
+            Atendimento concluído: o dia não muda, e a cliente não recebe aviso.
+          </p>
+        )}
 
         {manual ? (
           <div className="agenda-edit-when">
@@ -331,6 +388,7 @@ export function AppointmentEditDialog({
                       className="agenda-edit-remove"
                       disabled={busy}
                       onClick={() => {
+                        setTypedCents(undefined);
                         setDrafts((current) =>
                           current.filter(
                             (item) => item.serviceId !== draft.serviceId,
@@ -364,12 +422,14 @@ export function AppointmentEditDialog({
                     className="chip"
                     key={service.id}
                     onClick={() => {
+                      setTypedCents(undefined);
                       setDrafts((current) => [
                         ...current,
                         {
                           defaultMinutes: service.durationMinutes,
                           minutes: service.durationMinutes ?? 0,
                           name: service.name,
+                          priceCents: fixedCents(service),
                           serviceId: service.id,
                         },
                       ]);
@@ -409,7 +469,33 @@ export function AppointmentEditDialog({
           </p>
         )}
 
-        {relevant && reachable && (
+        {showsValue && (
+          <div className="field">
+            <label className="field">
+              <span className="label">Valor cobrado</span>
+              <CurrencyInput
+                aria-describedby="agenda-edit-value-help"
+                className="input"
+                // Serviço que entra ou sai reescreve o valor; digitar não.
+                key={drafts.map((draft) => draft.serviceId).join()}
+                defaultValueCents={valueCents}
+                onValueChange={setTypedCents}
+                placeholder="0,00"
+              />
+            </label>
+            <p
+              aria-live="polite"
+              className="field-help"
+              id="agenda-edit-value-help"
+            >
+              {withoutPrice.length > 0
+                ? `${withoutPrice.map((draft) => draft.name).join(" e ")} não tem preço fixo: confira o valor.`
+                : "É o que entra no faturamento."}
+            </p>
+          </div>
+        )}
+
+        {relevant && reachable && !started && (
           <label className="agenda-edit-notify">
             <input
               checked={notify}
@@ -430,38 +516,11 @@ export function AppointmentEditDialog({
               loading={conflict.loading}
               startTime={startTime}
             />
-            <div className="agenda-new-block">
-              <label className="label" htmlFor="agenda-edit-reason">
-                Motivo do encaixe
-              </label>
-              <input
-                aria-describedby={
-                  conflict.reasonError ? "agenda-edit-reason-error" : undefined
-                }
-                aria-invalid={conflict.reasonError ? true : undefined}
-                className="input"
-                id="agenda-edit-reason"
-                maxLength={500}
-                onChange={(event) =>
-                  setConflict({
-                    ...conflict,
-                    reason: event.target.value,
-                    reasonError: null,
-                  })
-                }
-                ref={reasonRef}
-                value={conflict.reason}
-              />
-              {conflict.reasonError && (
-                <p
-                  className="form-error"
-                  id="agenda-edit-reason-error"
-                  role="alert"
-                >
-                  {conflict.reasonError}
-                </p>
-              )}
-            </div>
+            <OverlapNoteField
+              id="agenda-edit-reason"
+              onChange={(reason) => setConflict({ ...conflict, reason })}
+              value={conflict.reason}
+            />
           </>
         )}
         {error && (

@@ -51,6 +51,7 @@ import { AppointmentHistory } from "./AppointmentHistory";
 import {
   bookingError,
   canChangeBooking,
+  canEditBooking,
   customerHasPhone,
 } from "./bookingRules";
 import { AppointmentReminder, useLifecycleMenu } from "./LifecycleActions";
@@ -284,6 +285,13 @@ export function useAppointmentDetail(
       ? canChangeBooking(appointment.status)
       : false,
   );
+  // Concluído ainda se edita (D-257): ela veio para um serviço e fez dois.
+  const editable = Boolean(
+    calendar?.capabilities.createAppointments &&
+      calendar.source === "AVENLY" &&
+      appointment &&
+      canEditBooking(appointment.status),
+  );
   // Ciclo de vida e histórico exigem fonte configurada (Goal016).
   const lifecycleAvailable = calendar?.source === "AVENLY";
 
@@ -324,6 +332,7 @@ export function useAppointmentDetail(
     applyAppointment,
     appointment,
     calendar,
+    editable,
     error,
     historyReload,
     lifecycle,
@@ -411,6 +420,7 @@ export function AppointmentDetailBody({
     applyAppointment,
     appointment,
     calendar,
+    editable,
     error,
     historyReload,
     lifecycle,
@@ -534,9 +544,9 @@ export function AppointmentDetailBody({
           </div>
         </div>
       </div>
-      {writable && (
+      {(writable || editable) && (
         <div className={clsx("agenda-appt-footer", reveal)}>
-          {lifecycleAvailable && (
+          {editable && (
             <button
               aria-haspopup="dialog"
               className="agenda-appt-action"
@@ -546,21 +556,29 @@ export function AppointmentDetailBody({
               Editar
             </button>
           )}
-          <Link
-            className="agenda-appt-action"
-            data-motion="forward"
-            href={appointmentFlowHref("reagendar", appointment.id, returnTo)}
-          >
-            <Icon name="calendar" />
-            Remarcar
-          </Link>
-          <Link
-            className="agenda-appt-action is-danger"
-            data-motion="forward"
-            href={appointmentFlowHref("cancelar", appointment.id, returnTo)}
-          >
-            Cancelar
-          </Link>
+          {writable && (
+            <>
+              <Link
+                className="agenda-appt-action"
+                data-motion="forward"
+                href={appointmentFlowHref(
+                  "reagendar",
+                  appointment.id,
+                  returnTo,
+                )}
+              >
+                <Icon name="calendar" />
+                Remarcar
+              </Link>
+              <Link
+                className="agenda-appt-action is-danger"
+                data-motion="forward"
+                href={appointmentFlowHref("cancelar", appointment.id, returnTo)}
+              >
+                Cancelar
+              </Link>
+            </>
+          )}
         </div>
       )}
     </>

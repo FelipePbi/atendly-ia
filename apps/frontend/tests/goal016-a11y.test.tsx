@@ -508,9 +508,9 @@ describe("controles de decisão de sobreposição", () => {
     await waitFor(() => expect(override).toBeEnabled());
     await expectNoA11yViolations(container);
 
-    // Ordem do quadro A7: motivo, depois "Encaixar mesmo assim", depois "Escolher outro horário".
+    // Ordem do quadro A7: observação, depois "Encaixar mesmo assim", depois "Escolher outro horário".
     await user.type(
-      screen.getByLabelText("Motivo do encaixe"),
+      screen.getByLabelText("Observação (opcional)"),
       "Retorno urgente",
     );
     await tabUntilFocused(user, override);
@@ -544,7 +544,7 @@ describe("controles de decisão de sobreposição", () => {
     await expectNoA11yViolations(container);
 
     await user.type(
-      screen.getByLabelText("Motivo da sobreposição (para forçar)"),
+      screen.getByLabelText("Observação (opcional)"),
       "Cliente avisado",
     );
     await tabUntilFocused(user, adjust);

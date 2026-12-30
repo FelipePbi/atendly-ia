@@ -34,8 +34,8 @@ const appointmentsQuerySchema = z.object({
 /**
  * Sobreposição por decisão humana (Goal008). Estas rotas são as **únicas**
  * que podem carregá-la: toda mutação daqui sai com `source: "USER"`, e é o
- * Scheduling que recusa o override vindo de qualquer outra origem. O motivo
- * é obrigatório e vai para o histórico do atendimento.
+ * Scheduling que recusa o override vindo de qualquer outra origem. A
+ * observação é opcional (D-257) e vai para o histórico do atendimento.
  */
 const overlapOverrideShape = {
   overlapOverride: z.boolean().optional(),
@@ -119,6 +119,8 @@ const editSchema = z.object({
   durationMinutes: z.number().int().min(1).max(1_440).optional(),
   date: dateSchema,
   startTime: timeSchema,
+  /** Valor cobrado (D-257); ausente mantém o que estava. */
+  finalValue: z.number().min(0).max(99_999_999.99).optional(),
   ...notifyCustomerShape,
   ...overlapOverrideShape,
 });
@@ -201,6 +203,8 @@ const unavailabilitySchema = z.object({
   startTime: timeSchema.optional(),
   endTime: timeSchema.optional(),
   reason: z.string().trim().max(500).optional(),
+  // Fechar mesmo com atendimento marcado; a observação é opcional (D-257).
+  confirmConflict: z.boolean().optional(),
   decidedReason: z.string().trim().min(1).max(500).optional(),
 });
 
@@ -217,6 +221,7 @@ const blockSeriesRuleShape = {
 };
 const blockSeriesDecisionShape = {
   skipConflicts: z.boolean().optional(),
+  forceOverlap: z.boolean().optional(),
   forceOverlapReason: z.string().trim().min(1).max(500).optional(),
 };
 const blockSeriesBodySchema = z.object({
@@ -669,12 +674,16 @@ export async function registerV1CalendarRoutes(
     { preHandler: requireTenantContext },
     async (request, reply) => {
       const context = internalContext(request);
-      const body = parseBody(unavailabilitySchema, request.body);
+      const { confirmConflict, ...body } = parseBody(
+        unavailabilitySchema,
+        request.body,
+      );
       const exception = await scheduling.createUnavailability(context, {
         ...body,
         // Decisao humana explicita: o ator e sempre quem esta autenticado
         // nesta sessao, nunca um valor vindo do corpo.
-        decidedBy: body.decidedReason ? context.userId : undefined,
+        decidedBy:
+          confirmConflict || body.decidedReason ? context.userId : undefined,
       });
       return reply.code(201).send(dataResponse(request, exception));
     },

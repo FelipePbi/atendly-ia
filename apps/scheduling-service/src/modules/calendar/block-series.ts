@@ -47,6 +47,8 @@ export interface BlockSeriesRule {
 
 export interface ConflictDecision {
   skipConflicts?: boolean;
+  /** Bloquear também as datas com atendimento; a observação é opcional (D-257). */
+  forceOverlap?: boolean;
   forceOverlapReason?: string;
 }
 
@@ -150,7 +152,7 @@ async function conflictsFor(
 function conflictError(conflicts: OccurrenceConflict[]): AppError {
   return new AppError(
     "BLOCK_SERIES_APPOINTMENT_CONFLICT",
-    "One or more occurrences overlap a confirmed appointment; a human decision (skip or force with a reason) is required.",
+    "One or more occurrences overlap a confirmed appointment; a human decision (skip or force) is required.",
     409,
     { conflicts },
   );
@@ -173,18 +175,18 @@ async function materializeOccurrences(
     endAt: localDateTimeToInstant(date, input.rule.endTime, input.timeZone),
   }));
   const conflicts = await conflictsFor(transaction, input.tenantId, occurrences);
-  if (
-    conflicts.length > 0 &&
-    !input.decision?.skipConflicts &&
-    !input.decision?.forceOverlapReason
-  ) {
+  // Quem só manda a observação, como antes do D-257, também decidiu.
+  const force = Boolean(
+    input.decision?.forceOverlap || input.decision?.forceOverlapReason,
+  );
+  if (conflicts.length > 0 && !input.decision?.skipConflicts && !force) {
     throw conflictError(conflicts);
   }
   const conflictingDates = new Set(conflicts.map((item) => item.date));
   for (const occurrence of occurrences) {
     const isConflicting = conflictingDates.has(occurrence.date);
     if (isConflicting && input.decision?.skipConflicts) continue;
-    const forced = isConflicting && Boolean(input.decision?.forceOverlapReason);
+    const forced = isConflicting && force;
     await createTimeBlockRow(transaction, {
       tenantId: input.tenantId,
       startAt: occurrence.startAt,

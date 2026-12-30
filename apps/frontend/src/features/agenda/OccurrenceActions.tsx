@@ -85,7 +85,6 @@ export function OccurrenceActions({
   const [conflict, setConflict] = useState<{
     conflicts: SeriesOccurrenceConflict[];
     reason: string;
-    reasonError: string | null;
   } | null>(null);
 
   async function removeOccurrence() {
@@ -198,6 +197,7 @@ export function OccurrenceActions({
   }
 
   async function editSeriesFromHere(decision?: {
+    forceOverlap?: boolean;
     forceOverlapReason?: string;
     skipConflicts?: boolean;
   }) {
@@ -215,6 +215,7 @@ export function OccurrenceActions({
       await getProductServices().calendar.editBlockSeriesFromDate(
         block.seriesId,
         {
+          forceOverlap: decision?.forceOverlap,
           forceOverlapReason: decision?.forceOverlapReason,
           fromDate: startParts.date,
           rule: {
@@ -231,7 +232,7 @@ export function OccurrenceActions({
     } catch (caught) {
       const conflicts = seriesConflicts(caught);
       if (conflicts) {
-        setConflict({ conflicts, reason: "", reasonError: null });
+        setConflict({ conflicts, reason: "" });
         return;
       }
       setError(blockRefusalText(caught, "Não foi possível editar a série."));
@@ -247,22 +248,16 @@ export function OccurrenceActions({
         conflicts={conflict.conflicts}
         onChooseAnother={() => setConflict(null)}
         onForce={() => {
-          const reason = conflict.reason.trim();
-          if (!reason) {
-            setConflict({
-              ...conflict,
-              reasonError: "Informe o motivo da sobreposição.",
-            });
-            return;
-          }
-          void editSeriesFromHere({ forceOverlapReason: reason });
+          void editSeriesFromHere({
+            forceOverlap: true,
+            forceOverlapReason: conflict.reason.trim() || undefined,
+          });
         }}
         onReasonChange={(value) =>
-          setConflict({ ...conflict, reason: value, reasonError: null })
+          setConflict({ ...conflict, reason: value })
         }
         onSkip={() => void editSeriesFromHere({ skipConflicts: true })}
         reason={conflict.reason}
-        reasonError={conflict.reasonError}
       />
     );
   }

@@ -9,7 +9,10 @@ import { AppError } from "../../../shared/errors/app-error.js";
 import { actorFromSource } from "../../activity/activity-log.js";
 import { customerActivity } from "../../activity/entity-activity.js";
 import { recordAppointmentEvent } from "../../appointments/appointment-event-service.js";
-import { toSnapshot } from "../../appointments/appointment-lifecycle-service.js";
+import {
+  setFinalValueWithin,
+  toSnapshot,
+} from "../../appointments/appointment-lifecycle-service.js";
 import {
   type AvailabilityGrant,
   AvenlyAvailability,
@@ -228,7 +231,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
     input: CreateCalendarAppointmentInput,
     commit?: CalendarMutationCommit<CalendarAppointment>,
   ): Promise<CalendarAppointment> {
-    const overrideReason = resolveOverlapOverride(input);
+    const override = resolveOverlapOverride(input);
     const manual = resolveManualAppointment(input);
 
     return runCalendarWrite(this.prisma, async (transaction) => {
@@ -272,7 +275,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             source: input.source,
           })
         : null;
-      const slot = overrideReason
+      const slot = override
         ? this.forcedSlot(input.date, input.startTime, durationMinutes)
         : await new AvenlyAvailability(
             transaction,
@@ -346,12 +349,12 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         actor: this.userId,
         after: intervalOf(this.toAppointment(created)),
       });
-      if (overrideReason) {
+      if (override) {
         await recordAppointmentEvent(transaction, this.tenantId, created.id, {
           type: "OVERLAP_OVERRIDE",
           source: input.source ?? "AI",
           actor: this.userId,
-          reason: overrideReason,
+          reason: override?.reason ?? null,
         });
       }
       if (hold) {
@@ -392,7 +395,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
     input: RescheduleCalendarAppointmentInput,
     commit?: CalendarMutationCommit<CalendarAppointment>,
   ): Promise<CalendarAppointment> {
-    const overrideReason = resolveOverlapOverride(input);
+    const override = resolveOverlapOverride(input);
     // Leitura previa so para saber qual dia o atendimento ocupa hoje: os dois
     // dias precisam ser travados em ordem estavel, e a ordem so pode ser
     // decidida conhecendo os dois. O estado que vale e o relido sob lock.
@@ -449,7 +452,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
             source: input.source,
           })
         : null;
-      const slot = overrideReason
+      const slot = override
         ? this.forcedSlot(input.date, input.startTime, persistedDuration)
         : await new AvenlyAvailability(
             transaction,
@@ -503,16 +506,16 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         type: "RESCHEDULED",
         source: input.source ?? "AI",
         actor: this.userId,
-        reason: overrideReason,
+        reason: override?.reason ?? null,
         before: intervalOf(before),
         after: { ...intervalOf(after), holdId: hold?.holdId ?? null },
       });
-      if (overrideReason) {
+      if (override) {
         await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
           type: "OVERLAP_OVERRIDE",
           source: input.source ?? "AI",
           actor: this.userId,
-          reason: overrideReason,
+          reason: override?.reason ?? null,
         });
       }
       // Remarcar nao deixa para tras o lembrete do horario velho: as
@@ -640,7 +643,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         403,
       );
     }
-    const overrideReason = resolveOverlapOverride(input);
+    const override = resolveOverlapOverride(input);
     const current = await this.requireAppointment(input.appointmentId);
     const currentDate = this.localDate(current.startAt);
 
@@ -676,7 +679,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       const local = instantToLocalDateTime(persisted.startAt, this.timeZone);
       const grows = durationMinutes > before.durationMinutes;
       const endAt =
-        grows && !overrideReason
+        grows && !override
           ? (
               await new AvenlyAvailability(
                 transaction,
@@ -720,16 +723,16 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         type: "DURATION_CHANGED",
         source,
         actor: this.userId,
-        reason: overrideReason,
+        reason: override?.reason ?? null,
         before: durationOf(before),
         after: durationOf(after),
       });
-      if (overrideReason) {
+      if (override) {
         await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
           type: "OVERLAP_OVERRIDE",
           source,
           actor: this.userId,
-          reason: overrideReason,
+          reason: override?.reason ?? null,
         });
       }
       return this.commitAppointment(transaction, updated, commit);
@@ -745,6 +748,11 @@ export class AvenlyCalendarProvider implements CalendarProvider {
    * intervalo maior passa pela mesma validacao da remarcacao, com o encaixe
    * humano como saida; o resto cabe no tempo que ele ja ocupava.
    *
+   * O que ja comecou ou ja foi concluido tambem se edita (D-257): e o registro
+   * do que aconteceu. Expediente e antecedencia nao valem para tras, entao so
+   * outro compromisso no mesmo horario pede o encaixe. O concluido continua no
+   * dia dele, continua concluido e nunca avisa a cliente.
+   *
    * O cliente so precisa saber de dia, hora e servicos: so eles sobem a versao
    * notificavel, refazem lembretes e, quando pedido, geram o aviso.
    */
@@ -759,7 +767,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         403,
       );
     }
-    const overrideReason = resolveOverlapOverride(input);
+    const override = resolveOverlapOverride(input);
     const serviceIds = input.services.map((service) => service.serviceId);
     if (new Set(serviceIds).size !== serviceIds.length) {
       throw new AppError(
@@ -849,32 +857,56 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       const before = this.toAppointment(persisted);
       const moves =
         input.date !== before.date || input.startTime !== before.startTime;
+      const now = await databaseNow(transaction);
+      const startAt = moves
+        ? localDateTimeToInstant(input.date, input.startTime, this.timeZone)
+        : persisted.startAt;
+      const completed = persisted.status === "COMPLETED";
+      if (completed && (input.date !== before.date || startAt > now)) {
+        throw new AppError(
+          "APPOINTMENT_COMPLETED_DATE_LOCKED",
+          "A completed appointment stays on its day and cannot start in the future.",
+          409,
+        );
+      }
+      // Registro do que ja aconteceu, e nao uma marcacao nova.
+      const recorded = persisted.startAt <= now && startAt <= now;
       const grows =
         durationMinutes > before.durationMinutes ||
         bufferBeforeMinutes > persisted.bufferBeforeMinutesSnapshot ||
         bufferAfterMinutes > persisted.bufferAfterMinutesSnapshot;
       const slot =
-        overrideReason || (!moves && !grows)
+        override || (!moves && !grows)
           ? moves
             ? this.forcedSlot(input.date, input.startTime, durationMinutes)
             : {
                 startAt: persisted.startAt,
                 endAt: addMinutes(persisted.startAt, durationMinutes),
               }
-          : await new AvenlyAvailability(
-              transaction,
-              this.tenantId,
-              this.timeZone,
-              this.grant,
-            ).assertAvailable({
-              date: input.date,
-              startTime: input.startTime,
-              durationMinutes,
-              bufferBeforeMinutes,
-              bufferAfterMinutes,
-              excludeAppointmentId: persisted.id,
-              ownerBooking: true,
-            });
+          : recorded
+            ? await new AvenlyAvailability(
+                transaction,
+                this.tenantId,
+                this.timeZone,
+              ).assertUnoccupied({
+                startAt,
+                durationMinutes,
+                excludeAppointmentId: persisted.id,
+              })
+            : await new AvenlyAvailability(
+                transaction,
+                this.tenantId,
+                this.timeZone,
+                this.grant,
+              ).assertAvailable({
+                date: input.date,
+                startTime: input.startTime,
+                durationMinutes,
+                bufferBeforeMinutes,
+                bufferAfterMinutes,
+                excludeAppointmentId: persisted.id,
+                ownerBooking: true,
+              });
 
       for (const service of input.services) {
         const minutes = durations.get(service.serviceId) as number;
@@ -912,6 +944,25 @@ export class AvenlyCalendarProvider implements CalendarProvider {
       if (removed.length > 0 || added.size > 0) {
         await syncRewardWithin(transaction, this.tenantId, persisted.id);
       }
+      // Depois do premio, que pode ter mexido no valor. E antes da leitura
+      // final, para a resposta ja sair com ele.
+      if (input.finalValue !== undefined) {
+        await setFinalValueWithin(transaction, {
+          tenantId: this.tenantId,
+          appointmentId: persisted.id,
+          amount: input.finalValue,
+          actor: this.userId,
+          now,
+        });
+      }
+      // A visita que nao deu selo pode passar a dar com o servico que entrou:
+      // a varredura olha de novo. Selo dado ou cancelado por ela fica como esta.
+      const restamp =
+        completed &&
+        addedIds.length > 0 &&
+        (await transaction.loyaltyEntry.count({
+          where: { tenantId: this.tenantId, appointmentId: persisted.id },
+        })) === 0;
       const updated = await transaction.appointment.update({
         where: {
           tenantId_id: { tenantId: this.tenantId, id: persisted.id },
@@ -922,7 +973,8 @@ export class AvenlyCalendarProvider implements CalendarProvider {
           title: manual ? manual.title : persisted.title,
           bufferBeforeMinutesSnapshot: bufferBeforeMinutes,
           bufferAfterMinutesSnapshot: bufferAfterMinutes,
-          ...(moves ? PRESENCE_RESET : {}),
+          ...(moves && !completed ? PRESENCE_RESET : {}),
+          ...(restamp ? { loyaltyCheckedAt: null } : {}),
           ...appointmentVersionWrite(notifiableAppointmentFields(persisted), {
             startAt: slot.startAt,
             serviceIds,
@@ -936,7 +988,7 @@ export class AvenlyCalendarProvider implements CalendarProvider {
         await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
           ...event,
           type: "RESCHEDULED",
-          reason: overrideReason,
+          reason: override?.reason ?? null,
           before: intervalOf(before),
           after: { ...intervalOf(after), holdId: null },
         });
@@ -956,19 +1008,19 @@ export class AvenlyCalendarProvider implements CalendarProvider {
           after: durationOf(after),
         });
       }
-      if (overrideReason) {
+      if (override) {
         await recordAppointmentEvent(transaction, this.tenantId, updated.id, {
           ...event,
           type: "OVERLAP_OVERRIDE",
-          reason: overrideReason,
+          reason: override?.reason ?? null,
         });
       }
       await recomputeAppointmentIntentsWithin(transaction, {
         tenantId: this.tenantId,
         appointment: updated,
-        now: await databaseNow(transaction),
+        now,
         previousVersion: persisted.notifiableVersion,
-        notifyCustomer: input.notifyCustomer === true,
+        notifyCustomer: input.notifyCustomer === true && !recorded,
       });
       return this.commitAppointment(transaction, updated, commit);
     });
@@ -1231,15 +1283,15 @@ function appointmentDuration(appointment: AppointmentRecord): number {
 }
 
 /**
- * Sobreposicao so por decisao humana explicita (Goal008): origem `USER`,
- * flag e motivo. A IA nunca a aplica — pedido vindo de `AI` e recusado, e nao
+ * Sobreposicao so por decisao humana explicita (Goal008): origem `USER` e
+ * flag. A IA nunca a aplica — pedido vindo de `AI` e recusado, e nao
  * silenciosamente ignorado, para que o encaixe automatico nao possa nascer de
- * um campo esquecido no caminho. O motivo obrigatorio acompanha a mutacao no
- * historico operacional do atendimento.
+ * um campo esquecido no caminho. A observacao e opcional (D-257) e, quando
+ * vem, acompanha a mutacao no historico operacional do atendimento.
  */
 function resolveOverlapOverride(
   input: OverlapOverrideInput & { source?: "AI" | "USER" },
-): string | null {
+): { reason: string | null } | null {
   if (!input.overlapOverride) return null;
   if ((input.source ?? "AI") !== "USER") {
     throw new AppError(
@@ -1248,15 +1300,7 @@ function resolveOverlapOverride(
       403,
     );
   }
-  const reason = input.overlapOverrideReason?.trim();
-  if (!reason) {
-    throw new AppError(
-      "OVERLAP_OVERRIDE_REASON_REQUIRED",
-      "Forcing an overlapping appointment requires a reason.",
-      400,
-    );
-  }
-  return reason;
+  return { reason: input.overlapOverrideReason?.trim() || null };
 }
 
 /**
@@ -1298,12 +1342,11 @@ function resolveManualAppointment(
 }
 
 /**
- * So um atendimento `CONFIRMED` pode ser remarcado (Goal008): cancelado tem
- * erro proprio ja estabelecido, e concluido ou falta sao estados finais do
- * ciclo — corrigir um desses e' o caminho do ciclo de vida, nao remarcacao.
+ * Marcado ou concluido se edita (D-257): a cliente que veio para um servico e
+ * fez dois precisa ficar registrada. Cancelado e falta nao tem o que registrar.
  */
 function assertCanEdit(appointment: AppointmentRecord): void {
-  if (appointment.status === "CONFIRMED") return;
+  if (["COMPLETED", "CONFIRMED"].includes(appointment.status)) return;
   throw new AppError(
     "APPOINTMENT_EDIT_INVALID",
     `Appointment with status ${appointment.status} cannot be edited.`,
@@ -1312,6 +1355,11 @@ function assertCanEdit(appointment: AppointmentRecord): void {
   );
 }
 
+/**
+ * So um atendimento `CONFIRMED` pode ser remarcado (Goal008): cancelado tem
+ * erro proprio ja estabelecido, e concluido ou falta sao estados finais do
+ * ciclo — corrigir um desses e' o caminho do ciclo de vida, nao remarcacao.
+ */
 function assertCanReschedule(appointment: AppointmentRecord): void {
   if (appointment.status === "CANCELLED") {
     throw new AppError(

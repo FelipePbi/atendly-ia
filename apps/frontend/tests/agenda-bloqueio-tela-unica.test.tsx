@@ -345,7 +345,7 @@ describe("cada combinação grava o payload de antes no mesmo endpoint", () => {
     );
   });
 
-  test("dia inteiro sobre atendimento confirmado só reenvia com o motivo da decisão", async () => {
+  test("dia inteiro sobre atendimento confirmado só reenvia depois da decisão, com a observação", async () => {
     createUnavailability
       .mockRejectedValueOnce(
         new BffHttpError({
@@ -373,12 +373,7 @@ describe("cada combinação grava o payload de antes no mesmo endpoint", () => {
       }),
     ).toBeVisible();
     expect(screen.queryByLabelText(/decidedBy/i)).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar mesmo assim" }),
-    );
-    const decided = screen.getByLabelText("Motivo da decisão");
-    expect(decided).toHaveAttribute("aria-invalid", "true");
-    expect(decided).toHaveFocus();
+    const decided = screen.getByLabelText("Observação (opcional)");
     expect(createUnavailability).toHaveBeenCalledTimes(1);
     await expectNoA11yViolations(container);
 
@@ -388,6 +383,7 @@ describe("cada combinação grava o payload de antes no mesmo endpoint", () => {
     );
     await waitFor(() => expect(createUnavailability).toHaveBeenCalledTimes(2));
     expect(createUnavailability).toHaveBeenNthCalledWith(2, {
+      confirmConflict: true,
       date: "2026-10-20",
       decidedReason: "Reforma",
       endTime: undefined,

@@ -9,7 +9,7 @@
  * para o servidor, que procura no negócio inteiro.
  */
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -134,6 +134,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Desmonta antes de tirar o observador falso: uma atualização atrasada o
+  // procurava e derrubava a suíte no CI (2026-12-30).
+  cleanup();
   vi.unstubAllGlobals();
 });
 

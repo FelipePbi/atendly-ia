@@ -60,7 +60,8 @@ describe.skipIf(!connectionString)("fidelidade", () => {
 
   /** 18h UTC de N dias atrás (negativo: no futuro): 15h em São Paulo. */
   function at(daysAgo: number, hour = 18): Date {
-    const date = new Date(Date.now() - daysAgo * DAY);
+    // O dia é o de São Paulo: depois das 21h, o de UTC já virou.
+    const date = new Date(Date.now() - 3 * 3_600_000 - daysAgo * DAY);
     date.setUTCHours(hour, 0, 0, 0);
     return date;
   }

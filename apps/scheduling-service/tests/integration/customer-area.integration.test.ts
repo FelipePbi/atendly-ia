@@ -122,7 +122,8 @@ describe.skipIf(!connectionString)("área da cliente", () => {
       status?: string;
     } = {},
   ) {
-    const startAt = new Date(Date.now() - daysAgo * DAY);
+    // O dia é o de São Paulo: depois das 21h, o de UTC já virou.
+    const startAt = new Date(Date.now() - 3 * 3_600_000 - daysAgo * DAY);
     startAt.setUTCHours(18, 0, 0, 0);
     const serviceId =
       options.serviceId === undefined ? lash : options.serviceId;

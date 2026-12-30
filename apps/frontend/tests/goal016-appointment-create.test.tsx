@@ -38,7 +38,7 @@ import { RescheduleFlow } from "@/features/agenda/RescheduleFlow";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
 import { expectNoA11yViolations } from "./support/a11y";
-import { chooseManualTime } from "./support/pickers";
+import {chooseManualTime, goToTimes, registerCustomer } from "./support/pickers";
 
 const replace = vi.fn();
 
@@ -286,10 +286,10 @@ beforeEach(() => {
   listTimeBlocks.mockResolvedValue([]);
 });
 
-/** O separador da soma é só para leitor de tela: compara o texto do bloco inteiro (A6, D-111). */
+/** O que o rodapé do passo Serviço soma: duração, valor e quantos são. */
 function totalText(expected: string | RegExp) {
   return (_content: string, element: Element | null) => {
-    if (!element?.classList.contains("agenda-new-total")) return false;
+    if (!element?.classList.contains("booking-footer-summary")) return false;
     const text = (element.textContent ?? "").replace(/\s+/g, " ");
     return typeof expected === "string"
       ? text === expected
@@ -312,9 +312,17 @@ async function chooseAna(user: User) {
   await user.click(await screen.findByRole("button", { name: /Ana Paula/ }));
 }
 
-// Revelação progressiva (pedido de 2026-10-12, D-170): Serviços só aparece
-// depois do cliente, então o cliente vem antes do serviço.
+// Três passos (D-258): cliente, serviço e, com ele escolhido, o horário.
 async function pickService(
+  name: string | RegExp,
+  chooseCustomer: (user: User) => Promise<void> = chooseAna,
+) {
+  const user = await pickOnlyService(name, chooseCustomer);
+  await goToTimes(user);
+  return user;
+}
+
+async function pickOnlyService(
   name: string | RegExp,
   chooseCustomer: (user: User) => Promise<void> = chooseAna,
 ) {
@@ -376,14 +384,7 @@ describe("identidade por customerId", () => {
 
   test("cliente novo é criado na confirmação, por nome e telefone", async () => {
     const user = await pickService(/Corte feminino/, async (current) => {
-      await current.type(
-        await screen.findByLabelText("Nome do cliente"),
-        "Carla Nunes",
-      );
-      await current.type(
-        screen.getByLabelText("Telefone (opcional)"),
-        "+5511988887777",
-      );
+      await registerCustomer(current, "Carla Nunes", "+5511988887777");
     });
 
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
@@ -405,11 +406,11 @@ describe("identidade por customerId", () => {
 
 describe("múltiplos serviços e o total do acordo", () => {
   test("dois serviços somam a duração e a disponibilidade é consultada para o conjunto", async () => {
-    const user = await pickService(/Corte feminino/);
+    const user = await pickOnlyService(/Corte feminino/);
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
 
     expect(
-      await screen.findByText(totalText("2 serviços · 1 h 30 · R$ 150,00")),
+      await screen.findByText(totalText("1 h 30 · R$ 150,002 serviços")),
     ).toBeVisible();
     await waitFor(() => {
       const last = getAvailability.mock.calls.at(-1);
@@ -433,14 +434,14 @@ describe("múltiplos serviços e o total do acordo", () => {
       source: "AVENLY",
     });
 
-    const user = await pickService(/Corte feminino/);
+    const user = await pickOnlyService(/Corte feminino/);
     expect(
-      await screen.findByText(totalText("1 serviço · 1 h · R$ 90,00")),
+      await screen.findByText(totalText("1 h · R$ 90,001 serviço")),
     ).toBeVisible();
 
     await user.click(screen.getByRole("checkbox", { name: /Química/ }));
 
-    const total = await screen.findByText(totalText(/^2 serviços · 1 h 45/));
+    const total = await screen.findByText(totalText(/^1 h 45 .*2 serviços$/));
     // "Sob consulta" é outro tipo de preço (D-023); a tela misturava os dois
     // (revisão de 2026-12-25).
     expect(total).toHaveTextContent("Sem preço informado");
@@ -472,6 +473,7 @@ describe("ciclo de vida do hold", () => {
     const user = userEvent.setup();
     await chooseAna(user);
     await user.click(await screen.findByRole("checkbox", { name: /Corte/ }));
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
 
@@ -752,6 +754,7 @@ describe("acessibilidade das superfícies desta unidade", () => {
 
     createHold.mockRejectedValue(conflictError());
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
+    await goToTimes(user);
     await screen.findByRole("radio", { name: "09:00" });
     await user.click(screen.getByRole("button", { name: "Outro horário" }));
     await chooseManualTime(user, "12:00");
@@ -781,7 +784,7 @@ describe("revisão de 2026-12-25", () => {
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalled());
     const button = await screen.findByRole("button", {
-      name: /^Criar agendamento · /,
+      name: /^Criar agendamento/,
     });
     await waitFor(() => expect(button).toBeEnabled());
     return { button, user };
@@ -795,7 +798,7 @@ describe("revisão de 2026-12-25", () => {
       /Não foi possível criar o agendamento/,
     );
     // O rodapé é o que fica preso à vista no celular.
-    expect(alert.closest(".agenda-new-footer")).not.toBeNull();
+    expect(alert.closest(".booking-footer")).not.toBeNull();
     expect(button).toBeEnabled();
   });
 
@@ -808,7 +811,7 @@ describe("revisão de 2026-12-25", () => {
       ),
     ).toBeVisible();
     expect(
-      screen.queryByText("Nenhum horário disponível para esta seleção."),
+      screen.queryByText("Nenhum horário livre neste dia."),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByRole("radio", { name: "09:00" })).toBeVisible();
@@ -822,7 +825,6 @@ describe("revisão de 2026-12-25", () => {
       screen.getByRole("textbox", { name: "Nome do cliente" }),
       "ana paula",
     );
-    await user.tab();
     expect(
       screen.getByText(/Já existe um cadastro com este nome/),
     ).toBeVisible();
@@ -837,12 +839,14 @@ describe("revisão de 2026-12-25", () => {
         name: "É outra pessoa: cadastrar com o mesmo nome",
       }),
     );
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await user.click(
-      await screen.findByRole("button", { name: /^Criar agendamento · / }),
+      await screen.findByRole("button", { name: /^Criar agendamento/ }),
     );
     await waitFor(() => expect(createAppointment).toHaveBeenCalled());
     expect(createAppointment.mock.calls[0][0]).toMatchObject({
@@ -873,28 +877,30 @@ describe("revisão de 2026-12-25", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("telefone incompleto é dito no campo e não vai para o servidor", async () => {
+  test("telefone incompleto é dito no campo e segura o passo", async () => {
     renderCreate();
     const user = userEvent.setup();
     await user.type(
       await screen.findByRole("textbox", { name: "Nome do cliente" }),
       "Fulana Nova",
     );
-    await user.type(screen.getByLabelText(/Telefone \(opcional\)/), "123");
+    await user.click(
+      screen.getByRole("button", { name: "Cadastrar “Fulana Nova”" }),
+    );
+    const phone = screen.getByLabelText(/Telefone \(opcional\)/);
+    // Só falta o telefone, e ele já nasce em foco.
+    expect(phone).toHaveFocus();
+    await user.type(phone, "123");
     await user.tab();
     expect(
       screen.getByText("Informe o número com DDD ou deixe em branco."),
     ).toBeVisible();
-    await user.click(
-      await screen.findByRole("checkbox", { name: /Corte feminino/ }),
-    );
-    await user.click(await screen.findByRole("radio", { name: "09:00" }));
-    expect(
-      await screen.findByRole("button", { name: /^Criar agendamento/ }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
     expect(
       screen.getByText("Complete o telefone com DDD ou deixe em branco."),
     ).toBeVisible();
+    await user.clear(phone);
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });
 
   test("repetir o mesmo pedido usa a mesma chave; mudar os dados troca a chave", async () => {
@@ -967,9 +973,10 @@ describe("revisão de 2026-12-25", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await user.click(
-      await screen.findByRole("button", { name: /^Criar agendamento · / }),
+      await screen.findByRole("button", { name: /^Criar agendamento/ }),
     );
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith(

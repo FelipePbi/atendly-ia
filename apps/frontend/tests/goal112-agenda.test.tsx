@@ -385,6 +385,7 @@ const FLOWS: Flow[] = [
       await user.click(
         await screen.findByRole("checkbox", { name: /Corte feminino/ }),
       );
+      await user.click(screen.getByRole("button", { name: "Escolher horário" }));
       await user.click(
         await screen.findByRole("button", { name: /Adicionar observação/ }),
       );

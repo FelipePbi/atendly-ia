@@ -213,7 +213,13 @@ describe("prova 6 — telefone nacional formatado em toda tela", () => {
       </ShellConfigProvider>,
     );
 
-    const options = await screen.findByRole("list", {}, { timeout: 3000 });
+    const options = (
+      await screen.findByRole(
+        "button",
+        { name: /Marina Duarte/ },
+        { timeout: 3000 },
+      )
+    ).closest("ul")!;
     const marina = within(options).getByRole("button", { name: /Marina Duarte/ });
     expect(within(marina).getByText(FORMATTED)).toBeVisible();
     expect(

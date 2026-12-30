@@ -506,10 +506,13 @@ describe("4 — os formulários recebem o dia e a hora como sugestão", () => {
       await screen.findByRole("checkbox", { name: /Escova/ }),
     );
 
+    await userEvent.click(
+      screen.getByRole("button", { name: "Escolher horário" }),
+    );
     expect(
-      await screen.findByRole("gridcell", {
+      await screen.findByRole("button", {
         name: /^Quinta-feira, 1 de outubro de 2026/,
       }),
-    ).toHaveAttribute("aria-selected", "true");
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });

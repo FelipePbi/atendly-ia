@@ -191,13 +191,17 @@ Cliente escolhida com pagamento em aberto: um aviso logo abaixo diz quanto e des
 
 Um agendamento marcado abre "Editar" com serviços, duração, dia e hora juntos ([[../../migration/DECISIONS#D-236|D-236]]).
 
-No novo agendamento (D-170, 2026-10-12), a tela revela uma etapa por vez: no começo só o Cliente; depois os Serviços; depois a Data (com o dia vindo da Agenda, ou hoje) e os Horários; com o horário, "Criar agendamento" e "Repetir este atendimento". O que já vem preenchido aparece de uma vez.
+O novo agendamento tem três passos ([[../../migration/DECISIONS#D-258|D-258]]), cada um com a tela inteira:
 
-Data e horário ficam num quadro só (Seletores-de-Data-e-Hora.dc.html, "No formulário"): no topo, o resumo grande repete o dia, o início e o fim, ao lado de quem, o quê e quanto tempo; embaixo, o calendário — que começa recolhido na semana do dia escolhido e abre o mês — e os horários livres, empilhados no celular e lado a lado no tablet e no desktop. Os horários oferecidos pela disponibilidade continuam sendo o caminho principal; "Outro horário" abre o tambor de horas e minutos, com o dia inteiro e começando no início do expediente, com aviso (nunca bloqueio) fora do horário de atendimento, e "Usar este horário" confirma.
+1. **Cliente:** busca e as 12 atendidas por último. Tocar numa delas já leva ao próximo passo. Nome que não existe vira cadastro ali, com telefone opcional.
+2. **Serviço:** os 11 mais usados dos últimos 90 dias, com duração e preço (no empate, a ordem do catálogo); "Ver outros serviços" abre os demais, com busca, e "Outro, sem cadastro" pede título e duração. Dá para somar vários.
+3. **Horário:** os dias numa faixa de quatro semanas, com o calendário num botão, e os horários livres em Manhã, Tarde e Noite. Dia cheio oferece "Ver próximo dia livre". "Outro horário" aceita a hora digitada; fora do expediente ou ocupada, o aviso toma o lugar dos horários e a pessoa decide.
 
-Serviços mostra os 5 mais usados — os que aparecem em mais atendimentos não cancelados dos últimos 90 dias; no empate, ou sem atendimentos, a ordem do catálogo —, mais "Ver outros serviços" (folha com os demais e busca por nome) e "Outro, sem cadastro".
+O topo mostra os três passos com o que já foi escolhido, e tocar nele volta para trocar. O rodapé traz o resumo e o botão do passo. O que já vem preenchido (cliente do perfil, dia e hora da Agenda) é aproveitado.
 
-Com serviço escolhido, "Ajustar duração" (D-207) abre "Duração neste atendimento": uma linha por serviço com − valor + em passos de 5 minutos (5 min a 12 h), o padrão ao lado quando difere ("padrão 40 min") e "Usar padrão". O total, os horários livres, a reserva, o fim no resumo e a repetição usam a duração ajustada; mudar a duração refaz a escolha do horário. Vale só para este agendamento.
+**A tela tem sempre a altura da janela:** topo e rodapé ficam parados, e só o meio rola. As grades enchem a largura, então a sobra vira botão maior, e não espaço vazio.
+
+Com serviço escolhido, "Ajustar duração" (D-207) abre "Duração neste atendimento": uma linha por serviço com − valor + em passos de 5 minutos (5 min a 12 h), o padrão ao lado quando difere ("padrão 40 min") e "Usar padrão". O total, os horários livres, a reserva, o fim no rodapé e a repetição usam a duração ajustada; mudar a duração refaz a escolha do horário. Vale só para este agendamento.
 
 Criar, remarcar e cancelar não mostram a barra da Agenda (Dia/Semana/Mês, setas e "+ Novo"): só a barra do próprio fluxo.
 

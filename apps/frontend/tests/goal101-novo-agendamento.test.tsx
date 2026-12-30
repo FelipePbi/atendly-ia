@@ -52,7 +52,7 @@ import type * as ShellConfigModule from "@/shared/layout/ShellConfig";
 import type { ShellConfig } from "@/shared/layout/ShellConfig";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
-import { chooseDate, chooseManualTime, queryDateCell } from "./support/pickers";
+import {chooseDate, chooseManualTime, goToStep,goToTimes,queryDateCell } from "./support/pickers";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
@@ -482,6 +482,7 @@ describe("3. a coluna segue a data do formulário", () => {
 
     // A Data aparece com o serviço (revelação progressiva, 2026-10-12, D-170).
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
+    await goToTimes(user);
     await chooseDate(user, addDays(new Date(), 2));
 
     await waitFor(() =>
@@ -492,7 +493,7 @@ describe("3. a coluna segue a data do formulário", () => {
     expect(await within(column).findByText("Beatriz Lima")).toBeVisible();
     expect(within(column).queryByText("Ana Paula")).not.toBeInTheDocument();
     expect(queryDateCell(addDays(new Date(), 2))).toHaveAttribute(
-      "aria-selected",
+      "aria-pressed",
       "true",
     );
   });
@@ -507,6 +508,7 @@ describe("3. a coluna segue a data do formulário", () => {
 
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
     await chooseDate(user, addDays(new Date(), 2));
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
@@ -515,11 +517,11 @@ describe("3. a coluna segue a data do formulário", () => {
     );
 
     const ctaBefore = createButton().textContent;
-    expect(createButton()).toHaveAccessibleName(
-      new RegExp(
-        `^Criar agendamento · \\S+ ${addDays(new Date(), 2).getDate()}, 09:00$`,
-      ),
+    const chosen = new RegExp(
+      `Horário\\S+ ${addDays(new Date(), 2).getDate()}, 09:00$`,
     );
+    const steps = screen.getByRole("list", { name: "Passos" });
+    expect(steps).toHaveTextContent(chosen);
 
     expect(
       screen.queryByRole("button", { name: "Próximo dia" }),
@@ -543,10 +545,11 @@ describe("3. a coluna segue a data do formulário", () => {
 
     // O formulário e o CTA ficaram onde estavam.
     expect(queryDateCell(addDays(new Date(), 2))).toHaveAttribute(
-      "aria-selected",
+      "aria-pressed",
       "true",
     );
     expect(createButton().textContent).toBe(ctaBefore);
+    expect(steps).toHaveTextContent(chosen);
     expect(createButton()).toBeEnabled();
     expect(createHold).toHaveBeenCalledTimes(1);
     expect(releaseHold).not.toHaveBeenCalled();
@@ -562,6 +565,7 @@ describe("4. criação preservada", () => {
     await user.click(screen.getByRole("button", { name: /Ana Paula/ }));
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
     expect(createHold.mock.calls[0][0]).toEqual({
@@ -594,8 +598,8 @@ describe("4. criação preservada", () => {
     );
     await user.type(screen.getByLabelText("Título do atendimento"), "Retoque");
     await user.type(screen.getByLabelText("Duração em minutos"), "25");
-    await chooseManualTime(user, "11:30");
-    await user.click(screen.getByRole("button", { name: "Usar este horário" }));
+    await goToTimes(user);
+    await chooseManualTime(user, "11:30", "Que horas começa?");
     await user.click(createButton());
 
     await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
@@ -614,7 +618,7 @@ describe("4. criação preservada", () => {
     expect(await screen.findByText("Ana Paula")).toBeVisible();
     expect(screen.queryByLabelText("Nome do cliente")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Trocar" }));
+    await goToStep(user, "Cliente");
 
     expect(await screen.findByLabelText("Nome do cliente")).toBeVisible();
   });
@@ -644,6 +648,7 @@ describe("5. ×", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
     expect(releaseHold).not.toHaveBeenCalled();
@@ -673,29 +678,36 @@ describe("5b. dia sem atendimento esmaecido no calendário (A6)", () => {
 
     await screen.findByRole("form", { name: "Novo agendamento" });
     // A faixa de datas aparece com o serviço (revelação progressiva, D-170).
-    await userEvent.click(
+    const user = userEvent.setup();
+    await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
+    // Quatro semanas à vista: o mesmo dia da semana, esmaecido e clicável.
     await waitFor(() =>
-      expect(document.querySelectorAll('[data-closed="true"]').length).toBe(1),
+      expect(document.querySelectorAll('[data-closed="true"]').length).toBe(4),
     );
-    // O calendário marca a coluna do dia da semana fechado (em cinza, mas
-    // clicável).
-    const closed = document.querySelector('[data-closed="true"]');
-    expect(closed?.textContent).toBe(
-      ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"][closedWeekday],
-    );
+    for (const closed of document.querySelectorAll('[data-closed="true"]')) {
+      expect(closed.textContent).toMatch(
+        new RegExp(
+          `^${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][closedWeekday]}`,
+        ),
+      );
+      expect(closed).toBeEnabled();
+    }
   });
 
   test("sem regras de atendimento nenhum dia é esmaecido", async () => {
     renderBare(<AppointmentForm customerId="cus-ana" />);
 
     await screen.findByRole("form", { name: "Novo agendamento" });
-    await userEvent.click(
+    const user = userEvent.setup();
+    await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await waitFor(() => expect(settingsGet).toHaveBeenCalled());
-    expect(screen.getByRole("group", { name: "Data" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Dia" })).toBeVisible();
     expect(document.querySelectorAll('[data-closed="true"]').length).toBe(0);
   });
 });

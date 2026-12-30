@@ -297,7 +297,7 @@ describe("Novo agendamento abre pronto (pedido do usuário, 2026-10-12)", () => 
     );
     expect(container.querySelector(".skeleton")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Remover Marina Costa" }),
+      screen.getByRole("button", { name: "Cliente: Marina Costa" }),
     ).toBeVisible();
   });
 

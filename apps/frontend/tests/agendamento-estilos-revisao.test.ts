@@ -25,10 +25,15 @@ describe("fluxo de agendamento", () => {
     expect(text).toContain("white-space: pre-line");
   });
 
-  test("ao rolar, o × e a coluna do dia continuam à vista", () => {
-    expect(rule(agenda, ".agenda-new-screen > .pushed-bar")).toContain(
-      "position: sticky",
-    );
+  test("ao rolar, o ×, os passos, o rodapé e a coluna do dia continuam à vista", () => {
+    // A tela tem a altura da janela e só o meio rola (D-258): o rodapé fixado
+    // por distância deixava conteúdo aparecendo embaixo dele no tablet deitado.
+    expect(
+      rule(agenda, ".app-frame > main:has(.agenda-new-screen)"),
+    ).toContain("height: 100dvh");
+    expect(rule(agenda, ".booking-body")).toContain("overflow: hidden auto");
+    expect(rule(agenda, ".booking-footer")).toContain("flex: none");
+    expect(rule(agenda, ".booking-footer")).not.toContain("sticky");
     expect(
       rule(
         agenda,

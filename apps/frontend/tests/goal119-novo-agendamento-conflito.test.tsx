@@ -27,7 +27,7 @@ import { AppointmentForm } from "@/features/agenda/AppointmentForm";
 import { RescheduleFlow } from "@/features/agenda/RescheduleFlow";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
-import { chooseManualTime } from "./support/pickers";
+import {chooseManualTime, goToStep,goToTimes } from "./support/pickers";
 
 const replace = vi.fn();
 
@@ -274,6 +274,7 @@ async function pickService() {
   await user.click(
     await screen.findByRole("checkbox", { name: /Corte feminino/ }),
   );
+  await goToTimes(user);
   await screen.findByRole("radio", { name: "09:00" });
   return user;
 }
@@ -302,15 +303,14 @@ async function settledNotice() {
 }
 
 describe("a recusa leva ao conflito do A7", () => {
-  test("recusa do hold: chip âmbar, aviso em alert e rodapé de duas decisões, sem CTA de criar", async () => {
+  test("recusa do hold: aviso em alert e rodapé de duas decisões, sem CTA de criar", async () => {
     listAppointments.mockResolvedValue([appointmentFixture()]);
     await openConflictByHold("12:00");
     const notice = await settledNotice();
 
     expect(notice).toHaveTextContent("Esse horário já está ocupado");
-    const chip = screen.getByRole("radio", { name: /12:00/ });
-    expect(chip).toBeChecked();
-    expect(chip.closest(".agenda-new-chip")).toHaveClass("is-conflict");
+    // O aviso toma o lugar da grade: nada disputa a decisão.
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Observação (opcional)")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Encaixar mesmo assim" }),
@@ -324,18 +324,14 @@ describe("a recusa leva ao conflito do A7", () => {
     expect(createAppointment).not.toHaveBeenCalled();
   });
 
-  test("recusa de um horário oferecido: o próprio chip da lista fica âmbar", async () => {
+  test("recusa de um horário oferecido mostra o mesmo aviso", async () => {
     createHold.mockRejectedValue(conflictError());
     const user = await pickService();
-
     await user.click(screen.getByRole("radio", { name: "10:00" }));
-    await settledNotice();
-
-    const chip = screen.getByRole("radio", { name: /10:00/ });
-    expect(chip.closest(".agenda-new-chip")).toHaveClass("is-conflict");
-    expect(chip).toBeChecked();
-    expect(screen.getAllByRole("radio", { name: /10:00/ })).toHaveLength(1);
-    expect(screen.getByRole("radio", { name: "09:00" })).not.toBeChecked();
+    expect(await settledNotice()).toHaveTextContent("Esse horário");
+    expect(screen.getByRole("list", { name: "Passos" })).toHaveTextContent(
+      /10:00$/,
+    );
   });
 
   test("recusa na criação (409 SLOT_UNAVAILABLE) libera a reserva e abre o conflito", async () => {
@@ -605,13 +601,9 @@ describe("encaixar mesmo assim", () => {
     const user = await openConflictByHold();
     await settledNotice();
 
-    const dateGroup = screen.getByRole("group", { name: "Data" });
-    await user.click(
-      within(dateGroup).getByRole("button", { name: "Próxima semana" }),
-    );
-    const otherDay = within(dateGroup)
-      .getAllByRole("gridcell")
-      .find((cell) => cell.getAttribute("aria-selected") === "false");
+    const otherDay = within(screen.getByRole("region", { name: "Dia" }))
+      .getAllByRole("button", { pressed: false })
+      .at(0);
     await user.click(otherDay as HTMLElement);
 
     await waitFor(() =>
@@ -633,7 +625,13 @@ describe("encaixar mesmo assim", () => {
     const user = await openConflictByHold();
     await settledNotice();
 
-    await user.click(screen.getByRole("button", { name: "Trocar" }));
+    await goToStep(user, "Cliente");
+    await user.click(
+      within(screen.getByRole("list", { name: "Clientes" })).getByRole(
+        "button",
+        { name: /Ana Paula/ },
+      ),
+    );
 
     await waitFor(() =>
       expect(
@@ -654,7 +652,9 @@ describe("encaixar mesmo assim", () => {
     const user = await openConflictByHold();
     await settledNotice();
 
+    await goToStep(user, "Serviço");
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
 
     await waitFor(() =>
       expect(
@@ -701,14 +701,11 @@ describe("escolher outro horário", () => {
     expect(first).not.toBeChecked();
   });
 
-  test("o chip do horário oferecido volta ao normal e o motivo fica limpo ao reabrir o conflito", async () => {
+  test("a grade volta sem nada escolhido, e a observação fica limpa ao reabrir o conflito", async () => {
     createHold.mockRejectedValue(conflictError());
     const user = await pickService();
     await user.click(screen.getByRole("radio", { name: "10:00" }));
     await settledNotice();
-    expect(
-      screen.getByRole("radio", { name: /10:00/ }).closest(".agenda-new-chip"),
-    ).toHaveClass("is-conflict");
     await user.type(
       screen.getByLabelText("Observação (opcional)"),
       "Encaixe antigo",
@@ -724,19 +721,16 @@ describe("escolher outro horário", () => {
       ).not.toBeInTheDocument(),
     );
     const chip = screen.getByRole("radio", { name: "10:00" });
-    expect(chip.closest(".agenda-new-chip")).not.toHaveClass("is-conflict");
     expect(chip).not.toBeChecked();
-    expect(screen.queryByText(/· ocupado/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: "10:00" }));
     await settledNotice();
     expect(screen.getByLabelText("Observação (opcional)")).toHaveValue("");
   });
 
-  test("o chip extra de 'Outro horário' some depois de escolher outro horário", async () => {
+  test("o horário digitado some depois de escolher outro horário", async () => {
     const user = await openConflictByHold("12:00");
     await settledNotice();
-    expect(screen.getByRole("radio", { name: /12:00/ })).toBeChecked();
 
     await user.click(
       screen.getByRole("button", { name: "Escolher outro horário" }),
@@ -753,16 +747,9 @@ describe("escolher outro horário", () => {
     expect(
       screen.getAllByRole("radio").map((radio) => radio.getAttribute("name")),
     ).toEqual(["start-time", "start-time"]);
-    expect(
-      screen
-        .getAllByRole("radio")
-        .some((radio) =>
-          radio.closest(".agenda-new-chip")?.classList.contains("is-conflict"),
-        ),
-    ).toBe(false);
   });
 
-  test("sem horários livres, o foco vai para a legenda Horário", async () => {
+  test("sem horários livres, o foco vai para o dia", async () => {
     getAvailability.mockResolvedValue([]);
     createHold.mockRejectedValue(conflictError());
     renderCreate();
@@ -770,6 +757,7 @@ describe("escolher outro horário", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(
       await screen.findByRole("button", { name: "Outro horário" }),
     );
@@ -781,8 +769,8 @@ describe("escolher outro horário", () => {
       screen.getByRole("button", { name: "Escolher outro horário" }),
     );
 
-    await waitFor(() => expect(document.activeElement?.tagName).toBe("LEGEND"));
-    expect(document.activeElement).toHaveTextContent("Horário");
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H2"));
+    expect(document.activeElement).toHaveTextContent("Hoje");
     expect(createAppointment).not.toHaveBeenCalled();
   });
 });

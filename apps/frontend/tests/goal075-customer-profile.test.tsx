@@ -295,14 +295,17 @@ describe("§6.9 — /agenda/novo?customerId= começa com a pessoa escolhida", ()
       </ShellConfigProvider>,
     );
 
-    const swap = await screen.findByRole("button", { name: "Trocar" });
-    expect(screen.getByText("Ana Paula")).toBeVisible();
+    const chosen = await screen.findByRole("button", {
+      name: "Cliente: Ana Paula",
+    });
+    expect(chosen).not.toHaveAttribute("aria-current");
     expect(screen.queryByLabelText("Nome do cliente")).toBeNull();
 
+    // Tocar na cliente, no topo, volta para trocar (D-258).
     const user = userEvent.setup();
-    await user.click(swap);
+    await user.click(chosen);
     expect(screen.getByLabelText("Nome do cliente")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Trocar" })).toBeNull();
+    expect(chosen).toHaveAttribute("aria-current", "step");
   });
 });
 

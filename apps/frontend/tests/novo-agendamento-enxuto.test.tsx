@@ -17,9 +17,8 @@
  * Ampliação do mesmo dia (celular, tablet e desktop): revelação progressiva.
  * No começo só o Cliente; escolhido o cliente, Serviços; escolhido o serviço,
  * Data (com o dia pré-escolhido) e Horário; com o horário, "Criar agendamento"
- * fica ativo. O que abre preenchido aparece de uma vez, sem animação; o que
- * é revelado depois entra com `.motion-enter` (D-168), nunca com movimento
- * reduzido, e é anunciado em aria-live polite.
+ * fica ativo. Desde o D-258 cada etapa é um passo com a tela inteira, e o topo
+ * guarda o que já foi escolhido e volta com um toque.
  */
 
 import {
@@ -46,7 +45,7 @@ import { servicesByUsage } from "@/features/agenda/NewAppointmentFields";
 import { isoDate } from "@/features/agenda/occupancy";
 
 import { expectNoA11yViolations } from "./support/a11y";
-import { chooseDate, chooseManualTime } from "./support/pickers";
+import { chooseDate, chooseManualTime, goToStep, goToTimes, registerCustomer } from "./support/pickers";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
@@ -151,10 +150,20 @@ const CATALOG = [
   service("svc-pedicure", "Pedicure", 2),
   service("svc-progressiva", "Progressiva", 1),
   service("svc-sobrancelha", "Sobrancelha", 0),
+  // Os outros que enchem a grade: 11 à vista antes de "Ver outros" (D-258).
+  ...["Um", "Dois", "Três", "Quatro", "Cinco", "Seis"].map((name, index) =>
+    service(`svc-fixo-${index}`, `Pacote ${name}`, 30 - index),
+  ),
 ];
 
-/** Escova 12, Corte 9, Hidratação 5 e o empate de 2 na ordem do catálogo. */
+/** Os seis pacotes, Escova 12, Corte 9, Hidratação 5 e o empate de 2 na ordem do catálogo. */
 const MOST_USED = [
+  "Pacote Um",
+  "Pacote Dois",
+  "Pacote Três",
+  "Pacote Quatro",
+  "Pacote Cinco",
+  "Pacote Seis",
   "Escova",
   "Corte feminino",
   "Hidratação",
@@ -351,8 +360,8 @@ describe("1. sem a barra da Agenda no novo agendamento (pedido de 2026-10-12)", 
   );
 });
 
-describe("2. os 5 serviços mais usados", () => {
-  test("aparecem só 5, ordenados por uso, e o empate segue o catálogo", async () => {
+describe("2. os 11 serviços mais usados", () => {
+  test("aparecem só 11, ordenados por uso, e o empate segue o catálogo", async () => {
     await renderNew();
 
     expect(serviceChips()).toEqual(MOST_USED);
@@ -366,7 +375,7 @@ describe("2. os 5 serviços mais usados", () => {
       screen.getByRole("button", { name: "Outro, sem cadastro" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     ).toBeVisible();
   });
 
@@ -380,16 +389,22 @@ describe("2. os 5 serviços mais usados", () => {
       "Corte masculino",
       "Escova",
       "Hidratação",
+      "Manicure",
+      "Pedicure",
+      "Progressiva",
+      "Sobrancelha",
+      "Pacote Um",
+      "Pacote Dois",
     ]);
   });
 
-  test("com 5 serviços ou menos não há Ver outros serviços", async () => {
-    catalog(CATALOG.slice(0, 5));
+  test("com 11 serviços ou menos não há Ver outros serviços", async () => {
+    catalog(CATALOG.slice(0, 11));
     await renderNew();
 
-    expect(serviceChips()).toHaveLength(5);
+    expect(serviceChips()).toHaveLength(11);
     expect(
-      screen.queryByRole("button", { name: "Ver outros serviços" }),
+      screen.queryByRole("button", { name: /^Ver outros serviços/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -411,7 +426,7 @@ describe("3. Ver outros serviços", () => {
     await renderNew();
 
     await user.click(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     );
 
     const dialog = await screen.findByRole("dialog", {
@@ -434,7 +449,7 @@ describe("3. Ver outros serviços", () => {
     await renderNew();
 
     await user.click(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Outros serviços",
@@ -458,7 +473,7 @@ describe("3. Ver outros serviços", () => {
 
     // A folha seguinte mostra só os que ainda não estão à vista.
     await user.click(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     );
     const next = await screen.findByRole("dialog", { name: "Outros serviços" });
     expect(
@@ -478,7 +493,7 @@ describe("3. Ver outros serviços", () => {
     await renderNew();
 
     await user.click(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Outros serviços",
@@ -508,7 +523,7 @@ describe("3. Ver outros serviços", () => {
   test("Esc fecha o diálogo sem escolher nada", async () => {
     const user = userEvent.setup();
     await renderNew();
-    const opener = screen.getByRole("button", { name: "Ver outros serviços" });
+    const opener = screen.getByRole("button", { name: /^Ver outros serviços/ });
 
     await user.click(opener);
     await screen.findByRole("dialog", { name: "Outros serviços" });
@@ -529,12 +544,13 @@ describe("4. o pedido de criação continua igual", () => {
 
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
     await user.click(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Outros serviços",
     });
     await user.click(within(dialog).getByRole("button", { name: /Manicure/ }));
+    await goToTimes(user);
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -578,7 +594,7 @@ describe("5. acessibilidade", () => {
     await expectNoA11yViolations(container);
 
     await user.click(
-      screen.getByRole("button", { name: "Ver outros serviços" }),
+      screen.getByRole("button", { name: /^Ver outros serviços/ }),
     );
     await screen.findByRole("dialog", { name: "Outros serviços" });
 
@@ -586,8 +602,8 @@ describe("5. acessibilidade", () => {
   });
 });
 
-// Revelação progressiva (ampliação do pedido de 2026-10-12, D-170).
-describe("6. revelação por etapas", () => {
+// Três passos (pedido de 2026-12-30, D-258), no lugar da revelação progressiva.
+describe("6. um passo por vez", () => {
   async function renderEmpty(width = DESKTOP, reducedMotion = false) {
     setViewport(width, reducedMotion);
     const utils = render(
@@ -598,137 +614,141 @@ describe("6. revelação por etapas", () => {
     await screen.findByRole("form", { name: "Novo agendamento" });
     return utils;
   }
-
-  function liveRegion(container: HTMLElement): HTMLElement {
-    return container.querySelector('[aria-live="polite"]') as HTMLElement;
-  }
+  const steps = () => screen.getByRole("list", { name: "Passos" });
+  const current = () =>
+    within(steps())
+      .getAllByRole("button")
+      .find((button) => button.getAttribute("aria-current") === "step");
 
   test.each([
     ["celular", 390],
     ["desktop", DESKTOP],
-  ])("no %s, no início só existe o Cliente", async (_label, width) => {
+  ])("no %s, começa só com o Cliente", async (_label, width) => {
     const { container } = await renderEmpty(width);
 
     expect(screen.getByLabelText("Nome do cliente")).toBeVisible();
+    expect(current()).toHaveAccessibleName(/^Cliente/);
+    expect(screen.queryByRole("group", { name: "Serviços" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Dia" })).toBeNull();
+    // Nada a confirmar ainda: sem rodapé e sem passo adiantado.
+    expect(container.querySelector(".booking-footer")).toBeNull();
     expect(
-      screen.queryByRole("group", { name: "Serviços" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("group", { name: "Data" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("group", { name: /^Horário/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Criar agendamento/ }),
-    ).not.toBeInTheDocument();
+      within(steps()).getByRole("button", { name: /^Horário/ }),
+    ).toBeDisabled();
     await expectNoA11yViolations(container);
   });
 
-  test("escolher o cliente revela Serviços, anuncia e leva o foco a eles", async () => {
+  test("tocar na cliente já leva ao serviço, com o foco no título", async () => {
     const user = userEvent.setup();
     const { container } = await renderEmpty();
-
     await user.type(screen.getByLabelText("Nome do cliente"), "Ana");
     await user.click(screen.getByRole("button", { name: /Ana Paula/ }));
 
-    const services = await screen.findByRole("group", { name: "Serviços" });
-    expect(services).toHaveClass("motion-enter");
-    expect(liveRegion(container)).toHaveTextContent("Serviços");
-    await waitFor(() =>
-      expect(within(services).getAllByRole("checkbox")[0]).toHaveFocus(),
+    const title = await screen.findByRole("heading", {
+      name: "O que vai ser feito?",
+    });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(steps()).toHaveTextContent("ClienteAna Paula");
+    expect(current()).toHaveAccessibleName(/^Serviço/);
+    expect(container.querySelector(".motion-enter-forward")).not.toBeNull();
+    await expectNoA11yViolations(container);
+  });
+
+  test("Enter escolhe a única encontrada", async () => {
+    const user = userEvent.setup();
+    await renderEmpty();
+    await user.type(
+      screen.getByLabelText("Nome do cliente"),
+      "Ana Paula{Enter}",
     );
-    expect(
-      screen.queryByRole("group", { name: "Data" }),
-    ).not.toBeInTheDocument();
-    await expectNoA11yViolations(container);
+    expect(await screen.findByRole("group", { name: "Serviços" })).toBeVisible();
   });
 
-  test("escolher o serviço revela Data, com o dia pré-escolhido, e Horários", async () => {
+  test("dá para somar serviços antes de seguir para o dia, que já vem escolhido", async () => {
     const user = userEvent.setup();
-    const { container } = await renderEmpty();
-    await user.type(screen.getByLabelText("Nome do cliente"), "Ana");
-    await user.click(screen.getByRole("button", { name: /Ana Paula/ }));
-
-    const escova = await screen.findByRole("checkbox", { name: /Escova/ });
-    await user.click(escova);
-
-    const date = await screen.findByRole("group", { name: "Data" });
-    expect(
-      within(date).getByRole("gridcell", { selected: true }),
-    ).toHaveAttribute("data-today", "true");
+    const { container } = await renderNew();
+    await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
+    // Os horários já são consultados aqui: o passo seguinte abre pronto.
+    await waitFor(() =>
+      expect(getAvailability.mock.calls.at(-1)?.[0]).toMatchObject({
+        serviceIds: ["svc-escova", "svc-corte"],
+      }),
+    );
+    await goToTimes(user);
+    const days = screen.getByRole("region", { name: "Dia" });
+    expect(within(days).getByRole("button", { pressed: true })).toHaveAttribute(
+      "data-today",
+      "true",
+    );
     expect(await screen.findByRole("radio", { name: "09:00" })).toBeVisible();
-    expect(liveRegion(container)).toHaveTextContent("Data e horário");
-    // O foco fica no chip: dá para escolher mais de um serviço.
-    expect(escova).toHaveFocus();
+    expect(steps()).toHaveTextContent(/Serviço\S.* \+1/);
     await expectNoA11yViolations(container);
   });
 
-  test("escolher o horário habilita Criar agendamento", async () => {
+  test("só o horário habilita Criar agendamento", async () => {
     const user = userEvent.setup();
     await renderNew();
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
-
-    const cta = await screen.findByRole("button", {
-      name: /^Criar agendamento/,
-    });
+    await goToTimes(user);
+    const cta = screen.getByRole("button", { name: "Criar agendamento" });
     expect(cta).toBeDisabled();
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /^Criar agendamento · .*09:00$/ }),
-      ).toBeEnabled(),
-    );
+    await waitFor(() => expect(cta).toBeEnabled());
+    expect(steps()).toHaveTextContent(/, 09:00$/);
+    // A tela diz o intervalo e até quando ele fica reservado.
+    expect(screen.getByText("09:00 – 09:30")).toBeVisible();
+    expect(screen.getByText(/^Reservado até \d{2}:\d{2}$/)).toBeVisible();
   });
 
   test("trocar o serviço recalcula os horários e apaga o horário escolhido", async () => {
     const user = userEvent.setup();
     await renderNew();
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
-    const callsBefore = getAvailability.mock.calls.length;
 
+    await user.click(
+      screen.getByRole("button", { name: "Voltar para Serviço" }),
+    );
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
+    await goToTimes(user);
 
     await waitFor(() =>
-      expect(getAvailability.mock.calls.length).toBeGreaterThan(callsBefore),
+      expect(getAvailability.mock.calls.at(-1)?.[0]).toMatchObject({
+        serviceIds: ["svc-escova", "svc-corte"],
+      }),
     );
-    expect(
-      (
-        getAvailability.mock.calls.at(-1)?.[0] as
-          { serviceIds: string[] } | undefined
-      )?.serviceIds,
-    ).toEqual(["svc-escova", "svc-corte"]);
     expect(
       await screen.findByRole("radio", { name: "09:00" }),
     ).not.toBeChecked();
     expect(
-      screen.getByRole("button", { name: /^Criar agendamento$/ }),
+      screen.getByRole("button", { name: "Criar agendamento" }),
     ).toBeDisabled();
   });
 
-  test("aberto com o cliente preenchido, Serviços já aparece, sem animar nem anunciar", async () => {
+  test("aberto com a cliente do perfil, começa no Serviço, sem animar", async () => {
     const { container } = await renderNew();
-
-    const services = screen.getByRole("group", { name: "Serviços" });
-    expect(services).not.toHaveClass("motion-enter");
-    expect(liveRegion(container)).toHaveTextContent("");
-    expect(screen.getByRole("button", { name: "Trocar" })).toBeVisible();
+    expect(steps()).toHaveTextContent("ClienteAna Paula");
+    expect(current()).toHaveAccessibleName(/^Serviço/);
+    expect(container.querySelector("[class*='motion-enter']")).toBeNull();
   });
 
-  test("trocar o cliente não esconde as etapas já reveladas", async () => {
+  test("trocar a cliente com o serviço pronto volta direto ao horário", async () => {
     const user = userEvent.setup();
     await renderNew();
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
-    await screen.findByRole("group", { name: "Data" });
-
-    await user.click(screen.getByRole("button", { name: "Trocar" }));
-
-    expect(screen.getByLabelText("Nome do cliente")).toBeVisible();
-    expect(screen.getByRole("group", { name: "Serviços" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Data" })).toBeVisible();
-    expect(screen.getByText("Escolha ou cadastre o cliente.")).toBeVisible();
+    await goToTimes(user);
+    await goToStep(user, "Cliente");
+    await user.click(
+      within(screen.getByRole("list", { name: "Clientes" })).getByRole(
+        "button",
+        { name: /Ana Paula/ },
+      ),
+    );
+    expect(screen.getByRole("region", { name: "Dia" })).toBeVisible();
+    expect(steps()).toHaveTextContent("ServiçoEscova");
   });
 
   test("com movimento reduzido, nada recebe a classe de animação", async () => {
@@ -736,39 +756,19 @@ describe("6. revelação por etapas", () => {
     const { container } = await renderEmpty(DESKTOP, true);
     await user.type(screen.getByLabelText("Nome do cliente"), "Ana");
     await user.click(screen.getByRole("button", { name: /Ana Paula/ }));
-    await user.click(await screen.findByRole("checkbox", { name: /Escova/ }));
-    await screen.findByRole("group", { name: "Data" });
-
-    expect(container.querySelectorAll(".motion-enter")).toHaveLength(0);
-    // Mesmo assim a etapa nova é anunciada.
-    expect(liveRegion(container)).toHaveTextContent("Data e horário");
+    await screen.findByRole("group", { name: "Serviços" });
+    expect(container.querySelector("[class*='motion-enter']")).toBeNull();
   });
 
   test("cliente novo digitado: o pedido de criação continua igual", async () => {
     const user = userEvent.setup();
     await renderEmpty();
-    await user.type(screen.getByLabelText("Nome do cliente"), "Carla Nunes");
-    // Digitar não revela nada no meio da busca; "Cadastrar" assume o nome.
-    expect(
-      screen.queryByRole("group", { name: "Serviços" }),
-    ).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", { name: /Cadastrar “Carla Nunes”/ }),
-    );
-    const escova = await screen.findByRole("checkbox", { name: /Escova/ });
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("group", { name: "Serviços" })).getAllByRole(
-          "checkbox",
-        )[0],
-      ).toHaveFocus(),
-    );
-    await user.click(escova);
+    await registerCustomer(user, "Carla Nunes");
+    await user.click(await screen.findByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
-    await user.click(
-      screen.getByRole("button", { name: /^Criar agendamento · / }),
-    );
+    await user.click(screen.getByRole("button", { name: "Criar agendamento" }));
 
     await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
     expect(createAppointment.mock.calls[0][0]).toEqual({
@@ -788,79 +788,80 @@ describe("6. revelação por etapas", () => {
   });
 });
 
-// Seletores-de-Data-e-Hora.dc.html, "03 · Juntos": a data começa recolhida
-// em semana, o horário fica ao lado e o resumo grande repete a decisão.
-describe("7. quadro Data e horário", () => {
+describe("7. dia e horário", () => {
   const MONTH = new Intl.DateTimeFormat("pt-BR", { month: "long" });
 
-  function summary(): HTMLElement {
-    const region = screen.getByRole("region", { name: "Data e horário" });
-    return region.querySelector<HTMLElement>(".agenda-new-when-summary")!;
+  async function openTimes() {
+    const user = userEvent.setup();
+    await renderNew();
+    await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+    await goToTimes(user);
+    return user;
   }
 
-  test("o resumo repete dia, início e fim, e diz quem, o quê e quanto tempo", async () => {
-    const user = userEvent.setup();
-    await renderNew();
-    await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
-
-    const region = await screen.findByRole("region", {
-      name: "Data e horário",
-    });
-    const today = new Date();
-    expect(summary()).toHaveTextContent(
-      `Hoje, ${today.getDate()} de ${MONTH.format(today)} · escolha o horário`,
-    );
-    expect(region).toHaveTextContent("Ana Paula · Escova · 30 min");
-    // O calendário nasce em semana, não no mês.
-    expect(
-      within(region).getByRole("button", {
-        expanded: false,
-        name: /\d{4}$/,
-      }),
-    ).toBeVisible();
-
-    await user.click(await screen.findByRole("radio", { name: "09:00" }));
-    await waitFor(() =>
-      expect(summary()).toHaveTextContent(/· 09:00 – 09:30$/),
-    );
-  });
-
-  test("escolher outro dia no calendário consulta os horários desse dia", async () => {
-    const user = userEvent.setup();
-    await renderNew();
-    await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
+  test("escolher outro dia consulta os horários dele e atualiza o título", async () => {
+    const user = await openTimes();
     await screen.findByRole("radio", { name: "09:00" });
-
     const target = new Date();
     target.setDate(target.getDate() + 3);
     await chooseDate(user, target);
 
     await waitFor(() =>
-      expect(
-        (
-          getAvailability.mock.calls.at(-1)?.[0] as
-            { startDate: string } | undefined
-        )?.startDate,
-      ).toBe(isoDate(target)),
+      expect(getAvailability.mock.calls.at(-1)?.[0]).toMatchObject({
+        startDate: isoDate(target),
+      }),
     );
-    expect(summary()).toHaveTextContent(
-      `${target.getDate()} de ${MONTH.format(target)}`,
-    );
+    expect(
+      screen.getByRole("heading", {
+        name: new RegExp(`, ${target.getDate()} de ${MONTH.format(target)}$`),
+      }),
+    ).toBeVisible();
   });
 
-  test("Outro horário abre o tambor; Usar este horário reserva o escolhido", async () => {
-    const user = userEvent.setup();
-    await renderNew();
-    await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
-    await screen.findByRole("radio", { name: "09:00" });
+  test("os horários ficam por período", async () => {
+    getAvailability.mockResolvedValue(
+      ["09:00", "14:00", "19:00"].map((startTime) => ({
+        date: TODAY,
+        endTime: startTime,
+        startTime,
+      })),
+    );
+    await openTimes();
+    for (const [period, time] of [
+      ["Manhã", "09:00"],
+      ["Tarde", "14:00"],
+      ["Noite", "19:00"],
+    ] as const) {
+      const group = await screen.findByRole("group", { name: period });
+      expect(within(group).getAllByRole("radio")).toHaveLength(1);
+      expect(within(group).getByRole("radio", { name: time })).toBeVisible();
+    }
+  });
 
+  test("dia cheio oferece o próximo com vaga", async () => {
+    const free = new Date();
+    free.setDate(free.getDate() + 5);
+    const slot = { date: isoDate(free), endTime: "10:30", startTime: "10:00" };
+    getAvailability.mockImplementation(async (query: { startDate: string; days: number }) =>
+      query.days > 1 || query.startDate === slot.date ? [slot] : [],
+    );
+    const user = await openTimes();
+    await user.click(
+      await screen.findByRole("button", { name: "Ver próximo dia livre" }),
+    );
+    expect(await screen.findByRole("radio", { name: "10:00" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", {
+        name: new RegExp(`, ${free.getDate()} de ${MONTH.format(free)}$`),
+      }),
+    ).toBeVisible();
+  });
+
+  test("Outro horário aceita a hora digitada e reserva", async () => {
+    const user = await openTimes();
+    await screen.findByRole("radio", { name: "09:00" });
     await user.click(screen.getByRole("button", { name: "Outro horário" }));
-    const drum = screen.getByRole("group", {
-      name: "Outro horário, fora dos oferecidos",
-    });
-    expect(within(drum).getByRole("listbox", { name: "Horas" })).toBeVisible();
     await chooseManualTime(user, "11:30");
-    expect(within(drum).getByText("até 12:00 · 30 min")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Usar este horário" }));
 
     await waitFor(() =>
@@ -868,8 +869,8 @@ describe("7. quadro Data e horário", () => {
         expect.objectContaining({ startTime: "11:30" }),
       ),
     );
-    await waitFor(() =>
-      expect(summary()).toHaveTextContent(/· 11:30 – 12:00$/),
-    );
+    // Entra na grade, marcado, mesmo fora dos oferecidos.
+    expect(await screen.findByRole("radio", { name: "11:30" })).toBeChecked();
+    expect(screen.getByText("11:30 – 12:00")).toBeVisible();
   });
 });

@@ -39,7 +39,7 @@ import { CancelFlow } from "@/features/agenda/CancelFlow";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
 import { expectNoA11yViolations } from "./support/a11y";
-import { chooseManualTime } from "./support/pickers";
+import {chooseManualTime, goToTimes, registerCustomer } from "./support/pickers";
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -390,29 +390,25 @@ describe("criação sem diálogo de confirmação", () => {
       </ShellConfigProvider>,
     );
     // Cliente antes do serviço: revelação progressiva (pedido de 2026-10-12, D-170).
-    await user.type(
-      await screen.findByLabelText("Nome do cliente"),
-      "Carla Nunes",
-    );
-    // O nome digitado vira cliente novo pelo "Cadastrar" (D-170, 2026-10-12).
-    await user.click(
-      screen.getByRole("button", { name: /Cadastrar “Carla Nunes”/ }),
-    );
+    await registerCustomer(user, "Carla Nunes");
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalled());
     return result;
   }
 
-  test("o CTA diz dia e hora, cria com um clique, sem diálogo no caminho, e passa no axe", async () => {
+  test("o topo diz dia e hora, o CTA cria com um clique, sem diálogo no caminho, e passa no axe", async () => {
     const user = userEvent.setup();
     const { container } = await renderCreateReady(user);
 
     await expectNoA11yViolations(container);
-    const cta = screen.getByRole("button", { name: /^Criar agendamento · / });
-    expect(cta).toHaveAccessibleName(/, 09:00$/);
+    const cta = screen.getByRole("button", { name: "Criar agendamento" });
+    expect(screen.getByRole("list", { name: "Passos" })).toHaveTextContent(
+      /, 09:00$/,
+    );
 
     await user.click(cta);
 
@@ -426,13 +422,13 @@ describe("criação sem diálogo de confirmação", () => {
     await renderCreateReady(user);
 
     await user.click(
-      screen.getByRole("button", { name: /^Criar agendamento · / }),
+      screen.getByRole("button", { name: /^Criar agendamento/ }),
     );
 
     expect(await screen.findByRole("alert")).toBeVisible();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /^Criar agendamento · / }),
+        screen.getByRole("button", { name: /^Criar agendamento/ }),
       ).toBeEnabled(),
     );
   });
@@ -484,17 +480,11 @@ describe("controles de decisão de sobreposição", () => {
       </ShellConfigProvider>,
     );
     // Cliente antes do serviço: revelação progressiva (pedido de 2026-10-12, D-170).
-    await user.type(
-      await screen.findByLabelText("Nome do cliente"),
-      "Carla Nunes",
-    );
-    // O nome digitado vira cliente novo pelo "Cadastrar" (D-170, 2026-10-12).
-    await user.click(
-      screen.getByRole("button", { name: /Cadastrar “Carla Nunes”/ }),
-    );
+    await registerCustomer(user, "Carla Nunes");
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(screen.getByRole("button", { name: "Outro horário" }));
     await chooseManualTime(user, "1200");
     await user.click(screen.getByRole("button", { name: "Usar este horário" }));
@@ -508,15 +498,15 @@ describe("controles de decisão de sobreposição", () => {
     await waitFor(() => expect(override).toBeEnabled());
     await expectNoA11yViolations(container);
 
-    // Ordem do quadro A7: observação, depois "Encaixar mesmo assim", depois "Escolher outro horário".
+    // Ordem do quadro A7: observação, e as duas decisões na ordem em que aparecem.
     await user.type(
       screen.getByLabelText("Observação (opcional)"),
       "Retorno urgente",
     );
-    await tabUntilFocused(user, override);
-    expect(override).toHaveFocus();
-    await user.tab();
+    await tabUntilFocused(user, chooseAnother);
     expect(chooseAnother).toHaveFocus();
+    await user.tab();
+    expect(override).toHaveFocus();
   });
 
   test("conflito de série de bloqueio: os três botões de decisão são alcançáveis por teclado", async () => {

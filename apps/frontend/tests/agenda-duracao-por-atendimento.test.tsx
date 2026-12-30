@@ -31,6 +31,7 @@ import { AppointmentForm } from "@/features/agenda/AppointmentForm";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
 import { expectNoA11yViolations } from "./support/a11y";
+import { goToStep, goToTimes } from "./support/pickers";
 
 const replace = vi.fn();
 
@@ -254,6 +255,7 @@ describe("criação: duração ajustada neste agendamento", () => {
       ]),
     );
 
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
     expect(createHold.mock.calls[0][0].serviceDurations).toEqual([
@@ -275,15 +277,20 @@ describe("criação: duração ajustada neste agendamento", () => {
 
   test("mudar a duração refaz o horário escolhido", async () => {
     const user = await openCreateWithCorte();
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
+    await goToStep(user, "Serviço");
 
     await user.click(screen.getByRole("button", { name: "Ajustar duração" }));
     await user.click(
       screen.getByRole("button", { name: "Aumentar duração de Corte" }),
     );
     await waitFor(() => expect(releaseHold).toHaveBeenCalledWith("hold-1"));
-    expect(screen.getByRole("radio", { name: "09:00" })).not.toBeChecked();
+    await goToTimes(user);
+    expect(
+      await screen.findByRole("radio", { name: "09:00" }),
+    ).not.toBeChecked();
   });
 
   test("digitar a duração vale, e “Usar padrão” volta e tira o ajuste do pedido", async () => {

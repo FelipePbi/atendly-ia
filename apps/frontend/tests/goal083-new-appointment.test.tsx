@@ -34,7 +34,7 @@ import {
 import { AppointmentForm } from "@/features/agenda/AppointmentForm";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
-import { chooseManualTime } from "./support/pickers";
+import {chooseManualTime, goToStep,goToTimes, registerCustomer } from "./support/pickers";
 
 const replace = vi.fn();
 
@@ -235,11 +235,15 @@ beforeEach(() => {
   listTimeBlocks.mockResolvedValue([]);
 });
 
-/** O separador da soma é só para leitor de tela: compara o texto do bloco inteiro (A6, D-111). */
-function totalText(expected: string) {
-  return (_content: string, element: Element | null) =>
-    Boolean(element?.classList.contains("agenda-new-total")) &&
-    element?.textContent?.replace(/\s+/g, " ") === expected;
+/** O que o rodapé do passo Serviço soma: duração, valor e quantos são. */
+function totalText(expected: string | RegExp) {
+  return (_content: string, element: Element | null) => {
+    if (!element?.classList.contains("booking-footer-summary")) return false;
+    const text = (element.textContent ?? "").replace(/\s+/g, " ");
+    return typeof expected === "string"
+      ? text === expected
+      : expected.test(text);
+  };
 }
 
 function renderForm(customerId?: string) {
@@ -265,8 +269,9 @@ describe("prova 1 — cliente cadastrado, dois serviços, um clique", () => {
     await user.click(screen.getByRole("checkbox", { name: /Escova/ }));
 
     expect(
-      await screen.findByText(totalText("2 serviços · 1 h 30 · R$ 150,00")),
+      await screen.findByText(totalText("1 h 30 · R$ 150,002 serviços")),
     ).toBeVisible();
+    await goToTimes(user);
 
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
@@ -278,8 +283,8 @@ describe("prova 1 — cliente cadastrado, dois serviços, um clique", () => {
     });
 
     const cta = createButton();
-    expect(cta).toHaveAccessibleName(
-      new RegExp(`^Criar agendamento · \\S+ ${today.getDate()}, 09:00$`),
+    expect(screen.getByRole("list", { name: "Passos" })).toHaveTextContent(
+      new RegExp(`Horário\\S+ ${today.getDate()}, 09:00$`),
     );
     expect(cta).toBeEnabled();
     expect(createAppointment).not.toHaveBeenCalled();
@@ -304,17 +309,11 @@ describe("prova 2 — cliente novo pelo mesmo campo", () => {
     renderForm();
     const user = userEvent.setup();
 
-    await user.type(
-      await screen.findByLabelText("Nome do cliente"),
-      "Carla Nunes",
-    );
-    await user.type(
-      screen.getByLabelText("Telefone (opcional)"),
-      "+5511988887777",
-    );
+    await registerCustomer(user, "Carla Nunes", "+5511988887777");
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalled());
     // Cliente novo ainda não tem ID: o hold não inventa um.
@@ -333,17 +332,11 @@ describe("prova 2 — cliente novo pelo mesmo campo", () => {
     renderForm();
     const user = userEvent.setup();
 
-    await user.type(
-      await screen.findByLabelText("Nome do cliente"),
-      "Carla Nunes",
-    );
-    // O nome digitado vira cliente novo pelo "Cadastrar" (D-170, 2026-10-12).
-    await user.click(
-      screen.getByRole("button", { name: /Cadastrar “Carla Nunes”/ }),
-    );
+    await registerCustomer(user, "Carla Nunes");
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalled());
     await user.click(createButton());
@@ -358,15 +351,15 @@ describe("prova 3 — customerId vindo de /clientes", () => {
     renderForm("cus-ana");
     const user = userEvent.setup();
 
-    const swap = await screen.findByRole("button", { name: "Trocar" });
-    expect(screen.getByText("Ana Paula")).toBeVisible();
+    expect(await screen.findByText("Ana Paula")).toBeVisible();
     expect(screen.queryByLabelText("Nome do cliente")).not.toBeInTheDocument();
 
-    await user.click(swap);
+    await goToStep(user, "Cliente");
     await user.click(screen.getByRole("button", { name: /Bia Castro/ }));
     expect(screen.getByText("Bia Castro")).toBeVisible();
 
     await user.click(screen.getByRole("checkbox", { name: /Corte feminino/ }));
+    await goToTimes(user);
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
     await waitFor(() => expect(createHold).toHaveBeenCalled());
     expect(createHold.mock.calls[0][0].customerId).toBe("cus-bia");
@@ -387,34 +380,28 @@ describe("prova 4 — Outro, sem cadastro", () => {
     return user;
   }
 
-  test("a tela diz por que não há horários sugeridos", async () => {
-    await openOther();
-
-    expect(
-      screen.getByText(
-        "Sem serviço cadastrado não há horários sugeridos. Digite o horário abaixo.",
-      ),
-    ).toBeVisible();
-    expect(screen.queryByRole("radio", { name: /^\d{2}:\d{2}$/ })).toBeNull();
+  test("sem serviço cadastrado não há horários sugeridos: a tela pergunta a hora", async () => {
+    const user = await openOther();
+    await user.type(screen.getByLabelText("Título do atendimento"), "Franja");
+    await user.type(screen.getByLabelText("Duração em minutos"), "25");
+    await goToTimes(user);
+    expect(screen.getByLabelText("Que horas começa?")).toBeVisible();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
-  test("o CTA fica desabilitado até título, duração e horário estarem completos", async () => {
+  test("só anda com título e duração, e só cria com o horário", async () => {
     const user = await openOther();
-
-    expect(createButton()).toBeDisabled();
-
+    const next = screen.getByRole("button", { name: "Escolher horário" });
+    expect(next).toBeDisabled();
     await user.type(
       screen.getByLabelText("Título do atendimento"),
       "Retoque de franja",
     );
-    expect(createButton()).toBeDisabled();
-
+    expect(next).toBeDisabled();
     await user.type(screen.getByLabelText("Duração em minutos"), "25");
+    await user.click(next);
     expect(createButton()).toBeDisabled();
-
-    await chooseManualTime(user, "11:30");
-    await user.click(screen.getByRole("button", { name: "Usar este horário" }));
-
+    await chooseManualTime(user, "11:30", "Que horas começa?");
     expect(createButton()).toBeEnabled();
   });
 
@@ -425,8 +412,8 @@ describe("prova 4 — Outro, sem cadastro", () => {
       "Retoque de franja",
     );
     await user.type(screen.getByLabelText("Duração em minutos"), "25");
-    await chooseManualTime(user, "11:30");
-    await user.click(screen.getByRole("button", { name: "Usar este horário" }));
+    await goToTimes(user);
+    await chooseManualTime(user, "11:30", "Que horas começa?");
     await user.click(createButton());
 
     await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
@@ -460,6 +447,7 @@ describe("prova 5 — conflito na criação", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     await screen.findByRole("radio", { name: "09:00" });
     await user.click(screen.getByRole("button", { name: "Outro horário" }));
     await chooseManualTime(user, "12:00");
@@ -501,8 +489,8 @@ describe("prova 5 — conflito na criação", () => {
     );
     await user.type(screen.getByLabelText("Título do atendimento"), "Retoque");
     await user.type(screen.getByLabelText("Duração em minutos"), "25");
-    await chooseManualTime(user, "11:30");
-    await user.click(screen.getByRole("button", { name: "Usar este horário" }));
+    await goToTimes(user);
+    await chooseManualTime(user, "11:30", "Que horas começa?");
     await user.click(createButton());
 
     const notice = await screen.findByRole("alert");
@@ -544,13 +532,12 @@ describe("prova 6 — sem texto de bastidor e sem campo nativo", () => {
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
 
-    // Abre tudo o que o A6 esconde atrás de um toque: observação, outra data,
-    // outro horário e o ramo "Outro, sem cadastro".
+    // Abre tudo o que o A6 esconde atrás de um toque: observação e
+    // outro horário.
+    await goToTimes(user);
     for (const name of [
       "Adicionar observação",
-      "Escolher outra data",
       "Outro horário",
-      "Outro, sem cadastro",
     ]) {
       const toggle = screen.queryByRole("button", { name });
       if (toggle) await user.click(toggle);

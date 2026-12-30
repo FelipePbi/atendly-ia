@@ -9212,3 +9212,20 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - A decisão passa a ser a flag (`overlapOverride`, `forceOverlap`, `confirmConflict`), e a observação é opcional. A IA continua sem poder encaixar.
 
 **Prova:** `appointment-edit.test.ts`, `agenda-write-policy.test.ts` e `loyalty-corrections.integration.test.ts` (Scheduling), `appointment-duration-routes.test.ts` (BFF) e `agenda-editar-e-vagas.test.tsx` (frontend).
+
+## D-258 — Novo agendamento em três passos, com a tela inteira para cada um
+
+**Data:** 2026-12-30. **Pedido do usuário:** a tela sobrava espaço, quebrava no tablet deitado, e data e hora ocupavam demais.
+
+**Causa da quebra.** O rodapé era fixado a uma distância calculada para a barra de abas, que essa tela não mostra: entre 1024 e 1099 px o conteúdo aparecia por baixo dele.
+
+**Decisão.** Substitui a revelação progressiva do D-170 e o quadro "Data e horário".
+
+- Cliente, Serviço e Horário, um por vez. Tocar na cliente já avança; o serviço tem botão porque pode ser mais de um. Os horários são consultados ainda no passo do serviço, e o último passo abre pronto.
+- O topo é o progresso e o resumo, e volta com um toque.
+- A altura é a da janela, em coluna: só o meio rola. Não há distância calculada para errar.
+- Dias em faixa e horários por período, quatro por linha: de 15 em 15 minutos, cada linha é uma hora.
+- As colunas seguem a largura do formulário (`@container`), e não a da janela: no desktop a agenda do dia fica ao lado.
+- O pedido enviado ao servidor não mudou.
+
+**Prova:** `novo-agendamento-enxuto.test.tsx` e `agendamento-estilos-revisao.test.ts`; medido no navegador em oito tamanhos, de 360 a 1920 px, sem vazamento, corte ou sobra sob o rodapé.

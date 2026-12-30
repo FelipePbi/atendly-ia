@@ -2403,8 +2403,9 @@ ${JSON.stringify(contrastNodes, null, 2)}`,
 /**
  * The new appointment screen (Goal101, G-8). From `/agenda` on the seeded day,
  * a real click on "Novo" and then on the "Agendamento" menu item opens
- * `/agenda/novo` the way a person does, and the seeded customer and service are
- * chosen so the footer appears (progressive reveal, D-170). Below 1024px the screen is pushed: no
+ * `/agenda/novo` the way a person does, and the three steps are walked to the
+ * day and time (D-258). The screen is exactly as tall as the window: the footer
+ * touches the bottom and the page itself never scrolls. Below 1024px the screen is pushed: no
  * tab bar and no floating action button, the primary action ("Agendar") and the
  * "×" are whole inside the window and at least 24px (WCAG 2.5.8 AA). From
  * 1024px the Agenda column sits to the left of the form, without overlap, and
@@ -2421,6 +2422,8 @@ type NewAppointmentMeasure = {
   innerHeight: number;
   cta: { left: number; right: number; top: number; bottom: number; width: number; height: number } | null;
   close: { left: number; right: number; top: number; bottom: number; width: number; height: number } | null;
+  footerGap: number | null;
+  pageOverflow: number;
 };
 
 async function measureNewAppointment(page: Page): Promise<NewAppointmentMeasure> {
@@ -2445,13 +2448,16 @@ async function measureNewAppointment(page: Page): Promise<NewAppointmentMeasure>
         height: box.height,
       };
     };
+    const footer = read(document.querySelector("main#main-content .booking-footer"));
     return {
       bottomNavRendered: Array.from(document.querySelectorAll('nav[class$="-bottom-nav"]')).some(isRendered),
       fabRendered: Array.from(document.querySelectorAll("a.fab")).some(isRendered),
       frameIsPushed: document.querySelector(".app-frame.is-pushed") !== null,
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight,
-      cta: read(document.querySelector("main#main-content .agenda-new-cta")),
+      cta: read(document.querySelector("main#main-content .booking-cta")),
+      footerGap: footer ? window.innerHeight - footer.bottom : null,
+      pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
       close: read(document.querySelector('main#main-content a[aria-label^="Fechar"]')),
     };
   });
@@ -2485,10 +2491,8 @@ test(`G-8 new appointment from /agenda, five widths`, async ({ page }, testInfo)
     `${where}: the new appointment form did not render within ${CONTENT_TIMEOUT_MS}ms.`,
   ).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
 
-  // Revelação progressiva (D-170): a tela abre só com o Cliente; os Serviços
-  // vêm depois dele e o rodapé com "Criar agendamento" depois do serviço. A
-  // pessoa chega à ação principal escolhendo cliente e serviço, e o gate
-  // também.
+  // Três passos (D-258): tocar na cliente leva ao serviço, e "Escolher
+  // horário" leva ao dia, onde fica a ação principal.
   await form.getByRole("textbox", { name: "Nome do cliente" }).fill(SEED.customerName);
   await clickForReal(
     form.getByRole("button", { name: SEED.customerName }).first(),
@@ -2496,12 +2500,21 @@ test(`G-8 new appointment from /agenda, five widths`, async ({ page }, testInfo)
     testInfo,
   );
   await clickForReal(
-    form.locator("label.agenda-new-chip", { hasText: SEED.serviceName }).first(),
-    `${where}: the seeded service chip`,
+    form.locator("label.booking-tile", { hasText: SEED.serviceName }).first(),
+    `${where}: the seeded service`,
+    testInfo,
+  );
+  await clickForReal(
+    form.getByRole("button", { name: "Escolher horário" }),
+    `${where}: the step to the day and time`,
     testInfo,
   );
   await expect(
-    page.locator("main#main-content .agenda-new-cta"),
+    form.getByRole("region", { name: "Dia" }),
+    `${where}: the day strip did not appear.`,
+  ).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
+  await expect(
+    page.locator("main#main-content .booking-cta"),
     `${where}: "Criar agendamento" did not appear after the customer and the service within ${CONTENT_TIMEOUT_MS}ms.`,
   ).toBeVisible({ timeout: CONTENT_TIMEOUT_MS });
 
@@ -2513,6 +2526,10 @@ test(`G-8 new appointment from /agenda, five widths`, async ({ page }, testInfo)
 
   expect(screen.close, `${where}: the "×" link is not rendered.`).not.toBeNull();
   expect(screen.cta, `${where}: the primary action is not rendered.`).not.toBeNull();
+  expect
+    .soft(Math.abs(screen.footerGap ?? Number.NaN), `${where}: the footer does not touch the bottom of the window.`)
+    .toBeLessThanOrEqual(1);
+  expect.soft(screen.pageOverflow, `${where}: the page scrolls behind the footer.`).toBeLessThanOrEqual(1);
 
   if (!wide) {
     expect.soft(screen.frameIsPushed, `${where}: the shell did not mark the pushed screen.`).toBe(true);
@@ -2520,7 +2537,7 @@ test(`G-8 new appointment from /agenda, five widths`, async ({ page }, testInfo)
     expect.soft(screen.fabRendered, `${where}: the floating action button is rendered on the new appointment screen.`).toBe(false);
 
     // Whole inside the window, vertically too: scroll each target into view first.
-    await page.locator("main#main-content .agenda-new-cta").scrollIntoViewIfNeeded();
+    await page.locator("main#main-content .booking-cta").scrollIntoViewIfNeeded();
     await page.locator('main#main-content a[aria-label^="Fechar"]').scrollIntoViewIfNeeded();
     const settled = await measureNewAppointment(page);
     for (const [name, box] of [["Agendar", settled.cta], ["×", settled.close]] as const) {

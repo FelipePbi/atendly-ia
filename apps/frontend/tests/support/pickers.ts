@@ -2,29 +2,43 @@ import { screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 
 /**
- * Escolhe um horário no tambor de "Outro horário" do Novo agendamento
- * (Seletores-de-Data-e-Hora.dc.html): um toque na hora e um no minuto.
- * Aceita "14:30" ou "1430".
+ * Novo agendamento em três passos (D-258): com o serviço escolhido, segue para
+ * o dia e o horário.
  */
+export async function goToTimes(user: UserEvent) {
+  await user.click(screen.getByRole("button", { name: "Escolher horário" }));
+}
+
+/** Cadastra um cliente novo no primeiro passo e segue para o serviço. */
+export async function registerCustomer(
+  user: UserEvent,
+  name: string,
+  phone?: string,
+) {
+  await user.type(await screen.findByLabelText("Nome do cliente"), name);
+  await user.click(screen.getByRole("button", { name: `Cadastrar “${name}”` }));
+  if (phone) await user.type(screen.getByLabelText("Telefone (opcional)"), phone);
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
+}
+
+/** Volta a um passo pelo topo: "Cliente", "Serviço" ou "Horário". */
+export async function goToStep(user: UserEvent, step: string) {
+  await user.click(
+    within(screen.getByRole("list", { name: "Passos" })).getByRole("button", {
+      name: new RegExp(`^${step}`),
+    }),
+  );
+}
+
+/** Digita um horário em "Outro horário". Aceita "14:30" ou "1430". */
 export async function chooseManualTime(
   user: UserEvent,
   time: string,
   label = "Outro horário, fora dos oferecidos",
 ) {
-  const [hour, minute] = time.replace(/^(\d{2})(\d{2})$/, "$1:$2").split(":");
-  const picker = screen.getByRole("group", { name: label });
-  await user.click(
-    within(within(picker).getByRole("listbox", { name: "Horas" })).getByRole(
-      "option",
-      { name: hour },
-    ),
-  );
-  await user.click(
-    within(within(picker).getByRole("listbox", { name: "Minutos" })).getByRole(
-      "option",
-      { name: minute },
-    ),
-  );
+  const field = screen.getByLabelText(label);
+  await user.clear(field);
+  await user.type(field, time.replace(":", ""));
 }
 
 const MONTH = new Intl.DateTimeFormat("pt-BR", { month: "long" });
@@ -35,17 +49,17 @@ function dayName(date: Date): RegExp {
   );
 }
 
-/** O dia `date` no calendário do formulário, se está na semana à vista. */
+/** O dia `date` na faixa de dias do formulário. */
 export function queryDateCell(date: Date): HTMLElement | null {
-  return screen.queryByRole("gridcell", { name: dayName(date) });
+  return within(screen.getByRole("region", { name: "Dia" })).queryByRole(
+    "button",
+    { name: dayName(date) },
+  );
 }
 
-/** Escolhe `date` no calendário em semana, avançando a semana se preciso. */
+/** Escolhe `date` na faixa de dias (as próximas quatro semanas). */
 export async function chooseDate(user: UserEvent, date: Date) {
-  for (let week = 0; week < 6 && !queryDateCell(date); week += 1) {
-    await user.click(screen.getByRole("button", { name: "Próxima semana" }));
-  }
   const cell = queryDateCell(date);
-  if (!cell) throw new Error(`Dia fora do calendário: ${date.toDateString()}`);
+  if (!cell) throw new Error(`Dia fora da faixa: ${date.toDateString()}`);
   await user.click(cell);
 }

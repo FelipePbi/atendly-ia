@@ -42,6 +42,8 @@ import {
 import { RescheduleFlow } from "@/features/agenda/RescheduleFlow";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
+import { goToTimes } from "./support/pickers";
+
 const replace = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -425,6 +427,7 @@ async function pickService() {
   await user.click(
     await screen.findByRole("checkbox", { name: /Corte feminino/ }),
   );
+  await goToTimes(user);
   await screen.findByRole("radio", { name: "09:00" });
   return user;
 }

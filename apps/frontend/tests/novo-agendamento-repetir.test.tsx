@@ -46,7 +46,7 @@ import { addDays, isoDate, parseDate } from "@/features/agenda/occupancy";
 import { ShellConfigProvider } from "@/shared/layout/ShellConfig";
 
 import { expectNoA11yViolations } from "./support/a11y";
-import { chooseManualTime } from "./support/pickers";
+import {chooseManualTime,goToTimes } from "./support/pickers";
 
 const navigation = vi.hoisted(() => ({
   redirect: vi.fn(),
@@ -258,6 +258,7 @@ async function renderWithTime(
     </ShellConfigProvider>,
   );
   await user.click(await screen.findByRole("checkbox", { name: serviceName }));
+  await goToTimes(user);
   await user.click(await screen.findByRole("radio", { name: "09:00" }));
   await waitFor(() => expect(createHold).toHaveBeenCalled());
   return { ...utils, user };
@@ -280,6 +281,7 @@ describe("1. sem repetir, um agendamento como antes", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /Corte feminino/ }),
     );
+    await goToTimes(user);
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     await user.click(await screen.findByRole("radio", { name: "09:00" }));
 
@@ -289,7 +291,7 @@ describe("1. sem repetir, um agendamento como antes", () => {
     expect(toggle).toHaveAttribute("aria-checked", "false");
     await waitFor(() => expect(createHold).toHaveBeenCalledTimes(1));
     await user.click(
-      screen.getByRole("button", { name: /^Criar agendamento · / }),
+      screen.getByRole("button", { name: /^Criar agendamento/ }),
     );
 
     await waitFor(() => expect(createAppointment).toHaveBeenCalledTimes(1));
@@ -323,8 +325,8 @@ describe("1. sem repetir, um agendamento como antes", () => {
     );
     await user.type(screen.getByLabelText("Título do atendimento"), "Retoque");
     await user.type(screen.getByLabelText("Duração em minutos"), "20");
-    await chooseManualTime(user, "11:00");
-    await user.click(screen.getByRole("button", { name: "Usar este horário" }));
+    await goToTimes(user);
+    await chooseManualTime(user, "11:00", "Que horas começa?");
 
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
@@ -554,9 +556,9 @@ describe("5. Voltar", () => {
     for (let index = 0; index < 4; index += 1) {
       expect(releaseHold).toHaveBeenCalledWith(`series-hold-${index}`);
     }
-    expect(
-      screen.getByRole("checkbox", { name: /Corte feminino/ }),
-    ).toBeChecked();
+    expect(screen.getByRole("list", { name: "Passos" })).toHaveTextContent(
+      /Corte feminino.*09:00$/,
+    );
     expect(screen.getByRole("radio", { name: "09:00" })).toBeChecked();
     expect(
       screen.getByRole("switch", { name: "Repetir este atendimento" }),

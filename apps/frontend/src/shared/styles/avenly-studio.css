@@ -329,6 +329,7 @@
   width: calc(375px * var(--phone-scale));
   height: calc(740px * var(--phone-scale));
   overflow: hidden;
+  box-sizing: content-box;
   border: 7px solid var(--fg);
   border-radius: 38px;
   box-shadow: 0 24px 60px rgb(var(--at-shadow-rgb) / 0.22);
@@ -347,6 +348,7 @@
   outline-offset: -4px;
 }
 .studio-phone-screen .customer-area {
+  --screen: 740px;
   min-height: 740px;
 }
 .studio-save {

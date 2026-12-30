@@ -391,6 +391,10 @@
   max-height: 52px;
   border-radius: 12px;
 }
+.area-hero :is(h1, .area-next) {
+  position: relative;
+  z-index: 1;
+}
 .customer-area h1 {
   --name-fit: calc(155cqw / var(--name-length));
 }
@@ -520,14 +524,16 @@
   counter-increment: area-part;
 }
 [data-theme-area="atelier"] h2 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  position: relative;
+  padding-right: 44px;
   font-size: 32px;
   letter-spacing: -0.02em;
 }
 [data-theme-area="atelier"] h2::after {
   content: counter(area-part, upper-roman);
+  position: absolute;
+  top: 0.8em;
+  right: 0;
   color: var(--area-accent);
   font-size: 17px;
 }
@@ -838,25 +844,9 @@
   border-radius: 26px;
   text-align: left;
 }
-/* As visitas formam um caule. */
 [data-theme-area="garden"] .is-past li {
   background: none;
   padding-block: 6px;
-}
-[data-theme-area="garden"] .is-past li::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  bottom: -62%;
-  left: 47px;
-  z-index: -1;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--area-accent);
-  opacity: 0.45;
-}
-[data-theme-area="garden"] .is-past li:last-child::before {
-  display: none;
 }
 
 /* --- Vibrante --------------------------------------------------------------- */
@@ -1121,12 +1111,6 @@
 @keyframes area-item {
   from { opacity: 0; transform: translateY(26px) scale(0.97); }
 }
-[data-motion="on"] [data-reveal="in"] .area-progress > span {
-  animation: area-fill 1.5s 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes area-fill {
-  from { transform: scaleX(0); }
-}
 [data-motion="on"] [data-reveal="in"] .area-gift > .icon {
   animation: area-shake 900ms calc(500ms + var(--item-order, 0) * 90ms) ease-in-out;
 }
@@ -1145,17 +1129,363 @@
   70% { opacity: 1; }
   100% { opacity: 0; transform: rotate(calc(var(--piece) * 30deg + 24deg)) translateY(-66px) rotate(200deg); }
 }
-/* A capa fica um pouco para trás ao rolar, onde o navegador sabe fazer. */
-@supports (animation-timeline: scroll()) {
-  .customer-area:not(.is-message) .area-cover {
-    animation: area-parallax linear both;
-    animation-range: 0 700px;
-    animation-timeline: scroll();
-  }
-  @keyframes area-parallax {
-    to { transform: translateY(90px); }
-  }
+/* --- Página viva (D-256) -----------------------------------------------------
+   `useAreaMotion` escreve `--in`, `--p` e `--out`, de 0 a 1, conforme ela rola.
+   Quem tem `data-scroll` nunca se desloca na vertical: a medida dele mudaria a
+   si mesma. */
+.customer-area {
+  --screen: 100svh;
 }
+[data-motion="on"] :is(.area-cover, .area-brand, .area-next, .area-badge, h1 > span, .area-bough, .area-orbits) {
+  will-change: transform;
+}
+
+[data-far],
+[data-far] *,
+[data-far] *::before,
+[data-far] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Capa: cada camada sai num passo. */
+[data-motion="on"] .area-hero .area-cover {
+  translate: 0 calc(var(--out, 0) * 130px);
+  scale: calc(1 + var(--out, 0) * 0.14);
+}
+[data-motion="on"] .area-hero h1 {
+  translate: 0 calc(var(--out, 0) * -46px);
+}
+[data-motion="on"] .area-hero :is(.area-brand, .area-next) {
+  opacity: calc(1 - var(--out, 0) * 1.9);
+}
+[data-motion="on"] .area-badge {
+  rotate: calc(var(--out, 0) * 260deg);
+  translate: calc(var(--out, 0) * -40px) calc(var(--out, 0) * 90px);
+}
+[data-motion="on"][data-theme-area="atelier"] .area-who {
+  translate: calc(var(--out, 0) * 24cqw) 0;
+}
+[data-motion="on"][data-theme-area="nocturne"] .area-hero .area-cover {
+  scale: calc(1 - var(--out, 0) * 0.3);
+}
+[data-motion="on"] .area-orbits {
+  scale: calc(1 + var(--out, 0) * 1.5);
+  opacity: calc(1 - var(--out, 0) * 1.1);
+}
+[data-motion="on"] .area-bough.is-top {
+  translate: calc(var(--out, 0) * 34cqw) calc(var(--out, 0) * -90px);
+}
+[data-motion="on"] .area-bough.is-bottom {
+  translate: calc(var(--out, 0) * -34cqw) calc(var(--out, 0) * 70px);
+}
+[data-motion="on"][data-theme-area="vivid"] .area-hello {
+  translate: calc(var(--out, 0) * -46cqw) 0;
+}
+[data-motion="on"][data-theme-area="vivid"] .area-who {
+  translate: calc(var(--out, 0) * 40cqw) 0;
+}
+
+/* Cartão: a tela segura enquanto os selos são carimbados. */
+.area-cards {
+  gap: 28px;
+}
+.area-stage-pin {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+[data-motion="on"] .area-stage {
+  height: calc(var(--screen) * 2.15);
+}
+[data-motion="on"] .area-stage-pin {
+  position: sticky;
+  top: 0;
+  height: var(--screen);
+  padding-bottom: 72px;
+  justify-content: center;
+  box-sizing: border-box;
+}
+[data-motion="on"] .area-stage-card {
+  perspective: 1100px;
+}
+/* O vão de baixo da cena presa não vira buraco antes do prêmio. */
+[data-motion="on"] .area-stage + .customer-area-rewards {
+  margin-top: calc(var(--screen) * -0.15);
+}
+/* Ondas que se abrem atrás do cartão a cada carimbo. */
+.area-rings {
+  display: none;
+}
+[data-motion="on"] .area-rings {
+  position: absolute;
+  inset: 0 -20px;
+  z-index: -1;
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  overflow-clip-margin: 60px;
+  pointer-events: none;
+}
+.area-rings i {
+  --turn: clamp(0, var(--p, 1) * 1.5 - var(--ring, 0), 1);
+  grid-area: 1 / 1;
+  width: 86cqw;
+  max-width: 480px;
+  aspect-ratio: 1;
+  border: 1.5px solid var(--area-accent);
+  border-radius: 50%;
+  opacity: calc(var(--turn) * (1 - var(--turn)) * 2.4);
+  transform: scale(calc(0.55 + var(--turn) * 1.15));
+}
+.area-rings i:nth-child(2) { --ring: 0.22; border-style: dashed; }
+.area-rings i:nth-child(3) { --ring: 0.44; border-color: var(--area-buddy); }
+[data-motion="on"] .area-stage-card > .stamp-card {
+  transform: translateY(calc((1 - var(--in, 1)) * 90px))
+    rotateX(calc((1 - var(--in, 1)) * 58deg + var(--p, 1) * -5deg))
+    rotateZ(calc((1 - var(--in, 1)) * -9deg))
+    scale(calc(0.78 + var(--in, 1) * 0.22 + var(--p, 1) * 0.025));
+}
+[data-motion="on"] .area-stage .card-aura {
+  opacity: calc(0.35 + var(--p, 1) * 0.65);
+}
+/* Cada selo tem a sua hora entre 6% e 62% da cena. */
+[data-motion="on"] .area-stage .stamp.is-on {
+  --hit: clamp(
+    0,
+    (var(--p, 1) - 0.06 - var(--stamp-order) / var(--stamp-total) * 0.56) * 13,
+    1
+  );
+}
+[data-motion="on"] .area-stage .stamp.is-on > .stamp-art {
+  animation: none;
+  opacity: var(--hit);
+  transform: scale(calc(2.7 - var(--hit) * 1.7))
+    rotate(calc((1 - var(--hit)) * -28deg));
+}
+[data-motion="on"] .area-stage .stamp.is-on::after {
+  animation: none;
+  opacity: calc(var(--hit) * (1 - var(--hit)) * 3.4);
+  transform: scale(calc(0.7 + var(--hit) * 1.3));
+}
+[data-motion="on"] .area-stage .area-progress > span {
+  transform: scaleX(
+    calc(var(--part) * clamp(0, (var(--p, 1) - 0.05) * 1.7, 1))
+  );
+}
+[data-motion="on"] .area-stage .area-progress .icon {
+  scale: calc(1 + clamp(0, (var(--p, 1) - 0.6) * 5, 1) * 0.35);
+  transition: scale 300ms ease;
+}
+[data-motion="on"] .area-stage .customer-area-note {
+  opacity: clamp(0, (var(--p, 1) - 0.5) * 6, 1);
+  translate: 0 calc((1 - clamp(0, (var(--p, 1) - 0.5) * 6, 1)) * 22px);
+}
+
+/* Títulos: cada palavra sobe de trás de uma linha. */
+.area-word {
+  display: inline-block;
+}
+.area-word > span {
+  display: inline-block;
+}
+[data-motion="on"] h2 .area-word {
+  overflow: clip;
+  overflow-clip-margin: 0.1em;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+[data-motion="on"] [data-reveal=""] h2 .area-word > span,
+[data-motion="on"] h2[data-reveal=""] .area-word > span {
+  transform: translateY(120%) rotate(8deg);
+}
+[data-motion="on"] [data-reveal="in"] h2 .area-word > span,
+[data-motion="on"] h2[data-reveal="in"] .area-word > span {
+  transform: none;
+  transition: transform 1s calc(140ms + var(--word) * 110ms)
+    cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-motion="on"] .area-stage h2 .area-word > span {
+  transform: translateY(
+    calc((1 - clamp(0, (var(--in, 1) - 0.35) * 2.4 - var(--word) * 0.22, 1)) * 120%)
+  );
+}
+
+/* A ilustração dela atravessa o fundo. */
+.customer-area section {
+  position: relative;
+}
+.area-drift {
+  position: absolute;
+  top: -30px;
+  z-index: -1;
+  width: 300px;
+  height: 260px;
+  pointer-events: none;
+}
+.area-drift.is-right { right: -90px; }
+.area-drift.is-left { left: -110px; }
+.area-drift > span {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: var(--area-accent);
+  opacity: 0.13;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+[data-motion="on"] .area-drift.is-right > span {
+  transform: translate(calc((0.5 - var(--p, 0.5)) * 210px), calc((0.5 - var(--p, 0.5)) * -190px))
+    rotate(calc((var(--p, 0.5) - 0.5) * 46deg));
+}
+[data-motion="on"] .area-drift.is-left > span {
+  transform: translate(calc((var(--p, 0.5) - 0.5) * 210px), calc((0.5 - var(--p, 0.5)) * -190px))
+    rotate(calc((0.5 - var(--p, 0.5)) * 46deg));
+}
+
+/* Horários chegam dos lados, com o dedo. */
+[data-motion="on"] [data-reveal] li[data-scroll] {
+  animation: none;
+  opacity: calc(var(--p, 1) * 1.5);
+  transform: translateX(
+    calc((1 - var(--p, 1)) * var(--item-side) * 34cqw)
+  );
+}
+[data-motion="on"] li[data-scroll] .area-day {
+  transform: perspective(300px)
+    rotateY(calc((1 - var(--p, 1)) * var(--item-side) * 110deg));
+}
+
+/* Visitas: uma linha que se desenha até a última. */
+.is-past {
+  position: relative;
+}
+.is-past::before {
+  content: "";
+  position: absolute;
+  top: 34px;
+  bottom: 60px;
+  left: 28px;
+  z-index: -1;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--area-accent), var(--area-buddy));
+  transform-origin: top;
+}
+[data-motion="on"] .is-past::before {
+  transform: scaleY(var(--p, 1));
+}
+[data-theme-area="atelier"] .is-past::before { display: none; }
+[data-theme-area="nocturne"] .is-past::before { left: 45px; }
+[data-theme-area="garden"] .is-past::before { left: 46px; }
+[data-theme-area="vivid"] .is-past::before { left: 48px; }
+
+/* Convite: o ornamento gira para dentro e o código se escreve. */
+[data-motion="on"] .area-ornament {
+  transform: scaleX(-1) rotate(calc((1 - var(--p, 1)) * 70deg))
+    scale(calc(0.5 + var(--p, 1) * 0.5));
+}
+[data-motion="on"] .area-invite .referral-code strong {
+  clip-path: inset(
+    -10% calc((1 - clamp(0, (var(--p, 1) - 0.45) * 2.2, 1)) * 100%) -10% 0
+  );
+}
+
+/* Despedida: as palavras se acendem uma a uma. */
+.area-farewell {
+  width: min(100cqw - 40px, 460px);
+  margin: 40px auto 130px;
+  font-family: var(--font-display);
+  font-size: min(15cqw, 74px);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.customer-area .area-farewell {
+  margin: 40px auto 130px;
+}
+:is([data-theme-area="nocturne"], [data-theme-area="garden"]) .area-farewell {
+  text-align: center;
+}
+[data-theme-area="vivid"] .area-farewell {
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+}
+.area-farewell .area-word:last-child {
+  color: var(--area-accent);
+}
+[data-motion="on"] .area-farewell .area-word {
+  opacity: clamp(
+    0.12,
+    (var(--p, 1) * 1.25 - 0.2 - var(--word) / var(--words) * 0.75) * 5,
+    1
+  );
+}
+
+/* Ambiente de cada modelo */
+.area-shade {
+  position: absolute;
+  inset: 40% -30% auto;
+  height: 900px;
+  background: var(--area-accent);
+  opacity: 0.09;
+  -webkit-mask-size: cover;
+  mask-size: cover;
+  animation: area-leaves 15s ease-in-out infinite alternate;
+}
+@keyframes area-leaves {
+  from { transform: translate(-3%, 0) rotate(-3deg); }
+  to { transform: translate(4%, 26px) rotate(4deg); }
+}
+.area-comet {
+  position: absolute;
+  top: 30%;
+  right: -20%;
+  width: 150px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--area-ink), transparent);
+  opacity: 0;
+  animation: area-comet 11s 4s ease-in infinite;
+}
+@keyframes area-comet {
+  0% { opacity: 0; transform: rotate(-24deg) translateX(0); }
+  2% { opacity: 1; }
+  9%, 100% { opacity: 0; transform: rotate(-24deg) translateX(-150cqw); }
+}
+.area-pearl {
+  position: absolute;
+  width: 150px;
+  height: 150px;
+}
+.area-pearl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 28%,
+    var(--area-paper) 4%,
+    color-mix(in srgb, var(--area-accent) 30%, var(--area-paper)) 34%,
+    var(--area-accent) 88%
+  );
+}
+.area-pearl.is-one { top: 43%; right: -78px; }
+.area-pearl.is-two { top: 62%; left: -66px; width: 104px; height: 104px; }
+.area-pearl.is-three { top: 82%; right: -30px; width: 72px; height: 72px; }
+[data-motion="on"] .area-pearl::before {
+  transform: translate(
+      calc((0.5 - var(--p, 0.5)) * 90px),
+      calc((0.5 - var(--p, 0.5)) * 260px)
+    )
+    scale(calc(0.7 + var(--p, 0.5) * 0.6));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .customer-area *,
   .customer-area *::before,
@@ -1163,7 +1493,8 @@
     animation: none !important;
     transition: none !important;
   }
-  .area-petal {
+  .area-petal,
+  .area-comet {
     display: none;
   }
 }

@@ -214,6 +214,7 @@ export function PagePreview({
         <div
           aria-label="Prévia da página da cliente"
           className="studio-phone-screen"
+          data-area-frame=""
           key={`${run}-${appearance.page.theme}`}
           role="region"
           tabIndex={0}

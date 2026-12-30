@@ -37,6 +37,7 @@ export function AreaScene({ theme }: { theme: AreaDesign["theme"] }) {
           <span className="area-aurora is-one" />
           <span className="area-aurora is-two" />
           <span className="area-aurora is-three" />
+          <span className="area-comet" />
           {STARS.map((star) => (
             <i
               className={star.twinkle ? "area-star is-twinkle" : "area-star"}
@@ -76,12 +77,23 @@ export function AreaScene({ theme }: { theme: AreaDesign["theme"] }) {
     case "atelier":
       return (
         <div aria-hidden="true" className="area-scene">
+          <span className="area-shade" style={maskOf("shade")} />
           <span className="area-hair is-left" />
           <span className="area-hair is-right" />
         </div>
       );
     default:
-      return null;
+      return (
+        <div aria-hidden="true" className="area-scene">
+          {["one", "two", "three"].map((name) => (
+            <span
+              className={`area-pearl is-${name}`}
+              data-scroll="pass"
+              key={name}
+            />
+          ))}
+        </div>
+      );
   }
 }
 

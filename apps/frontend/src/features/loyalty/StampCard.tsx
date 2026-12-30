@@ -49,6 +49,8 @@ export function useFoilId(): string {
   return `foil-${useId().replace(/[^\w-]/gu, "")}`;
 }
 
+const DUST = Array.from({ length: 7 }, (_, index) => index);
+
 /** Quantos por linha: até 6 numa só, e de 5 a 10 nas maiores. */
 export function stampColumns(required: number): number {
   const rows = required <= 6 ? 1 : required <= 16 ? 2 : 3;
@@ -70,7 +72,7 @@ export function StampCard({
   stamps,
   stampsRequired,
 }: {
-  /** Carimba os selos ao abrir e acompanha o dedo ou o mouse. */
+  /** Vivo: luz em volta e por dentro, selos carimbados, e acompanha o dedo. */
   animated?: boolean;
   businessName: string;
   className?: string;
@@ -115,6 +117,11 @@ export function StampCard({
       onPointerMove={animated ? tilt : undefined}
       style={cardStyle(colors, foilId)}
     >
+      {animated && (
+        <span aria-hidden="true" className="card-aura">
+          <span />
+        </span>
+      )}
       <div
         className="lcard"
         data-frame={design.frame}
@@ -146,7 +153,10 @@ export function StampCard({
             className="lcard-stamps"
             role="img"
             style={
-              { "--stamp-columns": stampColumns(stampsRequired) } as CSSProperties
+              {
+                "--stamp-columns": stampColumns(stampsRequired),
+                "--stamp-total": Math.max(1, stamps),
+              } as CSSProperties
             }
           >
             {Array.from({ length: stampsRequired }, (_, index) => (
@@ -155,6 +165,18 @@ export function StampCard({
                 key={index}
                 style={{ "--stamp-order": index } as CSSProperties}
               >
+                {/* O lugar vazio, à espera do carimbo que vem por cima. */}
+                {animated && index < stamps && (
+                  <span className="stamp-ghost">
+                    <Stamp
+                      design={design}
+                      filled={false}
+                      initials={initials}
+                      last={index === stampsRequired - 1}
+                      number={index + 1}
+                    />
+                  </span>
+                )}
                 <Stamp
                   design={design}
                   filled={index < stamps}
@@ -173,7 +195,15 @@ export function StampCard({
           </p>
         </div>
         <span aria-hidden="true" className="lcard-light" />
+        {animated && <span aria-hidden="true" className="card-beam" />}
       </div>
+      {animated && (
+        <span aria-hidden="true" className="card-dust">
+          {DUST.map((speck) => (
+            <i key={speck} style={{ "--speck": speck } as CSSProperties} />
+          ))}
+        </span>
+      )}
     </div>
   );
 }

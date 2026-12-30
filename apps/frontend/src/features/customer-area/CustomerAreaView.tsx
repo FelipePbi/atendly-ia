@@ -4,12 +4,13 @@ import clsx from "clsx";
 import Link from "next/link";
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useMemo,
   useState,
 } from "react";
 
-import type { CustomerArea } from "@/data";
+import type { CardDesign, CustomerArea } from "@/data";
 import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { maskOf } from "@/features/loyalty/design/CardBackdrop";
 import { StampCard } from "@/features/loyalty/StampCard";
@@ -29,6 +30,7 @@ import {
   untilLabel,
   visitDay,
   visitTime,
+  weekdayName,
   whatsappUrl,
 } from "./customerAreaCopy";
 import { useAreaMotion } from "./useAreaMotion";
@@ -65,7 +67,7 @@ export function CustomerAreaView({
       style={style}
     >
       <AreaScene theme={theme} />
-      <header className="area-hero">
+      <header className="area-hero" data-scroll="leave">
         <AreaCover cover={appearance.cover} theme={theme} />
         <div className="area-brand">
           <BusinessLogoImage logo={area.businessLogo} />
@@ -93,48 +95,64 @@ export function CustomerAreaView({
             </span>
           </p>
         )}
-        {(theme === "atelier" || theme === "vivid") && businessName && <AreaBadge text={businessName} />}
+        {(theme === "atelier" || theme === "vivid") && businessName && (
+          <AreaBadge text={businessName} />
+        )}
       </header>
       {theme === "vivid" && <AreaRibbon text={businessName || "Sua área"} />}
 
       {(hasCard || rewards.length > 0) && (
-        <section aria-labelledby="area-card" data-reveal="">
-          <h2 id="area-card">
-            {hasCard ? "Cartão fidelidade" : "Seus prêmios"}
-          </h2>
+        <section aria-labelledby="area-card" className="area-cards">
           {card ? (
-            <>
-              <StampCard
-                animated
-                businessName={businessName || "Cartão fidelidade"}
-                design={appearance.card}
-                logo={area.businessLogo}
-                rewardName={card.rewardName}
-                stamps={card.stamps}
-                stampsRequired={card.stampsRequired}
-              />
-              <Progress card={card} />
-              <p className="customer-area-note">
-                {card.visitsLeft === 1
-                  ? "Falta 1 visita para o prêmio, voltando no prazo."
-                  : `Faltam ${card.visitsLeft} visitas para o prêmio, voltando no prazo.`}{" "}
-                {card.stamps > 0 &&
-                  (card.expiringSoon ? (
-                    <strong>
-                      Seus selos vencem em {fullDate(card.expiresOn)}. Uma
-                      visita até lá mantém o cartão.
-                    </strong>
-                  ) : (
-                    <>Os selos valem até {fullDate(card.expiresOn)}.</>
-                  ))}
-              </p>
-            </>
+            <div className="area-stage" data-scroll="pin">
+              <div className="area-stage-pin">
+                <span aria-hidden="true" className="area-rings">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <h2 id="area-card">
+                  <Words text="Cartão fidelidade" />
+                </h2>
+                <div className="area-stage-card">
+                  <StampCard
+                    animated
+                    businessName={businessName || "Cartão fidelidade"}
+                    design={appearance.card}
+                    logo={area.businessLogo}
+                    rewardName={card.rewardName}
+                    stamps={card.stamps}
+                    stampsRequired={card.stampsRequired}
+                  />
+                </div>
+                <Progress card={card} />
+                <p className="customer-area-note">
+                  {card.visitsLeft === 1
+                    ? "Falta 1 visita para o prêmio, voltando no prazo."
+                    : `Faltam ${card.visitsLeft} visitas para o prêmio, voltando no prazo.`}{" "}
+                  {card.stamps > 0 &&
+                    (card.expiringSoon ? (
+                      <strong>
+                        Seus selos vencem em {fullDate(card.expiresOn)}. Uma
+                        visita até lá mantém o cartão.
+                      </strong>
+                    ) : (
+                      <>Os selos valem até {fullDate(card.expiresOn)}.</>
+                    ))}
+                </p>
+              </div>
+            </div>
           ) : (
-            rewards.length === 0 && (
-              <p className="customer-area-note">
-                Seu próximo cartão começa na próxima visita.
-              </p>
-            )
+            <>
+              <h2 data-reveal="" id="area-card">
+                <Words text={hasCard ? "Cartão fidelidade" : "Seus prêmios"} />
+              </h2>
+              {rewards.length === 0 && (
+                <p className="customer-area-note">
+                  Seu próximo cartão começa na próxima visita.
+                </p>
+              )}
+            </>
           )}
           {rewards.length > 0 && (
             <ul className="customer-area-rewards" data-reveal="">
@@ -163,7 +181,10 @@ export function CustomerAreaView({
       )}
 
       <section aria-labelledby="area-upcoming" data-reveal="">
-        <h2 id="area-upcoming">Próximos horários</h2>
+        <Drift emblem={appearance.card.emblem} side="right" />
+        <h2 id="area-upcoming">
+          <Words text="Próximos horários" />
+        </h2>
         {area.upcoming.length === 0 ? (
           <p className="customer-area-note">Você não tem horário marcado.</p>
         ) : (
@@ -200,8 +221,11 @@ export function CustomerAreaView({
 
       {area.history.length > 0 && (
         <section aria-labelledby="area-history" data-reveal="">
-          <h2 id="area-history">Últimas visitas</h2>
-          <ul className="customer-area-visits is-past">
+          <Drift emblem={appearance.card.emblem} side="left" />
+          <h2 id="area-history">
+            <Words text="Últimas visitas" />
+          </h2>
+          <ul className="customer-area-visits is-past" data-scroll="line">
             {area.history.map((visit, index) => (
               <VisitRow key={index} order={index} past visit={visit}>
                 <ChatLink
@@ -215,6 +239,12 @@ export function CustomerAreaView({
           </ul>
         </section>
       )}
+
+      <p className="area-farewell" data-scroll="in">
+        <Words
+          text={`Até ${next ? weekdayName(next.date) : "a próxima"}${area.customerName ? `, ${area.customerName}` : ""}.`}
+        />
+      </p>
 
       {whatsappNumber && (
         <div className="area-dock">
@@ -247,6 +277,43 @@ export function CustomerAreaView({
         </Link>
       </footer>
     </Root>
+  );
+}
+
+/** Título em palavras, para cada uma subir no seu tempo. Lê-se inteiro. */
+function Words({ text }: { text: string }) {
+  const words = text.split(" ");
+  return words.map((word, index) => (
+    <Fragment key={index}>
+      {index > 0 && " "}
+      <span
+        className="area-word"
+        style={
+          { "--word": index, "--words": words.length } as CSSProperties
+        }
+      >
+        <span>{word}</span>
+      </span>
+    </Fragment>
+  ));
+}
+
+/** A ilustração do cartão dela, enorme, atravessando o fundo ao rolar. */
+function Drift({
+  emblem,
+  side,
+}: {
+  emblem: CardDesign["emblem"];
+  side: "left" | "right";
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`area-drift is-${side}`}
+      data-scroll="pass"
+    >
+      <span style={maskOf(`emblem-${emblem === "none" ? "bloom" : emblem}`)} />
+    </span>
   );
 }
 
@@ -306,13 +373,16 @@ function Invite({
       aria-labelledby="area-referral"
       className="area-invite"
       data-reveal=""
+      data-scroll="in"
     >
       <span
         aria-hidden="true"
         className="area-ornament"
         style={maskOf("corner-floral")}
       />
-      <h2 id="area-referral">Indique uma amiga</h2>
+      <h2 id="area-referral">
+        <Words text="Indique uma amiga" />
+      </h2>
       <p className="customer-area-note">
         {friendOffer === referrerOffer ? (
           <>
@@ -373,7 +443,15 @@ function VisitRow({
   visit: Visit;
 }) {
   return (
-    <li style={{ "--item-order": order } as CSSProperties}>
+    <li
+      data-scroll={past ? undefined : "in"}
+      style={
+        {
+          "--item-order": order,
+          "--item-side": order % 2 ? 1 : -1,
+        } as CSSProperties
+      }
+    >
       <span aria-hidden="true" className="area-day">
         <b>{dayNumber(visit.date)}</b>
         <small>{monthShort(visit.date)}</small>

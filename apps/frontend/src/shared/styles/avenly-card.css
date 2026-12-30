@@ -359,10 +359,11 @@
   font-size: 15px;
   font-weight: 600;
 }
-.stamp:not(.is-on) .stamp-mark {
+.stamp:not(.is-on) .stamp-mark,
+.stamp-ghost .stamp-mark {
   opacity: 0.72;
 }
-.stamp.is-on .stamp-shape {
+.stamp.is-on > .stamp-art .stamp-shape {
   fill: var(--card-foil);
   stroke: var(--card-shine);
   stroke-width: 0.6;
@@ -373,16 +374,16 @@
   stroke-width: 0.9;
   opacity: 0.45;
 }
-.stamp.is-on :is(.stamp-mark) {
+.stamp.is-on > .stamp-art :is(.stamp-mark) {
   fill: var(--card-base);
 }
-.stamp.is-on .stamp-line {
+.stamp.is-on > .stamp-art .stamp-line {
   stroke: var(--card-base);
 }
-.stamp.is-on .stamp-hole {
+.stamp.is-on > .stamp-art .stamp-hole {
   fill: var(--card-shine);
 }
-.stamp.is-on .stamp-hole-line {
+.stamp.is-on > .stamp-art .stamp-hole-line {
   stroke: var(--card-shine);
 }
 .lcard-reward {
@@ -450,7 +451,7 @@
   0%, 62% { transform: translateX(-70%); }
   100% { transform: translateX(70%); }
 }
-.is-animated .stamp.is-on .stamp-art {
+.is-animated .stamp.is-on > .stamp-art {
   animation: stamp-press 520ms calc(500ms + var(--stamp-order) * 110ms)
     cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
@@ -484,7 +485,152 @@
 @keyframes card-twinkle {
   50% { opacity: 0.35; transform: scale(0.6); }
 }
+/* --- Cartão vivo (D-256) -----------------------------------------------------
+   Só `transform` e `opacity` se mexem: o celular desenha uma vez e desliza. */
+.stamp-card.is-animated {
+  position: relative;
+  isolation: isolate;
+}
+/* Aura: um disco com as cores do metal, girando desfocado atrás do cartão. */
+.card-aura {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: grid;
+  place-items: center;
+  transform: scale(1.5, 1.02);
+  pointer-events: none;
+}
+.card-aura > span {
+  width: 82%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--card-tint),
+    var(--card-shine),
+    var(--card-tint),
+    transparent,
+    var(--card-line),
+    var(--card-tint),
+    transparent,
+    var(--card-tint)
+  );
+  filter: blur(30px);
+  opacity: 0.85;
+  will-change: transform;
+  animation: card-orbit 16s linear infinite;
+}
+@keyframes card-orbit {
+  to { transform: rotate(360deg); }
+}
+/* Um fio de luz que corre pela borda. */
+.card-beam {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  padding: 0.7cqw;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(var(--card-ink) 0 0) content-box exclude,
+    linear-gradient(var(--card-ink) 0 0);
+  mask:
+    linear-gradient(var(--card-ink) 0 0) content-box exclude,
+    linear-gradient(var(--card-ink) 0 0);
+}
+.card-beam::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 130cqw;
+  height: 130cqw;
+  margin: -65cqw;
+  background: conic-gradient(
+    transparent 0 62%,
+    var(--card-shine) 78%,
+    transparent 84%
+  );
+  animation: card-orbit 5.5s linear infinite;
+}
+/* Pó de brilho que sobe em volta. */
+.card-dust {
+  position: absolute;
+  inset: 0 -8px;
+  isolation: isolate;
+  pointer-events: none;
+  will-change: transform;
+}
+.card-dust i {
+  --drift: calc((var(--speck) * 37 - 110) * 0.16px);
+  position: absolute;
+  bottom: calc(var(--speck) * 11%);
+  left: calc(var(--speck) * 15.4%);
+  width: 6px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--card-shine);
+  box-shadow: 0 0 0 1px var(--card-line);
+  opacity: 0;
+  animation: card-dust 6s calc(var(--speck) * -1.37s) ease-in-out infinite;
+}
+.card-dust i:nth-child(2n) { bottom: calc(100% - var(--speck) * 14%); width: 4px; }
+@keyframes card-dust {
+  0% { opacity: 0; transform: translate(0, 24px) scale(0.4); }
+  35% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(var(--drift), -74px) scale(1.1); }
+}
+/* O fundo respira: a sombra e a luz do tecido andam em sentidos opostos. */
+.is-animated .lcard-texture,
+.is-animated .lcard-backdrop {
+  will-change: transform;
+  animation: card-breathe 17s ease-in-out infinite alternate;
+}
+.is-animated .lcard-texture.is-high {
+  animation-name: card-breathe-back;
+}
+@keyframes card-breathe {
+  from { transform: scale(1.04) translate(-0.8%, -0.8%); }
+  to { transform: scale(1.18) translate(3%, 2.4%) rotate(1.6deg); }
+}
+@keyframes card-breathe-back {
+  from { transform: scale(1.2) translate(4%, 2%); }
+  to { transform: scale(1.06) translate(-3%, -2%) rotate(-1.4deg); }
+}
+/* O metal da ilustração e dos cantos escorre dentro da gravura. */
+.is-animated :is(.lcard-emblem, .lcard-corner) {
+  background: none;
+}
+.is-animated .lcard-emblem {
+  position: relative;
+}
+.is-animated :is(.lcard-emblem, .lcard-corner)::before {
+  content: "";
+  position: absolute;
+  inset: 0 -32cqw;
+  background: var(--card-metal);
+  animation: card-metal 7s linear infinite;
+}
+@keyframes card-metal {
+  to { transform: translateX(30.8cqw); }
+}
+.stamp-ghost {
+  position: absolute;
+  inset: 0;
+}
+.is-animated .stamp.is-on > .stamp-art {
+  position: relative;
+}
 @media (prefers-reduced-motion: reduce) {
+  .card-aura,
+  .card-beam,
+  .card-dust {
+    display: none;
+  }
+  .is-animated .lcard-texture,
+  .is-animated .lcard-backdrop,
+  .is-animated :is(.lcard-emblem, .lcard-corner)::before,
   .is-animated .lcard,
   .is-animated .lcard::after,
   .is-animated .stamp.is-on .stamp-art,

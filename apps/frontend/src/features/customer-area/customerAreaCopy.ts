@@ -16,10 +16,14 @@ function formatDate(
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
+/** "sexta". */
+export function weekdayName(date: string): string {
+  return formatDate(date, { weekday: "long" }).replace("-feira", "");
+}
+
 /** "sexta, 15/01". */
 export function visitDay(date: string): string {
-  const weekday = formatDate(date, { weekday: "long" }).replace("-feira", "");
-  return `${weekday}, ${formatDate(date, { day: "2-digit", month: "2-digit" })}`;
+  return `${weekdayName(date)}, ${formatDate(date, { day: "2-digit", month: "2-digit" })}`;
 }
 
 /** "15", grande, no bloco do dia. */

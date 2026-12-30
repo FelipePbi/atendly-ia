@@ -160,10 +160,17 @@ export async function main() {
   // telefone que este Goal removeu. A prova de que o comportamento vale em
   // runtime está nas suítes do Scheduling; esta regra só impede a volta do
   // constraint por engano.
+  //
+  // `Referral` fica de fora (D-249): ali o telefone não diz quem é a pessoa, diz
+  // que vale a primeira indicação daquele número. A trava no banco é o que segura
+  // dois registros ao mesmo tempo.
+  const withoutReferral = (schema) =>
+    schema.replace(/^model Referral \{[\s\S]*?^\}/mu, "");
   check(
     "no_tenant_scoped_phone_unique_constraint",
     prismaSchemas.every(
-      (schema) => !/@@unique\(\[[^\]]*phone[^\]]*\]/iu.test(schema),
+      (schema) =>
+        !/@@unique\(\[[^\]]*phone[^\]]*\]/iu.test(withoutReferral(schema)),
     ),
     "no composite unique constraint makes a phone identify a person within a tenant",
   );

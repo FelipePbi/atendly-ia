@@ -6594,7 +6594,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // rotas da Fidelidade e a rota pública da área da cliente no BFF. +2 (D-248): as
     // funções por conta e o modelo gerado, no lugar da trava por e-mail.
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(298);
+    // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
+    // dois modelos gerados.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(302);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12299,7 +12301,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // rotas da Fidelidade e a rota pública da área da cliente no BFF. +2 (D-248): as
     // funções por conta e o modelo gerado, no lugar da trava por e-mail.
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(298);
+    // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
+    // dois modelos gerados.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(302);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

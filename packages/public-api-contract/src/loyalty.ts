@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { businessLogoImageSchema } from "./business-logo.js";
-import { areaCoverImageSchema, loyaltyAppearanceSchema } from "./loyalty-design.js";
+import {
+  areaCoverImageSchema,
+  areaDesignSchema,
+  loyaltyAppearanceSchema,
+} from "./loyalty-design.js";
 import { referralSchema } from "./referral.js";
 
 // --- Fidelidade (D-247) -------------------------------------------------------
@@ -260,8 +264,10 @@ const areaVisitSchema = z.object({
 export const customerAreaSchema = z.object({
   businessName: z.string(),
   businessLogo: businessLogoImageSchema.nullable(),
-  /** Como a profissional montou o cartão e a página. */
+  /** Cartão e página; modelo e cor são os da cliente, se ela escolheu. */
   appearance: loyaltyAppearanceSchema,
+  /** O que a profissional definiu, para ela poder voltar (D-265). */
+  businessPage: areaDesignSchema,
   /** Número do negócio, para os botões que abrem a conversa. */
   whatsappNumber: z.string().nullable(),
   customerName: z.string().nullable(),
@@ -301,6 +307,17 @@ export const customerAreaSchema = z.object({
 });
 
 export type CustomerArea = z.output<typeof customerAreaSchema>;
+
+// --- O visual que a cliente escolhe (D-265) -------------------------------------
+
+export const customerAreaLookInputSchema = customerAreaInputSchema
+  .extend({
+    /** Nulo volta ao da profissional. */
+    look: areaDesignSchema.nullable(),
+  })
+  .strict();
+export const customerAreaLookSchema = z.object({ page: areaDesignSchema });
+export type CustomerAreaLookInput = z.output<typeof customerAreaLookInputSchema>;
 
 // --- A foto da cliente na página dela (D-263) ----------------------------------
 

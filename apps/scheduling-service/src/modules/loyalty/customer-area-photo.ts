@@ -21,7 +21,8 @@ export interface AreaPhoto {
   tenantId: string;
 }
 
-async function openLink(
+/** De quem é o link, se ele ainda abre a página. */
+export async function openAreaLink(
   prisma: PrismaClient,
   code: string,
 ): Promise<{ customerId: string; phone: string | null; tenantId: string } | null> {
@@ -56,7 +57,7 @@ export async function readAreaPhoto(
   prisma: PrismaClient,
   code: string,
 ): Promise<AreaPhoto | null> {
-  const open = await openLink(prisma, code);
+  const open = await openAreaLink(prisma, code);
   if (!open) return null;
   const { customerId, phone, tenantId } = open;
   return withDbScope(tenantId, async () => {
@@ -76,7 +77,7 @@ export async function chooseAreaPhoto(
   code: string,
   choice: AreaPhotoChoice,
 ): Promise<AreaPhoto | null> {
-  const open = await openLink(prisma, code);
+  const open = await openAreaLink(prisma, code);
   if (!open) return null;
   const { customerId, phone, tenantId } = open;
   return withDbScope(tenantId, async () => {

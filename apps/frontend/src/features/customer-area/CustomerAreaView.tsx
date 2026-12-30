@@ -33,7 +33,7 @@ import {
   weekdayName,
   whatsappUrl,
 } from "./customerAreaCopy";
-import { PhotoEditor, type useCustomerPhoto } from "./CustomerPhoto";
+import type { useCustomerPhoto } from "./CustomerPhoto";
 import { useAreaMotion } from "./useAreaMotion";
 
 type Visit = CustomerArea["upcoming"][number];
@@ -103,9 +103,6 @@ export function CustomerAreaView({
               {visitTime(next.time)}
             </span>
           </p>
-        )}
-        {appearance.heroPhoto === "customer" && photo?.shown && (
-          <PhotoEditor choose={photo.choose} shown={photo.shown} style={style} />
         )}
         {(theme === "atelier" || theme === "vivid") && (
           <AreaBadge text="Feito para você" />

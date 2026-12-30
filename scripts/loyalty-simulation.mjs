@@ -609,7 +609,7 @@ async function rules(world) {
     await sweep();
     const answer = await area(await link(cia));
     equal(answer.status, 200);
-    equal(Object.keys(answer.data).sort(), ["appearance", "businessLogo", "businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
+    equal(Object.keys(answer.data).sort(), ["appearance", "businessLogo", "businessName", "businessPage", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
     equal([answer.data.customerName, answer.data.history.map((row) => row.services[0])], ["Cia", ["Atendimento", "Extensão de cílios"]]);
     for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify({ ...answer.data, whatsappNumber: "" }).includes(secret), `vazou: ${secret}`);
     ensure(answer.data.whatsappNumber, "sem número para abrir a conversa");
@@ -697,6 +697,19 @@ async function rules(world) {
     await link(lia, true);
     equal((await ask(old)).status, 404, "link trocado");
     await api("PUT", "/v1/loyalty/appearance", { ...look, heroPhoto: "business" });
+  });
+  await scenario("visual da cliente: vale na página e no convite dela, e em mais nenhuma", async () => {
+    const [noa, eva] = [await customer("Noa Visual"), await customer("Eva Visual")];
+    const [mine, hers] = [await link(noa), await link(eva)];
+    const look = { theme: "garden", color: "#c2506e" };
+    const put = async (token, value) => browser(world.baseUrl).request("PUT", "/v1/customer-area/look", { token, look: value });
+    const page = async (token) => (await area(token)).data.appearance.page;
+    const original = await page(hers);
+    equal((await put(mine, look)).data, { page: look });
+    equal([await page(mine), await page(hers), (await area(mine)).data.businessPage], [look, original, original]);
+    equal((await put("x".repeat(32), look)).status, 404);
+    equal((await put(mine, null)).data, { page: original });
+    equal(await page(mine), original);
   });
   await scenario("tentativa em massa para no limite por IP", async () => {
     const same = { "x-forwarded-for": "198.51.100.7" };

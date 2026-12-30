@@ -1753,6 +1753,9 @@ model CustomerAreaLink {
   announced  String[]  @default([])
   createdAt  DateTime  @default(now())
   rotatedAt  DateTime?
+  /// Modelo e cor que ela escolheu (D-265); nulos, os da profissional.
+  lookTheme  String?
+  lookColor  String?
 
   customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "CustomerAreaLink_customer_fkey")
 

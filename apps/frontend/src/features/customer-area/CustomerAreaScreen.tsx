@@ -8,6 +8,7 @@ import { useHashCode } from "@/shared/runtime/useHashCode";
 
 import { rememberedLook, rememberLook, useBrowserColor } from "./areaLook";
 import { AreaOpening } from "./AreaOpening";
+import { AreaSettings } from "./AreaSettings";
 import { CustomerAreaView } from "./CustomerAreaView";
 import { useCustomerPhoto } from "./CustomerPhoto";
 import { useAreaVisits } from "./useAreaVisits";
@@ -61,7 +62,13 @@ export function CustomerAreaScreen() {
 
   const ready = state.status === "ready";
   const phase = useOpening(ready);
-  const design = state.status === "ready" ? state.area.appearance.page : null;
+  // O que ela salvou agora, e o que está só experimentando no painel.
+  const [chosen, setChosen] = useState<AreaDesign | null>(null);
+  const [trying, setTrying] = useState<AreaDesign | null>(null);
+  const design =
+    state.status === "ready"
+      ? (chosen ?? state.area.appearance.page)
+      : null;
   // Lida depois de montar: o servidor não sabe qual foi a última cor.
   const [last, setLast] = useState<AreaDesign | null>(null);
   useEffect(() => {
@@ -71,7 +78,7 @@ export function CustomerAreaScreen() {
   useEffect(() => {
     if (design) rememberLook(design);
   }, [design]);
-  const look = design ?? last;
+  const look = trying ?? design ?? last;
   const waiting = state.status === "loading" || ready;
   useBrowserColor(waiting ? look : null, phase !== "loading");
 
@@ -95,8 +102,36 @@ export function CustomerAreaScreen() {
           phase={phase}
         />
         {state.status === "ready" && phase !== "loading" && (
-          <div className="area-enter" data-phase={phase}>
-            <CustomerAreaView area={state.area} photo={photo} />
+          <div className="area-enter has-gear" data-phase={phase}>
+            <CustomerAreaView
+              area={{
+                ...state.area,
+                appearance: {
+                  ...state.area.appearance,
+                  page: trying ?? design ?? state.area.appearance.page,
+                },
+              }}
+              // As cenas de cada modelo se montam do zero.
+              key={(trying ?? design)?.theme}
+              photo={photo}
+            />
+            <AreaSettings
+              businessPage={state.area.businessPage}
+              onPreview={setTrying}
+              onSave={async (next) => {
+                const { page } =
+                  await getProductServices().loyalty.chooseCustomerAreaLook({
+                    look: next,
+                    token: code ?? "",
+                  });
+                setChosen(page);
+                setTrying(null);
+              }}
+              page={design ?? state.area.appearance.page}
+              photo={
+                state.area.appearance.heroPhoto === "customer" ? photo : null
+              }
+            />
           </div>
         )}
       </>

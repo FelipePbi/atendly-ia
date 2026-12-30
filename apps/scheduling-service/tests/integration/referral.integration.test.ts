@@ -469,6 +469,17 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
       offer: "Hidratação grátis",
       // O mesmo que a área dela mostra e que ela manda por escrito (D-262).
       shareCode: expect.stringMatching(/^MARIA\d{4}$/u) as string,
+      look: null,
+    });
+    // O convite sai com o visual que ela escolheu para a página (D-265).
+    await loyalty.areaCode(maria);
+    await prisma.customerAreaLink.updateMany({
+      where: { tenantId, customerId: maria },
+      data: { lookColor: "#c2506e", lookTheme: "garden" },
+    });
+    expect((await readReferralInvite(prisma, invite))?.look).toEqual({
+      color: "#c2506e",
+      theme: "garden",
     });
     await prisma.service.update({ where: { id: spa }, data: { discreet: true } });
     expect((await readReferralInvite(prisma, invite))?.offer).toBe("Um atendimento grátis");

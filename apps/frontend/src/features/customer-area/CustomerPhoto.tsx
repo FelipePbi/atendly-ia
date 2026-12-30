@@ -1,12 +1,10 @@
 "use client";
 
-import { type ChangeEvent, type CSSProperties, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 
 import type { CustomerAreaPhoto, CustomerAreaPhotoInput } from "@/data";
 import { LogoError, prepareCover } from "@/features/loyalty/prepareLogo";
-import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
-import { Dialog } from "@/shared/ui/Dialog";
 
 /**
  * A foto dela no topo da própria página (D-263): a do WhatsApp, a que ela
@@ -49,17 +47,13 @@ export function useCustomerPhoto(token: string | null): {
 }
 
 /** Trocar, voltar à do WhatsApp ou esconder. Vale na hora. */
-export function PhotoEditor({
+export function PhotoField({
   choose,
   shown,
-  style,
 }: {
   choose: (choice: CustomerAreaPhotoInput["choice"]) => Promise<void>;
   shown: CustomerAreaPhoto;
-  /** Cores da página: a folha abre fora dela. */
-  style: CSSProperties;
 }) {
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -69,7 +63,6 @@ export function PhotoEditor({
     setError(null);
     try {
       await choose(await choice());
-      setOpen(false);
     } catch (caught) {
       setError(
         caught instanceof LogoError
@@ -88,29 +81,16 @@ export function PhotoEditor({
   }
 
   return (
-    <>
-      <button
-        className="area-photo-edit"
-        onClick={() => {
-          setError(null);
-          setOpen(true);
-        }}
-        type="button"
-      >
-        <Icon name="user" />
-        {shown.photo ? "Trocar minha foto" : "Pôr minha foto"}
-      </button>
-      <Dialog
-        onClose={() => !busy && setOpen(false)}
-        open={open}
-        title="Sua foto"
-      >
-        <div className="area-photo-sheet" style={style}>
-          <p>
-            Aparece no topo desta página, que só abre com o seu link.
-          </p>
+    <div aria-label="Sua foto" className="area-photo-field" role="group">
+      <span className="label">Sua foto</span>
+      <div>
+        {shown.photo && (
+          // eslint-disable-next-line @next/next/no-img-element -- vem dentro da resposta, sem endereço para otimizar.
+          <img alt="" src={shown.photo} />
+        )}
+        <span>
           <button
-            className="area-btn"
+            className="area-link"
             disabled={busy}
             onClick={() => input.current?.click()}
             type="button"
@@ -119,7 +99,7 @@ export function PhotoEditor({
           </button>
           {shown.source !== "WHATSAPP" && (
             <button
-              className="area-btn is-quiet"
+              className="area-link"
               disabled={busy}
               onClick={() => void run(async () => ({ kind: "WHATSAPP" }))}
               type="button"
@@ -129,29 +109,30 @@ export function PhotoEditor({
           )}
           {shown.source !== "HIDDEN" && (
             <button
-              className="area-btn is-quiet"
+              className="area-link"
               disabled={busy}
               onClick={() => void run(async () => ({ kind: "HIDDEN" }))}
               type="button"
             >
-              Não mostrar foto minha
+              Não mostrar foto
             </button>
           )}
-          <input
-            accept="image/*"
-            aria-label="Arquivo da sua foto"
-            hidden
-            onChange={pick}
-            ref={input}
-            type="file"
-          />
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-      </Dialog>
-    </>
+        </span>
+      </div>
+      <p>Aparece só no topo desta página, e muda na hora.</p>
+      <input
+        accept="image/*"
+        aria-label="Arquivo da sua foto"
+        hidden
+        onChange={pick}
+        ref={input}
+        type="file"
+      />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

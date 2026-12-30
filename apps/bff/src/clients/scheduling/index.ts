@@ -1,6 +1,7 @@
 import {
   appointmentEventSchema as publicAppointmentEventSchema,
   appointmentLoyaltySchema,
+  areaDesignSchema,
   chargeListSchema,
   chargeSchema,
   customerAreaSchema,
@@ -916,10 +917,13 @@ export type ReturnCandidateListInternal = z.output<
 >;
 
 /** O que a agenda sabe da área; o negócio e o número entram no BFF. */
+/** Modelo que não existe mais cai para o da profissional. */
+const areaLookSchema = areaDesignSchema.nullable().catch(null);
 const schedulingCustomerAreaSchema = customerAreaSchema
-  .omit({ appearance: true, businessLogo: true, businessName: true, whatsappNumber: true })
+  .omit({ appearance: true, businessPage: true, businessLogo: true, businessName: true, whatsappNumber: true })
   .extend({
     tenantId: z.string().min(1),
+    look: areaLookSchema,
     referral: z
       .object({
         friendOffer: z.string(),
@@ -934,6 +938,7 @@ const schedulingInviteSchema = z.object({
   tenantId: z.string().min(1),
   offer: z.string(),
   shareCode: z.string().nullable(),
+  look: areaLookSchema,
 });
 
 const schedulingAreaPhotoSchema = z.object({
@@ -2231,6 +2236,21 @@ export class SchedulingClient {
       token,
       requestId,
       schedulingCustomerAreaSchema,
+    );
+  }
+
+  /** Guarda o visual que a cliente escolheu (D-265). */
+  async chooseCustomerAreaLook(
+    token: string,
+    look: z.output<typeof areaDesignSchema> | null,
+    requestId: string,
+  ) {
+    return this.publicPage(
+      "/internal/customer-area/look",
+      token,
+      requestId,
+      z.object({ look: areaLookSchema, tenantId: z.string().min(1) }),
+      { look },
     );
   }
 

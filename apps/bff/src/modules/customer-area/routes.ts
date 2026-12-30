@@ -1,5 +1,6 @@
 import {
   customerAreaInputSchema,
+  customerAreaLookInputSchema,
   customerAreaPhotoInputSchema,
   customerAreaVisitInputSchema,
   type FeatureKey,
@@ -28,7 +29,7 @@ function linkNotFound(): AppError {
 /**
  * Área da cliente (D-247): a única página pública com dado de cliente. Quem abre
  * é o código do link pessoal, no corpo — nunca na URL, que iria para o registro
- * do servidor. A página é só leitura e ignora a sessão de quem chama; o aviso
+ * do servidor. Fora o visual e a foto dela, é só leitura, e ignora a sessão de quem chama; o aviso
  * de acesso (D-260) só a usa para não contar a própria profissional.
  */
 export async function registerV1CustomerAreaRoutes(
@@ -44,7 +45,7 @@ export async function registerV1CustomerAreaRoutes(
       if (!body.success) throw linkNotFound();
       const area = await scheduling.customerArea(body.data.token, request.id);
       if (!area) throw linkNotFound();
-      const { referral, tenantId, ...shown } = area;
+      const { look, referral, tenantId, ...shown } = area;
       const [business, appearance] = await withDbScope(tenantId, () =>
         Promise.all([businessOf(tenantId), readAppearance(tenantId)]),
       );
@@ -52,7 +53,9 @@ export async function registerV1CustomerAreaRoutes(
       return dataResponse(request, {
         ...business,
         ...shown,
-        appearance,
+        // A escolha dela vence; a da profissional é o ponto de partida.
+        appearance: { ...appearance, page: look ?? appearance.page },
+        businessPage: appearance.page,
         referral: referral && {
           friendOffer: referral.friendOffer,
           referrerOffer: referral.referrerOffer,
@@ -61,6 +64,31 @@ export async function registerV1CustomerAreaRoutes(
           came: referral.came,
         },
       });
+    },
+  );
+
+  // Modelo e cor da página dela, com o mesmo link (D-265). Só afeta o que ela
+  // vê e o convite que ela manda.
+  app.put(
+    "/v1/customer-area/look",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    async (request) => {
+      const { look, token } = parseBody(
+        customerAreaLookInputSchema,
+        request.body,
+      );
+      const saved = await scheduling.chooseCustomerAreaLook(
+        token,
+        look,
+        request.id,
+      );
+      if (!saved) throw linkNotFound();
+      const { tenantId } = saved;
+      const [business, appearance] = await withDbScope(tenantId, () =>
+        Promise.all([businessOf(tenantId), readAppearance(tenantId)]),
+      );
+      if (!business) throw linkNotFound();
+      return dataResponse(request, { page: saved.look ?? appearance.page });
     },
   );
 
@@ -134,7 +162,7 @@ export async function registerV1CustomerAreaRoutes(
         request.id,
       );
       if (!invite) throw linkNotFound();
-      const { offer, shareCode, tenantId } = invite;
+      const { look, offer, shareCode, tenantId } = invite;
       const [business, appearance] = await withDbScope(tenantId, () =>
         Promise.all([
           businessOf(tenantId, ["REFERRAL"]),
@@ -145,7 +173,8 @@ export async function registerV1CustomerAreaRoutes(
       return dataResponse(request, {
         ...business,
         offer,
-        page: appearance.page,
+        // O convite sai com a cara da página de quem o manda (D-265).
+        page: look ?? appearance.page,
         picture: invitePicture(appearance, business.businessLogo),
         shareCode,
         showName: appearance.invite.showName,

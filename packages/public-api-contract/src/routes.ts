@@ -20,6 +20,7 @@ import { featureListSchema } from "./features.js";
 import {
   appointmentLoyaltySchema,
   customerAreaSchema,
+  customerAreaLookSchema,
   customerAreaPhotoSchema,
   customerAreaVisitReceivedSchema,
   customerAreaVisitsSchema,
@@ -324,6 +325,7 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "PUT", pathPattern: "/v1/loyalty/customers/:id/participation", schema: customerLoyaltySchema },
   { method: "POST", pathPattern: "/v1/loyalty/customers/:id/area-link", schema: loyaltyAreaLinkSchema },
   { method: "POST", pathPattern: "/v1/customer-area", schema: customerAreaSchema },
+  { method: "PUT", pathPattern: "/v1/customer-area/look", schema: customerAreaLookSchema },
   { method: "POST", pathPattern: "/v1/customer-area/photo", schema: customerAreaPhotoSchema },
   { method: "PUT", pathPattern: "/v1/customer-area/photo", schema: customerAreaPhotoSchema },
   { method: "POST", pathPattern: "/v1/customer-area/visit", schema: customerAreaVisitReceivedSchema },

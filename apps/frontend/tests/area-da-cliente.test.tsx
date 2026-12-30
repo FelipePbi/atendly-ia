@@ -32,6 +32,7 @@ import { expectNoA11yViolations } from "./support/a11y";
 const customerArea = vi.fn();
 const areaVisit = vi.fn();
 const customerAreaPhoto = vi.fn();
+const chooseCustomerAreaLook = vi.fn();
 const chooseCustomerAreaPhoto = vi.fn();
 const { prepareCover } = vi.hoisted(() => ({ prepareCover: vi.fn() }));
 vi.mock("@/features/loyalty/prepareLogo", async (original) => ({
@@ -39,13 +40,14 @@ vi.mock("@/features/loyalty/prepareLogo", async (original) => ({
   prepareCover,
 }));
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
-  getProductServices: () => ({ loyalty: { areaVisit, chooseCustomerAreaPhoto, customerArea, customerAreaPhoto } }),
+  getProductServices: () => ({ loyalty: { areaVisit, chooseCustomerAreaLook, chooseCustomerAreaPhoto, customerArea, customerAreaPhoto } }),
 }));
 
 const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
   appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null },
   businessLogo: null,
   businessName: "Studio Bella",
+  businessPage: DEFAULT_APPEARANCE.page,
   card: {
     expiresOn: "2027-12-20",
     expiringSoon: false,
@@ -227,7 +229,10 @@ describe("área da cliente", () => {
     expect(await message("Não quero mais participar")).toContain(
       "Não quero mais participar do cartão fidelidade.",
     );
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    // O único botão é o que muda o visual dela, e não a agenda (D-265).
+    expect(screen.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Personalizar esta página" }),
+    ]);
   });
 
   test("sem número do negócio, mostra tudo e nenhum botão de conversa", async () => {
@@ -566,18 +571,23 @@ describe("foto da cliente", () => {
     );
   });
 
-  test("mostra a do WhatsApp; ela troca, esconde e volta", async () => {
+  const openSettings = async () => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Personalizar esta página" }),
+    );
+    return within(screen.getByRole("dialog", { name: "Deixe com a sua cara" }));
+  };
+
+  test("mostra a do WhatsApp; ela troca e esconde pelo painel", async () => {
     customerAreaPhoto.mockResolvedValue({ photo: WHATS, source: "WHATSAPP" });
     render(<CustomerAreaScreen />);
     await waitFor(() => expect(cover()).toBe(WHATS));
-    await userEvent.click(screen.getByRole("button", { name: "Trocar minha foto" }));
-    const dialog = screen.getByRole("dialog", { name: "Sua foto" });
+    const panel = await openSettings();
     // Já é a do WhatsApp: não oferece o que já está.
-    expect(within(dialog).queryByRole("button", { name: "Usar a do WhatsApp" })).toBeNull();
-    await expectNoA11yViolations(dialog);
+    expect(panel.queryByRole("button", { name: "Usar a do WhatsApp" })).toBeNull();
     prepareCover.mockResolvedValue(MINE);
     chooseCustomerAreaPhoto.mockResolvedValue({ photo: MINE, source: "OWN" });
-    fireEvent.change(within(dialog).getByLabelText("Arquivo da sua foto"), {
+    fireEvent.change(panel.getByLabelText("Arquivo da sua foto"), {
       target: { files: [new File(["x"], "eu.jpg", { type: "image/jpeg" })] },
     });
     await waitFor(() => expect(cover()).toBe(MINE));
@@ -585,28 +595,28 @@ describe("foto da cliente", () => {
       choice: { kind: "OWN", photo: MINE },
       token: "codigo-da-ana",
     });
-    await userEvent.click(screen.getByRole("button", { name: "Trocar minha foto" }));
     chooseCustomerAreaPhoto.mockResolvedValue({ photo: null, source: "HIDDEN" });
-    await userEvent.click(screen.getByRole("button", { name: "Não mostrar foto minha" }));
+    await userEvent.click(panel.getByRole("button", { name: "Não mostrar foto" }));
     await waitFor(() => expect(cover()).toBe("/loyalty/page-atelier.webp"));
-    expect(screen.getByRole("button", { name: "Pôr minha foto" })).toBeVisible();
+    expect(panel.getByRole("button", { name: "Usar a do WhatsApp" })).toBeVisible();
   });
 
-  test("sem foto, ou sem resposta, fica a imagem do modelo e a página abre", async () => {
+  test("sem resposta, fica a imagem do modelo e a página abre", async () => {
     customerAreaPhoto.mockRejectedValue(failure(0));
     render(<CustomerAreaScreen />);
     expect(await screen.findByRole("heading", { name: "Oi, Ana" })).toBeVisible();
     expect(cover()).toBe("/loyalty/page-atelier.webp");
-    expect(screen.queryByRole("button", { name: /minha foto/u })).toBeNull();
+    expect((await openSettings()).queryByRole("group", { name: "Sua foto" })).toBeNull();
   });
 
   test("falha ao trocar avisa e mantém a que estava", async () => {
     customerAreaPhoto.mockResolvedValue({ photo: WHATS, source: "WHATSAPP" });
     chooseCustomerAreaPhoto.mockRejectedValue(failure(500));
     render(<CustomerAreaScreen />);
-    await userEvent.click(await screen.findByRole("button", { name: "Trocar minha foto" }));
-    await userEvent.click(screen.getByRole("button", { name: "Não mostrar foto minha" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Tente de novo");
+    await waitFor(() => expect(cover()).toBe(WHATS));
+    const panel = await openSettings();
+    await userEvent.click(panel.getByRole("button", { name: "Não mostrar foto" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Tente de novo");
     expect(cover()).toBe(WHATS);
   });
 
@@ -615,7 +625,7 @@ describe("foto da cliente", () => {
     render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
     expect(customerAreaPhoto).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: /minha foto/u })).toBeNull();
+    expect((await openSettings()).queryByRole("group", { name: "Sua foto" })).toBeNull();
   });
 });
 
@@ -710,5 +720,79 @@ describe("abertura", () => {
     const { container } = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Este link não abre mais" });
     expect(container.querySelector(".area-open")).toBeNull();
+  });
+});
+
+/** O visual que ela escolhe (D-265, 2026-12-30). */
+describe("personalizar a página", () => {
+  const theme = () =>
+    document.querySelector(".area-enter [data-theme-area]")?.getAttribute("data-theme-area");
+  const open = async () => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Personalizar esta página" }),
+    );
+    return within(screen.getByRole("dialog", { name: "Deixe com a sua cara" }));
+  };
+
+  test("explica, mostra na hora e salva só quando ela pede", async () => {
+    chooseCustomerAreaLook.mockResolvedValue({ page: { color: "#c2506e", theme: "garden" } });
+    render(<CustomerAreaScreen />);
+    const panel = await open();
+    expect(panel.getByText(/toda vez que você abrir, e o convite/u)).toBeVisible();
+    await expectNoA11yViolations(screen.getByRole("dialog"));
+    expect(panel.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    await userEvent.click(panel.getByRole("radio", { name: "Jardim" }));
+    await userEvent.click(panel.getByRole("radio", { name: "Rosa" }));
+    expect(theme()).toBe("garden");
+    expect(chooseCustomerAreaLook).not.toHaveBeenCalled();
+    await userEvent.click(panel.getByRole("button", { name: "Salvar" }));
+    expect(chooseCustomerAreaLook).toHaveBeenCalledExactlyOnceWith({
+      look: { color: "#c2506e", theme: "garden" },
+      token: "codigo-da-ana",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(theme()).toBe("garden");
+  });
+
+  test("fechar sem salvar desfaz o que ela experimentou", async () => {
+    render(<CustomerAreaScreen />);
+    const panel = await open();
+    await userEvent.click(panel.getByRole("radio", { name: "Noturno" }));
+    expect(theme()).toBe("nocturne");
+    await userEvent.keyboard("{Escape}");
+    expect(theme()).toBe("atelier");
+    expect(chooseCustomerAreaLook).not.toHaveBeenCalled();
+  });
+
+  // Gravar uma cópia do visual da profissional congelaria a página dela.
+  test("voltar ao original volta a acompanhar a profissional", async () => {
+    customerArea.mockResolvedValue(
+      area({
+        appearance: {
+          ...DEFAULT_APPEARANCE,
+          art: null,
+          cover: null,
+          invitePhoto: null,
+          page: { color: "#c2506e", theme: "garden" },
+        },
+      }),
+    );
+    chooseCustomerAreaLook.mockResolvedValue({ page: DEFAULT_APPEARANCE.page });
+    render(<CustomerAreaScreen />);
+    const panel = await open();
+    await userEvent.click(panel.getByRole("button", { name: "Voltar ao visual original" }));
+    await userEvent.click(panel.getByRole("button", { name: "Salvar" }));
+    expect(chooseCustomerAreaLook.mock.calls[0][0]).toMatchObject({ look: null });
+    await waitFor(() => expect(theme()).toBe("atelier"));
+  });
+
+  test("falha ao salvar avisa e não perde a escolha", async () => {
+    chooseCustomerAreaLook.mockRejectedValue(failure(0));
+    render(<CustomerAreaScreen />);
+    const panel = await open();
+    await userEvent.click(panel.getByRole("radio", { name: "Vibrante" }));
+    await userEvent.click(panel.getByRole("button", { name: "Salvar" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Tente de novo");
+    expect(panel.getByRole("radio", { name: "Vibrante" })).toBeChecked();
   });
 });

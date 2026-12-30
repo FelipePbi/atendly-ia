@@ -65,6 +65,7 @@ const area = {
   card: null,
   referral: null as object | null,
   rewards: [],
+  look: null as { color: string; theme: string } | null,
   upcoming: [
     { date: "2027-01-15", time: "17:30", services: ["Cílios"], person: null },
   ],
@@ -127,13 +128,15 @@ describe("área da cliente", () => {
     expect(app.routeAccess.get("POST /v1/customer-area")).toBe("PUBLIC");
     const response = await open();
     expect(response.statusCode).toBe(200);
-    const { tenantId, ...shown } = area;
+    const { look, tenantId, ...shown } = area;
+    expect(look).toBeNull();
     // O número do negócio aparece; o id do negócio não.
     expect(response.json<{ data: unknown }>().data).toEqual({
       ...shown,
       appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null },
       businessLogo: null,
       businessName: "Studio Bella",
+      businessPage: DEFAULT_APPEARANCE.page,
       whatsappNumber: "5551999998888",
     });
     expect(calls).toEqual([
@@ -173,6 +176,7 @@ describe("área da cliente", () => {
         offer: "Desconto de R$ 20",
         referrer: "Maria",
         shareCode: "MARIA4821",
+        look: null,
       },
       requestId: "up",
     };
@@ -207,7 +211,7 @@ describe("área da cliente", () => {
     const businessLogo = "data:image/jpeg;base64,/9j/2Q==";
     expect((await open()).json()).toMatchObject({ data: { businessLogo } });
     upstream.body = {
-      data: { tenantId: "tenant-ana", offer: "Um mimo", shareCode: null },
+      data: { tenantId: "tenant-ana", offer: "Um mimo", shareCode: null, look: null },
       requestId: "up",
     };
     const invite = await app.inject({
@@ -421,5 +425,75 @@ describe("foto da cliente", () => {
         (await ask("PUT", { token: "codigo", choice: { kind: "OWN", photo: wrong } })).statusCode,
       ).toBe(400);
     expect(calls).toEqual([]);
+  });
+});
+
+/** O visual que a cliente escolhe (D-265, 2026-12-30). */
+describe("visual da cliente", () => {
+  const mine = { color: "#c2506e", theme: "garden" };
+  const choose = (look: unknown) =>
+    app.inject({
+      method: "PUT",
+      url: "/v1/customer-area/look",
+      payload: { look, token: "codigo" } as object,
+    });
+
+  it("vence o da profissional na página e no convite, e guarda o original", async () => {
+    upstream.body = { data: { ...area, look: mine }, requestId: "up" };
+    expect((await open()).json()).toMatchObject({
+      data: { appearance: { page: mine }, businessPage: DEFAULT_APPEARANCE.page },
+    });
+    upstream.body = {
+      data: { look: mine, offer: "Um mimo", shareCode: null, tenantId: "tenant-ana" },
+      requestId: "up",
+    };
+    const invite = await app.inject({
+      method: "POST",
+      url: "/v1/referral-invite",
+      payload: { token: "K7M2P9QX4T" },
+    });
+    expect(invite.json()).toMatchObject({ data: { page: mine } });
+  });
+
+  it("modelo que não existe mais volta ao da profissional, sem derrubar a página", async () => {
+    upstream.body = {
+      data: { ...area, look: { color: "#c2506e", theme: "extinto" } },
+      requestId: "up",
+    };
+    expect((await open()).json()).toMatchObject({
+      data: { appearance: { page: DEFAULT_APPEARANCE.page } },
+    });
+  });
+
+  it("grava, volta ao original e recusa o que não é modelo nem cor", async () => {
+    upstream.body = { data: { look: mine, tenantId: "tenant-ana" }, requestId: "up" };
+    expect((await choose(mine)).json()).toMatchObject({ data: { page: mine } });
+    expect(calls).toMatchObject([
+      { body: { look: mine, token: "codigo" }, url: "POST /internal/customer-area/look" },
+    ]);
+    upstream.body = { data: { look: null, tenantId: "tenant-ana" }, requestId: "up" };
+    expect((await choose(null)).json()).toMatchObject({
+      data: { page: DEFAULT_APPEARANCE.page },
+    });
+    calls.length = 0;
+    for (const wrong of [
+      { color: "url(https://x.invalid)", theme: "garden" },
+      { color: "#c2506e", theme: "outro" },
+      { ...mine, cover: "x" },
+      undefined,
+    ])
+      expect((await choose(wrong)).statusCode).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it("link que não abre, ou conta sem a função, responde como os outros", async () => {
+    upstream = { status: 404, body: { error: { code: "CUSTOMER_AREA_NOT_FOUND", message: "x" } } };
+    expect((await choose(mine)).statusCode).toBe(404);
+    upstream = {
+      status: 200,
+      body: { data: { look: mine, tenantId: "tenant-ana" }, requestId: "up" },
+    };
+    allowed = false;
+    expect((await choose(mine)).statusCode).toBe(404);
   });
 });

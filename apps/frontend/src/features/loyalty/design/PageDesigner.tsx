@@ -194,6 +194,7 @@ function sampleArea(
           visitsLeft: 2,
         }
       : null,
+    businessPage: appearance.page,
     cardColor: appearance.card.base,
     cardEnabled: input.hasCard,
     customerName: "Ana",

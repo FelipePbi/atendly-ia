@@ -28,6 +28,8 @@ export const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/admin/auth/set-password",
   // Quem prova o acesso é o código do link pessoal, no corpo (D-247).
   "POST /v1/customer-area",
+  // Modelo e cor da própria página, com o mesmo link (D-265).
+  "PUT /v1/customer-area/look",
   // A foto dela, vista e trocada com o mesmo link (D-263).
   "POST /v1/customer-area/photo",
   "PUT /v1/customer-area/photo",

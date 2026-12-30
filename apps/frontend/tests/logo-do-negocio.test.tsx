@@ -189,6 +189,7 @@ describe("a cliente", () => {
     appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null },
     businessLogo: OLD,
     businessName: "Studio Bella",
+    businessPage: DEFAULT_APPEARANCE.page,
     card: {
       expiresOn: "2027-12-20",
       expiringSoon: false,

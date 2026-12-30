@@ -2,9 +2,11 @@ import { type BffHttpClient, routeSchema } from "../http/BffHttpClient";
 import type {
   AppointmentLoyalty,
   AreaCover,
+  AreaDesign,
   BusinessLogo,
   CardArt,
   CustomerArea,
+  CustomerAreaLookInput,
   CustomerAreaPhoto,
   CustomerAreaPhotoInput,
   CustomerAreaVisitInput,
@@ -249,6 +251,16 @@ export class BffLoyaltyService {
       path: "/v1/customer-area",
       schema: routeSchema<CustomerArea>("POST", "/v1/customer-area"),
       signal,
+    });
+  }
+
+  /** Modelo e cor da página dela (D-265); `look` nulo volta ao original. */
+  chooseCustomerAreaLook(input: CustomerAreaLookInput) {
+    return this.http.request({
+      body: input,
+      method: "PUT",
+      path: "/v1/customer-area/look",
+      schema: routeSchema<{ page: AreaDesign }>("PUT", "/v1/customer-area/look"),
     });
   }
 

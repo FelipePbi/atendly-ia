@@ -13,6 +13,7 @@ import {
 import { actorFromContext, recordActivity } from "../activity/activity-log.js";
 import { databaseNow } from "../calendar/write-policy.js";
 import { appointmentValueCents } from "../revenue/revenue-report.js";
+import { type AreaLook, lookOf } from "./customer-area-look.js";
 import {
   accountAccess,
   cardHolderId,
@@ -1317,6 +1318,8 @@ export interface ReferralInvitePage {
   offer: string;
   /** O código de quem convidou, para ir na mensagem; nulo se ainda não tem. */
   shareCode: string | null;
+  /** O visual da página de quem convidou, se ela escolheu um (D-265). */
+  look: AreaLook | null;
 }
 
 /**
@@ -1336,7 +1339,12 @@ export async function readReferralInvite(
       select: {
         tenantId: true,
         shareCode: true,
-        customer: { select: { loyaltyOptOutAt: true } },
+        customer: {
+          select: {
+            loyaltyOptOutAt: true,
+            areaLink: { select: { lookColor: true, lookTheme: true } },
+          },
+        },
       },
     }),
   );
@@ -1359,6 +1367,7 @@ export async function readReferralInvite(
         await discreetServices(prisma, tenantId),
       ),
       shareCode,
+      look: lookOf(invite.customer.areaLink),
     };
   });
 }

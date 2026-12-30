@@ -211,6 +211,7 @@ describe.skipIf(!connectionString)("área da cliente", () => {
       "cardEnabled",
       "customerName",
       "history",
+      "look",
       "referral",
       "rewards",
       "tenantId",
@@ -560,5 +561,34 @@ describe.skipIf(!connectionString)("área da cliente", () => {
         expect((await choose(code, { image: wrong, kind: "OWN" })).status).toBe(400);
       expect((await call("", { token: code }, "command")).status).toBe(401);
     });
+  });
+
+  // Pedido do usuário em 2026-12-30 (D-265).
+  it("o visual dela fica guardado, segue com o link trocado e some quando ela volta ao original", async () => {
+    const choose = async (code: string, look: object | null) =>
+      (
+        await app.inject({
+          method: "POST",
+          url: "/internal/customer-area/look",
+          headers: { authorization: `Bearer ${token("customer-area")}` },
+          payload: { look, token: code },
+        })
+      ).statusCode;
+    const look = { color: "#c2506e", theme: "garden" };
+    const lookOf = async (code: string) =>
+      ((await open(code)).area as unknown as { look: object | null } | undefined)?.look;
+    const old = await loyalty().areaCode(ana);
+    expect(await lookOf(old)).toBeNull();
+    expect(await choose(old, look)).toBe(200);
+    expect(await lookOf(old)).toEqual(look);
+    const fresh = await loyalty().areaCode(ana, { rotate: true });
+    expect(await lookOf(fresh)).toEqual(look);
+    // O link trocado não muda mais nada.
+    expect(await choose(old, null)).toBe(404);
+    expect(await lookOf(fresh)).toEqual(look);
+    for (const wrong of [{ color: "red", theme: "garden" }, { color: "#c2506e" }, { ...look, x: 1 }])
+      expect(await choose(fresh, wrong)).toBe(400);
+    expect(await choose(fresh, null)).toBe(200);
+    expect(await lookOf(fresh)).toBeNull();
   });
 });

@@ -338,7 +338,7 @@
   to { clip-path: circle(130vmax at 50% 42svh); }
 }
 /* Cada parte do topo chega no seu tempo, com um leve salto. */
-.area-enter[data-phase="opening"] :is(.area-brand, .area-next, .area-photo-edit, .area-badge, .area-dock, .referral-invite-main > *, .referral-invite-notes) {
+.area-enter[data-phase="opening"] :is(.area-brand, .area-next, .area-badge, .area-dock, .referral-invite-main > *, .referral-invite-notes) {
   animation: area-land 760ms var(--land, 900ms) cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
 @keyframes area-land {
@@ -353,7 +353,7 @@
 }
 .area-enter[data-phase="opening"] .area-brand { --land: 760ms; }
 .area-enter[data-phase="opening"] :is(.area-next, .area-badge) { --land: 1250ms; }
-.area-enter[data-phase="opening"] :is(.area-dock, .area-photo-edit) { --land: 1400ms; }
+.area-enter[data-phase="opening"] .area-dock { --land: 1400ms; }
 .area-enter[data-phase="opening"] .referral-invite-main > h1 { --land: 960ms; }
 .area-enter[data-phase="opening"] .referral-invite-main > .referral-invite-offer { --land: 1130ms; }
 .area-enter[data-phase="opening"] .referral-invite-main > .area-btn { --land: 1320ms; }
@@ -683,36 +683,123 @@
 @keyframes area-photo-in {
   from { opacity: 0; transform: scale(1.06); }
 }
-.area-photo-edit {
-  position: relative;
-  z-index: 1;
-  min-height: 44px;
-  margin-top: 4px;
+/* Personalizar (D-265): pequeno e no canto, com toque de 44 px. */
+.area-gear {
+  position: absolute;
+  top: calc(4px + env(safe-area-inset-top));
+  right: 6px;
+  z-index: 6;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  place-items: center;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--area-soft);
+  cursor: pointer;
+}
+.area-gear > span {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--area-line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--area-surface) 78%, transparent);
+  transition: transform 500ms cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.area-gear:is(:hover, :focus-visible) > span { transform: rotate(60deg); }
+.area-gear:focus-visible {
+  outline: 3px solid var(--area-accent);
+  border-radius: 50%;
+}
+.area-gear .icon {
+  width: 16px;
+  height: 16px;
+}
+/* O nome começa abaixo da bolinha: comprido, passava por baixo dela. */
+.area-enter.has-gear [data-theme-area] .area-hero { padding-top: 50px; }
+.area-settings-modal.modal {
+  --at-color-primary: var(--area-accent);
+  --surface: var(--area-paper);
+  --fg: var(--area-ink);
+  --fg-soft: var(--area-soft);
+  --muted: var(--area-soft);
+  --border: var(--area-line);
+  --border-strong: var(--area-line);
+  background: var(--area-paper);
+  color: var(--area-ink);
+}
+.area-settings-modal .icon-btn { color: var(--area-ink); }
+.area-settings {
+  display: grid;
+  gap: 22px;
+}
+.area-settings p {
+  margin: 0;
+  color: var(--area-soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.area-settings .studio-choice.is-page > div {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.area-settings .studio-page b { font-size: 17px; }
+.area-settings .studio-duo {
+  width: 40px;
+  height: 40px;
+}
+.area-settings .studio-choice.is-small > div {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.area-settings .studio-choice.is-small .studio-tile-name { font-size: 11px; }
+.area-photo-field {
+  display: grid;
+  gap: 8px;
+}
+.area-photo-field > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.area-photo-field > div > span {
+  display: grid;
+  justify-items: start;
+}
+.area-photo-field img {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.area-photo-field p { font-size: 13px; }
+.area-link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--area-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.area-photo-edit .icon {
-  width: 16px;
-  height: 16px;
-}
-[data-theme-area="atelier"] .area-photo-edit { grid-area: 5 / 1; justify-self: start; }
-[data-theme-area="vivid"] .area-photo-edit { grid-area: 4 / 1; justify-self: start; }
-.area-photo-sheet {
+.area-settings-save {
+  position: sticky;
+  bottom: calc(var(--s6) * -1);
+  z-index: 2;
+  margin: 0 calc(var(--s6) * -1) calc(var(--s6) * -1);
+  padding: 16px var(--s6) 14px;
   display: grid;
-  gap: 12px;
+  gap: 4px;
+  background: linear-gradient(transparent, var(--area-paper) 22%);
 }
-.area-photo-sheet p {
-  margin: 0;
+.area-settings-save .area-link { justify-self: center; }
+.area-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* --- Ateliê ----------------------------------------------------------------- */

@@ -13,6 +13,7 @@ import {
 import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { readCustomerArea } from "./customer-area.js";
+import { chooseAreaLook } from "./customer-area-look.js";
 import { chooseAreaPhoto, readAreaPhoto } from "./customer-area-photo.js";
 import {
   AREA_ACTIONS,
@@ -79,6 +80,18 @@ const areaLinkBodySchema = z
   .object({ rotate: z.boolean().optional() })
   .strict();
 const areaBodySchema = z.object({ token: z.string().max(128) }).strict();
+const areaLookBodySchema = z
+  .object({
+    token: z.string().max(128),
+    look: z
+      .object({
+        color: z.string().regex(/^#[0-9a-f]{6}$/iu),
+        theme: z.string().regex(/^[a-z]{1,20}$/u),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
 const areaPhotoBodySchema = z
   .object({
     token: z.string().max(128),
@@ -501,6 +514,16 @@ export async function registerLoyaltyRoutes(
         request,
         areaFound(await chooseAreaPhoto(prisma, token, choice)),
       );
+    },
+  );
+
+  // O visual dela (D-265).
+  app.post(
+    "/internal/customer-area/look",
+    { preHandler: requireCustomerAreaAuth },
+    async (request) => {
+      const { look, token } = parse(areaLookBodySchema, request.body);
+      return data(request, areaFound(await chooseAreaLook(prisma, token, look)));
     },
   );
 

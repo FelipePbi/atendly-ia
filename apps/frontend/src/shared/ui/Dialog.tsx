@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { Icon } from "@/shared/icons/Icon";
@@ -10,9 +10,12 @@ import { cycleFocus, FOCUSABLE_SELECTOR } from "./focusCycle";
 
 type DialogProps = {
   children: ReactNode;
+  /** Para diálogo fora da casca do app, com cores próprias. */
+  className?: string;
   eyebrow?: string;
   onClose: () => void;
   open: boolean;
+  style?: CSSProperties;
   title: string;
 };
 
@@ -24,9 +27,11 @@ type DialogProps = {
  */
 export function Dialog({
   children,
+  className,
   eyebrow,
   onClose,
   open,
+  style,
   title,
 }: DialogProps) {
   const titleId = useId();
@@ -82,9 +87,10 @@ export function Dialog({
       <section
         aria-labelledby={titleId}
         aria-modal="true"
-        className="modal"
+        className={className ? `modal ${className}` : "modal"}
         ref={panelRef}
         role="dialog"
+        style={style}
       >
         <div className="modal-header">
           <div>

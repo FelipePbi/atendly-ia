@@ -3,6 +3,7 @@ import { instantToLocalDateTime } from "../../shared/date-time/calendar-date-tim
 import { ALL_TENANTS, withDbScope } from "../../shared/db-scope.js";
 import { databaseNow } from "../calendar/write-policy.js";
 import { AREA_CODE_PATTERN, customerAreaHash } from "./customer-area-code.js";
+import { type AreaLook, lookOf } from "./customer-area-look.js";
 import { familyIds, tenantTimeZone } from "./loyalty-ledger.js";
 import { LoyaltyService } from "./loyalty-service.js";
 import { areaReferral, discreetServices } from "./referral-service.js";
@@ -59,6 +60,8 @@ export interface CustomerArea {
   } | null;
   upcoming: AreaVisit[];
   history: AreaVisit[];
+  /** O visual que ela escolheu; nulo é o da profissional (D-265). */
+  look: AreaLook | null;
 }
 
 /**
@@ -76,13 +79,19 @@ export async function readCustomerArea(
   const link = await withDbScope(ALL_TENANTS, async () =>
     prisma.customerAreaLink.findUnique({
       where: { tokenHash: customerAreaHash(code) },
-      select: { tenantId: true, customerId: true },
+      select: {
+        tenantId: true,
+        customerId: true,
+        lookColor: true,
+        lookTheme: true,
+      },
     }),
   );
   if (!link) return null;
-  return withDbScope(link.tenantId, () =>
+  const area = await withDbScope(link.tenantId, () =>
     areaOf(prisma, link.tenantId, link.customerId, requestId),
   );
+  return area && { ...area, look: lookOf(link) };
 }
 
 async function areaOf(
@@ -90,7 +99,7 @@ async function areaOf(
   tenantId: string,
   customerId: string,
   requestId: string,
-): Promise<CustomerArea | null> {
+): Promise<Omit<CustomerArea, "look"> | null> {
   const context = {
     tenantId,
     userId: "customer-area",

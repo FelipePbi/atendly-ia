@@ -165,7 +165,7 @@ describe("indicação na conversa", () => {
         },
       ],
     });
-    expect(reply.text).toMatch(/\/i/K7M2P9QX4T \(ou ela diz o código ANA1234\)/u);
+    expect(reply.text).toMatch(/\/i\/K7M2P9QX4T \(ou ela diz o código ANA1234\)/u);
     expect(reply.text).not.toContain("[link");
   });
 });

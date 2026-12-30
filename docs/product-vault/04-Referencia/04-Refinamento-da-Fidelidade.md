@@ -105,6 +105,7 @@ Todas aceitas pelo usuário.
 | Apple e Google juntos | Só Google, na segunda etapa | Contrato da Apple |
 | Meta de 6 selos | Meta de 10 | A conta de 11% ignorava os selos extras |
 | Nome da amiga na página | Só a quantidade | Contaria a outra pessoa que ela foi atendida |
+| Só o nome de quem indicou, para a profissional conferir | Código pessoal (`MARIA4821`), e o nome quando não houver | Resolve "qual Maria?" na hora; pedido do usuário |
 | Link do convite direto para o WhatsApp | Página com a oferta e um botão | A amiga vê o que ganha antes, e trocar de número não quebra o convite |
 | Recompensa da amiga depois da primeira visita | Já na primeira visita | É o que a convence a vir |
 | Selo em dobro em dia fraco | Fora | Regras demais para explicar no balcão |

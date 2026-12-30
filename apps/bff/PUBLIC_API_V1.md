@@ -1269,20 +1269,20 @@ Só para conta com a função `LOYALTY` (D-248). Para as outras, `404`.
 | `DELETE /v1/loyalty/referral-program` | desliga; as registradas ainda premiam quem indicou |
 | `GET /v1/loyalty/referrals` | perguntas, totais, quem mais indicou e quem veio por quem (até 200) |
 | `GET /v1/loyalty/referral-questions` | só o que espera resposta: nomes ditos na conversa e primeiras visitas da semana |
-| `POST /v1/loyalty/referrals` | `{ friendCustomerId, referrerId }`: anotar à mão |
-| `POST /v1/loyalty/referrals/:id/referrer` | `{ referrerId }`: qual cliente é a pessoa citada |
+| `POST /v1/loyalty/referrals` | `{ friendCustomerId, referrerId }` ou `{ friendCustomerId, referrerCode }`: anotar à mão |
+| `POST /v1/loyalty/referrals/:id/referrer` | `{ referrerId }` ou `{ referrerCode }`: qual cliente é a pessoa citada |
 | `POST /v1/loyalty/referrals/:id/dismiss` | descarta ou desfaz; o que não foi usado sai dos dois lados |
 | `GET /v1/loyalty/customers/:id/referrals` | por quem ela veio e quem ela indicou |
 | `POST /v1/loyalty/customers/:id/no-referrer` | "ninguém indicou": a pergunta não volta |
-| `POST /v1/loyalty/customers/:id/invite` | responde `{ url }`, o convite dela |
+| `POST /v1/loyalty/customers/:id/invite` | responde `{ url, shareCode }`: o link do convite e o código para dizer em voz alta (`MARIA4821`) |
 
-Recusas próprias: `REFERRAL_NOT_ENABLED`, `REFERRAL_ALREADY_REGISTERED`, `REFERRAL_FRIEND_NOT_NEW`, `REFERRAL_SELF` e `REFERRAL_NOT_FOUND`.
+Recusas próprias: `REFERRAL_NOT_ENABLED`, `REFERRAL_ALREADY_REGISTERED`, `REFERRAL_FRIEND_NOT_NEW`, `REFERRAL_SELF`, `REFERRAL_CODE_NOT_FOUND` e `REFERRAL_NOT_FOUND`.
 
 `POST /v1/referral-invite`, com `{ token }`, é pública, com 30 chamadas por minuto por IP. Responde só `businessName`, `whatsappNumber` e `offer`; qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`.
 
 Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPATING`, `LOYALTY_ADJUSTMENT_OUT_OF_RANGE`, `LOYALTY_REWARD_NOT_AVAILABLE`, `LOYALTY_REWARD_NEEDS_PAID_SERVICE`, `LOYALTY_REWARD_ALREADY_ATTACHED`, `LOYALTY_REWARD_WRONG_CUSTOMER`, `LOYALTY_APPOINTMENT_NOT_ATTENDED`, `LOYALTY_REWARD_NOT_ATTACHED` e `LOYALTY_REWARD_SERVICE_INACTIVE`.
 
-**Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `cardEnabled`, `card`, `rewards`, `referral` (a oferta, o convite e quantas amigas vieram), `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
+**Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `cardEnabled`, `card`, `rewards`, `referral` (a oferta, o convite, o código dela e quantas amigas vieram), `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
 
 `discreet`, no serviço, troca o nome dele por "Atendimento" nessa página.
 

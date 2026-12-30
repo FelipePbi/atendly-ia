@@ -155,11 +155,16 @@ A profissional define o que ganha cada lado. A sugestão pronta é **desconto em
 - **Regra congelada:** a indicação registrada fica com a recompensa daquele dia, mesmo se a profissional mudar ou desligar.
 - Falta marcada depois tira de quem indicou o que não foi usado, e a indicação volta a esperar a amiga.
 
-### Três jeitos de registrar
+### O código de cada cliente
+
+Cada cliente tem um código só dela, o primeiro nome e quatro números: `MARIA4821`. Serve para o boca a boca: aparece na área da cliente, com "Copiar código", vai junto na mensagem do convite, e a profissional o vê em "Convite dela", no perfil. É sempre o mesmo. Pedido do usuário em 2026-12-29: só o nome deixava a dúvida de qual Maria era.
+
+### Quatro jeitos de registrar
 
 1. **Link:** a amiga abre uma página com a oferta e um botão, que leva ao WhatsApp do negócio com o convite escrito na mensagem. A cliente encontra o convite na área dela ou pede à IA; a profissional copia no perfil.
-2. **Conversa:** a amiga escreve "a Maria me indicou". A IA anota e pergunta à profissional qual Maria foi. Não lista nomes nem confirma para a amiga que alguém é cliente, e a conversa segue sem esperar a resposta.
-3. **Na mão:** a profissional anota, pelo perfil de quem indicou ou pelo atendimento da amiga.
+2. **Código na conversa:** a amiga diz `MARIA4821`, "maria 4821" ou, depois de dizer o nome, só "4821". O benefício entra na hora, sem a profissional conferir. Código que não existe: a IA avisa e aceita o nome.
+3. **Só o nome:** a amiga escreve "a Maria me indicou". **A IA pergunta se ela tem o código.** Se não tiver, anota o nome e pergunta à profissional qual Maria foi. Não lista nomes nem confirma para a amiga que alguém é cliente, e a conversa segue sem esperar a resposta.
+4. **Na mão:** a profissional anota, pelo código ou buscando a cliente, no Início, no perfil ou no atendimento da amiga.
 
 Quando uma cliente nova é atendida sem indicação registrada, o Início pergunta: "Ana veio pela primeira vez. Alguém indicou?"
 

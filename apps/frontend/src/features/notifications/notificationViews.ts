@@ -76,6 +76,7 @@ const SETUP_ISSUE_HREFS: Record<string, string> = {
 /** Onde cada função começa. */
 const FEATURE_HREFS: Record<FeatureKey, string> = {
   LOYALTY: "/fidelidade",
+  RECAP: "/fidelidade",
   REFERRAL: "/fidelidade/indicacoes",
 };
 

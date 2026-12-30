@@ -19,6 +19,8 @@ export const AREA_PARTS = [
   "END",
 ] as const;
 export const AREA_ACTIONS = [
+  "RECAP",
+  "STORY",
   "BOOK",
   "CHANGE",
   "CANCEL",

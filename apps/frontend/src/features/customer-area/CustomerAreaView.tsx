@@ -44,10 +44,13 @@ type Visit = CustomerArea["upcoming"][number];
  */
 export function CustomerAreaView({
   area,
+  onRecap,
   photo,
   preview = false,
 }: {
   area: CustomerArea;
+  /** Abre a retrospectiva (D-267); a prévia do estúdio não a tem. */
+  onRecap?: () => void;
   /** A foto da cliente, quando a profissional a deixa no topo (D-263). */
   photo?: ReturnType<typeof useCustomerPhoto>;
   /** Dentro do estúdio da profissional: não é a página principal. */
@@ -108,6 +111,21 @@ export function CustomerAreaView({
           <AreaBadge text="Feito para você" />
         )}
       </header>
+      {area.recap && onRecap && (
+        <button
+          className="area-recap"
+          data-act="RECAP"
+          onClick={onRecap}
+          type="button"
+        >
+          <b aria-hidden="true">{area.recap.year}</b>
+          <span>
+            <strong>Sua retrospectiva</strong>
+            Veja como foi o seu ano
+          </span>
+          <Icon name="chevron-right" />
+        </button>
+      )}
       {theme === "vivid" && <AreaRibbon text="Que bom te ver" />}
 
       {(hasCard || rewards.length > 0) && (

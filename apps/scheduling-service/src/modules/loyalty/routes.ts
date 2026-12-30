@@ -22,6 +22,7 @@ import {
   recentAreaVisits,
   recordAreaVisit,
 } from "./customer-area-visits.js";
+import { chooseRecap, recapByPhone, recapSettings } from "./customer-recap.js";
 import { loyaltyByPhone } from "./loyalty-conversation.js";
 import { loyaltyMeasurement } from "./loyalty-measurement.js";
 import { LoyaltyService } from "./loyalty-service.js";
@@ -74,6 +75,7 @@ const cancelStampBodySchema = z
 const participationBodySchema = z
   .object({ participates: z.boolean() })
   .strict();
+const recapBodySchema = z.object({ on: z.boolean() }).strict();
 const phoneQuerySchema = z.object({ phone: z.string().trim().min(6).max(40) });
 const reserveBodySchema = z.object({ appointmentId: idSchema }).strict();
 const areaLinkBodySchema = z
@@ -390,6 +392,18 @@ export async function registerLoyaltyRoutes(
     return data(request, await loyaltyByPhone(prisma, context, phone));
   });
 
+  // Só quando ela pede a retrospectiva (D-267).
+  app.get(
+    "/internal/loyalty/conversation/recap",
+    internalOnly,
+    async (request) => {
+      const context = currentInternalContext(request);
+      requireAiCaller(context);
+      const { phone } = parse(phoneQuerySchema, request.query);
+      return data(request, await recapByPhone(prisma, context, phone));
+    },
+  );
+
   app.post(
     "/internal/loyalty/conversation/rewards/:id/reserve",
     internalOnly,
@@ -526,6 +540,15 @@ export async function registerLoyaltyRoutes(
       return data(request, areaFound(await chooseAreaLook(prisma, token, look)));
     },
   );
+
+  // Retrospectiva (D-267): a escolha da profissional e quantas clientes a têm.
+  app.get("/internal/loyalty/recap", internalOnly, async (request) =>
+    data(request, await recapSettings(prisma, ownerTenant(request))),
+  );
+  app.put("/internal/loyalty/recap", internalOnly, async (request) => {
+    const { on } = parse(recapBodySchema, request.body);
+    return data(request, await chooseRecap(prisma, ownerTenant(request), on));
+  });
 
   app.get("/internal/loyalty/area-visits", internalOnly, async (request) =>
     data(request, await recentAreaVisits(prisma, ownerTenant(request))),

@@ -4,7 +4,7 @@ import { z } from "zod";
  * Funções que a administração libera por conta (D-248). Uma função nova entra
  * aqui e ganha nome e descrição em `FEATURES`; tudo nasce desligado.
  */
-export const featureKeySchema = z.enum(["LOYALTY", "REFERRAL"]);
+export const featureKeySchema = z.enum(["LOYALTY", "REFERRAL", "RECAP"]);
 export type FeatureKey = z.infer<typeof featureKeySchema>;
 
 /** O texto é um só para a área administrativa e para o aviso à profissional. */
@@ -28,12 +28,21 @@ export const FEATURES: Record<
     disabledText:
       "O indique e ganhe saiu do ar para você e para as clientes. Indicações e prêmios ficam guardados.",
   },
+  RECAP: {
+    name: "Retrospectiva",
+    description:
+      "O ano da cliente, na área dela, de dezembro a 10 de janeiro. Precisa do cartão ou do indique e ganhe.",
+    enabledText:
+      "Suas clientes podem ver como foi o ano delas com você e criar um story. O texto para divulgar está em Fidelidade.",
+    disabledText:
+      "A retrospectiva saiu do ar para você e para as clientes. As visitas continuam guardadas.",
+  },
 };
 
 export const FEATURE_KEYS = featureKeySchema.options;
 
 /**
- * A área da cliente não tem função própria: existe com qualquer uma destas e
+ * A área da cliente não tem função própria: existe com qualquer uma destas duas e
  * some sozinha sem nenhuma (D-250).
  */
 export function customerAreaEnabled(enabled: Iterable<FeatureKey>): boolean {

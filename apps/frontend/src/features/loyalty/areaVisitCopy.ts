@@ -24,6 +24,8 @@ const ACTIONS: Record<AreaAction, string> = {
   COPY_CODE: "Copiar código",
   INVITE: "Convidar amiga",
   LEAVE: "Não quero mais participar",
+  RECAP: "Retrospectiva",
+  STORY: "Criar story",
 };
 
 /** O toque só abre a conversa: não diz que ela marcou ou cancelou. */

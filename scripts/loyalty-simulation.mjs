@@ -609,7 +609,7 @@ async function rules(world) {
     await sweep();
     const answer = await area(await link(cia));
     equal(answer.status, 200);
-    equal(Object.keys(answer.data).sort(), ["appearance", "businessLogo", "businessName", "businessPage", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
+    equal(Object.keys(answer.data).sort(), ["appearance", "businessLogo", "businessName", "businessPage", "card", "cardColor", "cardEnabled", "customerName", "history", "recap", "referral", "rewards", "upcoming", "whatsappNumber"]);
     equal([answer.data.customerName, answer.data.history.map((row) => row.services[0])], ["Cia", ["Atendimento", "Extensão de cílios"]]);
     for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify({ ...answer.data, whatsappNumber: "" }).includes(secret), `vazou: ${secret}`);
     ensure(answer.data.whatsappNumber, "sem número para abrir a conversa");
@@ -786,6 +786,7 @@ async function rules(world) {
   await referralRules(world, code);
   await mishaps(world, code);
   await twoFlags(world, reminded);
+  await recap(world);
   await measurement(world);
 
   group = "Desligar a função";
@@ -1332,6 +1333,48 @@ async function twoFlags(world, reminded) {
   });
 }
 
+/** Retrospectiva (D-267): função própria, só na época, e o link pelo WhatsApp. */
+async function recap(world) {
+  const { api, asAi, customer, flag, lash, neighbor, pro, spa, visit } = world;
+  group = "Retrospectiva";
+  // O dia de São Paulo, como o do negócio. Fora da época, tudo é nulo.
+  const [year, month, day] = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10).split("-").map(Number);
+  const season = month === 12 ? year : month === 1 && day <= 10 ? year - 1 : null;
+  const daysAgo = (date) => Math.round((Date.now() - Date.parse(`${date}T15:00:00Z`)) / DAY);
+  const counted = season ?? year - 1;
+  const lia = await customer("Lia Retrospectiva");
+  for (const date of ["03-10", "05-12", "05-26", "08-04"]) await visit(lia, daysAgo(`${counted}-${date}`), { services: [date === "08-04" ? spa : lash] });
+  const poucas = await customer("Poucas Visitas");
+  await visit(poucas, daysAgo(`${counted}-06-02`));
+  const link = await world.link(lia);
+  const shown = async () => (await world.area(link)).data.recap;
+  const ask = (person) => asAi("GET", `/internal/loyalty/conversation/recap?phone=${person.wa}`);
+  await scenario("sem a função, nem a página nem a IA falam dela", async () => {
+    equal([await shown(), await ask(lia)], [null, null]);
+    await api("GET", "/v1/loyalty/recap", undefined, 404);
+  });
+  await scenario("ligada, mostra o ano dela e a IA acha o número", async () => {
+    await flag([pro], true, "RECAP");
+    const mine = await shown();
+    if (season === null) return equal([mine, await ask(lia)], [null, null]);
+    equal([mine.year, mine.visits, mine.topMonth, mine.favoriteService], [season, 4, 5, lash.name]);
+    equal([(await ask(lia)).customerId, (await ask(poucas)).customerId], [lia.id, null]);
+    ensure((await api("GET", "/v1/loyalty/recap")).customers >= 1, "a profissional não vê nenhuma");
+  });
+  await scenario("a profissional esconde e volta a mostrar; a vizinha não é tocada", async () => {
+    equal((await api("PUT", "/v1/loyalty/recap", { on: false })).on, false);
+    equal([await shown(), await ask(lia)], [null, null]);
+    await world.call(neighbor, "GET", "/v1/loyalty/recap", undefined, 404);
+    equal((await api("PUT", "/v1/loyalty/recap", { on: true })).on, true);
+    equal((await shown()) !== null, season !== null);
+  });
+  await scenario("ligar a retrospectiva não mexe nas outras funções", async () => {
+    await flag([pro], false, "RECAP");
+    equal((await api("GET", "/v1/features")).enabled.sort(), ["LOYALTY", "REFERRAL"]);
+    equal(await shown(), null);
+  });
+}
+
 /** Medição do teste: a administração vê números, nunca nomes. */
 async function measurement(world) {
   const { api, call, customer, pro, sweep, visit } = world;
@@ -1525,7 +1568,7 @@ async function conversations(world) {
 /** Um estúdio com movimento, para olhar app, admin e página da cliente. */
 async function serve(world) {
   const { customer, pro, program, sweep, visit } = world;
-  await world.flag([pro], true);
+  await world.flag([pro], true, ["LOYALTY", "REFERRAL", "RECAP"]);
   await program({ stampsRequired: 6, onTimeBonus: 1 });
   const people = {};
   for (const [name, days, next] of [

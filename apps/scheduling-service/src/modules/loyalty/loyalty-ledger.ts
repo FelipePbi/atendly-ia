@@ -52,6 +52,8 @@ export async function tenantTimeZone(
 export interface AccountAccess {
   card: boolean;
   referral: boolean;
+  /** Retrospectiva (D-267): liberada, e não escondida pela profissional. */
+  recap: boolean;
 }
 
 /**
@@ -64,9 +66,18 @@ export async function accountAccess(
 ): Promise<AccountAccess> {
   const row = await database.loyaltyAccess.findUnique({
     where: { tenantId },
-    select: { enabled: true, referralEnabled: true },
+    select: {
+      enabled: true,
+      recapEnabled: true,
+      recapHidden: true,
+      referralEnabled: true,
+    },
   });
-  return { card: row?.enabled ?? true, referral: row?.referralEnabled ?? true };
+  return {
+    card: row?.enabled ?? true,
+    referral: row?.referralEnabled ?? true,
+    recap: row?.recapEnabled === true && !row.recapHidden,
+  };
 }
 
 /**

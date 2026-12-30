@@ -11,6 +11,7 @@ import {
   loyaltyParticipationInputSchema,
   loyaltyProgramInputSchema,
   loyaltyUseRewardInputSchema,
+  recapSettingsInputSchema,
   referralInputSchema,
   referralProgramInputSchema,
   referralReferrerInputSchema,
@@ -194,6 +195,24 @@ export async function registerV1LoyaltyRoutes(
     return dataResponse(
       request,
       await scheduling.customerLoyalty(internalContext(request), id),
+    );
+  });
+
+  // Retrospectiva (D-267): a profissional pode esconder das clientes.
+  const recap = {
+    preHandler: [requireTenantContext, requireFeature("RECAP")],
+  };
+  app.get("/v1/loyalty/recap", recap, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.recapSettings(internalContext(request)),
+    ),
+  );
+  app.put("/v1/loyalty/recap", recap, async (request) => {
+    const { on } = parseBody(recapSettingsInputSchema, request.body);
+    return dataResponse(
+      request,
+      await scheduling.chooseRecap(internalContext(request), on),
     );
   });
 

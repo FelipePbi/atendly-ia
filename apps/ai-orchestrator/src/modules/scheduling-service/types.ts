@@ -381,6 +381,15 @@ export interface LoyaltyRewardOption {
   reservedFor: string | null;
 }
 
+/**
+ * Retrospectiva pedida por quem escreve (D-267). `customerId` nulo: nao ha uma
+ * para este numero.
+ */
+export interface ConversationRecap {
+  year: number;
+  customerId: string | null;
+}
+
 /** Indicacao de quem escreve (D-249). Nunca traz quem indicou. */
 export interface ConversationReferral {
   friendOffer: string | null;

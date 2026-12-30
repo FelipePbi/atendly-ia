@@ -1,7 +1,7 @@
 export declare const TERMS_VERSION: "0.2-draft";
 export declare const TERMS_EFFECTIVE_DATE: "2026-12-30";
 export declare const TERMS_LAST_UPDATED_DATE: "2026-12-30";
-export declare const PRIVACY_POLICY_VERSION: "0.5-draft";
+export declare const PRIVACY_POLICY_VERSION: "0.6-draft";
 export declare const PRIVACY_POLICY_EFFECTIVE_DATE: "2026-12-30";
 export declare const PRIVACY_POLICY_LAST_UPDATED_DATE: "2026-12-30";
 export declare const CURRENT_LEGAL_VERSIONS: Readonly<{

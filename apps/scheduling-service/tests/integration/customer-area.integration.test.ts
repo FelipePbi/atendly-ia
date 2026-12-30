@@ -212,6 +212,7 @@ describe.skipIf(!connectionString)("área da cliente", () => {
       "customerName",
       "history",
       "look",
+      "recap",
       "referral",
       "rewards",
       "tenantId",

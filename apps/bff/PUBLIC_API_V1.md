@@ -1251,7 +1251,7 @@ Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CH
 
 ## Fidelidade (D-247)
 
-Duas funções por conta (D-248, D-250): `LOYALTY`, do cartão, e `REFERRAL`, do indique e ganhe. Cada rota responde `404` sem a função dela; `overview`, `customers/:id`, `participation`, `area-link`, `rewards/*` e `appointments` valem com qualquer uma, e a área da cliente também.
+Funções por conta (D-248, D-250, D-267): `LOYALTY`, do cartão, `REFERRAL`, do indique e ganhe, e `RECAP`, da retrospectiva. Cada rota responde `404` sem a função dela; `overview`, `customers/:id`, `participation`, `area-link`, `rewards/*` e `appointments` valem com qualquer uma, e a área da cliente também.
 
 `GET /v1/features` responde `{ enabled }`, a lista das funções que a administração liberou para a conta. O app a relê a cada 45 segundos.
 
@@ -1275,6 +1275,7 @@ Duas funções por conta (D-248, D-250): `LOYALTY`, do cartão, e `REFERRAL`, do
 | `GET /v1/loyalty/measurement` | medição do teste: dias entre visitas antes e depois, pela cliente do meio |
 | `PUT /v1/loyalty/customers/:id/participation` | `{ participates }` |
 | `POST /v1/loyalty/customers/:id/area-link` | `{ rotate? }`: responde `{ url }`, o link pessoal da área da cliente. É o mesmo toda vez; `rotate: true` cria outro e o anterior para de abrir. De dependente, o da responsável |
+| `GET /v1/loyalty/recap`, `PUT /v1/loyalty/recap` | retrospectiva (D-267), só com a função `RECAP`: `{ on, open, year, customers, visitsWithoutService }`; o `PUT` recebe `{ on }`, a escolha da profissional |
 | `GET /v1/loyalty/area-visits` | `{ days, total, customers }`: quem abriu a própria página nos últimos 30 dias, com o último acesso de cada uma (no máximo 200) |
 | `GET /v1/loyalty/customers/:id/area-visits` | `{ total, visits }`: os 10 últimos acessos, com `openedAt`, `parts` e `actions`. De dependente, os da responsável |
 | `POST /v1/loyalty/rewards/:id/use` | `{ appointmentId, finalValue?, standalone? }`. O serviço do prêmio passa a custar zero no atendimento; `finalValue` registra o valor já com desconto |
@@ -1306,11 +1307,13 @@ Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPA
 
 **Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `businessLogo`, `appearance`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `cardEnabled`, `card`, `rewards`, `referral` (a oferta, o convite, o código dela e quantas amigas vieram), `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
 
+`recap`, em `POST /v1/customer-area`, é `{ year, visits, topMonth, favoriteService, since }`, ou nulo fora de dezembro a 10 de janeiro, sem a função, escondido pela profissional ou com menos de 3 visitas no ano (D-267).
+
 `PUT /v1/customer-area/look`, com `{ token, look }`, guarda o modelo e a cor que a cliente escolheu para a página dela; `look` nulo volta ao da profissional. Responde `{ page }`, o que passa a valer. Em `POST /v1/customer-area`, `appearance.page` já é o dela, e `businessPage`, o da profissional (D-265).
 
 `POST /v1/customer-area/photo`, com `{ token }`, responde `{ photo, source }`: a foto da cliente pronta para o `src`, ou nula, e de onde veio (`WHATSAPP`, `OWN` ou `HIDDEN`). `PUT` no mesmo endereço, com `{ token, choice }`, troca: `{ kind: "OWN", photo }`, `{ kind: "WHATSAPP" }` ou `{ kind: "HIDDEN" }`. Só com `heroPhoto: "customer"` no visual; senão, `404` (D-263).
 
-`POST /v1/customer-area/visit`, com `{ token, parts, actions }`, é o aviso de acesso da própria página (D-260): pública, 60 por minuto por IP. `parts` aceita `CARD`, `UPCOMING`, `REFERRAL`, `HISTORY` e `END`; `actions`, `BOOK`, `CHANGE`, `CANCEL`, `COPY_CODE`, `INVITE` e `LEAVE`. Repetir não conta duas vezes, e a resposta é `{ received: true }` para qualquer código.
+`POST /v1/customer-area/visit`, com `{ token, parts, actions }`, é o aviso de acesso da própria página (D-260): pública, 60 por minuto por IP. `parts` aceita `CARD`, `UPCOMING`, `REFERRAL`, `HISTORY` e `END`; `actions`, `RECAP`, `STORY`, `BOOK`, `CHANGE`, `CANCEL`, `COPY_CODE`, `INVITE` e `LEAVE`. Repetir não conta duas vezes, e a resposta é `{ received: true }` para qualquer código.
 
 `discreet`, no serviço, troca o nome dele por "Atendimento" nessa página.
 

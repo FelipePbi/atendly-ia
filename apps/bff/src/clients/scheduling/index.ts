@@ -19,6 +19,7 @@ import {
   loyaltyRewardSchema,
   loyaltyTurnedOffSchema,
   type LoyaltyUseRewardInput,
+  recapSettingsSchema,
   recentAreaVisitsSchema,
   referralDismissedSchema,
   type ReferralInput,
@@ -2291,6 +2292,21 @@ export class SchedulingClient {
       body: input,
       schema: envelope(customerAreaVisitReceivedSchema),
     });
+  }
+
+  /** Retrospectiva (D-267): a escolha da profissional e quantas a têm. */
+  async recapSettings(context: InternalRequestContext) {
+    return this.get(context, "/internal/loyalty/recap", recapSettingsSchema);
+  }
+
+  async chooseRecap(context: InternalRequestContext, on: boolean) {
+    return this.mutate(
+      context,
+      "PUT",
+      "/internal/loyalty/recap",
+      { on },
+      recapSettingsSchema,
+    );
   }
 
   async recentAreaVisits(context: InternalRequestContext) {

@@ -50,6 +50,16 @@ export function buildLoyaltyPrompt(
   ];
 }
 
+/** Pediu a retrospectiva junto de outro assunto (D-267). */
+export function buildRecapPrompt(requested: boolean): string[] {
+  return requested
+    ? [
+        "RETROSPECTIVA:",
+        "- Ela pediu a retrospectiva dela. O sistema ja responde isso antes da sua mensagem. Nao fale da retrospectiva nem diga que nao sabe o que e; responda so o resto do que ela escreveu.",
+      ]
+    : [];
+}
+
 const LEAVE_RULE =
   "- Se ela disser que nao quer mais participar da fidelidade, chame set_loyalty_participation com participates false na hora, sem perguntar o motivo, e confirme em uma frase que ela saiu.";
 

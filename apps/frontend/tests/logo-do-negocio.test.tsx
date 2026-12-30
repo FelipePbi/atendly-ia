@@ -202,6 +202,7 @@ describe("a cliente", () => {
     cardEnabled: true,
     customerName: "Ana",
     history: [],
+    recap: null,
     referral: null,
     rewards: [],
     upcoming: [],

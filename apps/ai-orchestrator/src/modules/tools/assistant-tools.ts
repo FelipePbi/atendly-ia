@@ -96,6 +96,7 @@ import {
 import {
   APPOINTMENT_HOLD_EXPIRED,
   type ConversationLoyalty,
+  type ConversationRecap,
   type ConversationReferral,
   CUSTOMER_CHANGE_OUTSIDE_POLICY,
   type LoyaltyRewardOption,
@@ -3088,17 +3089,38 @@ export class AssistantToolRegistry {
     );
   }
 
-  /** Link pessoal da primeira dona de cartao deste numero. */
+  /** Retrospectiva de quem escreve, so quando ela pede (D-267). */
+  async recapOf(
+    context: Pick<
+      ToolExecutionContext,
+      "phone" | "requestId" | "tenantId" | "userId"
+    >,
+  ): Promise<ConversationRecap | null> {
+    return (
+      (await this.scheduling.recapByPhone?.(context.phone, {
+        tenantId: context.tenantId,
+        userId: context.userId,
+        requestId: context.requestId,
+      })) ?? null
+    );
+  }
+
+  /**
+   * Link pessoal da primeira dona de cartao deste numero; de quem pediu a
+   * retrospectiva, o da pessoa que a tem.
+   */
   async customerAreaUrl(
     context: Pick<
       ToolExecutionContext,
       "loyalty" | "requestId" | "tenantId" | "userId"
-    >,
+    > & { recap?: ConversationRecap | null },
   ): Promise<string | null> {
-    const card = context.loyalty?.find((item) => item.participates);
-    if (!card || !this.scheduling.customerAreaCode) return null;
+    const customerId =
+      context.recap?.customerId ??
+      context.loyalty?.find((item) => item.participates)?.customerId;
+    if (!customerId || !this.scheduling.customerAreaCode) return null;
     return customerAreaUrl(
-      await this.scheduling.customerAreaCode(card.customerId, {
+      await this.scheduling.customerAreaCode(customerId, {
         tenantId: context.tenantId,
         userId: context.userId,
         requestId: context.requestId,

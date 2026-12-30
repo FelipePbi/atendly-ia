@@ -11,8 +11,23 @@ import { AreaOpening } from "./AreaOpening";
 import { AreaSettings } from "./AreaSettings";
 import { CustomerAreaView } from "./CustomerAreaView";
 import { useCustomerPhoto } from "./CustomerPhoto";
-import { useAreaVisits } from "./useAreaVisits";
+import { CustomerRecap } from "./CustomerRecap";
+import { noteAreaAction, useAreaVisits } from "./useAreaVisits";
 import { useOpening } from "./useOpening";
+
+const RECAP_SEEN = "avenly.recap-seen";
+
+/** Na primeira vez neste aparelho ela abre sozinha: foi o que a cliente pediu. */
+function firstRecap(year: number): boolean {
+  try {
+    if (localStorage.getItem(RECAP_SEEN) === String(year)) return false;
+    localStorage.setItem(RECAP_SEEN, String(year));
+    return true;
+  } catch {
+    // Navegação privada: fica o botão na página.
+    return false;
+  }
+}
 
 type State =
   | { status: "error" }
@@ -85,6 +100,16 @@ export function CustomerAreaScreen() {
   // Só depois de a página existir na tela: é ela que ele observa.
   useAreaVisits(phase !== "loading" ? (code ?? null) : null);
 
+  const recap = state.status === "ready" ? state.area.recap : null;
+  const [recapOpen, setRecapOpen] = useState(false);
+  const recapYear = recap?.year;
+  useEffect(() => {
+    if (phase !== "done" || !recapYear || !firstRecap(recapYear)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- depende do que o aparelho guardou.
+    setRecapOpen(true);
+    noteAreaAction("RECAP");
+  }, [phase, recapYear]);
+
   const photo = useCustomerPhoto(
     state.status === "ready" &&
       state.area.appearance.heroPhoto === "customer"
@@ -113,8 +138,17 @@ export function CustomerAreaScreen() {
               }}
               // As cenas de cada modelo se montam do zero.
               key={(trying ?? design)?.theme}
+              onRecap={() => setRecapOpen(true)}
               photo={photo}
             />
+            {recap && recapOpen && (
+              <CustomerRecap
+                area={state.area}
+                onClose={() => setRecapOpen(false)}
+                page={design ?? state.area.appearance.page}
+                recap={recap}
+              />
+            )}
             <AreaSettings
               businessPage={state.area.businessPage}
               onPreview={setTrying}

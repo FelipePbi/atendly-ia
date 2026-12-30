@@ -1670,6 +1670,10 @@ model LoyaltyAccess {
   enabled         Boolean
   /// Indique e ganhe. A area da cliente vale com qualquer um dos dois.
   referralEnabled Boolean
+  /// Retrospectiva (D-267): a administracao libera, e a profissional pode
+  /// esconder das clientes.
+  recapEnabled    Boolean  @default(false)
+  recapHidden     Boolean  @default(false)
   changedAt       DateTime @default(now())
 }
 

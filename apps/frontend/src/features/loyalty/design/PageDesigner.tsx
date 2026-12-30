@@ -202,6 +202,7 @@ function sampleArea(
       { date: inDays(-19), person: null, services: ["Atendimento"], time: "15:00" },
       { date: inDays(-41), person: null, services: ["Atendimento"], time: "15:00" },
     ],
+    recap: null,
     referral: input.hasReferral
       ? {
           came: 1,

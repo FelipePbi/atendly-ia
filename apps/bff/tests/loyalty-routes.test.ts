@@ -66,7 +66,9 @@ beforeEach(async () => {
       path: `${request.method} ${pathname}${search}`,
       tenant: request.headers.get("x-tenant-id"),
     });
-    const data = pathname.endsWith("/invite")
+    const data = pathname.endsWith("/recap")
+      ? { on: false, open: true, year: 2026, customers: 4, visitsWithoutService: 0 }
+      : pathname.endsWith("/invite")
       ? { code: "K7M2P9QX4T", shareCode: "ANA4821" }
       : pathname.endsWith("/dismiss")
       ? { dismissed: true }
@@ -110,6 +112,8 @@ describe("trava da função", () => {
       ["POST", "/v1/loyalty/customers/c1/adjustments"],
       ["POST", "/v1/loyalty/stamps/s1/cancel"],
       ["GET", "/v1/loyalty/measurement"],
+      ["GET", "/v1/loyalty/recap"],
+      ["PUT", "/v1/loyalty/recap"],
       ["GET", "/v1/loyalty/logo"],
       ["GET", "/v1/loyalty/appearance"],
       ["PUT", "/v1/loyalty/appearance"],
@@ -259,5 +263,25 @@ describe("rotas da profissional", () => {
       (await app.inject({ url: `/v1/loyalty/appointments?ids=${many}` }))
         .statusCode,
     ).toBe(400);
+  });
+});
+
+// Retrospectiva (D-267): a escolha é da profissional, com o negócio da sessão.
+describe("retrospectiva", () => {
+  it("esconde das clientes e recusa o que não é escolha", async () => {
+    const put = (payload: object) =>
+      app.inject({ method: "PUT", url: "/v1/loyalty/recap", payload });
+    expect((await put({ on: false })).json()).toMatchObject({
+      data: { on: false, customers: 4 },
+    });
+    expect(calls).toEqual([
+      {
+        body: { on: false },
+        path: "PUT /internal/loyalty/recap",
+        tenant: "tenant-session",
+      },
+    ]);
+    expect((await put({ on: "sim" })).statusCode).toBe(400);
+    expect(calls).toHaveLength(1);
   });
 });

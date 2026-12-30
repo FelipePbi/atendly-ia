@@ -13,6 +13,7 @@ import {
   AssistantService,
   PRODUCT_OWN_TEXTS,
 } from "../../src/modules/assistant/assistant.service.js";
+import { recapReply } from "../../src/modules/loyalty/recap-request.js";
 import { buildStyleGreeting } from "../../src/modules/prompts/style.js";
 import { derivePromptVersion } from "../../src/modules/prompts/system.js";
 import {
@@ -844,6 +845,7 @@ type MessageExpressionCategory =
   | "quoted_literal"
   | "fixed_text_reference"
   | "dynamic_turn_value_with_fixed_text_fallback"
+  | "recap_reply_builder"
   | "style_greeting_builder";
 
 interface ClassifiedMessageExpression {
@@ -920,6 +922,8 @@ function splitTopLevelOrOperands(expression: string): string[] {
  * - `style_greeting_builder`: `buildStyleGreeting(...)`, que depende de um
  *   estilo em tempo de execução — resolve para o texto de cada estilo aceito
  *   (`AI_CONVERSATION_STYLES`), não para um texto só.
+ * - `recap_reply_builder`: `recapReply(...)` (D-267), que resolve para o texto
+ *   de quem tem a retrospectiva e o de quem não tem.
  *
  * Devolve `undefined` para qualquer outra forma: é resíduo, e quem chama
  * derruba o fechamento nomeando arquivo e linha. Descartar em silêncio o que
@@ -961,6 +965,15 @@ function classifyMessageExpression(
     return {
       category: "style_greeting_builder",
       literals: AI_CONVERSATION_STYLES.map((style) => buildStyleGreeting(style)),
+    };
+  }
+
+  if (/^recapReply\([\s\S]*\)$/.test(trimmed)) {
+    return {
+      category: "recap_reply_builder",
+      literals: ["customer", null].map((customerId) =>
+        recapReply({ customerId, year: 2026 }),
+      ),
     };
   }
 
@@ -1219,6 +1232,12 @@ function extractDispatchedModuleConstantTexts(
   );
 }
 
+/** Retrospectiva (D-267): quem tem, e quem não tem. */
+const baselineRecapTexts = [
+  "Sua retrospectiva de 2026 está pronta! ✨ Abre aqui:\n[link do cartao]\n\nEsse link é só seu. Para postar, use a imagem que a página cria.",
+  "Não encontrei uma retrospectiva de 2026 para este número. Ela sai para quem veio 3 vezes ou mais no ano. Se quiser, já marco seu próximo horário!",
+];
+
 describe("conjunto fechado dos textos que o produto emite por conta própria (A-09 / Goal034)", () => {
   const baselineFixedTexts = [
     "Vou chamar uma pessoa da equipe pra te responder com atenção por aqui, tá?",
@@ -1266,13 +1285,15 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
       ...baselineFixedTexts,
       ...baselineGreetings,
       ...baselineMessageGraphTexts,
+      ...baselineRecapTexts,
     ]) {
       expect(PRODUCT_OWN_TEXTS).toContain(text);
     }
     expect(PRODUCT_OWN_TEXTS).toHaveLength(
       baselineFixedTexts.length +
         baselineGreetings.length +
-        baselineMessageGraphTexts.length,
+        baselineMessageGraphTexts.length +
+        baselineRecapTexts.length,
     );
   });
 
@@ -1341,6 +1362,9 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
       dynamic_turn_value_with_fixed_text_fallback: sites.filter(
         (s) => s.category === "dynamic_turn_value_with_fixed_text_fallback",
       ).length,
+      recap_reply_builder: sites.filter(
+        (s) => s.category === "recap_reply_builder",
+      ).length,
       style_greeting_builder: sites.filter(
         (s) => s.category === "style_greeting_builder",
       ).length,
@@ -1351,6 +1375,7 @@ describe("conjunto fechado dos textos que o produto emite por conta própria (A-
       // 0 desde 2026-12-27: JSON quebrado fica sem texto e volta ao modelo.
       dynamic_turn_value_with_fixed_text_fallback: 0,
       // 2 desde 2026-12-27: "sim" solto na primeira mensagem tambem cumprimenta.
+      recap_reply_builder: 1,
       style_greeting_builder: 2,
     });
   });
@@ -2699,12 +2724,14 @@ describe("conjunto verificado de texto de cliente inclui notification-message.ts
     expect(PRODUCT_OWN_TEXTS).toHaveLength(
       baselineFixedTexts.length +
         baselineGreetings.length +
-        baselineMessageGraphTexts.length,
+        baselineMessageGraphTexts.length +
+        baselineRecapTexts.length,
     );
     for (const text of [
       ...baselineFixedTexts,
       ...baselineGreetings,
       ...baselineMessageGraphTexts,
+      ...baselineRecapTexts,
     ]) {
       expect(PRODUCT_OWN_TEXTS).toContain(text);
     }
@@ -2823,7 +2850,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1217,
+        line: 1237,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
@@ -6596,8 +6623,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
     // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
     // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
-    // +1 (D-263): a foto da cliente na página dela, no BFF.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(306);
+    // +1 (D-263): a foto da cliente na página dela, no BFF. +1 (D-267): o pedido da
+    // retrospectiva, na IA.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(307);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12304,8 +12332,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
     // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
     // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
-    // +1 (D-263): a foto da cliente na página dela, no BFF.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(306);
+    // +1 (D-263): a foto da cliente na página dela, no BFF. +1 (D-267): o pedido da
+    // retrospectiva, na IA.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(307);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

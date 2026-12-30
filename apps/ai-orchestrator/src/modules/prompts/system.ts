@@ -27,7 +27,11 @@ import {
 } from "./customer-return.js";
 import { buildHandoffPrompt } from "./handoff.js";
 import { buildKnowledgePrompt } from "./knowledge.js";
-import { buildLoyaltyPrompt, STABLE_LOYALTY_SAMPLES } from "./loyalty.js";
+import {
+  buildLoyaltyPrompt,
+  buildRecapPrompt,
+  STABLE_LOYALTY_SAMPLES,
+} from "./loyalty.js";
 import {
   buildOwnerQuestionPrompt,
   type OwnerQuestionPromptItem,
@@ -87,6 +91,8 @@ export interface BuildSystemPromptInput {
   loyalty?: ConversationLoyalty[];
   /** Indicacao de quem escreve (D-249). */
   referral?: ConversationReferral | null;
+  /** Pediu a retrospectiva nesta mensagem (D-267). */
+  recapRequested?: boolean;
   /** "Outras informações importantes" do negócio, na íntegra. */
   otherInfo?: string;
   /** Último agendamento que este contato fez pela IA: serviço e dia. */
@@ -208,8 +214,9 @@ const MAIN_RULES = [
  * curtas, valor so quando perguntam, proposta com Pode ser?, despedida curta.
  * v16 (D-247): secao do cartao fidelidade, so para quem tem.
  * v17 (D-249): secao do indique e ganhe, so para negocio que o ligou; pergunta o codigo antes do nome.
+ * v18 (D-267): quem pede a retrospectiva junto de outro assunto; o sistema responde essa parte.
  */
-const PROMPT_TEMPLATE_VERSION = "v17";
+const PROMPT_TEMPLATE_VERSION = "v18";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em
@@ -308,6 +315,7 @@ function buildStablePromptContent(style: AiConversationStyle): string {
     ...buildOwnerQuestionPrompt(STABLE_OWNER_QUESTION_SAMPLE),
     ...buildChargePrompt("stable-sample"),
     ...STABLE_LOYALTY_SAMPLES.flatMap((cards) => buildLoyaltyPrompt(cards)),
+    ...buildRecapPrompt(true),
     ...STABLE_REFERRAL_SAMPLES.flatMap((item) => buildReferralPrompt(item)),
     buildAiTonePromptSection({ aiEnabled: true, tone: style }),
     ...buildHandoffPrompt(),
@@ -492,6 +500,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ...withBlankLine(buildChargePrompt(args.chargeText)),
     ...withBlankLine(buildLoyaltyPrompt(args.loyalty ?? [])),
     ...withBlankLine(buildReferralPrompt(args.referral ?? null)),
+    ...withBlankLine(buildRecapPrompt(args.recapRequested ?? false)),
     buildAiTonePromptSection(aiSettings),
     "",
     ...buildHandoffPrompt(),

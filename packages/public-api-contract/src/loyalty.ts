@@ -261,6 +261,19 @@ const areaVisitSchema = z.object({
   person: z.string().nullable(),
 });
 
+/** O ano da cliente no negócio (D-267). Só visitas dela, e nunca valores. */
+export const customerRecapSchema = z.object({
+  year: z.number().int(),
+  visits: z.number().int().min(1),
+  /** De 1 a 12; nulo sem um mês à frente dos outros. */
+  topMonth: z.number().int().min(1).max(12).nullable(),
+  /** Nulo quando falta dado, há empate ou o preferido é discreto. */
+  favoriteService: z.string().nullable(),
+  /** Mês da primeira visita registrada. */
+  since: z.string().regex(/^\d{4}-\d{2}$/),
+});
+export type CustomerRecap = z.output<typeof customerRecapSchema>;
+
 export const customerAreaSchema = z.object({
   businessName: z.string(),
   businessLogo: businessLogoImageSchema.nullable(),
@@ -302,6 +315,8 @@ export const customerAreaSchema = z.object({
       came: z.number().int().min(0),
     })
     .nullable(),
+  /** Nulo fora da época, sem a função ou com poucas visitas. */
+  recap: customerRecapSchema.nullable().default(null),
   upcoming: z.array(areaVisitSchema),
   history: z.array(areaVisitSchema),
 });
@@ -340,6 +355,22 @@ export type CustomerAreaPhotoInput = z.output<
   typeof customerAreaPhotoInputSchema
 >;
 
+// --- Retrospectiva, para a profissional (D-267) ---------------------------------
+
+export const recapSettingsInputSchema = z.object({ on: z.boolean() }).strict();
+export const recapSettingsSchema = z.object({
+  /** A escolha dela; a função é da administração. */
+  on: z.boolean(),
+  /** Se é época e as clientes já podem ver. */
+  open: z.boolean(),
+  year: z.number().int(),
+  /** Quantas clientes têm visitas bastantes. */
+  customers: z.number().int().min(0),
+  /** Contam como visita, mas não para o serviço preferido. */
+  visitsWithoutService: z.number().int().min(0),
+});
+export type RecapSettings = z.output<typeof recapSettingsSchema>;
+
 // --- Acessos à área da cliente (D-260) ----------------------------------------
 // O que a página conta: partes que apareceram na tela e botões tocados. Nada de
 // IP, aparelho ou localização.
@@ -354,6 +385,8 @@ export const AREA_PARTS = [
 ] as const;
 /** O que dá para tocar. Os de horário só abrem a conversa. */
 export const AREA_ACTIONS = [
+  "RECAP",
+  "STORY",
   "BOOK",
   "CHANGE",
   "CANCEL",

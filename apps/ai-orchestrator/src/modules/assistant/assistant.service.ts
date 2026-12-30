@@ -49,6 +49,11 @@ import {
   withAreaLink,
   withInviteLink,
 } from "../loyalty/customer-area-link.js";
+import {
+  asksForRecap,
+  onlyAsksForRecap,
+  recapReply,
+} from "../loyalty/recap-request.js";
 import { mentionsOffer, speaksOfCode } from "../loyalty/referral-claim.js";
 import {
   markTranscribedAudioTurn,
@@ -91,6 +96,7 @@ import {
 } from "../prompts/system.js";
 import type {
   ConversationLoyalty,
+  ConversationRecap,
   ConversationReferral,
 } from "../scheduling-service/types.js";
 import type { CategorySuggestionPort } from "../session/SessionService.js";
@@ -293,6 +299,8 @@ export interface AssistantGraphSession {
   loyalty?: ConversationLoyalty[];
   /** Indicacao de quem escreve (D-249). */
   referral?: ConversationReferral | null;
+  /** So quando ela pediu a retrospectiva, na epoca dela (D-267). */
+  recap?: ConversationRecap | null;
   /** O que o negocio informou: texto livre, trechos recuperados, endereco. */
   businessFacts?: string[];
   /** Estilo configurado, para os textos que o runtime monta. */
@@ -687,6 +695,9 @@ export const PRODUCT_OWN_TEXTS: readonly string[] = [
   imageReceivedReply,
   documentReceivedReply,
   videoReceivedReply,
+  // Retrospectiva (D-267): o ano muda; o texto, não.
+  recapReply({ customerId: "customer", year: 2026 }),
+  recapReply({ customerId: null, year: 2026 }),
 ];
 
 const defaultHandoffMessage = PRODUCT_OWN_FIXED_TEXTS.handoffToTeam;
@@ -970,6 +981,7 @@ export class AssistantService {
       lastBooking,
       loyalty,
       referral,
+      recap,
     ] = await Promise.all([
         this.loadReturnInvitation(conversation.tenantId, conversation.id),
         this.loadOwnerQuestions(conversation.tenantId, conversation.id),
@@ -978,10 +990,12 @@ export class AssistantService {
         this.loadLastBooking(conversation.tenantId, conversation.id),
         this.loadLoyalty(channelMessage, phone),
         this.loadReferral(channelMessage, phone, customerName, input.text),
+        this.loadRecap(channelMessage, phone, input.text),
       ]);
     const immediateDecision = !businessContextConfigured(businessContext)
       ? incompleteBusinessContextDecision()
       : buildImmediateDecision(input.text, previousMessageCount, aiSettings, {
+          recap: onlyAsksForRecap(input.text) ? recap : null,
           // Desconto escrito pela profissional, ou prometido no convite de
           // retorno, a IA responde; sem isso, a decisao e dela.
           discountIsKnown:
@@ -1010,12 +1024,14 @@ export class AssistantService {
       lastBooking,
       loyalty,
       referral,
+      recapRequested: recap !== null,
     });
 
     return {
       conversationId: conversation.id,
       loyalty,
       referral,
+      recap,
       tenantId: channelMessage.tenantId,
       channelId: channelMessage.channelId,
       userId: channelMessage.userId,
@@ -2585,7 +2601,11 @@ export class AssistantService {
             .join("\n\n")
         : (grounded ?? reviewed),
     );
-    const offered = withInviteOffer(session, decision, composed);
+    const offered = withRecapLink(
+      session,
+      decision,
+      withInviteOffer(session, decision, composed),
+    );
     const text = await this.withCustomerLinks(
       session,
       session.tone === "CASUAL" ? withoutFinalDots(offered) : offered,
@@ -3415,6 +3435,30 @@ export class AssistantService {
     }
   }
 
+  private async loadRecap(
+    message: ChannelInboundMessage,
+    phone: string,
+    text: string,
+  ): Promise<ConversationRecap | null> {
+    if (!asksForRecap(text)) return null;
+    try {
+      return (
+        (await this.tools.recapOf?.({
+          phone,
+          tenantId: message.tenantId,
+          userId: message.userId,
+          requestId: message.requestId,
+        })) ?? null
+      );
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: message.tenantId, err: toErrorMessage(error) },
+        "Recap load failed",
+      );
+      return null;
+    }
+  }
+
   /** As marcas do modelo viram os links de verdade, so na hora de gravar. */
   private async withCustomerLinks(
     session: AssistantGraphSession,
@@ -4041,6 +4085,24 @@ function withInviteOffer(
   );
 }
 
+/**
+ * Pediu a retrospectiva junto de outro assunto: o modelo responde o resto, e o
+ * link entra por aqui (D-267).
+ */
+function withRecapLink(
+  session: AssistantGraphSession,
+  decision: AiDecision,
+  reply: string,
+): string {
+  const { recap } = session;
+  return !recap ||
+    decision.action === "handoff_human" ||
+    hasAreaLinkMark(reply) ||
+    session.immediateDecision
+    ? reply
+    : `${recapReply(recap)}\n\n${reply}`;
+}
+
 /** Pediu para sair do cartao, participa dele e nada foi registrado no turno. */
 function leavesLoyalty(session: AssistantGraphSession): boolean {
   return (
@@ -4154,7 +4216,7 @@ function buildImmediateDecision(
   text: string,
   previousMessageCount: number,
   aiSettings: AiTenantSettings,
-  options: { discountIsKnown: boolean },
+  options: { discountIsKnown: boolean; recap?: ConversationRecap | null },
 ): AiDecision | null {
   const normalized = normalizeText(text);
 
@@ -4225,6 +4287,17 @@ function buildImmediateDecision(
       classification: "potential_customer",
       confidence: 0.96,
       internalNotes: "Reclamacao sensivel detectada antes de chamar o modelo.",
+    };
+  }
+
+  if (options.recap) {
+    return {
+      action: "send_message",
+      messages: [recapReply(options.recap)],
+      conversationStage: "QUALIFYING_CONTACT",
+      classification: "potential_customer",
+      confidence: 1,
+      internalNotes: "Pediu a retrospectiva; resposta pronta com o link dela.",
     };
   }
 

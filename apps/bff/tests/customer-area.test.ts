@@ -63,6 +63,7 @@ const area = {
   cardColor: "#993556",
   cardEnabled: true,
   card: null,
+  recap: null as object | null,
   referral: null as object | null,
   rewards: [],
   look: null as { color: string; theme: string } | null,

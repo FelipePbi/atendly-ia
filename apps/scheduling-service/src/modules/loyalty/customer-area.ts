@@ -4,6 +4,7 @@ import { ALL_TENANTS, withDbScope } from "../../shared/db-scope.js";
 import { databaseNow } from "../calendar/write-policy.js";
 import { AREA_CODE_PATTERN, customerAreaHash } from "./customer-area-code.js";
 import { type AreaLook, lookOf } from "./customer-area-look.js";
+import { type CustomerRecap, customerRecap } from "./customer-recap.js";
 import { familyIds, tenantTimeZone } from "./loyalty-ledger.js";
 import { LoyaltyService } from "./loyalty-service.js";
 import { areaReferral, discreetServices } from "./referral-service.js";
@@ -58,6 +59,8 @@ export interface CustomerArea {
     shareCode: string;
     came: number;
   } | null;
+  /** O ano dela no negócio (D-267); nulo fora da época ou sem a função. */
+  recap: CustomerRecap | null;
   upcoming: AreaVisit[];
   history: AreaVisit[];
   /** O visual que ela escolheu; nulo é o da profissional (D-265). */
@@ -159,13 +162,14 @@ async function areaOf(
         },
       },
     });
-  const [upcoming, history] = await Promise.all([
+  const [upcoming, history, recap] = await Promise.all([
     visits(
       { status: "CONFIRMED", startAt: { gte: now } },
       "asc",
       AREA_UPCOMING_LIMIT,
     ),
     visits({ status: "COMPLETED" }, "desc", AREA_HISTORY_LIMIT),
+    customerRecap(prisma, tenantId, customerId, now),
   ]);
   const visit = (row: (typeof upcoming)[number]): AreaVisit => {
     const { date, time } = instantToLocalDateTime(row.startAt, timeZone);
@@ -202,6 +206,7 @@ async function areaOf(
       reservedFor: reward.appointmentDate,
     })),
     referral,
+    recap,
     upcoming: upcoming.map(visit),
     history: history.map(visit),
   };

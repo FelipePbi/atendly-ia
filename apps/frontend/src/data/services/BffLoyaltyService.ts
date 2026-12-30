@@ -24,6 +24,7 @@ import type {
   LoyaltyProgramState,
   LoyaltyReward,
   LoyaltyUseRewardInput,
+  RecapSettings,
   RecentAreaVisits,
   Referral,
   ReferralInput,
@@ -295,6 +296,24 @@ export class BffLoyaltyService {
         "POST",
         "/v1/customer-area/visit",
       ),
+    });
+  }
+
+  /** Retrospectiva (D-267): a escolha dela e quantas clientes a têm. */
+  recap(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/recap",
+      schema: routeSchema<RecapSettings>("GET", "/v1/loyalty/recap"),
+      signal,
+    });
+  }
+
+  chooseRecap(on: boolean) {
+    return this.http.request({
+      body: { on },
+      method: "PUT",
+      path: "/v1/loyalty/recap",
+      schema: routeSchema<RecapSettings>("PUT", "/v1/loyalty/recap"),
     });
   }
 

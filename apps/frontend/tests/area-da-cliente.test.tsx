@@ -63,6 +63,7 @@ const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
     { date: "2026-12-18", person: "Léo", services: ["Corte"], time: "15:00" },
     { date: "2026-11-27", person: null, services: ["Atendimento"], time: "15:00" },
   ],
+  recap: null,
   referral: null,
   rewards: [
     { expiresOn: "2027-03-30", name: "Hidratação", reservedFor: null },

@@ -22,6 +22,7 @@ import type {
   ClaimNotificationIntentsInput,
   ConfirmAppointmentSeriesInput,
   ConversationLoyalty,
+  ConversationRecap,
   ConversationReferral,
   CreateSchedulingHoldInput,
   CustomerChangePolicy,
@@ -409,6 +410,11 @@ export interface SchedulingGateway {
     participates: boolean,
     context?: SchedulingRequestContext,
   ): Promise<void>;
+  /** Retrospectiva de quem escreve (D-267); nula fora da epoca. */
+  recapByPhone?(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<ConversationRecap | null>;
   /** Indicacao (D-249): a de quem escreve, o registro e o convite dela. */
   referralByPhone?(
     phone: string,
@@ -1048,6 +1054,20 @@ export class SchedulingClient implements SchedulingGateway {
     return this.request(
       `/internal/loyalty/conversation?${query.toString()}`,
       conversationLoyaltySchema.array(),
+      { context },
+    );
+  }
+
+  async recapByPhone(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<ConversationRecap | null> {
+    const query = new URLSearchParams({ phone });
+    return this.request(
+      `/internal/loyalty/conversation/recap?${query.toString()}`,
+      z
+        .object({ year: z.number().int(), customerId: z.string().nullable() })
+        .nullable(),
       { context },
     );
   }

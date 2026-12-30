@@ -99,6 +99,8 @@ export async function registerV1AdminRoutes(
   > = {
     LOYALTY: (tenantId, enabled) =>
       sources.setLoyaltyAccess(tenantId, "LOYALTY", enabled),
+    RECAP: (tenantId, enabled) =>
+      sources.setLoyaltyAccess(tenantId, "RECAP", enabled),
     REFERRAL: (tenantId, enabled) =>
       sources.setLoyaltyAccess(tenantId, "REFERRAL", enabled),
   };

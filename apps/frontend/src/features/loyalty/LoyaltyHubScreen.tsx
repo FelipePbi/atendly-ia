@@ -39,6 +39,7 @@ import {
   rewardDetail,
 } from "./loyaltyCopy";
 import { LoyaltyPaceCard } from "./LoyaltyPaceCard";
+import { RecapCard } from "./RecapCard";
 
 const MEMORY_KEY = "loyalty:overview";
 const SHOWN = 5;
@@ -123,6 +124,7 @@ export function LoyaltyHubScreen() {
       <div className="return-hub">
         <HubHeader />
         {area}
+        <RecapCard />
         {rewards.length > 0 && <RewardsCard rewards={rewards} />}
         <Shortcuts items={others} />
         <AreaVisitsCard reload={reload} />
@@ -150,6 +152,7 @@ export function LoyaltyHubScreen() {
         </p>
       )}
       {area}
+      <RecapCard />
       <RewardsCard rewards={rewards} />
       <CloseCard cards={close} />
       {program && <ForecastCard overview={overview} />}

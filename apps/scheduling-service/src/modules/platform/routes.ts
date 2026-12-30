@@ -19,10 +19,16 @@ const usageQuerySchema = z.object({
 const loyaltyAccessSchema = z
   .object({
     tenantId: z.string().min(1).max(128),
-    feature: z.enum(["LOYALTY", "REFERRAL"]),
+    feature: z.enum(["LOYALTY", "RECAP", "REFERRAL"]),
     enabled: z.boolean(),
   })
   .strict();
+
+const ACCESS_COLUMN = {
+  LOYALTY: "enabled",
+  RECAP: "recapEnabled",
+  REFERRAL: "referralEnabled",
+} as const;
 
 const measurementQuerySchema = z.object({
   tenantId: z.string().trim().min(1).max(128),
@@ -62,8 +68,8 @@ export async function registerPlatformRoutes(
   registerRequestDbScope(app);
   const platformOnly = { preHandler: requirePlatformAuth };
 
-  // A unica escrita da area administrativa aqui (D-248): a liberacao do cartao
-  // e da indicacao, que lembrete, IA e Retorno consultam. Uma funcao por vez:
+  // A unica escrita da area administrativa aqui (D-248): a liberacao do cartao,
+  // da indicacao e da retrospectiva, que lembrete, IA e Retorno consultam. Uma funcao por vez:
   // mudar uma nunca leva junto uma copia velha da outra.
   app.put(
     "/internal/platform/loyalty-access",
@@ -80,7 +86,7 @@ export async function registerPlatformRoutes(
       }
       const { enabled, feature, tenantId } = parsed.data;
       const data = {
-        ...(feature === "LOYALTY" ? { enabled } : { referralEnabled: enabled }),
+        [ACCESS_COLUMN[feature]]: enabled,
         changedAt: new Date(),
       };
       await prisma.loyaltyAccess.upsert({

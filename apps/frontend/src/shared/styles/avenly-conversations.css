@@ -586,6 +586,10 @@
   > .conversation-list-column
   > .conversation-list-page
   > .conversation-list-surface {
+  /* Toda área que rola é `relative`: sem isso, o texto só para leitor de tela
+     (`.sr-only`, absoluto) escapa dela e a página ganha um vazio do tamanho
+     da lista (vídeo de 2026-12-30). `areas-de-rolagem.test.ts` cobra. */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -941,7 +945,7 @@
   align-items: stretch;
 }
 .conversation-detail-main > .list-detail > .list-detail-list {
-  position: static;
+  position: relative;
   height: auto;
   min-height: 0;
   overflow-y: auto;
@@ -1202,6 +1206,7 @@
 
 /* Timeline: dia, bolhas, autoria e linhas de evento */
 .message-timeline {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

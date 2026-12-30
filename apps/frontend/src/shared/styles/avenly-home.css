@@ -954,6 +954,7 @@
   color: var(--at-color-danger-ink);
 }
 .chat-composer .owner-question {
+  position: relative;
   max-height: 60vh;
   margin-bottom: 10px;
   overflow-y: auto;

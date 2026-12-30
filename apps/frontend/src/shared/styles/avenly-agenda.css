@@ -1900,6 +1900,7 @@ button.week-bar:focus-visible,
   border-bottom: 1px solid var(--at-color-border);
 }
 .agenda-day-scroll {
+  position: relative;
   min-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2862,6 +2863,7 @@ button.week-bar:focus-visible,
   color: var(--at-color-ink);
 }
 .booking-body {
+  position: relative;
   min-height: 0;
   flex: 1;
   overflow: hidden auto;
@@ -3906,7 +3908,7 @@ button.week-bar:focus-visible,
     position: sticky;
     top: 0;
     align-self: flex-start;
-    height: calc(100dvh - var(--shell-status-h, 0px));
+    height: calc(100dvh - var(--shell-status-seen, 0px));
     overflow-y: auto;
   }
 }

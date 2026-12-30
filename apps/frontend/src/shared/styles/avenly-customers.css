@@ -310,6 +310,7 @@
   flex: none;
 }
 .customer-panel-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -320,6 +321,7 @@
   overflow-y: hidden;
 }
 .customer-panel.has-state {
+  position: relative;
   overflow-y: auto;
 }
 /* Abas Ativos/Inativos e ordem da lista (2026-10-18) */
@@ -2193,7 +2195,7 @@
 }
 @media (min-width: 1024px) and (max-width: 1099px) {
   .directory-shell:not(:has(> nav)) .list-detail-list {
-    height: calc(100dvh - var(--shell-status-h, 0px));
+    height: calc(100dvh - var(--shell-status-seen, 0px));
   }
 }
 
@@ -2398,6 +2400,7 @@
   accent-color: var(--accent);
 }
 .bulk-deactivate-list {
+  position: relative;
   max-height: min(46vh, 360px);
   margin: 0;
   padding: 0;

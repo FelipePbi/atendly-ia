@@ -3270,6 +3270,7 @@ button.onboarding-back-link {
   white-space: nowrap;
 }
 .onboarding-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 10px 20px 16px;
@@ -6141,6 +6142,7 @@ button.ignored-row:focus-visible,
   /* `display: contents` por padrão (globals.css): aqui ele vira a caixa que
      rola. */
   display: block;
+  position: relative;
   flex: 1;
   min-height: 0;
   /* Vai até a borda da coluna para a barra de rolagem ficar colada na
@@ -9627,10 +9629,12 @@ main#main-content:focus-visible {
   grid-template-columns: 380px minmax(0, 1fr);
   align-items: start;
 }
+/* A coluna desconta só o que ainda se vê dos avisos: descontando a altura toda,
+   ela acabava antes do fim da tela depois de rolar (vídeo de 2026-12-30). */
 .list-detail-list {
   position: sticky;
   top: 0;
-  height: calc(100dvh - var(--shell-status-h, 0px));
+  height: calc(100dvh - var(--shell-status-seen, 0px));
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--bg);
@@ -9655,7 +9659,7 @@ main#main-content:focus-visible {
 }
 @media (min-width: 1024px) and (max-width: 1099px) {
   .list-detail-list {
-    height: calc(100dvh - var(--shell-status-h, 0px) - 81px - env(safe-area-inset-bottom));
+    height: calc(100dvh - var(--shell-status-seen, 0px) - 81px - env(safe-area-inset-bottom));
   }
 }
 .pushed-bar {
@@ -9807,6 +9811,7 @@ main#main-content:focus-visible {
   opacity: 0.85;
 }
 .chat-phone-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 12px 10px;

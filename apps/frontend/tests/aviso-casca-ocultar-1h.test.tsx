@@ -226,6 +226,37 @@ describe("aviso de WhatsApp desconectado: ocultar por 1h", () => {
     rect.mockRestore();
   });
 
+  test("a coluna ao lado cresce conforme os avisos saem da tela (vídeo de 2026-12-30)", async () => {
+    let scrolled = 0;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const height = this.classList.contains("shell-status-layer") ? 92 : 0;
+        return { bottom: height - scrolled, height } as DOMRect;
+      });
+    const { container } = renderShell();
+    const banner = await screen.findByRole("alert");
+    const frame = container.querySelector(".app-frame") as HTMLElement;
+    const seen = () => frame.style.getPropertyValue("--shell-status-seen");
+    expect(seen()).toBe("92px");
+    // Do meio até sumir, e o puxão elástico do iOS (rolagem negativa).
+    for (const [top, expected] of [
+      [40, "52px"],
+      [300, "0px"],
+      [-30, "92px"],
+    ] as const) {
+      scrolled = top;
+      window.dispatchEvent(new Event("scroll"));
+      expect(seen()).toBe(expected);
+    }
+    expect(frame.style.getPropertyValue("--shell-status-h")).toBe("92px");
+    await userEvent.click(
+      within(banner).getByRole("button", { name: "Ocultar por 1h" }),
+    );
+    expect(seen()).toBe("");
+    rect.mockRestore();
+  });
+
   test("o aviso de exclusão de conta não oferece ocultar", async () => {
     statusGet.mockResolvedValue(
       statusFixture({
@@ -318,7 +349,7 @@ describe("estilo do aviso e do cartão da sidebar", () => {
           /(?:^|;)\s*((?:min-|max-)?height):([^;]*100dvh[^;]*)/g,
         )) {
           if (outsideShell.test(selector)) continue;
-          if (decl[2].includes("var(--shell-status-h, 0px)")) continue;
+          if (/var\(--shell-status-(?:h|seen), 0px\)/.test(decl[2])) continue;
           missing.push(`${file}: ${selector} { ${decl[1]}:${decl[2]} }`);
         }
       }

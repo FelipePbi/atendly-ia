@@ -611,6 +611,8 @@ function accountDeletionBannerCopy(dueAt: string, timeZone?: string): string {
  * Publica a altura da camada de avisos em `--shell-status-h` na casca. As
  * telas de altura cheia (`100dvh`) descontam esse valor: o aviso empurra a
  * tela sem fazê-la rolar. Sem aviso, a variável sai e vale o `0px` do CSS.
+ * `--shell-status-seen` é a parte dela que ainda está à vista: some conforme a
+ * página rola, e a coluna fixa ao lado cresce junto até o fim da tela.
  * Medida antes da pintura, para a tela não piscar com a altura cheia.
  */
 function useShellStatusHeight(
@@ -622,12 +624,23 @@ function useShellStatusHeight(
     const frame = frameRef.current;
     const layer = layerRef.current;
     if (!visible || !frame || !layer) return;
-    const publish = () =>
+    let seen = -1;
+    const publishSeen = () => {
+      const { bottom, height } = layer.getBoundingClientRect();
+      const next = Math.min(height, Math.max(0, bottom));
+      if (next === seen) return;
+      seen = next;
+      frame.style.setProperty("--shell-status-seen", `${next}px`);
+    };
+    const publish = () => {
       frame.style.setProperty(
         "--shell-status-h",
         `${layer.getBoundingClientRect().height}px`,
       );
+      publishSeen();
+    };
     publish();
+    window.addEventListener("scroll", publishSeen, { passive: true });
     const observer =
       typeof ResizeObserver === "undefined"
         ? null
@@ -635,7 +648,9 @@ function useShellStatusHeight(
     observer?.observe(layer);
     return () => {
       observer?.disconnect();
+      window.removeEventListener("scroll", publishSeen);
       frame.style.removeProperty("--shell-status-h");
+      frame.style.removeProperty("--shell-status-seen");
     };
   }, [frameRef, layerRef, visible]);
 }

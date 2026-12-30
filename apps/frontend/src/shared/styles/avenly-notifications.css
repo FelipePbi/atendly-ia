@@ -402,6 +402,7 @@
   background: var(--at-color-surface-active);
 }
 .notifications-drawer-body {
+  position: relative;
   --notif-px: 28px;
   min-height: 0;
   flex: 1;

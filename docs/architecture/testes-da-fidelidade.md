@@ -1,6 +1,6 @@
 # Testes da Fidelidade
 
-Como provar, na própria máquina, o cartão, a área da cliente, a conversa e as funções por conta (D-247, D-248). Nada sai para a rede: o WhatsApp é falso, e o modelo de linguagem é o local.
+Como provar, na própria máquina, o cartão, a área da cliente, a conversa e o indique e ganhe e as funções por conta (D-247 a D-249). Nada sai para a rede: o WhatsApp é falso, e o modelo de linguagem é o local.
 
 ## Simulação de ponta a ponta
 
@@ -8,8 +8,8 @@ Como provar, na própria máquina, o cartão, a área da cliente, a conversa e a
 
 | Comando | O que faz |
 | --- | --- |
-| `node scripts/loyalty-simulation.mjs` | 41 cenários de regra, em cerca de 40 segundos |
-| `node scripts/loyalty-simulation.mjs --conversa` | 4 conversas com o modelo do Ollama (`SIM_MODEL`, padrão `qwen3.5:4b`), sem custo |
+| `node scripts/loyalty-simulation.mjs` | 60 cenários de regra, em cerca de 40 segundos |
+| `node scripts/loyalty-simulation.mjs --conversa` | 7 conversas com o modelo do Ollama (`SIM_MODEL`, padrão `qwen3.5:4b`), sem custo |
 | `node scripts/loyalty-simulation.mjs --conversa --so=<texto>` | só a conversa cujo nome tem o texto |
 | `node scripts/loyalty-simulation.mjs --tela` | monta um estúdio com movimento e deixa os serviços no ar; imprime endereços e acessos |
 
@@ -29,21 +29,29 @@ Uma simulação por vez no mesmo PostgreSQL: cada uma troca a senha do papel que
 | Área da cliente | lista fechada, sem preço, telefone, nota nem serviço discreto; só consulta; link trocado, inventado, de quem saiu, de conta sem a função e suspensa respondem igual; responsável e dependente; limite por IP |
 | Lembrete | linha dos selos; link só na primeira vez, a 1 visita e com prêmio liberado; linha desligada; quem saiu; dependente com número próprio |
 | Retorno | linha do prêmio para quem está a 1 visita, com a aprovação e o ritmo de sempre |
-| Conversa | pergunta dos selos; link que abre a página dela; sair pela mensagem pronta; marcar usando o prêmio; conta sem Fidelidade |
+| Indique e ganhe: recompensa e convite | sem recompensa nada muda; quatro tipos e os impossíveis; convite sempre igual, que só mostra a oferta; inventado, de quem saiu e desligado respondem igual; a amiga usa na primeira visita e quem indicou só ganha depois |
+| Indique e ganhe: registro | "a Maria me indicou" com duas Marias; "não reconheço"; vale a primeira; ela mesma, a família e telefone já atendido; até 30 dias depois; pergunta do Início e "ninguém"; etiqueta do atendimento |
+| Indique e ganhe: prêmio | um por visita com o do cartão; três amigas, três prêmios; falta marcada depois; selos dos dois lados; mudar ou desligar a regra; desfazer; só a indicação ligada |
+| Conversa | pergunta dos selos; link que abre a página dela; sair pela mensagem pronta; marcar usando o prêmio; convite que registra, conta a oferta e reserva o desconto; indicação pelo nome, sem confirmar quem é cliente; cliente que pede o convite; conta sem Fidelidade |
 | Isolamento | outra conta com a função não alcança cliente, prêmio nem link |
 
-No navegador, em 2026-12-29: administração em lote e no detalhe, menu que muda sozinho em até 45 segundos, aviso na central, montagem, perfil, etiqueta no Início, atendimento, serviço discreto, página da cliente no celular e a tela aberta que sai quando a função é desligada.
+No navegador, em 2026-12-29: administração em lote e no detalhe, menu que muda sozinho em até 45 segundos, aviso na central, montagem, perfil, etiqueta no Início, atendimento, serviço discreto, página da cliente no celular e a tela aberta que sai quando a função é desligada. Do indique e ganhe: as duas perguntas do Início, a tela de indicações, a recompensa, o perfil, o atendimento, a área da cliente e a página do convite, em celular e computador.
 
-**Indique e ganhe não tem cenário: ainda não existe no código.** A Carteira do Google também não.
+A Carteira do Google não tem cenário: ainda não existe no código.
 
 ## O que a simulação já pegou
 
-Os quatro passavam nos testes de cada serviço, porque cada lado era provado com o outro simulado:
+Todos passavam nos testes de cada serviço, porque cada lado era provado com o outro simulado:
 
 1. ligar a função falhava sempre: a agenda respondia num formato que o BFF não lia;
 2. "quantos selos tenho no cartão?" virava "não tenho essa informação": a trava de fatos lia "cartão" como forma de pagamento;
 3. "usar meu prêmio da hidratação" era recusado até a conversa cair para a profissional;
-4. a IA dizia que registrou a saída do programa sem registrar.
+4. a IA dizia que registrou a saída do programa sem registrar;
+5. a amiga cadastrada depois da conversa ficava até dez minutos sem o desconto;
+6. salvar o cartão ou a recompensa com alterações deixava a tela parada: a guarda de "sair sem salvar" desfazia a navegação;
+7. a tela dizia que a amiga veio no dia da varredura, e não no da visita;
+8. a IA esquecia de contar a oferta do convite em uma de três conversas: agora o código a acrescenta;
+9. a IA chamava a profissional para decidir um "desconto" que era o prêmio já reservado.
 
 Cada um ganhou teste de regressão.
 

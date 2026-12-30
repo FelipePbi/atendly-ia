@@ -9018,7 +9018,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 ## D-247 — Fidelidade: cartão, área da cliente e indicação
 
-**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para quem a administração libera (D-248). **Falta:** medição, Carteira do Google e indicação.
+**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para quem a administração libera (D-248). O indique e ganhe entrou no mesmo dia (D-249). **Falta:** medição e Carteira do Google.
 
 **Decisão.**
 
@@ -9070,3 +9070,21 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Alternativas rejeitadas:** ferramenta externa de feature flags, porque são poucas funções e a conta já mora no BFF; lista de e-mails em variável, porque cada mudança pedia um deploy; mandar as funções na sessão, porque só mudariam ao entrar de novo.
 
 **Prova:** `apps/bff/tests/features.integration.test.ts`, `apps/admin/tests/flags.test.tsx`, `apps/frontend/tests/funcoes-da-conta.test.tsx` e "função retirada" em `loyalty-conversation.integration.test.ts`. De ponta a ponta: [`testes-da-fidelidade.md`](../architecture/testes-da-fidelidade.md).
+
+## D-249 — Indique e ganhe
+
+**Data:** 2026-12-29. **Pedido do usuário**, com o desenho da D-247. **Implementado**, dentro da função Fidelidade (D-248).
+
+**Decisão.**
+
+- **Prêmio da indicação é prêmio da Fidelidade:** mesma tabela, mesma baixa, mesma regra de um por visita. Muda só a origem (`referralSide`). Ganha o tipo `TEXT`, um mimo escrito pela profissional, que não mexe em preço.
+- **Uma indicação por telefone e por pessoa.** A amiga pode ainda não ser cliente: a indicação nasce pelo telefone e se liga ao cadastro quando ele existe. Nenhum cadastro é criado por causa de um convite.
+- **Quem registra é o código, não o modelo.** O convite (`Convite: XXXXXXXXXX`) e "a Maria me indicou" são lidos antes de a IA responder. A ferramenta `register_referral` cobre as outras formas de dizer, e só aceita nome que a cliente escreveu.
+- **A IA não sabe quem indicou.** A agenda não manda o nome, e a resposta não confirma que alguém é cliente.
+- **Convite em página própria** (`/i#<código>`), com a oferta e um botão. O código fica legível no banco porque só abre a oferta e precisa ser o mesmo toda vez.
+- **Quem indicou recebe quando a primeira visita da amiga termina**, na mesma varredura dos selos. Falta marcada depois desfaz; o mesmo prêmio volta se ela vier de novo.
+- **"Qual Maria?" e "alguém indicou?" ficam no Início**, até a resposta. A segunda só para quem veio pela primeira vez na última semana.
+
+**Alternativas rejeitadas:** link direto do WhatsApp, porque mostraria o número antes da oferta e quebraria ao trocar de número; criar a cliente ao abrir o convite, porque encheria Clientes de quem nunca marcou; aviso na central para cada pergunta, porque o Início já é onde ela responde.
+
+**Prova:** `referral.integration.test.ts` na agenda, `referral-claim.test.ts` e `indicacao.eval.test.ts` na IA, `indique-e-ganhe.test.tsx` no app e os cenários de [`testes-da-fidelidade.md`](../architecture/testes-da-fidelidade.md).

@@ -2,7 +2,7 @@
 
 **Status:** entregas 1 a 5 implementadas em 2026-12-29; falta a 6 (medição). Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
 
-Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega cartão, área da cliente e tela da profissional, para uma conta em teste por 4 meses. Carteira do Google e logo são a etapa 2; indicação, a etapa 3.
+Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega cartão, área da cliente e tela da profissional, para uma conta em teste por 4 meses. Carteira do Google e logo são a etapa 2; indicação, a etapa 3, entregue em 2026-12-29 (D-249).
 
 ## O que o código já oferece
 
@@ -137,4 +137,4 @@ Para cada cliente com cartão, comparar o intervalo médio entre visitas antes d
 
 ## Fora desta etapa
 
-Carteira do Google, logo, indicação, cobrança do plano Pro, QR Code, selo em dobro e disparo de lançamento.
+Carteira do Google, logo, cobrança do plano Pro, QR Code, selo em dobro e disparo de lançamento.

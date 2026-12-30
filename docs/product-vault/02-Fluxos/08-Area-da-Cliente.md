@@ -1,6 +1,6 @@
 # Fidelidade: cartão, área da cliente e indicação
 
-**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, só para quem a administração libera** ([[00-Produto/06-Area-Administrativa#Funções]])**:** o cartão, a tela da profissional, a área da cliente e a conversa (IA, lembrete, Retorno e saída pelo WhatsApp). **Ainda não:** a medição do teste, a Carteira do Google e a indicação. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
+**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, só para quem a administração libera** ([[00-Produto/06-Area-Administrativa#Funções]])**:** o cartão, a tela da profissional, a área da cliente, a conversa (IA, lembrete, Retorno e saída pelo WhatsApp) e o indique e ganhe ([[../../migration/DECISIONS#D-249|D-249]]). **Ainda não:** a medição do teste e a Carteira do Google. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
 
 "Cliente" aqui é quem a profissional atende, não quem assina a Avenly.
 
@@ -150,12 +150,14 @@ A profissional define o que ganha cada lado. A sugestão pronta é **desconto em
 
 - **A amiga usa já na primeira visita.** É isso que a convence a vir.
 - **Quem indicou ganha depois** que a visita da amiga for concluída.
-- A recompensa usa a mesma validade dos prêmios do cartão e entra na regra de um prêmio por visita.
-- Funciona sem o cartão ligado; só a opção de selos depende dele.
+- Tem validade própria, que já vem preenchida com a do cartão, e entra na regra de um prêmio por visita.
+- Funciona sem o cartão ligado; só a opção de selos depende dele. Selo entra depois da visita da amiga, dos dois lados.
+- **Regra congelada:** a indicação registrada fica com a recompensa daquele dia, mesmo se a profissional mudar ou desligar.
+- Falta marcada depois tira de quem indicou o que não foi usado, e a indicação volta a esperar a amiga.
 
 ### Três jeitos de registrar
 
-1. **Link:** a amiga toca e cai no WhatsApp do negócio, já identificada.
+1. **Link:** a amiga abre uma página com a oferta e um botão, que leva ao WhatsApp do negócio com o convite escrito na mensagem. A cliente encontra o convite na área dela ou pede à IA; a profissional copia no perfil.
 2. **Conversa:** a amiga escreve "a Maria me indicou". A IA anota e pergunta à profissional qual Maria foi. Não lista nomes nem confirma para a amiga que alguém é cliente, e a conversa segue sem esperar a resposta.
 3. **Na mão:** a profissional anota, pelo perfil de quem indicou ou pelo atendimento da amiga.
 
@@ -167,7 +169,10 @@ Quando uma cliente nova é atendida sem indicação registrada, o Início pergun
 - ninguém indica a si mesma;
 - vale a primeira indicação registrada;
 - indicação esquecida pode ser anotada até 30 dias depois da primeira visita;
-- não há limite de indicações por cliente.
+- não há limite de indicações por cliente;
+- quem é do mesmo cartão família não indica um ao outro;
+- a profissional pode desfazer uma indicação anotada errado: o que não foi usado sai dos dois lados;
+- a IA nunca recebe o nome de quem indicou, então não tem como contá-lo à amiga.
 
 ## 4. Fidelidade: a área da profissional
 

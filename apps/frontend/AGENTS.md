@@ -109,8 +109,7 @@ Preferir:
 Não adicionar UI para features fora do MVP sem decisão explícita, incluindo:
 
 - receber pagamento pelo app, link de pagamento ou sinal (Cobranças só anota quem deve, D-244);
-- pontos, cashback e níveis na Fidelidade, que hoje é só cartão de selos para as contas em teste (`useLoyaltyAccess`, D-247);
-- indicação;
+- pontos, cashback e níveis na Fidelidade, que hoje é cartão de selos e indique e ganhe, só nas contas liberadas (`useLoyaltyAccess`, D-247, D-249);
 - multi-profissional;
 - múltiplos números;
 - Google Calendar;

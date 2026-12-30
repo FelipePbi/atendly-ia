@@ -75,11 +75,11 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 
 ## Área da cliente (D-247)
 
-`POST /v1/customer-area` é a única rota pública com dado de cliente. Quem prova o acesso é o código do link pessoal, não uma sessão.
+`POST /v1/customer-area` é a única rota pública com dado de cliente. `POST /v1/referral-invite`, do convite (D-249), também é pública, mas só mostra o nome do negócio, o número dele e a oferta: de quem é o convite não sai em lugar nenhum. Quem prova o acesso é o código do link pessoal, não uma sessão.
 
 - **O link é `/c#<código>`.** O navegador não manda o que vem depois do `#` a servidor nenhum: o código não fica em registro de acesso nem em `Referer`. A página o envia no corpo da chamada.
 - **O código não é guardado.** Ele é o HMAC (192 bits) do negócio, da cliente e da versão com `INTERNAL_SERVICE_TOKEN`; o banco tem só o hash. Trocar o link sobe a versão. **Trocar `INTERNAL_SERVICE_TOKEN` derruba todos os links**: cada um volta a existir, com outro código, quando a profissional o abrir de novo no perfil.
-- **Credencial própria.** O BFF chama a agenda com o uso `customer-area`, que abre só `POST /internal/customer-area`. A agenda descobre o negócio pelo código e lê o resto restrita a ele.
+- **Credencial própria.** O BFF chama a agenda com o uso `customer-area`, que abre só `POST /internal/customer-area` e `POST /internal/customer-area/invite`. A agenda descobre o negócio pelo código e lê o resto restrita a ele.
 - **Lista fechada.** Sem preço, valor pago, dívida, telefone, observação, etiqueta, falta ou cancelamento. Serviço marcado como discreto e atendimento avulso saem como "Atendimento".
 - **Mesma resposta (`404`)** para código inexistente ou trocado, cliente que saiu ou virou dependente, conta sem a função Fidelidade (D-248) e conta suspensa.
 - **Nas mensagens, quem põe o link é o código.** O modelo de linguagem escreve uma marca; o histórico que volta para ele também tem a marca no lugar do endereço.

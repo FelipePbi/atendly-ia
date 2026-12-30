@@ -353,17 +353,21 @@ Carregando a lista: o "A" animado só depois de ~150 ms; erro com "Tentar novame
 
 Só nas contas com a função ligada pela administração ([[../../migration/DECISIONS#D-248|D-248]]; [[../02-Fluxos/08-Area-da-Cliente|fluxo]], [[../../migration/DECISIONS#D-247|D-247]]). Nelas, "Retorno" no menu vira "Fidelidade" (`/fidelidade`), e o Retorno é um atalho dentro dela. Para as outras contas nada muda.
 
-- **`/fidelidade`**: Prêmios para usar; A uma visita do prêmio, com "Chamar" para quem está sem horário (abre o Retorno só com ela, em `/retorno/chamar?cliente=`); Prêmios do mês pelos horários marcados, com horas de agenda e valor; atalhos para Cartão fidelidade e Retorno; Clientes com cartão, com busca; e o texto pronto para postar. Sem cartão montado, os três passos de como funciona e "Montar meu cartão". Desligado com cartões abertos, um aviso diz que eles seguem.
+- **`/fidelidade`**: Prêmios para usar; A uma visita do prêmio, com "Chamar" para quem está sem horário (abre o Retorno só com ela, em `/retorno/chamar?cliente=`); Prêmios do mês pelos horários marcados, com horas de agenda e valor; atalhos para Cartão fidelidade, Indique e ganhe e Retorno; Clientes com cartão, com busca; e o texto pronto para postar. Sem cartão montado, os três passos de como funciona e "Montar meu cartão". Desligado com cartões abertos, um aviso diz que eles seguem.
 - **`/fidelidade/cartao`**: três etapas (Prêmio, Meta, Aparência) com o cartão ao vivo, em cima no celular e ao lado a partir de 900 px. A Meta mostra em quantas visitas a cliente completa e a quanto de desconto equivale. "Ajustes" fica na última etapa, fechado. No "⋯", desligar, dizendo quantas ainda podem completar.
-- **Perfil da cliente**, no Resumo: selos, prêmios, "Corrigir selos" (com motivo), "Link da área dela" (copiar, ver a página e trocar, com confirmação) e "Tirar da fidelidade". Dependente mostra de quem é o cartão.
-- **Detalhe do agendamento**: "Tem prêmio", com "Usar"; prêmio usado ou reservado, com "Desfazer"; e "Esta visita completa o cartão dela".
-- **Início**: a etiqueta "Tem prêmio" ou "Completa o cartão" em cada atendimento da agenda do dia.
+- **`/fidelidade/indicacoes`** ([[../../migration/DECISIONS#D-249|D-249]]): as perguntas em aberto, a recompensa, "Quem mais indicou" (quantas vieram e quanto deixaram), "Quem veio por quem" e o texto pronto para postar. Sem nada montado, os três passos e "Escolher a recompensa".
+- **`/fidelidade/indicacoes/recompensa`**: já abre com R$ 20 para as duas; "As duas ganham a mesma coisa" desmarcado separa os lados. Desconto, serviço, selos (só com o cartão ligado) ou outro mimo, e a validade. No "⋯", desligar.
+- **Perfil da cliente**, no Resumo: selos, prêmios, "Corrigir selos" (com motivo), "Link da área dela" (copiar, ver a página e trocar, com confirmação) e "Tirar da fidelidade". Dependente mostra de quem é o cartão. Em "Indicações": por quem ela veio, quem indicou, "Convite dela", "Anotar quem ela indicou", "Anotar quem indicou ela" e "Desfazer indicação", com confirmação.
+- **Detalhe do agendamento**: "Tem prêmio", com "Usar"; prêmio usado ou reservado, com "Desfazer"; "Esta visita completa o cartão dela"; "Veio por indicação de" até a primeira visita, ou "Anotar quem indicou".
+- **Início**: a etiqueta "Tem prêmio", "Completa o cartão" ou "Veio por indicação" em cada atendimento da agenda do dia, e o cartão "Quem indicou?" com até três perguntas: qual cliente é a pessoa citada na conversa ("Escolher" ou "Não reconheço") e quem veio pela primeira vez na semana ("Anotar quem" ou "Ninguém").
 
 **Formulário de serviço**, só nas contas liberadas: "Esconder o nome na área da cliente", que troca o nome por "Atendimento".
 
 ### Área da cliente (em teste)
 
-`/c`, fora da casca do app, em uma coluna de até 480 px: saudação, cartão com o que falta e até quando os selos valem, prêmios, próximos horários, "Marcar horário", últimas visitas, "Não quero mais participar" e Privacidade. Todos os botões abrem o WhatsApp do negócio com a mensagem pronta; sem número conhecido, eles não aparecem. Link que não vale mais: "Este link não abre mais". Falha de rede: "Não foi possível abrir", com "Tentar de novo".
+`/c`, fora da casca do app, em uma coluna de até 480 px: saudação, cartão com o que falta e até quando os selos valem, prêmios, próximos horários, "Marcar horário", "Indique uma amiga" (a oferta, "Convidar pelo WhatsApp" e quantas já vieram), últimas visitas, "Não quero mais participar" e Privacidade. Todos os botões abrem o WhatsApp do negócio com a mensagem pronta; sem número conhecido, eles não aparecem. Link que não vale mais: "Este link não abre mais". Falha de rede: "Não foi possível abrir", com "Tentar de novo". Só com a indicação ligada, a página não fala de cartão.
+
+**Convite** (`/i`): a página que a amiga abre, com a oferta da primeira visita e "Marcar pelo WhatsApp". Não diz quem convidou. Convite que não vale: "Este convite não vale mais".
 
 ### Configurações do retorno
 

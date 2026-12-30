@@ -51,7 +51,7 @@ Os números comparam com o período anterior de mesma duração. As telas se atu
 
 ## Funções
 
-Uma função nova do app começa desligada para todo mundo, e a administração escolhe quem a vê ([[../../migration/DECISIONS#D-248|D-248]]). Hoje existe uma: **Fidelidade**, que vale para o cartão, a área da cliente e o indique e ganhe quando ele existir.
+Uma função nova do app começa desligada para todo mundo, e a administração escolhe quem a vê ([[../../migration/DECISIONS#D-248|D-248]]). Hoje existe uma: **Fidelidade**, que vale para o cartão, a área da cliente e o indique e ganhe.
 
 - Liga e desliga em lote na tela Funções, ou para uma pessoa só no detalhe dela, que mostra quem mudou por último e quando.
 - A mudança chega ao app em até um minuto, sem sair e entrar, e a pessoa recebe uma notificação.

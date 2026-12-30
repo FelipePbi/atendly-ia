@@ -29,7 +29,7 @@ Para comportamento vigente, prevalece [`../../docs/product-vault/00-HOME.md`](..
 | Teste real de ativação (Goal019/WU-05) | `GET /v1/activation-test`; `POST /v1/activation-test`; `POST /v1/activation-test/restart` |
 | Faturamento (D-177, D-179) | `GET /v1/revenue`; `GET /v1/revenue/customers`; `GET /v1/revenue/appointments` |
 | Funções da conta (D-248) | `GET /v1/features` |
-| Fidelidade (D-247) | `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments`; `POST /v1/loyalty/customers/:id/area-link`; `POST /v1/customer-area` (pública) |
+| Fidelidade (D-247) | `GET/PUT/DELETE /v1/loyalty/program`; `GET /v1/loyalty/overview`; `GET /v1/loyalty/customers/:id`; `POST /v1/loyalty/customers/:id/adjustments`; `PUT /v1/loyalty/customers/:id/participation`; `POST /v1/loyalty/rewards/:id/use`; `POST /v1/loyalty/rewards/:id/undo`; `GET /v1/loyalty/appointments`; `POST /v1/loyalty/customers/:id/area-link`; `POST /v1/customer-area` (pública); `/v1/loyalty/referral*` e `POST /v1/referral-invite` (pública), do indique e ganhe |
 | Cobranças (D-244) | `GET/POST /v1/charges`; `PATCH /v1/charges/:id`; `POST /v1/charges/:id/payments`; `POST /v1/charges/:id/cancel`; `POST /v1/charges/:id/message` |
 | Pergunta da IA à profissional (D-237) | `GET /v1/owner-questions`; `POST /v1/owner-questions/:id/answer` |
 | Central de notificações (Goal022/WU-04) | `GET /v1/notifications`; `GET /v1/notifications/summary`; `POST /v1/notifications/read`; `GET/PATCH /v1/notifications/preferences` |
@@ -1260,9 +1260,29 @@ Só para conta com a função `LOYALTY` (D-248). Para as outras, `404`.
 | `POST /v1/loyalty/rewards/:id/undo` | desfaz a baixa e devolve o preço e o valor final |
 | `GET /v1/loyalty/appointments` | `ids` (até 100, separados por vírgula): prêmio do atendimento, prêmios que podem ser usados e se ele completa o cartão |
 
+**Indique e ganhe (D-249).** Cada prêmio traz `origin` (`CARD` ou `REFERRAL`), e `appointments` traz `referredBy` e `canNoteReferral`.
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /v1/loyalty/referral-program` | `{ program }`: o que cada lado ganha e a validade; nulo para quem nunca montou |
+| `PUT /v1/loyalty/referral-program` | `{ friend, referrer, rewardValidDays }`. Cada lado é `DISCOUNT`, `SERVICE`, `STAMPS` ou `TEXT`. Vale para as próximas indicações |
+| `DELETE /v1/loyalty/referral-program` | desliga; as registradas ainda premiam quem indicou |
+| `GET /v1/loyalty/referrals` | perguntas, totais, quem mais indicou e quem veio por quem (até 200) |
+| `GET /v1/loyalty/referral-questions` | só o que espera resposta: nomes ditos na conversa e primeiras visitas da semana |
+| `POST /v1/loyalty/referrals` | `{ friendCustomerId, referrerId }`: anotar à mão |
+| `POST /v1/loyalty/referrals/:id/referrer` | `{ referrerId }`: qual cliente é a pessoa citada |
+| `POST /v1/loyalty/referrals/:id/dismiss` | descarta ou desfaz; o que não foi usado sai dos dois lados |
+| `GET /v1/loyalty/customers/:id/referrals` | por quem ela veio e quem ela indicou |
+| `POST /v1/loyalty/customers/:id/no-referrer` | "ninguém indicou": a pergunta não volta |
+| `POST /v1/loyalty/customers/:id/invite` | responde `{ url }`, o convite dela |
+
+Recusas próprias: `REFERRAL_NOT_ENABLED`, `REFERRAL_ALREADY_REGISTERED`, `REFERRAL_FRIEND_NOT_NEW`, `REFERRAL_SELF` e `REFERRAL_NOT_FOUND`.
+
+`POST /v1/referral-invite`, com `{ token }`, é pública, com 30 chamadas por minuto por IP. Responde só `businessName`, `whatsappNumber` e `offer`; qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`.
+
 Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPATING`, `LOYALTY_ADJUSTMENT_OUT_OF_RANGE`, `LOYALTY_REWARD_NOT_AVAILABLE`, `LOYALTY_REWARD_NEEDS_PAID_SERVICE`, `LOYALTY_REWARD_ALREADY_ATTACHED`, `LOYALTY_REWARD_WRONG_CUSTOMER`, `LOYALTY_APPOINTMENT_NOT_ATTENDED`, `LOYALTY_REWARD_NOT_ATTACHED` e `LOYALTY_REWARD_SERVICE_INACTIVE`.
 
-**Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `card`, `rewards`, `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
+**Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `cardEnabled`, `card`, `rewards`, `referral` (a oferta, o convite e quantas amigas vieram), `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
 
 `discreet`, no serviço, troca o nome dele por "Atendimento" nessa página.
 

@@ -960,7 +960,7 @@ describe("quem abriu a página", () => {
     ]);
     expect(touchedLabel([])).toBe("não tocou em nenhum botão");
     expect(touchedLabel(["BOOK", "CHANGE", "INVITE"])).toBe(
-      "tocou em “Marcar horário”, “Remarcar” e “Convidar amiga”",
+      "tocou em “Marcar horário”, “Remarcar” e “Enviar presente”",
     );
   });
 

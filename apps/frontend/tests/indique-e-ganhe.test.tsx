@@ -377,7 +377,7 @@ describe("perfil e atendimento", () => {
     const { container } = render(<CustomerReferralCard customerId="c-maria" />);
     expect(await screen.findByRole("link", { name: "Ana Paula" })).toBeVisible();
     await expectNoA11yViolations(container);
-    await userEvent.click(screen.getByRole("button", { name: "Convite dela" }));
+    await userEvent.click(screen.getByRole("button", { name: "Presente para amigas" }));
     expect(await screen.findByLabelText("Link")).toHaveValue(
       "https://app.exemplo.com/i/K7M2P9QX4T",
     );
@@ -486,7 +486,7 @@ describe("página do convite", () => {
     expect(await screen.findByText("Desconto de R$ 20")).toBeVisible();
     expect(loyalty.referralInvitePage.mock.calls[0][0]).toBe("K7M2P9QX4T");
     expect(message()).toBe(
-      "Oi, Studio Bella! Recebi um convite e quero marcar um horário. Convite: MARIA4821",
+      "Oi, Studio Bella! Ganhei um presente e quero marcar um horário. Presente: MARIA4821",
     );
     await expectNoA11yViolations(container);
   });
@@ -512,7 +512,7 @@ describe("página do convite", () => {
     render(<ReferralInviteScreen />);
     await screen.findByText("Desconto de R$ 20");
     // A IA lê exatamente este fim de mensagem (`inviteCodeIn`).
-    expect(message()).toMatch(/Convite: K7M2P9QX4T$/u);
+    expect(message()).toMatch(/Presente: K7M2P9QX4T$/u);
   });
 
   test("convite que não vale diz o que fazer", async () => {
@@ -521,7 +521,7 @@ describe("página do convite", () => {
     );
     render(<ReferralInviteScreen />);
     expect(
-      await screen.findByRole("heading", { name: "Este convite não vale mais" }),
+      await screen.findByRole("heading", { name: "Este presente não vale mais" }),
     ).toBeVisible();
   });
 });

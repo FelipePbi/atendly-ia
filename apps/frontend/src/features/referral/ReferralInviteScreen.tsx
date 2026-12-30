@@ -93,7 +93,7 @@ export function ReferralInviteScreen({
       <>
         <AreaOpening
           kind="gift"
-          label="Abrindo seu convite..."
+          label="Abrindo seu presente..."
           look={look}
           phase={phase}
         />
@@ -109,7 +109,7 @@ export function ReferralInviteScreen({
     <main className="customer-area is-message">
       {state.status === "invalid" && (
         <>
-          <h1>Este convite não vale mais</h1>
+          <h1>Este presente não vale mais</h1>
           <p>Peça outro para quem mandou.</p>
         </>
       )}

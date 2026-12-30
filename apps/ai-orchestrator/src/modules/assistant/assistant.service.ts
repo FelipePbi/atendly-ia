@@ -3482,7 +3482,7 @@ export class AssistantService {
         this.tools.referralInvite?.(session),
       );
       if (!invite) {
-        return "Não consegui abrir o seu convite agora. Tento de novo daqui a pouco?";
+        return "Não consegui abrir o seu presente agora. Tento de novo daqui a pouco?";
       }
       text = withInviteLink(text, invite);
     }

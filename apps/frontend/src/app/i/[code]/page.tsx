@@ -19,12 +19,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const incoming = await headers();
   const invite = await readInvite(code, incoming.get("x-forwarded-for"));
   const business = invite?.showName ? invite.businessName.trim() : "";
-  const title = business
-    ? `Você ganhou um presente · ${business}`
-    : "Você ganhou um presente";
-  const description = invite
-    ? `${invite.offer} na sua primeira visita. Toque para abrir.`
-    : "Um benefício na sua primeira visita.";
+  // O negócio e a oferta já estão na imagem: repetir ficava com cara de anúncio.
+  const title = "Você ganhou um presente";
+  const description = "Toque para abrir";
   const host = incoming.get("x-forwarded-host") ?? incoming.get("host");
   const scheme = incoming.get("x-forwarded-proto") ?? "http";
   return {

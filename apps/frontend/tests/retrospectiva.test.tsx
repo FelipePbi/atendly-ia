@@ -244,7 +244,7 @@ describe("a imagem para postar", () => {
   test("sem indicação ligada, não há convite para copiar nem oferta", async () => {
     customerArea.mockResolvedValue(area({ referral: null }));
     await openMaker();
-    expect(screen.queryByRole("button", { name: /convite/iu })).toBeNull();
+    expect(screen.queryByRole("button", { name: /presente/iu })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /amigas/u })).toBeNull();
     expect(screen.getByRole("link", { name: "Baixar imagem" })).toHaveAttribute(
       "download",

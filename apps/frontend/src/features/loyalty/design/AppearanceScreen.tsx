@@ -39,7 +39,7 @@ const BACK = "/fidelidade";
 const SIDES = [
   { id: "card", label: "Cartão" },
   { id: "page", label: "Área da cliente" },
-  { id: "invite", label: "Convite" },
+  { id: "invite", label: "Presente" },
 ] as const;
 type Side = (typeof SIDES)[number]["id"];
 

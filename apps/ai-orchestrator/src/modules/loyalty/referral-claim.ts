@@ -4,16 +4,19 @@
  * modelo lembrar de registrar.
  */
 
-const INVITE = /\bconvite:?\s*([A-HJ-KMNP-Z2-9]{10})\b/iu;
+const INVITE = /\b(?:presente:|convite:?)\s*([A-HJ-KMNP-Z2-9]{10})\b/iu;
 
-/** Código do convite, como a página dele escreve na mensagem pronta. */
+/**
+ * Código do convite, como a página dele escreve na mensagem pronta. "Convite" é
+ * a palavra de antes de 2026-12-30, que ainda está em conversa já aberta.
+ */
 export function inviteCodeIn(text: string): string | null {
   return INVITE.exec(text)?.[1].toUpperCase() ?? null;
 }
 
 /** Palavra seguida de quatro números que é data ou endereço, não código. */
 const NOT_A_CODE =
-  /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|ano|de|em|dia|as|rua|avenida|av|numero|casa|apto|ap|cep|sala|reais|rs|codigo|cupom|convite|e|o|meu|dela|dele)$/u;
+  /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|ano|de|em|dia|as|rua|avenida|av|numero|casa|apto|ap|cep|sala|reais|rs|codigo|cupom|convite|presente|e|o|meu|dela|dele)$/u;
 
 /**
  * Códigos pessoais que a mensagem pode trazer: "MARIA4821", "maria 4821" ou só
@@ -122,7 +125,7 @@ export function saysReferred(text: string): boolean {
 
 /** A amiga falou de indicação: sem isso, nenhum nome é registrado. */
 export function speaksOfReferral(text: string): boolean {
-  return /\b(indic\w*|recomend\w*|convite|contato|amig[ao])\b/u.test(fold(text));
+  return /\b(indic\w*|recomend\w*|convite|presente|contato|amig[ao])\b/u.test(fold(text));
 }
 
 /** O nome que o modelo mandou está mesmo no que ela escreveu. */

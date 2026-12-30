@@ -90,7 +90,7 @@ export function LogoField({ state }: { state: BusinessLogoState }) {
   return (
     <ImageField
       failed={failed}
-      help="Aparece no cartão, na página da cliente e no convite. Vale na hora, sem precisar salvar."
+      help="Aparece no cartão, na página da cliente e no presente. Vale na hora, sem precisar salvar."
       image={logo}
       name="Logo"
       onRemove={async () => {

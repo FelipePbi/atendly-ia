@@ -22,7 +22,7 @@ export const FEATURES: Record<
   },
   REFERRAL: {
     name: "Indique e ganhe",
-    description: "Código e convite de cada cliente, e prêmio para as duas.",
+    description: "Código e link de presente de cada cliente, e prêmio para as duas.",
     enabledText:
       "Escolha o que cada uma ganha: suas clientes recebem um código para indicar amigas.",
     disabledText:

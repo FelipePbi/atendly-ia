@@ -41,7 +41,7 @@ export function ReferralInviteView({
           cover={picture?.image ?? null}
           theme={page.theme}
         />
-        <h1>Você ganhou um convite</h1>
+        <h1>Você ganhou um presente</h1>
         <p className="referral-invite-offer">
           <span>Na sua primeira visita</span>
           <strong>{offer}</strong>
@@ -57,13 +57,13 @@ export function ReferralInviteView({
         ) : (
           <p className="referral-invite-code">
             Fale com {(showName && businessName) || "o estúdio"} e diga este
-            convite: <strong>{said}</strong>
+            código: <strong>{said}</strong>
           </p>
         )}
       </div>
       <footer className="referral-invite-notes">
         {whatsappNumber && (
-          <p>Envie a mensagem como está: ela registra o convite.</p>
+          <p>Envie a mensagem como está: ela registra o presente.</p>
         )}
         <p>Para quem ainda não é cliente, junto de um serviço pago.</p>
         <Link href="/politica-de-privacidade#fidelidade" target="_blank">

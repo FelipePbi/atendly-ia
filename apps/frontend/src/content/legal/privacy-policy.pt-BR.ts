@@ -195,7 +195,7 @@ export function createPrivacyPolicy(
               "Ela não pede senha: quem tiver o link consegue abrir. Trate o link como pessoal. Se ele foi parar com outra pessoa, peça um novo ao negócio, e o anterior deixa de funcionar.",
               "Se o negócio escolher, o topo da página mostra sua foto de perfil do WhatsApp, buscada na hora e não gravada. Na própria página você pode pôr outra foto, voltar à do WhatsApp ou não mostrar nenhuma. A foto que você põe é guardada só para isso e é apagada quando você a tira.",
               "De dezembro a 10 de janeiro, se o negócio ativar, sua página traz a retrospectiva: quantas vezes você veio no ano, o mês em que mais veio, o serviço que mais fez e desde quando é cliente, também com visitas de antes da Avenly que o negócio importou. Ela não mostra valores nem visitas de quem depende de você. A imagem para postar é criada no seu aparelho, com o que você marcar, e não é enviada à Avenly.",
-              "Você também pode escolher o modelo e a cor da sua página, que valem no convite que você manda. A escolha fica guardada até você voltar ao visual original.",
+              "Você também pode escolher o modelo e a cor da sua página, que valem no presente que você manda para as amigas. A escolha fica guardada até você voltar ao visual original.",
               "Fora o visual e a foto, pela página ninguém altera nada. Os botões abrem o WhatsApp do negócio com uma mensagem pronta, que só é enviada se você quiser.",
               "O negócio vê quando sua página foi aberta, até onde ela foi vista e em quais botões você tocou, para saber se ela é útil. Esse registro não guarda sua localização, seu aparelho nem seu endereço de internet, e é apagado depois de 12 meses.",
             ],
@@ -203,9 +203,9 @@ export function createPrivacyPolicy(
           {
             title: "Indicações",
             bullets: [
-              "O convite que você compartilha não abre sua página nem mostra suas visitas. Seu código de indicação leva seu primeiro nome, então quem o recebe pode saber que foi você.",
+              "O link de presente que você compartilha não abre sua página nem mostra suas visitas. Seu código de indicação leva seu primeiro nome, então quem o recebe pode saber que foi você.",
               "Você vê quantas pessoas vieram, sem nomes. O negócio vê quem indicou quem.",
-              "Se você chegou por um convite, por um código ou dizendo quem indicou, essa informação fica registrada com seu nome e telefone, mesmo antes do primeiro atendimento, para o benefício valer.",
+              "Se você chegou por um presente, por um código ou dizendo quem indicou, essa informação fica registrada com seu nome e telefone, mesmo antes do primeiro atendimento, para o benefício valer.",
             ],
           },
           {

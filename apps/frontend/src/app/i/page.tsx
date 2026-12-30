@@ -7,7 +7,7 @@ import { ReferralInviteScreen } from "@/features/referral/ReferralInviteScreen";
  * `#`: os que já foram enviados continuam abrindo. Os novos usam `/i/<código>`.
  */
 export const metadata: Metadata = {
-  title: "Você recebeu um convite",
+  title: "Você ganhou um presente",
   description: "Um benefício na sua primeira visita.",
   referrer: "no-referrer",
   robots: { follow: false, index: false },

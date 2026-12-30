@@ -31,13 +31,18 @@ export function sceneProgress(
   kind: string | undefined,
   box: { bottom: number; height: number; top: number },
   view: { height: number; top: number },
+  /** O que fica preso dentro da cena: altura, e onde gruda na janela. */
+  pin: { height: number; top: number } = { height: view.height, top: 0 },
 ): { in: number; out: number; p: number } {
   const top = (box.top - view.top) / view.height;
   const height = box.height / view.height;
   const entered = clamp((1 - top) / 0.62);
   const travel = {
     // Presa na tela: conta do momento em que gruda até soltar.
-    pin: height > 1 ? -top / (height - 1) : 1 - top,
+    pin:
+      box.height > pin.height
+        ? (pin.top + view.top - box.top) / (box.height - pin.height)
+        : 1 - top,
     // Atravessa a tela inteira.
     pass: (1 - top) / (1 + height),
   };
@@ -71,6 +76,24 @@ export function useAreaMotion(): RefObject<HTMLElement | null> {
     const frame = area.closest<HTMLElement>("[data-area-frame]");
     area.dataset.motion = "on";
 
+    // A cena presa fica no meio da tela, e para isso o CSS precisa da altura dela.
+    const pin = area.querySelector<HTMLElement>(".area-stage-pin");
+    let held: { height: number; top: number } | undefined;
+    const measure = () => {
+      if (!pin) return;
+      pin.style.setProperty("--pin-height", `${pin.offsetHeight}px`);
+      held = {
+        height: pin.offsetHeight,
+        top: Number.parseFloat(getComputedStyle(pin).top) || 0,
+      };
+    };
+    measure();
+    const resized =
+      pin && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : null;
+    if (pin) resized?.observe(pin);
+
     let ticking = 0;
     const draw = (jump: boolean) => {
       const view = frame
@@ -80,14 +103,17 @@ export function useAreaMotion(): RefObject<HTMLElement | null> {
       // Mede tudo antes de escrever: alternar os dois trava a rolagem.
       const goals = [...scenes.values()]
         .filter((scene) => scene.near)
-        .map((scene) => ({
-          goal: sceneProgress(
-            scene.node.dataset.scroll,
-            scene.node.getBoundingClientRect(),
-            view,
-          ),
-          scene,
-        }));
+        .map((scene) => {
+          const box = scene.node.getBoundingClientRect();
+          // Na prévia a página está reduzida, e estas medidas são as inteiras.
+          const scale = box.height / (scene.node.offsetHeight || box.height || 1);
+          const kind = scene.node.dataset.scroll;
+          const pinned =
+            kind === "pin" && held
+              ? { height: held.height * scale, top: held.top * scale }
+              : undefined;
+          return { goal: sceneProgress(kind, box, view, pinned), scene };
+        });
       let moving = false;
       for (const { goal, scene } of goals) {
         for (const key of ["in", "out", "p"] as const) {
@@ -137,11 +163,16 @@ export function useAreaMotion(): RefObject<HTMLElement | null> {
     draw(true);
     // `capture`: a rolagem de dentro da prévia não sobe até a janela.
     window.addEventListener("scroll", wake, { capture: true, passive: true });
-    window.addEventListener("resize", wake);
+    const resize = () => {
+      measure();
+      wake();
+    };
+    window.addEventListener("resize", resize);
     return () => {
       cancelAnimationFrame(ticking);
       window.removeEventListener("scroll", wake, { capture: true });
-      window.removeEventListener("resize", wake);
+      window.removeEventListener("resize", resize);
+      resized?.disconnect();
       reveal.disconnect();
       nearby.disconnect();
       delete area.dataset.motion;

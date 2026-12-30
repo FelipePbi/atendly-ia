@@ -215,8 +215,9 @@ const MAIN_RULES = [
  * v16 (D-247): secao do cartao fidelidade, so para quem tem.
  * v17 (D-249): secao do indique e ganhe, so para negocio que o ligou; pergunta o codigo antes do nome.
  * v18 (D-267): quem pede a retrospectiva junto de outro assunto; o sistema responde essa parte.
+ * v19 (D-268): a indicacao fala em presente, e nao em convite.
  */
-const PROMPT_TEMPLATE_VERSION = "v18";
+const PROMPT_TEMPLATE_VERSION = "v19";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em

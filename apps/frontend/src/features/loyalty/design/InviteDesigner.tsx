@@ -54,7 +54,7 @@ export function InviteDesigner({
   return (
     <div className="studio-panel">
       <ChoiceTiles
-        label="Imagem do convite"
+        label="Imagem do presente"
         labels={PICTURE_LABELS}
         onChange={(picture) => onChange({ picture })}
         options={INVITE_PICTURES.filter((picture) => images[picture])}
@@ -72,9 +72,9 @@ export function InviteDesigner({
         value={invite.picture}
       />
       <ImageField
-        help="Só para o convite: um trabalho seu, o espaço ou outra arte. Se aparecer uma cliente, peça a autorização dela."
+        help="Só para a página do presente: um trabalho seu, o espaço ou outra arte. Se aparecer uma cliente, peça a autorização dela."
         image={invitePhoto}
-        name="Foto do convite"
+        name="Foto do presente"
         onRemove={async () => {
           await getProductServices().loyalty.removeInvitePhoto();
           onPhoto(null);
@@ -141,7 +141,7 @@ export function InvitePreview({
     <div className="studio-phone-wrap">
       <div className="studio-phone">
         <div
-          aria-label="Prévia do convite"
+          aria-label="Prévia do presente"
           className="studio-phone-screen"
           data-area-frame=""
           key={appearance.page.theme}

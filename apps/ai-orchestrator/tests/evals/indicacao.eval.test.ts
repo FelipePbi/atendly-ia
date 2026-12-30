@@ -55,7 +55,7 @@ describe("indicação na conversa", () => {
     const { registered, send } = world();
     const reply = await send({
       cliente:
-        "Oi! Recebi um convite e quero marcar um horário. Convite: K7M2P9QX4T",
+        "Oi! Ganhei um presente e quero marcar um horário. Presente: K7M2P9QX4T",
       modelo: [
         {
           nota: "dá as boas-vindas com a oferta do prompt",
@@ -75,7 +75,7 @@ describe("indicação na conversa", () => {
     const { send } = world();
     const forgot = says("Oi! O convite já está registrado.", "Qual serviço você quer fazer?");
     const first = await send({
-      cliente: "Oi! Recebi um convite e quero marcar um horário. Convite: K7M2P9QX4T",
+      cliente: "Oi! Ganhei um presente e quero marcar um horário. Presente: K7M2P9QX4T",
       modelo: [{ nota: "esquece a oferta", decision: forgot }],
     });
     expect(first.text).toMatch(

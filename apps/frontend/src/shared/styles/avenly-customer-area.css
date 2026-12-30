@@ -330,6 +330,14 @@
   position: relative;
   z-index: 2;
 }
+/* O Safari do iPhone pinta a faixa da barra de baixo com a cor do que está preso
+   no rodapé da tela. Com o botão fixo, ficava a cor neutra do loading. */
+.area-edge {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 3;
+  height: 6px;
+}
 .area-enter[data-phase="opening"] {
   animation: area-enter 900ms 420ms cubic-bezier(0.7, 0, 0.2, 1) both;
 }
@@ -1063,6 +1071,9 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  /* A cor é o fundo: sem a folga, a perna do "p" saía cortada. */
+  padding-bottom: 0.22em;
+  margin-bottom: -0.22em;
   animation: area-shimmer 7s linear infinite;
 }
 @keyframes area-shimmer {
@@ -1669,24 +1680,20 @@
   flex-direction: column;
   gap: 18px;
 }
-[data-motion="on"] .area-stage {
-  height: calc(var(--screen) * 2.15);
+/* O caminho da rolagem vem depois do cartão, e não dentro dele: com o cartão na
+   altura da tela inteira, sobrava um vão antes da próxima parte. */
+[data-motion="on"] .area-stage::after {
+  content: "";
+  display: block;
+  height: calc(var(--screen) * 0.85);
 }
 [data-motion="on"] .area-stage-pin {
   position: sticky;
-  top: 0;
-  /* Cartão alto num celular baixo passa da tela, em vez de cobrir o resto. */
-  min-height: var(--screen);
-  padding-bottom: 72px;
-  justify-content: center;
-  box-sizing: border-box;
+  /* No meio da tela, acima do botão fixo. Cartão mais alto que ela gruda no topo. */
+  top: max(0px, (var(--screen) - 72px - var(--pin-height, 80svh)) / 2);
 }
 [data-motion="on"] .area-stage-card {
   perspective: 1100px;
-}
-/* O vão de baixo da cena presa não vira buraco antes do prêmio. */
-[data-motion="on"] .area-stage + .customer-area-rewards {
-  margin-top: calc(var(--screen) * -0.15);
 }
 /* Ondas que se abrem atrás do cartão a cada carimbo. */
 .area-rings {

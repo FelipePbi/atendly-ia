@@ -86,7 +86,7 @@ export async function inviteImage(
           .catch(() => null)
       : null,
   ]);
-  const name = block(shownName || "Um convite para você", {
+  const name = block(shownName || "Só para você", {
     cap: 78,
     comfort: 13,
     most: 3,

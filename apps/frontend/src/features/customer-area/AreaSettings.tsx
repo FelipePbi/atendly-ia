@@ -104,7 +104,7 @@ export function AreaSettings({
         <div className="area-settings">
           <p>
             Escolha o modelo e a cor desta página. Ela fica assim toda vez que
-            você abrir, e o convite que você manda para as amigas vai igual.
+            você abrir, e o presente que você manda para as amigas vai igual.
           </p>
           <ChoiceTiles
             label="Modelo"

@@ -146,7 +146,7 @@ export function CustomerReferralCard({ customerId }: { customerId: string }) {
             onClick={() => setOpen("invite")}
             type="button"
           >
-            Convite dela
+            Presente para amigas
           </button>
         )}
         {canInvite && (
@@ -287,7 +287,7 @@ function InviteDialog({
           setError(
             referralError(
               caught,
-              "Não foi possível abrir o convite. Tente de novo.",
+              "Não foi possível abrir o presente. Tente de novo.",
             ),
           );
       });
@@ -299,14 +299,14 @@ function InviteDialog({
   async function copy() {
     try {
       await navigator.clipboard.writeText(invite?.url ?? "");
-      showToast("Convite copiado.");
+      showToast("Link copiado.");
     } catch {
       setError("Não foi possível copiar. Selecione o link e copie.");
     }
   }
 
   return (
-    <Dialog onClose={onClose} open title="Convite dela">
+    <Dialog onClose={onClose} open title="Presente para amigas">
       <div className="charge-form">
         <p>
           Para ela mandar às amigas. O link mostra só a oferta e o seu WhatsApp.
@@ -329,7 +329,7 @@ function InviteDialog({
             />
           </label>
         )}
-        {!invite && !error && <p role="status">Abrindo o convite...</p>}
+        {!invite && !error && <p role="status">Abrindo o presente...</p>}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -340,7 +340,7 @@ function InviteDialog({
             Fechar
           </Button>
           <Button disabled={!invite} onClick={() => void copy()} type="button">
-            Copiar convite
+            Copiar link
           </Button>
         </div>
       </div>

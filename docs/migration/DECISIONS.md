@@ -9381,3 +9381,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** O envio da imagem ao Instagram depende do aparelho e ainda não foi conferido em iPhone nem Android de verdade.
 
 **Prova:** `customer-recap.test.ts` e `customer-recap.integration.test.ts` (Scheduling), `retrospectiva.eval.test.ts` (IA), `loyalty-routes.test.ts` (BFF), `retrospectiva.test.tsx` (frontend) e o grupo Retrospectiva de `scripts/loyalty-simulation.mjs`; no navegador, os quatro modelos, em 360, 390 e 1366 de largura, no Chromium e no WebKit.
+
+## D-268 — "Presente" no lugar de "convite", mensagem curta e página sem vão no iPhone
+
+**Data:** 2026-12-30. **Pedido do usuário**, testando num iPhone.
+
+**Decisão.**
+
+- O que a amiga recebe se chama presente em todas as telas, na mensagem pronta, na prévia do link e na IA. "Convite" fica só no código, nos endereços e no "convite de retorno", que é outra função. A IA aceita as duas palavras antes do código, porque há conversas abertas com a antiga. O prompt passa à versão 19.
+- A mensagem que a cliente manda tem uma frase e o link. Oferta, nome e código saíram: já estão na prévia e na página, e faziam parecer propaganda.
+- O cartão fica preso no meio da tela enquanto é carimbado, e o percurso da rolagem vem depois dele. Antes a cena tinha a altura da tela inteira e deixava um vão até a próxima parte.
+- Uma faixa de 6 px, fixa no rodapé e na cor da página, dá ao Safari a cor da barra de baixo. Com o botão fixo na tela, ela ficava com a cor neutra do loading.
+
+**Limite.** Quem pinta a barra é o Safari, e o resultado só se confere num iPhone. Os Termos de Uso ainda dizem "convites" num trecho: trocar texto publicado pede versão nova.
+
+**Prova:** `area-da-cliente.test.tsx`, `convite-previa.test.ts`, `indique-e-ganhe.test.tsx` e `referral-claim.test.ts`; cena percorrida no motor do Safari em três modelos.

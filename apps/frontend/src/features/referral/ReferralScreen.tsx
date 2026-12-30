@@ -148,7 +148,7 @@ function Overview({
             className="return-link-button loyalty-start"
             href="/fidelidade/aparencia?parte=convite"
           >
-            Personalizar o convite
+            Personalizar o presente
           </Link>
           <Link className="return-link-button loyalty-start" href={REWARD_HREF}>
             {program.enabled ? "Mudar recompensa" : "Ligar de novo"}
@@ -163,7 +163,7 @@ function Overview({
           </h2>
           <p className="return-card-note">
             {items.length === 0
-              ? "As indicações aparecem aqui: pelo convite, pela conversa ou anotadas por você."
+              ? "As indicações aparecem aqui: pelo presente, pela conversa ou anotadas por você."
               : [
                   plural(totals.came, "amiga veio", "amigas vieram"),
                   totals.waiting > 0
@@ -193,7 +193,7 @@ function Overview({
 
 function Intro() {
   const steps = [
-    "Cada cliente tem um convite só dela, na área da cliente e no perfil.",
+    "Cada cliente tem um link de presente só dela, na área da cliente e no perfil.",
     "A amiga abre, cai no seu WhatsApp e já usa o benefício na primeira visita.",
     "Quem indicou ganha depois que a amiga vier. Você escolhe o que cada uma ganha.",
   ];

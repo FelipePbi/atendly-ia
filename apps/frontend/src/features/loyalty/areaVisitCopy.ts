@@ -22,7 +22,7 @@ const ACTIONS: Record<AreaAction, string> = {
   CANCEL: "Cancelar horário",
   CHANGE: "Remarcar",
   COPY_CODE: "Copiar código",
-  INVITE: "Convidar amiga",
+  INVITE: "Enviar presente",
   LEAVE: "Não quero mais participar",
   RECAP: "Retrospectiva",
   STORY: "Criar story",

@@ -55,16 +55,16 @@ const metadata = (code: string) =>
   generateMetadata({ params: Promise.resolve({ code }) });
 
 describe("texto da prévia", () => {
-  test("leva o negócio e a oferta, e aponta para a imagem no endereço público", async () => {
+  test("é curto, e aponta para a imagem no endereço público", async () => {
     incoming.set("x-forwarded-host", "app.avenly.com.br");
     incoming.set("x-forwarded-proto", "https");
     incoming.set("x-forwarded-for", "203.0.113.9");
     const data = await metadata("K7M2P9QX4A");
     expect(data.openGraph).toMatchObject({
-      description: "Aplicação 5D grátis na sua primeira visita. Toque para abrir.",
+      description: "Toque para abrir",
       images: [{ height: 630, url: "/i/K7M2P9QX4A/previa.jpg", width: 1200 }],
       siteName: "Camili Krauser Beauty",
-      title: "Você ganhou um presente · Camili Krauser Beauty",
+      title: "Você ganhou um presente",
     });
     expect(String(data.metadataBase)).toBe("https://app.avenly.com.br/");
     // Continua fora do Google, e não conta a ninguém de onde a visita veio.
@@ -100,7 +100,7 @@ describe("texto da prévia", () => {
     expect(calls).toEqual([]);
     answer = () => new Response("{}", { status: 404 });
     expect((await metadata("K7M2P9QX4B")).description).toBe(
-      "Um benefício na sua primeira visita.",
+      "Toque para abrir",
     );
     answer = () => {
       throw new Error("fora do ar");

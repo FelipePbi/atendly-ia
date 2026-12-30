@@ -8,6 +8,7 @@ import { useHashCode } from "@/shared/runtime/useHashCode";
 
 import { rememberedLook, rememberLook, useBrowserColor } from "./areaLook";
 import { AreaOpening } from "./AreaOpening";
+import { areaColors } from "./areaPalette";
 import { AreaSettings } from "./AreaSettings";
 import { CustomerAreaView } from "./CustomerAreaView";
 import { useCustomerPhoto } from "./CustomerPhoto";
@@ -95,6 +96,7 @@ export function CustomerAreaScreen() {
   }, [design]);
   const look = trying ?? design ?? last;
   const waiting = state.status === "loading" || ready;
+  const edge = look && areaColors(look).paper;
   useBrowserColor(waiting ? look : null, phase !== "loading");
 
   // Só depois de a página existir na tela: é ela que ele observa.
@@ -126,6 +128,15 @@ export function CustomerAreaScreen() {
           look={look}
           phase={phase}
         />
+        {/* Nasce de novo a cada cor: o Safari só lê a de um elemento novo. */}
+        {edge && (
+          <span
+            aria-hidden="true"
+            className="area-edge"
+            key={edge}
+            style={{ backgroundColor: edge }}
+          />
+        )}
         {state.status === "ready" && phase !== "loading" && (
           <div className="area-enter has-gear" data-phase={phase}>
             <CustomerAreaView

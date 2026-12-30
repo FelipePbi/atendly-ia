@@ -17,31 +17,20 @@ export function referralAnnouncement(input: {
 }): string {
   const same = input.friendOffer === input.referrerOffer;
   return same
-    ? `Indique uma amiga e vocês duas ganham: ${input.friendOffer}! Ela usa na primeira visita, e você depois que ela vier. Quer o seu convite? Me chama no WhatsApp 💛`
-    : `Indique uma amiga! Ela ganha na primeira visita: ${input.friendOffer}. E você ganha depois que ela vier: ${input.referrerOffer}. Quer o seu convite? Me chama no WhatsApp 💛`;
+    ? `Indique uma amiga e vocês duas ganham: ${input.friendOffer}! Ela usa na primeira visita, e você depois que ela vier. Quer presentear uma amiga? Me chama no WhatsApp 💛`
+    : `Indique uma amiga! Ela ganha na primeira visita: ${input.friendOffer}. E você ganha depois que ela vier: ${input.referrerOffer}. Quer presentear uma amiga? Me chama no WhatsApp 💛`;
 }
 
-/** Mensagem que a cliente manda para a amiga, com o convite no fim. */
-export function shareMessage(input: {
-  businessName: string;
-  friendOffer: string;
-  inviteUrl: string;
-  shareCode: string;
-}): string {
-  const where = input.businessName ? ` no ${input.businessName}` : "";
-  return [
-    `Você ganhou um presente${where}! 🎁`,
-    `Na sua primeira visita: ${input.friendOffer}.`,
-    "",
-    `É só abrir: ${input.inviteUrl}`,
-    `Ou diga o código ${input.shareCode} quando for marcar.`,
-  ].join("\n");
+/** Mensagem que a cliente manda para a amiga: o mínimo que faz abrir o link.
+ * O nome, o prêmio e o código já estão na prévia e na página do convite. */
+export function shareMessage(inviteUrl: string): string {
+  return `Tenho um presente pra você 🎁\n${inviteUrl}`;
 }
 
-/** Mensagem pronta da amiga. A IA reconhece o convite pelo código do fim. */
+/** Mensagem pronta da amiga. A IA reconhece o presente pelo código do fim. */
 export function invitedMessage(businessName: string, code: string): string {
   const greeting = businessName ? `Oi, ${businessName}!` : "Oi!";
-  return `${greeting} Recebi um convite e quero marcar um horário. Convite: ${code}`;
+  return `${greeting} Ganhei um presente e quero marcar um horário. Presente: ${code}`;
 }
 
 export function statusLabel(referral: Referral): string {

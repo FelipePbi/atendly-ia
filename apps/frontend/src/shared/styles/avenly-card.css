@@ -46,6 +46,11 @@
   -webkit-mask-size: cover;
   mask-size: cover;
 }
+/* O Safari do iPhone, com o cartão girando, não corta o fundo pela borda dele. */
+.lcard-backdrop,
+.lcard-texture {
+  border-radius: inherit;
+}
 .lcard-texture.is-low { background: var(--card-low); opacity: 0.72; }
 .lcard-texture.is-high { background: var(--card-high); opacity: 0.66; }
 .lcard-texture.is-tint { background: var(--card-tint); opacity: 0.9; }

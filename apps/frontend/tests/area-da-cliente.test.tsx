@@ -108,17 +108,19 @@ describe("indique uma amiga (D-249)", () => {
     customerArea.mockResolvedValue(area({ referral }));
     const { container } = render(<CustomerAreaScreen />);
     expect(
-      await screen.findByText(/2 amigas já vieram pelo seu convite/u),
+      await screen.findByText(/2 amigas já vieram pelo seu presente/u),
     ).toBeVisible();
     const href = screen
-      .getByRole("link", { name: "Convidar pelo WhatsApp" })
+      .getByRole("link", { name: "Enviar presente pelo WhatsApp" })
       .getAttribute("href");
     const message = new URL(href ?? "").searchParams.get("text");
-    expect(message).toContain("https://app.exemplo.com/i/K7M2P9QX4T");
-    expect(message).not.toContain("codigo-da-ana");
-    // Boca a boca: o código aparece na tela e vai junto na mensagem.
+    // Só o que faz abrir o link: com oferta e código, parecia propaganda
+    // (pedido de 2026-12-30). O link pessoal dela nunca vai junto.
+    expect(message).toBe(
+      "Tenho um presente pra você 🎁\nhttps://app.exemplo.com/i/K7M2P9QX4T",
+    );
+    // Boca a boca: o código fica na tela dela.
     expect(screen.getByText("ANA4821")).toBeVisible();
-    expect(message).toContain("diga o código ANA4821");
     await expectNoA11yViolations(container);
   });
 
@@ -369,6 +371,16 @@ describe("movimento ao rolar", () => {
     const row = (top: number) =>
       sceneProgress("in", { bottom: top + 100, height: 100, top }, view).p;
     expect([row(800), row(304), row(-900)]).toEqual([0, 1, 1]);
+    // O cartão mais baixo que a tela gruda no meio dela, e a cena acaba junto com
+    // ele: antes sobrava um vão até a próxima parte (2026-12-30).
+    const card = (top: number) =>
+      sceneProgress(
+        "pin",
+        { bottom: top + 1000, height: 1000, top },
+        view,
+        { height: 400, top: 200 },
+      ).p;
+    expect([card(300), card(200), card(-100), card(-400)]).toEqual([0, 0, 0.5, 1]);
     // Na prévia o celular é menor e não começa no alto: a conta é a mesma.
     expect(
       sceneProgress("pin", { bottom: 900, height: 800, top: 100 }, { height: 400, top: 300 }).p,
@@ -491,7 +503,7 @@ describe("acessos à página", () => {
     expect(await touch("link", /^Remarcar/u)).toBe("CHANGE");
     expect(await touch("link", /^Cancelar/u)).toBe("CANCEL");
     expect(await touch("link", /^Marcar Corte de novo/u)).toBe("BOOK");
-    expect(await touch("link", /^Convidar/u)).toBe("INVITE");
+    expect(await touch("link", /^Enviar presente/u)).toBe("INVITE");
     expect(await touch("button", /^Copiar código/u)).toBe("COPY_CODE");
     expect(await touch("link", /^Não quero mais/u)).toBe("LEAVE");
     const before = areaVisit.mock.calls.length;
@@ -702,6 +714,18 @@ describe("abertura", () => {
     await waitFor(() => expect(meta.content).toBe(accent));
   });
 
+  // No iPhone a faixa da barra de baixo ficava branca numa página escura: o
+  // Safari usa a cor do que está preso no rodapé (2026-12-30).
+  test("a faixa de baixo do navegador tem a cor da página desde a entrada", async () => {
+    customerArea.mockResolvedValue(themed("nocturne"));
+    const { container } = render(<CustomerAreaScreen />);
+    const edge = () => container.querySelector<HTMLElement>(".area-edge");
+    expect(edge()).toBeNull();
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    const { paper } = areaColors({ color: "#c07a86", theme: "nocturne" });
+    expect(edge()).toHaveStyle({ backgroundColor: paper });
+  });
+
   test("na segunda visita o loading já nasce na cor dela, sem guardar quem é", async () => {
     customerArea.mockResolvedValue(themed("nocturne"));
     const first = render(<CustomerAreaScreen />);
@@ -744,7 +768,7 @@ describe("personalizar a página", () => {
     chooseCustomerAreaLook.mockResolvedValue({ page: { color: "#c2506e", theme: "garden" } });
     render(<CustomerAreaScreen />);
     const panel = await open();
-    expect(panel.getByText(/toda vez que você abrir, e o convite/u)).toBeVisible();
+    expect(panel.getByText(/toda vez que você abrir, e o presente/u)).toBeVisible();
     await expectNoA11yViolations(screen.getByRole("dialog"));
     expect(panel.getByRole("button", { name: "Salvar" })).toBeDisabled();
     await userEvent.click(panel.getByRole("radio", { name: "Jardim" }));

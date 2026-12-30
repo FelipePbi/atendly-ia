@@ -1502,7 +1502,7 @@ async function conversations(world) {
   await talk("indicação: o convite registra, a IA conta a oferta e marca com o desconto", async () => {
     const maria = await customer("Maria Indica");
     const nova = { name: "Nova Amiga", wa: world.stranger() };
-    const reply = await say(nova, `Oi, Negocio-bella! Recebi um convite e quero marcar um horário. Convite: ${await world.invite(maria)}`);
+    const reply = await say(nova, `Oi, Negocio-bella! Ganhei um presente e quero marcar um horário. Presente: ${await world.invite(maria)}`);
     ensure(/20/u.test(reply), `não contou a oferta: ${reply}`);
     ensure(!/maria/iu.test(reply), `contou quem indicou: ${reply}`);
     const rewardOf = async () => {

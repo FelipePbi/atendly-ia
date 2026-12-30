@@ -209,7 +209,11 @@ A profissional define o que ganha cada lado. A sugestão pronta é **desconto em
 
 ### O código de cada cliente
 
-Cada cliente tem um código só dela, o primeiro nome e quatro números: `MARIA4821`. Serve para o boca a boca: aparece na área da cliente, com "Copiar código", vai junto na mensagem do convite, e a profissional o vê em "Convite dela", no perfil. É sempre o mesmo. Pedido do usuário em 2026-12-29: só o nome deixava a dúvida de qual Maria era.
+Cada cliente tem um código só dela, o primeiro nome e quatro números: `MARIA4821`. Serve para o boca a boca: aparece na área da cliente, com "Copiar código", e a profissional o vê em "Presente para amigas", no perfil. É sempre o mesmo. Pedido do usuário em 2026-12-29: só o nome deixava a dúvida de qual Maria era.
+
+### A palavra é "presente"
+
+Nas telas, nas mensagens e na IA, o que a amiga recebe se chama **presente**, nunca convite (pedido do usuário em 2026-12-30, [[../../migration/DECISIONS#D-268|D-268]]). A mensagem que a cliente manda é só "Tenho um presente pra você 🎁" e o link: o nome, a oferta e a imagem aparecem na prévia. Nestas notas, "convite" é o nome interno da mesma coisa. "Convite de retorno" é outra função e continua assim.
 
 ### Quatro jeitos de registrar
 

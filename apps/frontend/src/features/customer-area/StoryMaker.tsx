@@ -138,7 +138,7 @@ export function StoryMaker({
       {referral && (
         <div className="recap-invite">
           <p>
-            No Instagram, use a figurinha de link e cole o seu convite. A amiga
+            No Instagram, use a figurinha de link e cole o link do presente. A amiga
             vê só a oferta, nada da sua área.
           </p>
           <button
@@ -147,7 +147,7 @@ export function StoryMaker({
             type="button"
           >
             {copied && <Icon name="check" />}
-            {copied ? "Convite copiado" : "Copiar link do convite"}
+            {copied ? "Link copiado" : "Copiar link do presente"}
           </button>
         </div>
       )}

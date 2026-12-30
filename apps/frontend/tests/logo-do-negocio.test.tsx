@@ -229,7 +229,7 @@ describe("a cliente", () => {
       whatsappNumber: null,
     });
     const invite = render(<ReferralInviteScreen />).container;
-    await screen.findByRole("heading", { name: "Você ganhou um convite" });
+    await screen.findByRole("heading", { name: "Você ganhou um presente" });
     expect(invite.querySelector(".is-whole .area-photo")).toHaveAttribute("src", OLD);
     expect(invite.querySelector(".business-logo")).toBeNull();
   });

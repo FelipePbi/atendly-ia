@@ -22,12 +22,14 @@ import type { ConversationReferral } from "../../src/modules/scheduling-service/
 describe("convite na mensagem", () => {
   it("lê o código da mensagem pronta, em qualquer caixa", () => {
     const text =
-      "Oi, Studio Bella! Recebi um convite e quero marcar um horário. Convite: K7M2P9QX4T";
+      "Oi, Studio Bella! Ganhei um presente e quero marcar um horário. Presente: K7M2P9QX4T";
     expect(inviteCodeIn(text)).toBe("K7M2P9QX4T");
+    // A palavra de antes de 2026-12-30 ainda está em conversa já aberta.
+    expect(inviteCodeIn("Recebi um convite. Convite: K7M2P9QX4T")).toBe("K7M2P9QX4T");
     expect(inviteCodeIn("convite k7m2p9qx4t")).toBe("K7M2P9QX4T");
   });
-  it("palavra comum depois de 'convite' não é código", () => {
-    for (const text of ["recebi um convite", "convite de aniversário", "K7M2P9QX4T"]) {
+  it("palavra comum depois de 'convite' ou 'presente' não é código", () => {
+    for (const text of ["recebi um convite", "convite de aniversário", "um presente surpreende", "K7M2P9QX4T"]) {
       expect(inviteCodeIn(text)).toBeNull();
     }
   });

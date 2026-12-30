@@ -246,7 +246,7 @@ export function CustomerAreaView({
       </section>
 
       {area.referral && (
-        <Invite businessName={businessName} referral={area.referral} />
+        <Invite referral={area.referral} />
       )}
 
       {area.history.length > 0 && (
@@ -381,19 +381,12 @@ function Confetti() {
 
 /** Convidar abre o WhatsApp dela, sem número: ela escolhe para quem mandar. */
 function Invite({
-  businessName,
   referral,
 }: {
-  businessName: string;
   referral: NonNullable<CustomerArea["referral"]>;
 }) {
   const { came, friendOffer, inviteUrl, referrerOffer, shareCode } = referral;
-  const message = shareMessage({
-    businessName,
-    friendOffer,
-    inviteUrl,
-    shareCode,
-  });
+  const message = shareMessage(inviteUrl);
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -445,7 +438,7 @@ function Invite({
         </button>
       </div>
       <p className="customer-area-note">
-        Sua amiga diz esse código na conversa, ou abre o convite.
+        Sua amiga diz esse código na conversa, ou abre o presente.
       </p>
       <a
         className="area-btn is-quiet"
@@ -454,14 +447,14 @@ function Invite({
         rel="noreferrer"
         target="_blank"
       >
-        Convidar pelo WhatsApp
+        Enviar presente pelo WhatsApp
       </a>
       <p className="customer-area-note">
         {came === 0
           ? "Vale para amigas que ainda não são clientes."
           : came === 1
-            ? "1 amiga já veio pelo seu convite."
-            : `${came} amigas já vieram pelo seu convite.`}
+            ? "1 amiga já veio pelo seu presente."
+            : `${came} amigas já vieram pelo seu presente.`}
       </p>
     </section>
   );

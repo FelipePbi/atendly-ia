@@ -563,7 +563,7 @@ describe("convite", () => {
   const open = async () => {
     search = "parte=convite";
     const view = render(<AppearanceScreen />);
-    await screen.findByRole("region", { name: "Prévia do convite" });
+    await screen.findByRole("region", { name: "Prévia do presente" });
     return view;
   };
 
@@ -572,7 +572,7 @@ describe("convite", () => {
     expect(container.querySelector(".studio-phone .area-brand")).toHaveTextContent("Studio Bella");
     // Sem logo nem capa, essas opções não aparecem para dar em nada.
     expect(screen.getAllByRole("radio")).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Arquivo da foto do convite"), {
+    fireEvent.change(screen.getByLabelText("Arquivo da foto do presente"), {
       target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] },
     });
     expect(await screen.findByRole("radio", { name: "Outra foto" })).toBeChecked();
@@ -604,6 +604,6 @@ describe("convite", () => {
     search = "parte=convite";
     render(<AppearanceScreen />);
     await screen.findByRole("tab", { name: "Modelos" });
-    expect(screen.queryByRole("button", { name: "Convite" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Presente" })).toBeNull();
   });
 });

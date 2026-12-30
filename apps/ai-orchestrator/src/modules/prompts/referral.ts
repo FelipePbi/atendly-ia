@@ -31,7 +31,7 @@ function friendLines(referral: ConversationReferral): string[] {
           ? `- Ela veio por indicacao e ganha: ${friendOffer}, depois da primeira visita.`
           : `- Ela veio por indicacao e ganha: ${friendOffer}, ja na primeira visita, junto de um servico pago.`,
         "- Se voce ainda nao falou disso, de as boas-vindas e conte o que ela ganha, em uma frase. A resposta continua curta e segue para o que ela pediu.",
-        "- Voce nao sabe quem indicou. Se ela perguntar, diga so que ela veio pelo convite, sem citar nome.",
+        "- Voce nao sabe quem indicou. Se ela perguntar, diga so que ela veio por um presente de uma cliente, sem citar nome.",
         ...(reward
           ? [
               `- Quando ela for marcar, chame use_loyalty_reward com rewardId ${reward.id} antes de consultar ou preparar o horario; nao precisa perguntar se ela quer usar.`,
@@ -72,8 +72,8 @@ function inviterLines(
 ): string[] {
   return referral.inviterId
     ? [
-        `- Ela pode convidar amigas: a amiga nova ganha ${friendOffer}, e ela ganha ${referrerOffer} depois que a amiga vier pela primeira vez.`,
-        `- So fale disso se ela perguntar ou quiser indicar alguem. Para mandar o convite, ou se ela perguntar o codigo dela, escreva ${INVITE_LINK_MARK}, exatamente assim; o sistema troca pelo link e pelo codigo dela. Nunca escreva outro endereco nem invente codigo.`,
+        `- Ela pode mandar um presente para amigas: a amiga nova ganha ${friendOffer}, e ela ganha ${referrerOffer} depois que a amiga vier pela primeira vez.`,
+        `- So fale disso se ela perguntar ou quiser indicar alguem. Chame de presente, nunca de convite. Para mandar o presente, ou se ela perguntar o codigo dela, escreva ${INVITE_LINK_MARK}, exatamente assim; o sistema troca pelo link e pelo codigo dela. Nunca escreva outro endereco nem invente codigo.`,
         "- Nao diga se uma amiga ja veio nem quem ela e. Se ela disser que falta um premio de indicacao, chame ask_owner.",
       ]
     : [

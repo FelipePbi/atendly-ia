@@ -48,7 +48,9 @@ Três passos, com o cartão aparecendo ao vivo:
 
 1. **Prêmio:** serviço do catálogo ou desconto em reais. Produto não entra, porque a Avenly não controla estoque.
 2. **Meta**, com o custo na tela.
-3. **Aparência:** nome, iniciais e cor.
+3. **Aparência:** nome, logo e cor. Sem logo, o cartão mostra as iniciais.
+
+**Logo:** ela escolhe a imagem no celular ou no computador, e a Avenly ajusta o tamanho. Aparece no cartão, no topo da área da cliente e no convite, e vale na hora, também para os cartões abertos. Logo branca com fundo transparente ganha fundo escuro, para não sumir. Quem só tem o indique e ganhe envia a logo na tela da recompensa ([[../../migration/DECISIONS#D-252|D-252]]).
 
 O resto já vem preenchido em "Ajustes", que ela abre se quiser:
 
@@ -213,14 +215,14 @@ Ranking e totais ficam fora do Início, que responde "tem alguma coisa que eu pr
 ## Carteira do Google
 
 - O cartão mora na área da cliente e funciona em qualquer celular. A Carteira do Google é uma cópia prática para Android. Se ela falhar, nenhum selo se perde.
-- A logo do negócio entra junto com ela. A profissional autoriza a Avenly a usar o nome e a logo no cartão: o Google exige essa autorização de quem emite em nome de outros.
+- A logo já enviada vai junto. Antes disso, a profissional autoriza a Avenly a usar o nome e a logo no cartão: o Google exige essa autorização de quem emite em nome de outros.
 - O cartão avisa só fatos dele, como "selo novo" e "prêmio liberado", nunca promoção. O Google permite no máximo 3 avisos em 24 horas.
 - A conta de emissor passa por análise, sem prazo publicado. Até lá, só contas de teste recebem o cartão.
 
 ## Ordem de entrega
 
 1. Cartão, área da cliente e tela da profissional.
-2. Carteira do Google e logo.
+2. Logo (feita antes, em 2026-12-30) e Carteira do Google.
 3. Indique e ganhe.
 
 ## Teste

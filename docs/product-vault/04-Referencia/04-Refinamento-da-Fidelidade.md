@@ -90,7 +90,7 @@ Todas aceitas pelo usuário.
 23. **Como chamar quem está perto?** Pelo Retorno, sem um terceiro tipo de mensagem.
 24. **O prêmio pode ser desconto?** Sim, serviço ou desconto em reais. Quem faz só cílios pode não ter outro serviço para dar.
 25. **Quantas perguntas para montar?** Três passos; o resto em "Ajustes".
-26. **Logo na primeira versão?** Não. Entra com a Carteira do Google.
+26. **Logo na primeira versão?** Não. Entra com a Carteira do Google. *(Antecipada a pedido do usuário em 2026-12-30, [[../../migration/DECISIONS#D-252|D-252]].)*
 27. **Desligar encerra os cartões?** Não. Impede cartão novo, e a tela avisa quantos ainda podem completar.
 28. **Casos de borda.** Falta tardia cancela só prêmio não usado; mesma pessoa no mesmo dia ganha 1 selo; vencimento aparece na página e no lembrete.
 29. **Como avisar as clientes atuais?** Sem disparo. Texto pronto para a profissional postar.

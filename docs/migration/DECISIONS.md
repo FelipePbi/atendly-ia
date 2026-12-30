@@ -9121,3 +9121,16 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - Nada é preparado em outro dia. Se o dia da semana não bate com a data ("sexta 02/01", que é sábado), a IA pergunta.
 
 **Prova:** `tests/tools/virada-do-ano.test.ts`, e as conversas de `scripts/loyalty-simulation.mjs --conversa`, que agora conferem o dia gravado na agenda.
+
+## D-252 — Logo do negócio, guardada no banco e enviada dentro da resposta
+
+**Data:** 2026-12-30. **Pedido do usuário**, que antecipou a logo antes da Carteira do Google.
+
+**Decisão.**
+
+- A logo é do negócio, e não da regra de um cartão: fica no BFF, ao lado do nome, na tabela `BusinessLogo`. Trocar vale na hora, também para os cartões abertos.
+- O app reduz a imagem no próprio aparelho para JPEG de até 400 pixels. Redesenhar também tira o que a foto traz escondido, como o lugar onde foi tirada. O BFF confere de novo: JPEG inteiro, até 100 KB e 512 pixels.
+- Vai como `data:` dentro das respostas que já existem. Não há endereço público de imagem, armazenamento de arquivos, nem servidor novo, e a logo entra no isolamento, no backup e na exclusão da conta que o banco já tem.
+- SVG não é aceito pelo servidor. O app converte o que o navegador souber abrir.
+
+**Limite.** A Carteira do Google lê a logo por um endereço público. Quando ela for feita, será preciso uma rota só para isso. A autorização de uso do nome e da logo, que o Google exige, também fica para lá.

@@ -15,7 +15,9 @@ Como provar, na própria máquina, o cartão, a área da cliente, a conversa e o
 
 `SIM_REPORT=<arquivo>` grava o resultado em Markdown. Para abrir as telas, suba com `SIM_BFF_PORT=3999 SIM_APP_ORIGIN=http://localhost:3977 SIM_ADMIN_ORIGIN=http://localhost:3978`, e o app e o admin com `next dev` nessas portas e `NEXT_PUBLIC_BFF_URL=http://localhost:3999`.
 
-Uma simulação por vez no mesmo PostgreSQL: cada uma troca a senha do papel que usa.
+Uma simulação por vez no mesmo PostgreSQL, e nunca junto do ensaio de isolamento: cada um troca a senha do papel que usa.
+
+O servidor precisa rodar em UTC, como a imagem de produção (`-c timezone=UTC`). O Prisma ignora o fuso ao ler `now()`: num servidor em São Paulo o relógio fica 3 horas atrasado, e entre meia-noite e 3h os cenários do dia falham.
 
 ## O que está coberto
 
@@ -58,9 +60,16 @@ Todos passavam nos testes de cada serviço, porque cada lado era provado com o o
 7. a tela dizia que a amiga veio no dia da varredura, e não no da visita;
 8. a IA esquecia de contar a oferta do convite em uma de três conversas: agora o código a acrescenta;
 9. a IA chamava a profissional para decidir um "desconto" que era o prêmio já reservado;
-10. "02/01" dito em dezembro era procurado no janeiro que já passou (D-251).
+10. "02/01" dito em dezembro era procurado no janeiro que já passou (D-251);
+11. com só o indique e ganhe ligado, a tela da recompensa não abria: pedia a regra do cartão, que não existe para essa conta.
 
 Cada um ganhou teste de regressão.
+
+## Logo (D-252)
+
+- **Servidor**, em `apps/bff/tests/business-logo.integration.test.ts`: outro arquivo com o nome trocado, imagem cortada, grande demais, endereço de fora, texto depois da imagem, toque duplo, outro negócio, função desligada e exclusão da conta.
+- **Telas**, em `apps/frontend/tests/logo-do-negocio.test.tsx`: envio, troca, retirada, erro, rede caída, imagem que não abre e o fundo da logo recortada.
+- **Navegador**, à mão em 2026-12-30: foto de 12 MP, foto deitada, dado de localização escondido, logo branca, logo comprida, rede lenta, teclado, tema escuro, 360 a 1366 de largura.
 
 ## Limites
 

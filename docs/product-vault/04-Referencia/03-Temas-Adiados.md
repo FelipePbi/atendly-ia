@@ -24,7 +24,8 @@ Seguem em aberto:
 
 ## Crescimento do produto
 
-- fidelidade, indicação e página do cliente: desenho confirmado e plano técnico da primeira etapa escrito, sem implementação ([[02-Fluxos/08-Area-da-Cliente]]);
+- Carteira do Google no cartão fidelidade; o cartão, a indicação e a página da cliente já existem, liberados por conta ([[02-Fluxos/08-Area-da-Cliente]]);
+- story, selo surpresa, níveis e linha de cuidados na página da cliente ([[02-Fluxos/09-Novidades-da-Area-da-Cliente]]);
 - campanhas em massa e automáticas (trazer de volta quem já é cliente, com aprovação, já existe: [[02-Fluxos/06-Retorno-de-Clientes]]);
 - aniversário;
 - avaliações;

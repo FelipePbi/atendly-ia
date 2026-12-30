@@ -9244,3 +9244,23 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite conhecido.** O que o suporte altera aparece na Atividade como feito pela dona. Separar exigiria um terceiro autor em todos os serviços.
 
 **Prova:** `support-access.integration.test.ts` (BFF), `support-password.test.tsx` (admin) e `acesso-de-suporte.test.tsx` (frontend); fluxo completo no navegador, em três tamanhos.
+
+## D-260 — A profissional vê quem abriu a própria página, até onde foi e o que tocou
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- Cada acesso guarda só hora, partes da página que apareceram e botões tocados, em `CustomerAreaVisit`. Nada de IP, aparelho, localização ou tempo de leitura.
+- A página manda tudo desde a abertura a cada aviso, e o servidor junta. Aviso perdido ou repetido não muda a conta. Trinta minutos sem aviso separam um acesso do outro.
+- A sessão aberta no navegador diz se quem olha é a própria profissional, e essa olhada não conta.
+- A tela diz "tocou em", nunca "marcou": o botão só abre a conversa.
+- O fim da página avisa a cliente, e a Política de Privacidade passa à versão 0.3, em revisão. Os Termos não mudam.
+- O registro é apagado depois de 12 meses, na varredura da Fidelidade.
+- Não vai para a IA nem dispara mensagem.
+
+**Limite.** A página não pede senha: o acesso é de quem tem o link. A profissional sem sessão naquele navegador conta como cliente.
+
+**Pergunta a mais para a revisão jurídica (D-253):** o interesse legítimo do negócio basta para esse registro, com o aviso na página e na Política?
+
+**Prova:** `customer-area.integration.test.ts` (Scheduling), `customer-area.test.ts` (BFF), `area-da-cliente.test.tsx` e `fidelidade.test.tsx` (frontend) e dois cenários em `scripts/loyalty-simulation.mjs`; fluxo completo no navegador, dos dois lados.

@@ -151,6 +151,19 @@ O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só e
 - Quem tiver o link consegue ver a página. Por isso ela não mostra nada além do que está acima.
 - O link de indicação é **outro** e não mostra nada da cliente.
 
+### Quem abriu a página
+
+A profissional sabe, de cada cliente, quando ela abriu a própria página, até onde rolou e em quais botões tocou ([[../../migration/DECISIONS#D-260|D-260]]).
+
+- **Onde:** no perfil da cliente, com os 10 últimos acessos, e em Fidelidade, em "Quem abriu a página", com o último acesso de cada uma nos últimos 30 dias.
+- **Até onde foi:** só o início, até os próximos horários, até a indicação, até as últimas visitas, ou a página inteira.
+- **O que tocou:** Marcar horário, Remarcar, Cancelar horário, Copiar código, Convidar amiga e Não quero mais participar. **Tocar não é marcar:** o botão só abre a conversa.
+- Recarregar, ou voltar em até 30 minutos, é o mesmo acesso.
+- A olhada da própria profissional não conta, desde que a Avenly esteja aberta naquele navegador.
+- A página não pede senha. O acesso é de quem tem o link, que quase sempre é a cliente, mas pode não ser.
+- O fim da página avisa a cliente de que o negócio vê isso. Não se guarda localização, aparelho nem IP, e o registro some depois de 12 meses.
+- A IA não recebe essa informação, e nenhuma mensagem sai por causa dela.
+
 ## 3. Indique e ganhe
 
 ### Recompensa
@@ -206,7 +219,7 @@ A tela mostra, nesta ordem:
 
 | Tela | O que entra |
 | --- | --- |
-| Perfil da cliente | Selos, prêmios, quem ela indicou, por quem veio, o link da área e a opção de tirar do programa |
+| Perfil da cliente | Selos, prêmios, acessos à página, quem ela indicou, por quem veio, o link da área e a opção de tirar do programa |
 | Atendimento | "Tem prêmio", com o botão de usar; "Completa o cartão hoje"; "Veio por indicação de" |
 | Início | Só o que pede ação: as etiquetas na agenda do dia e a pergunta da indicação |
 

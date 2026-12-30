@@ -80,6 +80,7 @@ Código inválido, trocado, de cliente excluída ou que saiu do programa recebe 
 | `LoyaltyEntry` | Extrato: visita, volta no prazo, inicial, ajuste, estorno e vencimento, com motivo e autor |
 | `LoyaltyReward` | Prêmio liberado, validade, reserva, uso e em qual atendimento |
 | `CustomerAreaLink` | Hash do código, versão e troca |
+| `CustomerAreaVisit` | Acesso à página: quando, partes vistas e botões tocados (D-260) |
 
 A situação da cliente (saiu, foi tirada, voltou) ficou em colunas de `Customer`. Os momentos em que o link já foi no lembrete ficam em `CustomerAreaLink.announced`.
 

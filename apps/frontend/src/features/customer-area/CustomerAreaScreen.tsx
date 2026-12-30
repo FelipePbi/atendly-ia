@@ -244,7 +244,9 @@ function Area({ area }: { area: CustomerArea }) {
             Não quero mais participar
           </a>
         )}
-        <Link href="/politica-de-privacidade">Privacidade</Link>
+        <Link href="/politica-de-privacidade#fidelidade" target="_blank">
+          Privacidade
+        </Link>
       </footer>
     </main>
   );

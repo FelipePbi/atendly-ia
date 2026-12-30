@@ -89,7 +89,9 @@ export function ReferralInviteScreen() {
             </p>
           )}
           <p>Vale para quem ainda não é cliente, junto de um serviço pago.</p>
-          <Link href="/politica-de-privacidade">Privacidade</Link>
+          <Link href="/politica-de-privacidade#fidelidade" target="_blank">
+          Privacidade
+        </Link>
         </div>
       </main>
     );

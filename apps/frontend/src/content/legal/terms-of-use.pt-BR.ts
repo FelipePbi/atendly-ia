@@ -29,7 +29,8 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
         bullets: [
           "Avenly ou Plataforma: solução tecnológica descrita nestes Termos.",
           "Usuário ou Cliente: pessoa que cria e administra uma conta para seu negócio.",
-          "Contato: pessoa que se comunica com o Cliente por canais conectados à Plataforma.",
+          "Contato: pessoa que se comunica com o Cliente por canais conectados à Plataforma ou que é atendida por ele.",
+          "Fidelidade: cartão fidelidade, indicações e página pessoal do Contato, que o Cliente pode ativar quando disponíveis em sua conta.",
           "Conteúdo: mensagens, instruções, arquivos e demais informações processadas no uso do serviço.",
           "Serviços de Terceiros: WhatsApp/Meta, provedores de IA, hospedagem, agenda e outros sistemas integrados.",
         ],
@@ -38,7 +39,7 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
         id: "servicos",
         title: "3. A Avenly e os serviços oferecidos",
         paragraphs: [
-          "A Plataforma auxilia pequenos negócios a organizar conversas, configurar atendimento automatizado por IA, realizar transição para atendimento humano e, quando habilitado, consultar ou executar fluxos de agenda.",
+          "A Plataforma auxilia pequenos negócios a organizar conversas, configurar atendimento automatizado por IA, realizar transição para atendimento humano e, quando habilitado, consultar ou executar fluxos de agenda e manter um programa de fidelidade e indicações.",
           "Funcionalidades disponíveis podem variar por plano, estágio do produto, integrações contratadas e disponibilidade técnica dos Serviços de Terceiros.",
         ],
       },
@@ -102,8 +103,38 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
         ],
       },
       {
+        id: "fidelidade",
+        title: "11. Fidelidade, indicações e página pessoal",
+        subsections: [
+          {
+            title: "Quem oferece e quem responde",
+            paragraphs: [
+              "A oferta é do Cliente. Ele decide se ativa a Fidelidade e define metas, prêmios, descontos e prazos, e responde por eles perante seus Contatos. A Avenly fornece a ferramenta: não paga, não garante e não substitui o benefício, sem afastar responsabilidade própria prevista em lei.",
+              "O Cliente deve cumprir o que ofereceu. Mudar as regras vale para os próximos cartões e indicações. O que já foi conquistado ou combinado continua valendo até vencer, mesmo se ele desligar a Fidelidade, trocar de plano ou encerrar a conta.",
+            ],
+          },
+          {
+            title: "Deveres do Cliente",
+            bullets: [
+              "Avisar seus Contatos de que o programa existe, de que a participação é automática e de como sair, e respeitar a saída.",
+              "Conferir atendimentos, faltas, selos e indicações. Os selos seguem a agenda, e as correções ficam registradas com motivo.",
+              "Entregar o link pessoal só ao próprio Contato, trocá-lo quando houver suspeita de que outra pessoa o tem e esconder o nome dos serviços que não devem aparecer na página.",
+              "Não registrar visitas ou indicações falsas nem usar as indicações para enviar mensagens a quem não pediu contato.",
+              "Verificar as regras de sua profissão. Algumas atividades regulamentadas restringem prêmios, descontos ou vantagens por indicação.",
+              "Não usar a Fidelidade para sorteios ou outras promoções que dependam de sorte, que podem exigir autorização própria.",
+            ],
+          },
+          {
+            title: "Limites da ferramenta",
+            paragraphs: [
+              "Selos e prêmios não são dinheiro, não rendem crédito na Avenly e só valem no negócio que os ofereceu. Falhas de registro podem ser corrigidas pelo Cliente ou pelo canal de atendimento.",
+            ],
+          },
+        ],
+      },
+      {
         id: "planos-cobrancas",
-        title: "11. Planos, cobrança, renovação e cancelamento",
+        title: "12. Planos, cobrança, renovação e cancelamento",
         paragraphs: [
           "Quando houver plano pago, preço, periodicidade, limites, tributos, renovação, teste, reajuste e condições de cancelamento serão apresentados antes da contratação ou em proposta específica.",
           "Nenhuma condição comercial não informada deve ser presumida a partir deste template. Direitos obrigatórios previstos na legislação aplicável permanecem preservados.",
@@ -111,15 +142,16 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
       },
       {
         id: "propriedade-intelectual",
-        title: "12. Propriedade intelectual",
+        title: "13. Propriedade intelectual",
         paragraphs: [
           "A Avenly e seus licenciadores mantêm os direitos sobre software, marcas, interfaces, documentação e demais elementos da Plataforma. Estes Termos concedem apenas direito limitado, revogável, não exclusivo e intransferível de uso durante a relação contratual.",
           "O Cliente mantém os direitos que possuir sobre seu Conteúdo e concede as permissões estritamente necessárias para operar, proteger e melhorar o serviço dentro da legislação e da Política de Privacidade.",
+          "Ao enviar nome, logo ou imagem, o Cliente declara ter direito de usá-los e autoriza a Avenly a exibi-los no cartão, na página pessoal do Contato e nos convites, enquanto estiverem na conta. Usar a marca do Cliente em carteiras digitais de terceiros ou na divulgação da Avenly depende de autorização separada.",
         ],
       },
       {
         id: "disponibilidade",
-        title: "13. Disponibilidade, atualizações e manutenção",
+        title: "14. Disponibilidade, atualizações e manutenção",
         paragraphs: [
           "A Plataforma pode passar por manutenção, correções e atualizações. Interrupções planejadas relevantes serão comunicadas quando viável.",
           "Não se garante operação ininterrupta, sobretudo quando houver falhas de internet, dispositivos, WhatsApp/Meta ou outros terceiros, sem prejuízo de níveis de serviço expressamente contratados.",
@@ -127,7 +159,7 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
       },
       {
         id: "suspensao",
-        title: "14. Suspensão e encerramento",
+        title: "15. Suspensão e encerramento",
         paragraphs: [
           "A conta pode ser suspensa ou encerrada por solicitação do Cliente, inadimplência aplicável, risco de segurança, ordem legal ou violação material destes Termos, com aviso e oportunidade de correção quando compatíveis com a urgência e a lei.",
           "Após o encerramento, o tratamento e a exclusão de dados seguirão obrigações legais, instruções válidas e os critérios da Política de Privacidade.",
@@ -135,7 +167,7 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
       },
       {
         id: "responsabilidade",
-        title: "15. Limitações de responsabilidade",
+        title: "16. Limitações de responsabilidade",
         paragraphs: [
           "Cada parte responde pelos danos diretos que causar conforme sua atuação e a legislação aplicável. Limitações contratuais não se aplicam quando proibidas por lei, nem afastam responsabilidade por dolo, fraude ou outras hipóteses inderrogáveis.",
           "A Avenly não responde por decisões autônomas do Cliente, conteúdo inserido por ele ou atos de terceiros fora de seu controle, sem prejuízo de responsabilidade legal por falhas próprias.",
@@ -143,7 +175,7 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
       },
       {
         id: "alteracoes",
-        title: "16. Alterações, versões e nova aceitação",
+        title: "17. Alterações, versões e nova aceitação",
         paragraphs: [
           "Mudanças materiais serão identificadas por nova versão e data. Quando necessário, a Avenly solicitará nova aceitação antes da continuidade do uso.",
           "Versões anteriores e registros de aceite serão mantidos pelo período necessário para demonstrar a relação contratual e cumprir obrigações legais.",
@@ -151,14 +183,14 @@ export function createTermsOfUse(details: LegalDetails): LegalDocumentContent {
       },
       {
         id: "lei-foro",
-        title: "17. Legislação aplicável e foro",
+        title: "18. Legislação aplicável e foro",
         paragraphs: [
           `Aplicam-se as leis brasileiras. Foro eleito: ${details.applicableForum}. Essa indicação não limita foro obrigatório, direito do consumidor ou outra competência inderrogável prevista em lei.`,
         ],
       },
       {
         id: "atendimento",
-        title: "18. Canal de atendimento",
+        title: "19. Canal de atendimento",
         paragraphs: [
           `Dúvidas sobre estes Termos podem ser enviadas para ${details.supportEmail}. Solicitações sobre dados pessoais devem usar ${details.privacyEmail}.`,
         ],

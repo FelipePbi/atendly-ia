@@ -6,7 +6,7 @@
  * título, contador, "+" e busca ficam fora da área que rola.
  */
 
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -117,6 +117,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Desmonta antes de tirar o observador falso: ao contrário, falhava ao acaso no CI (2026-12-30).
+  cleanup();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "matchMedia");
 });

@@ -155,6 +155,10 @@ O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só e
 
 Aparece **uma vez**, no topo, grande, na letra e na cor do modelo. A capa começa depois dele, então nome comprido nunca encosta na imagem. Nenhum outro texto da página o repete.
 
+### Abertura
+
+Enquanto carrega, a área da cliente mostra um cartão que se carimba, e o convite, um presente. Eles se abrem com confete e a página cresce dali ([[../../migration/DECISIONS#D-264|D-264]]). As bordas do navegador acompanham a cor da página.
+
 ### Foto do topo
 
 A profissional escolhe, em Visual > Área da cliente, entre a foto do negócio e **a da cliente** ([[../../migration/DECISIONS#D-263|D-263]]). Com a da cliente, vale a do WhatsApp, buscada na hora e não gravada; sem ela, a imagem do modelo. Na página, a cliente pode pôr outra, voltar à do WhatsApp ou não mostrar nenhuma. É a única coisa que ela muda por ali.

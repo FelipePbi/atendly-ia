@@ -9315,3 +9315,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** Quem tiver o link vê a foto e pode trocá-la, como já vê o resto. Trocar o link, no perfil, resolve.
 
 **Prova:** `customer-area.integration.test.ts` (Scheduling), `customer-area.test.ts` (BFF), `area-da-cliente.test.tsx` e `visual-do-cartao.test.tsx` (frontend).
+
+## D-264 — Abertura animada, e a borda do navegador na cor da página
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- Loading próprio: na área da cliente, um cartão que se carimba; no convite, um presente que treme. Dura no mínimo 0,9 s, para não piscar.
+- Entrada de 2,4 s: o cartão vira ou o presente se abre, estoura confete, e a página cresce num círculo dali, com o topo chegando em partes. Com menos movimento pedido no aparelho, a página abre direto.
+- Modelo e cor da última página ficam no aparelho, para o loading já nascer na cor. Nada que diga quem é a cliente. No convite, a cor vem do servidor.
+- `theme-color` e o fundo de `html` e `body` levam a cor da página. São os dois porque o Safari mais novo ignora a marca e usa o fundo. No Vibrante a borda é a cor forte até o topo sair da tela, e clara depois.
+
+**Limite.** O navegador é quem pinta a borda, e o resultado final só se confere num iPhone.
+
+**Prova:** `area-da-cliente.test.tsx` e `convite-previa.test.ts`; abertura filmada no Chromium.

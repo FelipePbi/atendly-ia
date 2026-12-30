@@ -112,7 +112,7 @@ func TestUnlinkedNumberProducesNoQRCodeByItself(t *testing.T) {
 	if err := svc.ReconnectClient(startTestInstanceId); !errors.Is(err, ErrNotPaired) {
 		t.Fatalf("ReconnectClient() = %v, want ErrNotPaired", err)
 	}
-	if svc.clientPointer[startTestInstanceId] != nil {
+	if svc.clientPointer.Get(startTestInstanceId) != nil {
 		t.Fatal("a client was started for an unlinked number")
 	}
 }

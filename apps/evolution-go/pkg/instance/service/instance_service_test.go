@@ -10,6 +10,7 @@ import (
 	instance_model "github.com/EvolutionAPI/evolution-go/pkg/instance/model"
 	logger_wrapper "github.com/EvolutionAPI/evolution-go/pkg/logger"
 	poll_service "github.com/EvolutionAPI/evolution-go/pkg/poll/service"
+	"github.com/EvolutionAPI/evolution-go/pkg/registry"
 	whatsmeow_service "github.com/EvolutionAPI/evolution-go/pkg/whatsmeow/service"
 	"go.mau.fi/whatsmeow"
 )
@@ -56,7 +57,7 @@ func TestStatusOfAnUnlinkedNumberIsDisconnectedNotAnError(t *testing.T) {
 	loggerWrapper := logger_wrapper.NewLoggerManager(testConfig)
 	t.Cleanup(func() { _ = loggerWrapper.GetLogger(instanceId).Close() })
 	svc := instances{
-		clientPointer:    map[string]*whatsmeow.Client{},
+		clientPointer:    registry.New[*whatsmeow.Client](),
 		whatsmeowService: &fakeWhatsmeowService{resumeErr: whatsmeow_service.ErrNotPaired},
 		loggerWrapper:    loggerWrapper,
 	}
@@ -92,8 +93,8 @@ func TestConnectPreservesExistingConfigurationOnEmptyPayload(t *testing.T) {
 	svc := instances{
 		instanceRepository: repo,
 		config:             testConfig,
-		killChannel:        map[string]chan bool{},
-		clientPointer:      map[string]*whatsmeow.Client{},
+		killChannel:        registry.New[chan bool](),
+		clientPointer:      registry.New[*whatsmeow.Client](),
 		whatsmeowService:   whatsmeowSvc,
 		loggerWrapper:      loggerWrapper,
 	}

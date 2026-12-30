@@ -71,7 +71,7 @@ func (w whatsmeowService) superviseConnections(clientName string) {
 				watch = &connectionWatch{}
 				watches[instance.Id] = watch
 			}
-			client := w.clientPointer[instance.Id]
+			client := w.clientPointer.Get(instance.Id)
 			healthy := client != nil && client.IsConnected() && client.IsLoggedIn()
 			if !w.reconnectIsDue(instance.Id, watch, healthy, now) {
 				continue

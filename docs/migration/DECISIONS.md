@@ -9346,3 +9346,19 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** Quem tiver o link também consegue mudar. Trocar o link, no perfil, resolve.
 
 **Prova:** `customer-area.integration.test.ts` e `referral.integration.test.ts` (Scheduling), `customer-area.test.ts` (BFF), `area-da-cliente.test.tsx` (frontend) e a simulação.
+
+## D-266 — Dois números conectando juntos não derrubam mais o serviço do WhatsApp
+
+**Data:** 2026-12-30. **Defeito visto em produção, numa troca de versão.**
+
+**Causa.** Cliente, eventos e canal de encerramento de cada número ficavam em mapas comuns do Go, lidos e escritos por várias goroutines. Dois números conectando no mesmo instante gravavam no mesmo mapa, e o Go encerra o processo inteiro nesse caso (`fatal error: concurrent map writes`), sem como recuperar. O serviço voltava sozinho, mas todos os números caíam junto.
+
+**Decisão.**
+
+- Estado por número compartilhado entre goroutines fica em `pkg/registry` (`registry.Map`, com trava), nunca em mapa comum.
+- Quem fecha um canal de encerramento tira do registro antes (`Take`), para dois pedidos juntos não fecharem o mesmo canal.
+- Um cliente antigo só sai do registro se ainda for o atual (`DeleteIf`).
+- A versão informada ao WhatsApp é uma global da biblioteca, e a gravação dela também passou a ter trava.
+- A guarda `transportguard` aprendeu a seguir o tipo guardado no registro, para continuar enxergando todos os envios.
+
+**Prova:** `pkg/registry/registry_test.go` e `TestInstancesConnectAndClearAtTheSameTime`, também com `go test -race`.

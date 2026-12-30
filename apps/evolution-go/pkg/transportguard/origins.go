@@ -41,6 +41,10 @@ type Origin struct {
 	// when it was written that way. It is kept so a reader of the
 	// enumeration can see which package a value came from.
 	ImportPath string
+	// Elem is the type argument of an instantiated generic container, such
+	// as registry.Map[*whatsmeow.Client]. A method that returns the type
+	// parameter returns this, just as indexing a map returns its value.
+	Elem *Origin
 }
 
 // typeIndex holds every type, method and function declaration of the
@@ -265,6 +269,11 @@ func (r *resolver) originOfTypeExpr(scope *fileScope, expr ast.Expr) Origin {
 		return r.originOfTypeExpr(scope, t.Value)
 	case *ast.Ellipsis:
 		return r.originOfTypeExpr(scope, t.Elt)
+	case *ast.IndexExpr:
+		container := r.originOfTypeExpr(scope, t.X)
+		elem := r.originOfTypeExpr(scope, t.Index)
+		container.Elem = &elem
+		return container
 	case *ast.SelectorExpr:
 		pkgIdent, ok := t.X.(*ast.Ident)
 		if !ok {
@@ -346,12 +355,38 @@ func (r *resolver) originOfValueExpr(scope *fileScope, fn *ast.FuncDecl, expr as
 		if decl == nil || decl.Type.Results == nil || len(decl.Type.Results.List) == 0 {
 			return Origin{Kind: OriginUnknown}
 		}
-		return r.originOfTypeExpr(declScope, decl.Type.Results.List[0].Type)
+		result := decl.Type.Results.List[0].Type
+		if callee, ok := e.Fun.(*ast.SelectorExpr); ok && returnsReceiverTypeParam(decl, result) {
+			if container := r.originOfValueExpr(scope, fn, callee.X, depth+1); container.Elem != nil {
+				return *container.Elem
+			}
+			return Origin{Kind: OriginUnknown}
+		}
+		return r.originOfTypeExpr(declScope, result)
 	}
 	return Origin{Kind: OriginUnknown}
 }
 
 const maxResolveDepth = 12
+
+// returnsReceiverTypeParam reports whether result is the type parameter of a
+// generic receiver, like V in func (m *Map[V]) Get(id string) V.
+func returnsReceiverTypeParam(decl *ast.FuncDecl, result ast.Expr) bool {
+	name, ok := result.(*ast.Ident)
+	if !ok || decl.Recv == nil || len(decl.Recv.List) == 0 {
+		return false
+	}
+	recv := decl.Recv.List[0].Type
+	if star, ok := recv.(*ast.StarExpr); ok {
+		recv = star.X
+	}
+	generic, ok := recv.(*ast.IndexExpr)
+	if !ok {
+		return false
+	}
+	param, ok := generic.Index.(*ast.Ident)
+	return ok && param.Name == name.Name
+}
 
 // originOfIdent resolves a bare identifier: the enclosing method
 // receiver, a parameter, a named result, or the right-hand side of the

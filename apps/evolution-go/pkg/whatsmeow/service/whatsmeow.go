@@ -21,6 +21,7 @@ import (
 	"golang.org/x/image/webp"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/EvolutionAPI/evolution-go/pkg/registry"
 	_ "github.com/lib/pq"
 	"github.com/patrickmn/go-cache"
 	"github.com/skip2/go-qrcode"
@@ -77,10 +78,10 @@ type whatsmeowService struct {
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
 	config             *config.Config
-	killChannel        map[string](chan bool)
+	killChannel        *registry.Map[chan bool]
 	userInfoCache      *cache.Cache
-	clientPointer      map[string]*whatsmeow.Client
-	myClientPointer    map[string]*MyClient
+	clientPointer      *registry.Map[*whatsmeow.Client]
+	myClientPointer    *registry.Map[*MyClient]
 	// Instances whose client is starting right now. See claimStart.
 	startingClients *sync.Map
 	// Instances being reconnected right now, and until when a temporary ban
@@ -114,8 +115,8 @@ type MyClient struct {
 	messageRepository  message_repository.MessageRepository
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
-	clientPointer      map[string]*whatsmeow.Client
-	killChannel        map[string](chan bool)
+	clientPointer      *registry.Map[*whatsmeow.Client]
+	killChannel        *registry.Map[chan bool]
 	userInfoCache      *cache.Cache
 	config             *config.Config
 	historySyncID      int32
@@ -175,7 +176,7 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 	w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Starting reconnection process - simulating restart", instanceId)
 
 	// Passo 1: Limpar conexão existente se houver
-	if client, exists := w.clientPointer[instanceId]; exists {
+	if client, exists := w.clientPointer.Lookup(instanceId); exists {
 		w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Disconnecting existing client", instanceId)
 
 		// Desconectar o cliente WebSocket
@@ -185,7 +186,7 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 		}
 
 		// Remover event handler se existir
-		if mycli, ok := w.myClientPointer[instanceId]; ok {
+		if mycli, ok := w.myClientPointer.Lookup(instanceId); ok {
 			if mycli.eventHandlerID != 0 {
 				client.RemoveEventHandler(mycli.eventHandlerID)
 				w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Event handler removed", instanceId)
@@ -198,14 +199,14 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 
 	// Fechado, e não sinalizado: a goroutine do cliente antigo sai sem mexer nos
 	// ponteiros, que já são do cliente novo.
-	if killChan, exists := w.killChannel[instanceId]; exists {
+	// Tirado antes de fechar: dois pedidos juntos não fecham o mesmo canal.
+	if killChan, exists := w.killChannel.Take(instanceId); exists {
 		close(killChan)
 	}
 
 	// Remover das estruturas
-	delete(w.clientPointer, instanceId)
-	delete(w.myClientPointer, instanceId)
-	delete(w.killChannel, instanceId)
+	w.clientPointer.Delete(instanceId)
+	w.myClientPointer.Delete(instanceId)
 
 	// Limpar cache de userInfo para esta instância
 	if instance, err := w.instanceRepository.GetInstanceByID(instanceId); err == nil {
@@ -321,15 +322,15 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	defer releaseStart()
 
 	// Captured once: the map entry belongs to the next client after a reconnect.
-	killChan := w.killChannel[cd.Instance.Id]
+	killChan := w.killChannel.Get(cd.Instance.Id)
 
 	w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("Starting websocket connection to Whatsapp for user '%s'", cd.Instance.Id)
 
 	var deviceStore *store.Device
 	var err error
 
-	if w.clientPointer[cd.Instance.Id] != nil {
-		if w.clientPointer[cd.Instance.Id].IsConnected() {
+	if w.clientPointer.Get(cd.Instance.Id) != nil {
+		if w.clientPointer.Get(cd.Instance.Id).IsConnected() {
 			return
 		}
 	}
@@ -384,6 +385,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 
 	var version clientVersion
 
+	// store.DeviceProps is one global for the whole process, and each number
+	// starts in its own goroutine.
+	devicePropsMu.Lock()
 	platformID, ok := waCompanionReg.DeviceProps_PlatformType_value[strings.ToUpper("chrome")]
 	if ok {
 		store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_PlatformType(platformID).Enum()
@@ -426,6 +430,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	// 🔒 FIX: Sempre criar logger, mesmo que WaDebug esteja vazio
 	// Usar "INFO" como nível mínimo para garantir que logs importantes apareçam
 	applyWhatsAppVersion(version)
+	devicePropsMu.Unlock()
 
 	minLevel := w.config.WaDebug
 	if minLevel == "" {
@@ -434,7 +439,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	clientLog := waLog.Stdout("Client", minLevel, true)
 	client := whatsmeow.NewClient(deviceStore, clientLog)
 
-	w.clientPointer[cd.Instance.Id] = client
+	w.clientPointer.Set(cd.Instance.Id, client)
 
 	if cd.IsProxy {
 		var proxyConfig ProxyConfig
@@ -521,7 +526,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	mycli.eventHandlerID = mycli.WAClient.AddEventHandler(mycli.myEventHandler)
 
 	// Armazena o MyClient no map para permitir atualizações posteriores
-	w.myClientPointer[cd.Instance.Id] = mycli
+	w.myClientPointer.Set(cd.Instance.Id, mycli)
 
 	if client.Store.ID != nil {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Already logged in with JID: %s", cd.Instance.Id, client.Store.ID.String())
@@ -637,18 +642,17 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 
 						// 4. Limpar recursos
 						w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Cleaning up resources due to QR limit", cd.Instance.Id)
-						delete(w.clientPointer, cd.Instance.Id)
-						delete(w.myClientPointer, cd.Instance.Id)
+						w.clientPointer.Delete(cd.Instance.Id)
+						w.myClientPointer.Delete(cd.Instance.Id)
 
 						// 5. Enviar sinal de kill
-						if killChan, exists := w.killChannel[cd.Instance.Id]; exists {
+						if killChan, exists := w.killChannel.Take(cd.Instance.Id); exists {
 							select {
 							case killChan <- true:
 								w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Kill signal sent due to QR limit", cd.Instance.Id)
 							default:
 								// Canal pode estar bloqueado
 							}
-							delete(w.killChannel, cd.Instance.Id)
 						}
 
 						// 6. Enviar evento QRTimeout
@@ -734,9 +738,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 					}
 
 					w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] QR timeout killing channel", cd.Instance.Id)
-					delete(w.clientPointer, cd.Instance.Id)
-					delete(w.myClientPointer, cd.Instance.Id)
-					delete(w.killChannel, cd.Instance.Id)
+					w.clientPointer.Delete(cd.Instance.Id)
+					w.myClientPointer.Delete(cd.Instance.Id)
+					w.killChannel.Delete(cd.Instance.Id)
 
 					postMap := make(map[string]interface{})
 
@@ -787,9 +791,8 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("Received kill signal for user '%s'", cd.Instance.Id)
 			client.Disconnect()
 
-			if w.clientPointer[cd.Instance.Id] == client {
-				delete(w.clientPointer, cd.Instance.Id)
-				delete(w.myClientPointer, cd.Instance.Id)
+			if w.clientPointer.DeleteIf(cd.Instance.Id, func(current *whatsmeow.Client) bool { return current == client }) {
+				w.myClientPointer.DeleteIf(cd.Instance.Id, func(current *MyClient) bool { return current == mycli })
 			}
 
 			// Limpar cache de userInfo para esta instância
@@ -877,7 +880,7 @@ func schedulePresenceUpdates(mycli *MyClient) {
 			randomInterval := time.Duration(1+rand.Intn(3)) * time.Hour
 			ticker = time.NewTicker(randomInterval)
 
-		case <-mycli.killChannel[mycli.userID]:
+		case <-mycli.killChannel.Get(mycli.userID):
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Received kill signal, stopping presence updates", mycli.userID)
 			return // Encerra a goroutine quando receber sinal de kill
 		}
@@ -958,7 +961,7 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 
 			// jid, ok := utils.ParseJID(mycli.WAClient.Store.ID.ToNonAD().User)
 			// if ok {
-			// 	profilePicUrl, err := mycli.clientPointer[mycli.userID].GetProfilePictureInfo(jid, &whatsmeow.GetProfilePictureParams{
+			// 	profilePicUrl, err := mycli.clientPointer.Get(mycli.userID).GetProfilePictureInfo(jid, &whatsmeow.GetProfilePictureParams{
 			// 		Preview: false,
 			// 	})
 			// 	if err != nil {
@@ -1253,7 +1256,7 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 				fmt.Printf("[POLL DEBUG] ✅ mycli.WAClient is initialized: %s\n", mycli.WAClient.Store.ID)
 			}
 
-			decrypted, err := mycli.clientPointer[mycli.userID].DecryptPollVote(context.Background(), evt)
+			decrypted, err := mycli.clientPointer.Get(mycli.userID).DecryptPollVote(context.Background(), evt)
 			if err != nil {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to decrypt vote: %v", mycli.userID, err)
 			} else {
@@ -1869,7 +1872,7 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 
 		// Agora mata o canal DEPOIS de enviar o evento
 		select {
-		case mycli.killChannel[mycli.userID] <- true:
+		case mycli.killChannel.Get(mycli.userID) <- true:
 		case <-time.After(5 * time.Second):
 		}
 	case *events.ChatPresence:
@@ -2334,7 +2337,7 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Message type discarded: %s", instanceId, arg)
 	}
 
-	w.killChannel[instance.Id] = make(chan bool)
+	w.killChannel.Set(instance.Id, make(chan bool))
 
 	clientData := &ClientData{
 		Instance:      instance,
@@ -2591,6 +2594,8 @@ var (
 	webVersionCacheTTL = 1 * time.Hour
 )
 
+var devicePropsMu sync.Mutex
+
 func applyWhatsAppVersion(version clientVersion) {
 	if version.Major <= 0 || version.Minor <= 0 || version.Patch <= 0 {
 		return
@@ -2675,7 +2680,7 @@ func (w whatsmeowService) UpdateInstanceSettings(instanceId string) error {
 	}
 
 	// Verifica se o MyClient existe
-	myClient, exists := w.myClientPointer[instanceId]
+	myClient, exists := w.myClientPointer.Lookup(instanceId)
 	if !exists {
 		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] MyClient not found in runtime, instance may not be connected", instanceId)
 		return fmt.Errorf("instance %s not found in runtime", instanceId)
@@ -2722,7 +2727,7 @@ func (w whatsmeowService) UpdateInstanceAdvancedSettings(instanceId string) erro
 	}
 
 	// Verifica se o MyClient existe
-	myClient, exists := w.myClientPointer[instanceId]
+	myClient, exists := w.myClientPointer.Lookup(instanceId)
 	if !exists {
 		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] MyClient not found in runtime, instance may not be connected", instanceId)
 		return fmt.Errorf("instance %s not found in runtime", instanceId)
@@ -2750,19 +2755,19 @@ func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) er
 	w.userInfoCache.Delete(token)
 
 	// Limpar myClientPointer se existir
-	if _, exists := w.myClientPointer[instanceId]; exists {
-		delete(w.myClientPointer, instanceId)
+	if _, exists := w.myClientPointer.Lookup(instanceId); exists {
+		w.myClientPointer.Delete(instanceId)
 		w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] MyClient pointer cleared", instanceId)
 	}
 
 	// Limpar clientPointer se existir
-	if _, exists := w.clientPointer[instanceId]; exists {
-		delete(w.clientPointer, instanceId)
+	if _, exists := w.clientPointer.Lookup(instanceId); exists {
+		w.clientPointer.Delete(instanceId)
 		w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client pointer cleared", instanceId)
 	}
 
 	// Limpar killChannel se existir
-	if killChan, exists := w.killChannel[instanceId]; exists {
+	if killChan, exists := w.killChannel.Take(instanceId); exists {
 		select {
 		case killChan <- true:
 			// Canal recebeu o sinal
@@ -2770,7 +2775,6 @@ func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) er
 			// Canal pode estar bloqueado, apenas fecha
 		}
 		close(killChan)
-		delete(w.killChannel, instanceId)
 		w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Kill channel cleared", instanceId)
 	}
 
@@ -2784,8 +2788,8 @@ func NewWhatsmeowService(
 	messageRepository message_repository.MessageRepository,
 	labelRepository label_repository.LabelRepository,
 	config *config.Config,
-	killChannel map[string](chan bool),
-	clientPointer map[string]*whatsmeow.Client,
+	killChannel *registry.Map[chan bool],
+	clientPointer *registry.Map[*whatsmeow.Client],
 	rabbitmqProducer producer_interfaces.Producer,
 	webhookProducer producer_interfaces.Producer,
 	websocketProducer producer_interfaces.Producer,
@@ -2808,7 +2812,7 @@ func NewWhatsmeowService(
 		killChannel:        killChannel,
 		userInfoCache:      cache.New(5*time.Minute, 10*time.Minute),
 		clientPointer:      clientPointer,
-		myClientPointer:    make(map[string]*MyClient),
+		myClientPointer:    registry.New[*MyClient](),
 		startingClients:    &sync.Map{},
 		reconnecting:       &sync.Map{},
 		bannedUntil:        &sync.Map{},

@@ -62,9 +62,9 @@ export function prefetchAgendaWindows(
   signal: AbortSignal,
 ): void {
   if (typeof window === "undefined") return;
-  const idle = (window as IdleWindow).requestIdleCallback;
-  if (typeof idle !== "function") return;
-  idle(() => {
+  const view = window as IdleWindow;
+  if (typeof view.requestIdleCallback !== "function") return;
+  view.requestIdleCallback(() => {
     if (signal.aborted) return;
     void (async () => {
       for (const range of ranges) {

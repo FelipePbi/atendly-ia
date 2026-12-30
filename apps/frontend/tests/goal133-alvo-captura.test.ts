@@ -246,7 +246,7 @@ describe("alvo 2.I7 do visual:compare", () => {
     expect(running?.category).toBe("PAST_APPOINTMENT");
     expect(running?.imported).toBe(764);
     expect(running?.pending).toBe(636);
-    expect(processed(running as Counts)).toBeGreaterThan(0);
+    expect(processed(running)).toBeGreaterThan(0);
     for (const [index, item] of progress.categories.entries()) {
       if (index < current) {
         expect(item.pending, `${item.category} antes da em andamento`).toBe(0);

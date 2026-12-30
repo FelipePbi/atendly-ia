@@ -55,10 +55,11 @@ type StartViewTransition = (update: () => void | Promise<void>) => {
 };
 
 function startViewTransitionOf(target: Document): StartViewTransition | null {
-  const candidate = (target as Document & { startViewTransition?: unknown })
-    .startViewTransition;
-  return typeof candidate === "function"
-    ? (candidate as StartViewTransition).bind(target)
+  const view = target as unknown as {
+    startViewTransition?: StartViewTransition;
+  };
+  return typeof view.startViewTransition === "function"
+    ? (update) => view.startViewTransition!(update)
     : null;
 }
 

@@ -222,7 +222,7 @@ function mockWidth(width: number) {
   });
 }
 
-const originalMatchMedia = window.matchMedia;
+const originalMatchMedia = window.matchMedia?.bind(window);
 
 function renderShell(active: PlatformSection) {
   return render(

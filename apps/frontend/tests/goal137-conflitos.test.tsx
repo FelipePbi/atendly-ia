@@ -1006,7 +1006,7 @@ describe("o motivo curto e o resultado", () => {
     expect(
       conflictShortReason(
         divergentService({
-          candidates: [serviceCandidate({ price: null, priceType: "ON_REQUEST" }) as never],
+          candidates: [serviceCandidate({ price: null, priceType: "ON_REQUEST" })],
           proposedService: { durationMinutes: 45, price: 90, priceType: "FIXED" },
         }),
       ),

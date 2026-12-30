@@ -9362,3 +9362,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - A guarda `transportguard` aprendeu a seguir o tipo guardado no registro, para continuar enxergando todos os envios.
 
 **Prova:** `pkg/registry/registry_test.go` e `TestInstancesConnectAndClearAtTheSameTime`, também com `go test -race`.
+
+## D-267 — Retrospectiva da cliente
+
+**Data:** 2026-12-30. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas. É a primeira das cinco novidades de [`09-Novidades-da-Area-da-Cliente.md`](../product-vault/02-Fluxos/09-Novidades-da-Area-da-Cliente.md).
+
+**Decisão.**
+
+- Função própria, `RECAP`, desligada por padrão. A agenda guarda a liberação (`recapEnabled`) e a escolha da profissional (`recapHidden`) em `LoyaltyAccess`. A página continua dependendo do cartão ou da indicação.
+- De 1º de dezembro a 10 de janeiro, no fuso do negócio, para quem teve 3 dias de visita no ano. Conta o histórico importado e só as visitas dela: dependente fica fora, porque o resultado vira imagem pública.
+- Mês e serviço preferido só aparecem quando estão sozinhos na frente. O serviço discreto entra na conta: se for o preferido, a tela some, em vez de mostrar o segundo como se fosse o primeiro.
+- A imagem do story é desenhada no aparelho e não vai a servidor nenhum. O serviço vem desmarcado, e o único link oferecido é o do convite.
+- "RETROSPECTIVA" no WhatsApp é lido por código, com resposta pronta e sem chamar o modelo. Junto de outro assunto, o link entra antes da resposta dele. Número sem retrospectiva ouve só a regra. O prompt passa à versão 18.
+- Os acessos ganham `RECAP` e `STORY`. A Política de Privacidade passa à versão 0.6, em revisão.
+
+**Alternativas rejeitadas:** mandar o link para todas, pelo risco de banimento do número; comparar com o ano anterior, porque cobraria quem veio menos; deixar o modelo mandar o link, porque ele esquece.
+
+**Limite.** O envio da imagem ao Instagram depende do aparelho e ainda não foi conferido em iPhone nem Android de verdade.
+
+**Prova:** `customer-recap.test.ts` e `customer-recap.integration.test.ts` (Scheduling), `retrospectiva.eval.test.ts` (IA), `loyalty-routes.test.ts` (BFF), `retrospectiva.test.tsx` (frontend) e o grupo Retrospectiva de `scripts/loyalty-simulation.mjs`; no navegador, os quatro modelos, em 360, 390 e 1366 de largura, no Chromium e no WebKit.

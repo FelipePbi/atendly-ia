@@ -105,7 +105,7 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 ## Como a cliente lembra do cartão
 
 - O **lembrete de horário que já sai** ganha uma linha: "Com essa visita você chega a 5 de 10 selos". Não aumenta o número de mensagens.
-- O link vai só em três momentos: na primeira vez, quando falta 1 visita e quando o prêmio libera.
+- O link vai só em três momentos: na primeira vez, quando falta 1 visita e quando o prêmio libera. Planejado um quarto, quando houver selo surpresa para abrir ([[02-Fluxos/09-Novidades-da-Area-da-Cliente#3. Selo surpresa]]).
 - O aviso de selos vencendo aparece na página e nessa mesma linha.
 - A IA também comenta quando falta 1 visita.
 - A linha e o link só vão para o número da dona do cartão. Quem depende dela e tem número próprio recebe o lembrete sem eles.
@@ -187,7 +187,7 @@ A profissional sabe, de cada cliente, quando ela abriu a própria página, até 
 
 - **Onde:** no perfil da cliente, com os 10 últimos acessos, e em Fidelidade, em "Quem abriu a página", com o último acesso de cada uma nos últimos 30 dias.
 - **Até onde foi:** só o início, até os próximos horários, até a indicação, até as últimas visitas, ou a página inteira.
-- **O que tocou:** Marcar horário, Remarcar, Cancelar horário, Copiar código, Convidar amiga e Não quero mais participar. **Tocar não é marcar:** o botão só abre a conversa.
+- **O que tocou:** Retrospectiva, Criar story, Marcar horário, Remarcar, Cancelar horário, Copiar código, Convidar amiga e Não quero mais participar. **Tocar não é marcar:** o botão só abre a conversa.
 - Recarregar, ou voltar em até 30 minutos, é o mesmo acesso.
 - A olhada da própria profissional não conta, desde que a Avenly esteja aberta naquele navegador.
 - A página não pede senha. O acesso é de quem tem o link, que quase sempre é a cliente, mas pode não ser.
@@ -226,7 +226,7 @@ Quando uma cliente nova é atendida sem indicação registrada, o Início pergun
 - ninguém indica a si mesma;
 - vale a primeira indicação registrada;
 - indicação esquecida pode ser anotada até 30 dias depois da primeira visita;
-- não há limite de indicações por cliente;
+- não há limite de indicações por cliente (planejado um teto mensal de prêmios para quem indica: [[02-Fluxos/09-Novidades-da-Area-da-Cliente#2. Story pronto]]);
 - quem é do mesmo cartão família não indica um ao outro;
 - a profissional pode **trocar quem indicou** ("era a outra Maria"), pela lista ou pelo código, antes ou depois da visita da amiga. O prêmio que a primeira não usou passa para a certa; o que já usou fica com ela, e a certa recebe o seu. A amiga não perde nada. Só a profissional troca, e fica registrado;
 - ela também pode desfazer a indicação: o que não foi usado sai dos dois lados;
@@ -280,7 +280,7 @@ Ranking e totais ficam fora do Início, que responde "tem alguma coisa que eu pr
 
 **Apple Wallet**, decidido em 2026-12-29. O contrato da Apple exige que o cartão saia sob a marca de quem assina e proíbe assinar cartão de terceiro. Não está claro se uma plataforma pode emitir para vários negócios: a mesma pergunta, feita no fórum da Apple em dezembro de 2026, estava sem resposta. A Apple pode revogar o certificado a qualquer momento, e os cartões já salvos parariam de funcionar direito. Para retomar, o primeiro passo é uma resposta por escrito da Apple. Custo previsto: US$ 99 por ano.
 
-Também ficam fora: selo em dobro em dia fraco, QR Code no balcão, agendamento dentro da página, pontos, cashback, níveis, produto como prêmio, foto enviada como fundo do cartão e mais de um cartão por negócio.
+Também ficam fora: selo em dobro em dia fraco, QR Code no balcão, agendamento dentro da página, pontos, cashback, produto como prêmio, foto enviada como fundo do cartão e mais de um cartão por negócio. Níveis saíram desta lista em 2026-12-30: estão planejados em [[02-Fluxos/09-Novidades-da-Area-da-Cliente]].
 
 O recurso será do plano Pro quando os planos existirem.
 
@@ -300,6 +300,7 @@ O que não apareceu em nenhum dos três: selo extra por voltar no prazo, IA que 
 
 ## Relacionado
 
+- [[02-Fluxos/09-Novidades-da-Area-da-Cliente]]: retrospectiva (implementada), story, selo surpresa, níveis e cuidados (planejados)
 - [[02-Fluxos/06-Retorno-de-Clientes]]
 - [[02-Fluxos/03-Fluxos-de-Agendamento]]
 - [[01-Regras/04-Clientes-e-Memoria]]

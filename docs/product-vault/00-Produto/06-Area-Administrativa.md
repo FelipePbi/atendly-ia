@@ -51,7 +51,7 @@ Os números comparam com o período anterior de mesma duração. As telas se atu
 
 ## Funções
 
-Uma função nova do app começa desligada para todo mundo, e a administração escolhe quem a vê ([[../../migration/DECISIONS#D-248|D-248]]). Hoje existem duas: **Cartão fidelidade** e **Indique e ganhe**, ligadas separadas ([[../../migration/DECISIONS#D-250|D-250]]). A **área da cliente** aparece ao lado, mas ninguém a liga: ela existe com qualquer uma das duas. O detalhe da conta mostra também o **teste da Fidelidade**, só com números, sem nome de cliente.
+Uma função nova do app começa desligada para todo mundo, e a administração escolhe quem a vê ([[../../migration/DECISIONS#D-248|D-248]]). Hoje existem três, ligadas separadas: **Cartão fidelidade**, **Indique e ganhe** ([[../../migration/DECISIONS#D-250|D-250]]) e **Retrospectiva** ([[../../migration/DECISIONS#D-267|D-267]]). A **área da cliente** aparece ao lado, mas ninguém a liga: ela existe com qualquer uma das duas primeiras, e a retrospectiva só aparece dentro dela. O detalhe da conta mostra também o **teste da Fidelidade**, só com números, sem nome de cliente.
 
 - Liga e desliga em lote na tela Funções, ou para uma pessoa só no detalhe dela, que mostra quem mudou por último e quando.
 - A mudança chega ao app em até um minuto, sem sair e entrar, e a pessoa recebe uma notificação.

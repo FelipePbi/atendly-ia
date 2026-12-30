@@ -8,7 +8,7 @@ Como provar, na própria máquina, o cartão, a área da cliente, a conversa e o
 
 | Comando | O que faz |
 | --- | --- |
-| `node scripts/loyalty-simulation.mjs` | 92 cenários de regra, em cerca de 1 minuto |
+| `node scripts/loyalty-simulation.mjs` | 100 cenários de regra, em cerca de 1 minuto |
 | `node scripts/loyalty-simulation.mjs --conversa` | 9 conversas com o modelo do Ollama (`SIM_MODEL`, padrão `qwen3.5:4b`), sem custo |
 | `node scripts/loyalty-simulation.mjs --conversa --so=<texto>` | só a conversa cujo nome tem o texto |
 | `node scripts/loyalty-simulation.mjs --tela` | monta um estúdio com movimento e deixa os serviços no ar; imprime endereços e acessos |
@@ -39,6 +39,7 @@ O servidor precisa rodar em UTC, como a imagem de produção (`-c timezone=UTC`)
 | Pressa nas telas | salvar a regra três vezes; link e código pedidos cinco vezes; serviço grátis tirado e incluído na edição |
 | Era a outra Maria | antes e depois da visita; prêmio já usado; dois toques; trocas impossíveis; a IA e a cliente não trocam; duas pessoas respondendo juntas; texto com HTML |
 | Duas funções | as quatro combinações, em rotas, página, IA e lembrete; ligar e desligar quase juntos; religar devolve tudo |
+| Retrospectiva | sem a função; o ano, o mês e o serviço; a IA acha o número; a profissional esconde; as outras funções não mudam |
 | Medição | quem adianta e quem atrasa; a administração lê sem nome; conta que nunca ligou |
 | Conversa | pergunta dos selos; link que abre a página dela; sair pela mensagem pronta; marcar usando o prêmio; convite que registra, conta a oferta e reserva o desconto; indicação pelo nome, sem confirmar quem é cliente; a IA pede o código, e ele libera o desconto; sem código, basta o nome; cliente que pede o convite; conta sem Fidelidade |
 | Isolamento | outra conta com a função não alcança cliente, prêmio nem link |

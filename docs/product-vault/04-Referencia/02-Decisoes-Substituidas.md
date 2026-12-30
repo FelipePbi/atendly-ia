@@ -138,6 +138,8 @@ Fechamentos/indisponibilidades são tratados pela Agenda/bloqueios. Informaçõe
 
 **Removidas do MVP.**
 
+Reabertas em 2026-12-30, só para o pós-atendimento e só na área da cliente, sem mensagem: [[02-Fluxos/09-Novidades-da-Area-da-Cliente#5. Linha de cuidados]]. Planejado, não implementado.
+
 ## Recorrência como série infinita/calendário tradicional
 
 **Substituída.**
@@ -223,6 +225,12 @@ Agora também se editam serviços, durações e horário, no mesmo dia.
 **Substituída em 2026-12-30** ([[../../migration/DECISIONS#D-257|D-257]]).
 
 O aviso continua; a observação virou opcional em todos eles.
+
+## Fidelidade sem níveis, link em três momentos e indicação sem teto
+
+**Direção mudada em 2026-12-30; vale a regra antiga até a implementação.**
+
+Planejado: níveis por visita, contados a partir da ativação; o link também no lembrete, quando houver selo surpresa para abrir; e teto mensal de prêmios para quem indica. Pontos, cashback e ranking entre clientes continuam fora. Detalhe em [[02-Fluxos/09-Novidades-da-Area-da-Cliente]].
 
 ## Relacionado
 

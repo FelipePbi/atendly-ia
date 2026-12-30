@@ -15,7 +15,13 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { BffHttpError, type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
+import {
+  AREA_THEMES,
+  BffHttpError,
+  type CustomerArea,
+  DEFAULT_APPEARANCE,
+} from "@/data";
+import { brandLines } from "@/features/customer-area/BrandName";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 import { sceneProgress } from "@/features/customer-area/useAreaMotion";
 
@@ -28,7 +34,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 }));
 
 const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
-  appearance: { ...DEFAULT_APPEARANCE, cover: null },
+  appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null },
   businessLogo: null,
   businessName: "Studio Bella",
   card: {
@@ -81,7 +87,7 @@ describe("indique uma amiga (D-249)", () => {
   const referral = {
     came: 2,
     friendOffer: "Desconto de R$ 20",
-    inviteUrl: "https://app.exemplo.com/i#K7M2P9QX4T",
+    inviteUrl: "https://app.exemplo.com/i/K7M2P9QX4T",
     referrerOffer: "Desconto de R$ 20",
     shareCode: "ANA4821",
   };
@@ -96,7 +102,7 @@ describe("indique uma amiga (D-249)", () => {
       .getByRole("link", { name: "Convidar pelo WhatsApp" })
       .getAttribute("href");
     const message = new URL(href ?? "").searchParams.get("text");
-    expect(message).toContain("https://app.exemplo.com/i#K7M2P9QX4T");
+    expect(message).toContain("https://app.exemplo.com/i/K7M2P9QX4T");
     expect(message).not.toContain("codigo-da-ana");
     // Boca a boca: o código aparece na tela e vai junto na mensagem.
     expect(screen.getByText("ANA4821")).toBeVisible();
@@ -115,6 +121,60 @@ describe("indique uma amiga (D-249)", () => {
     expect(
       messageOf(screen.getByRole("link", { name: "Não quero mais participar" })),
     ).toContain("participar da fidelidade");
+  });
+});
+
+/** Pedido de 2026-12-30 (D-261): o nome aparece uma vez, no topo, e em destaque. */
+describe("nome do negócio", () => {
+  test("está só no topo; o resto da página não o repete", async () => {
+    customerArea.mockResolvedValue(
+      area({
+        referral: {
+          came: 0,
+          friendOffer: "Um mimo",
+          inviteUrl: "https://app.exemplo.com/i/X",
+          referrerOffer: "Um mimo",
+          shareCode: "ANA4821",
+        },
+      }),
+    );
+    for (const theme of AREA_THEMES) {
+      customerArea.mockResolvedValueOnce({
+        ...area(),
+        appearance: {
+          ...DEFAULT_APPEARANCE,
+          art: null,
+          card: { ...DEFAULT_APPEARANCE.card, showName: false },
+          cover: null,
+          page: { color: "#c07a86", theme },
+        },
+      });
+      const { container } = render(<CustomerAreaScreen />);
+      await screen.findByRole("heading", { name: "Oi, Ana" });
+      expect(container.querySelector(".area-brand")).toHaveTextContent("Studio Bella");
+      expect(container.textContent?.match(/Studio Bella/gu), theme).toHaveLength(1);
+      cleanup();
+    }
+  });
+
+  test("sem horário marcado, não fala de botões que não estão ali", async () => {
+    customerArea.mockResolvedValue(area({ upcoming: [] }));
+    render(<CustomerAreaScreen />);
+    await screen.findByText("Você não tem horário marcado.");
+    expect(screen.queryByText(/Os botões abrem o WhatsApp/u)).toBeNull();
+  });
+
+  test("nome comprido quebra em linhas parelhas; curto fica numa só", () => {
+    expect(brandLines("Bella").lines).toEqual(["Bella"]);
+    expect(brandLines("Camili Krauser Beauty").lines).toHaveLength(1);
+    const { lines, width } = brandLines(
+      "Espaço de Beleza e Estética Avançada Maria das Graças Unhas",
+    );
+    expect(lines).toHaveLength(3);
+    expect(lines.join(" ")).toBe(
+      "Espaço de Beleza e Estética Avançada Maria das Graças Unhas",
+    );
+    expect(width).toBeLessThan(13);
   });
 });
 
@@ -469,13 +529,7 @@ describe("acessos à página", () => {
     expect(areaVisit).toHaveBeenCalledTimes(3);
   });
 
-  test("link que não abre não conta acesso, e a página avisa que conta", async () => {
-    await opened();
-    expect(
-      screen.getByText(/Studio Bella vê quando você abre esta página/u),
-    ).toBeVisible();
-    cleanup();
-    areaVisit.mockClear();
+  test("link que não abre não conta acesso", async () => {
     customerArea.mockRejectedValue(failure(404));
     render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Este link não abre mais" });

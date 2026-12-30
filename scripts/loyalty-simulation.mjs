@@ -306,7 +306,7 @@ async function prepareWorld({ baseUrl, direct, doubles }) {
     shareCode: async (customer) =>
       (await world.post(`/v1/loyalty/customers/${customer.id}/invite`, {})).shareCode,
     invite: async (customer) =>
-      new URL((await world.post(`/v1/loyalty/customers/${customer.id}/invite`, {})).url).hash.slice(1),
+      new URL((await world.post(`/v1/loyalty/customers/${customer.id}/invite`, {})).url).pathname.split("/").at(-1),
     /** Número novo, ainda sem cadastro. */
     stranger: () => `5511985${String(100_000 + (phone += 1))}`,
     sentTo: (wa) => doubles.sent.filter((item) => item.to.includes(wa.slice(-8))),
@@ -845,7 +845,7 @@ async function referralRules(world, code) {
     const token = await invite(maria);
     equal(await invite(maria), token);
     const page = await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token });
-    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessLogo", "businessName", "offer", "page", "whatsappNumber"]]);
+    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessLogo", "businessName", "offer", "page", "picture", "shareCode", "showName", "whatsappNumber"]]);
     for (const secret of ["Maria", maria.id, maria.wa.slice(-8), pro.tenantId]) ensure(!page.text.includes(secret), `vazou: ${secret}`);
     equal([(await area(token)).status, (await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token: await link(maria) })).status], [404, 404]);
   });
@@ -1060,7 +1060,7 @@ async function referralRules(world, code) {
     const maria = await customer("Maria Sem Cartão");
     const { data } = await area(await link(maria));
     equal([data.card, data.cardEnabled, data.referral.friendOffer], [null, false, R20]);
-    ensure(new URL(data.referral.inviteUrl).pathname === "/i", data.referral.inviteUrl);
+    ensure(/^\/i\/[A-Z2-9]{10}$/u.test(new URL(data.referral.inviteUrl).pathname), data.referral.inviteUrl);
     // Logo (D-252): JPEG mínimo; vai na área e no convite, e some ao tirar.
     const logo = `data:image/jpeg;base64,${Buffer.from("ffd8ffc0000b080064006401011100ffd9", "hex").toString("base64")}`;
     const shown = async () => [
@@ -1477,7 +1477,7 @@ async function conversations(world) {
     const lia = await customer("Lia Convida");
     await visit(lia, 20);
     const reply = await say(lia, "quero indicar uma amiga, como funciona? me manda o convite");
-    const token = /\/i#([A-Z2-9]{10})/u.exec(reply)?.[1];
+    const token = /\/i\/([A-Z2-9]{10})/u.exec(reply)?.[1];
     ensure(token, `sem convite: ${reply}`);
     equal((await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token })).status, 200);
   });
@@ -1533,7 +1533,7 @@ async function serve(world) {
       administrador: ADMIN_EMAIL,
       senha: PASSWORD,
       paginaDaCliente: `${APP_ORIGIN}/c#${link}`,
-      convite: `${APP_ORIGIN}/i#${await world.invite(people["Ana Paula Martins"])}`,
+      convite: `${APP_ORIGIN}/i/${await world.invite(people["Ana Paula Martins"])}`,
       userId: pro.userId,
       ana: people["Ana Paula Martins"].id,
     })}`,

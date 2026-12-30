@@ -11,7 +11,6 @@ import {
 } from "react";
 
 import type { AreaAction, CardDesign, CustomerArea } from "@/data";
-import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { maskOf } from "@/features/loyalty/design/CardBackdrop";
 import { StampCard } from "@/features/loyalty/StampCard";
 import { shareMessage } from "@/features/referral/referralCopy";
@@ -19,6 +18,7 @@ import { Icon } from "@/shared/icons/Icon";
 
 import { areaStyle } from "./areaPalette";
 import { AreaBadge, AreaCover, AreaRibbon, AreaScene } from "./AreaScene";
+import { BrandName } from "./BrandName";
 import {
   bookMessage,
   changeMessage,
@@ -68,11 +68,8 @@ export function CustomerAreaView({
     >
       <AreaScene theme={theme} />
       <header className="area-hero" data-scroll="leave">
+        <BrandName logo={area.businessLogo} name={businessName} />
         <AreaCover cover={appearance.cover} theme={theme} />
-        <div className="area-brand">
-          <BusinessLogoImage logo={area.businessLogo} />
-          {businessName && <p>{businessName}</p>}
-        </div>
         <h1
           style={
             {
@@ -95,11 +92,11 @@ export function CustomerAreaView({
             </span>
           </p>
         )}
-        {(theme === "atelier" || theme === "vivid") && businessName && (
-          <AreaBadge text={businessName} />
+        {(theme === "atelier" || theme === "vivid") && (
+          <AreaBadge text="Feito para você" />
         )}
       </header>
-      {theme === "vivid" && <AreaRibbon text={businessName || "Sua área"} />}
+      {theme === "vivid" && <AreaRibbon text="Que bom te ver" />}
 
       {(hasCard || rewards.length > 0) && (
         <section aria-labelledby="area-card" className="area-cards">
@@ -117,6 +114,7 @@ export function CustomerAreaView({
                 <div className="area-stage-card">
                   <StampCard
                     animated
+                    art={appearance.art}
                     businessName={businessName || "Cartão fidelidade"}
                     design={appearance.card}
                     logo={area.businessLogo}
@@ -209,10 +207,10 @@ export function CustomerAreaView({
             ))}
           </ul>
         )}
-        {whatsappNumber && (
+        {whatsappNumber && next && (
           <p className="customer-area-note">
-            Os botões abrem o WhatsApp{businessName && ` de ${businessName}`}{" "}
-            com a mensagem pronta. Tudo se resolve na conversa.
+            Os botões abrem o WhatsApp com a mensagem pronta. Tudo se resolve
+            na conversa.
           </p>
         )}
       </section>
@@ -264,10 +262,6 @@ export function CustomerAreaView({
         </div>
       )}
       <footer>
-        <p className="customer-area-note">
-          {businessName || "Quem atende você"} vê quando você abre esta página,
-          até onde vai e em quais botões toca.
-        </p>
         {whatsappNumber && (
           <a
             data-act="LEAVE"
@@ -321,7 +315,9 @@ function Drift({
       className={`area-drift is-${side}`}
       data-scroll="pass"
     >
-      <span style={maskOf(`emblem-${emblem === "none" ? "bloom" : emblem}`)} />
+      <span style={maskOf(
+          `emblem-${emblem === "none" || emblem === "own" ? "bloom" : emblem}`,
+        )} />
     </span>
   );
 }
@@ -419,8 +415,7 @@ function Invite({
         </button>
       </div>
       <p className="customer-area-note">
-        Sua amiga diz esse código na conversa
-        {businessName ? ` com ${businessName}` : ""}, ou abre o convite.
+        Sua amiga diz esse código na conversa, ou abre o convite.
       </p>
       <a
         className="area-btn is-quiet"

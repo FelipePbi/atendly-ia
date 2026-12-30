@@ -16,6 +16,75 @@
 .loyalty-intro .btn {
   align-self: flex-start;
 }
+/* A área da cliente em destaque (D-261): o começo da página dela, reduzido. */
+.loyalty-area {
+  padding: 0;
+  overflow: hidden;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+}
+.loyalty-area-thumb {
+  --thumb-scale: 0.32;
+  position: relative;
+  width: calc(375px * var(--thumb-scale));
+  min-height: calc(600px * var(--thumb-scale));
+  flex: none;
+  overflow: hidden;
+  background: var(--at-color-primary-tint);
+}
+.area-thumb-screen {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 375px;
+  transform: scale(var(--thumb-scale));
+  transform-origin: 0 0;
+}
+.area-thumb-screen .customer-area {
+  --screen: 740px;
+  min-height: 0;
+}
+.area-thumb-screen .area-dock {
+  display: none;
+}
+/* Miniatura não se mexe: a tela é de trabalho. */
+.area-thumb-screen *,
+.area-thumb-screen *::before,
+.area-thumb-screen *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.loyalty-area-copy {
+  min-width: 0;
+  flex: 1;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+}
+.loyalty-area-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 599px) {
+  .loyalty-area-actions .btn {
+    width: 100%;
+    padding-inline: 12px;
+  }
+}
+@media (min-width: 900px) {
+  .loyalty-area-thumb {
+    --thumb-scale: 0.42;
+    min-height: 236px;
+  }
+  .loyalty-area-copy {
+    padding: 24px 32px;
+  }
+}
 .return-card > .return-link-button {
   align-self: flex-start;
 }
@@ -200,7 +269,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   list-style: none;
 }
@@ -333,6 +402,10 @@
   padding-top: 8px;
   display: grid;
   gap: 20px;
+}
+.loyalty-rules {
+  display: grid;
+  gap: 24px;
 }
 .loyalty-setup-actions {
   display: flex;

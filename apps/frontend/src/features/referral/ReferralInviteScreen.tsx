@@ -1,17 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { BffHttpError, type ReferralInvitePage } from "@/data";
-import { areaStyle } from "@/features/customer-area/areaPalette";
-import { AreaCover, AreaScene } from "@/features/customer-area/AreaScene";
-import { whatsappUrl } from "@/features/customer-area/customerAreaCopy";
-import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useHashCode } from "@/shared/runtime/useHashCode";
 
-import { invitedMessage } from "./referralCopy";
+import { ReferralInviteView } from "./ReferralInviteView";
 
 type State =
   | { status: "error" }
@@ -19,9 +14,13 @@ type State =
   | { status: "loading" }
   | { invite: ReferralInvitePage; status: "ready" };
 
-/** O convite aberto pela amiga (D-249): a oferta e o botão do WhatsApp. */
-export function ReferralInviteScreen() {
-  const code = useHashCode();
+/**
+ * O convite aberto pela amiga (D-249): a oferta e o botão do WhatsApp. O código
+ * vem no caminho; os convites já enviados o trazem depois do `#`.
+ */
+export function ReferralInviteScreen({ code: given }: { code?: string }) {
+  const hash = useHashCode();
+  const code = given ?? hash;
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; state: State } | null>(
     null,
@@ -56,53 +55,7 @@ export function ReferralInviteScreen() {
         : { status: "loading" };
 
   if (state.status === "ready" && code) {
-    const { businessLogo, businessName, offer, page, whatsappNumber } = state.invite;
-    return (
-      <main
-        className="customer-area is-message referral-invite"
-        data-theme-area={page.theme}
-        style={areaStyle(page)}
-      >
-        <AreaScene theme={page.theme} />
-        <div>
-          <AreaCover cover={null} theme={page.theme} />
-          <BusinessLogoImage logo={businessLogo} />
-          {businessName && <p>{businessName}</p>}
-          <h1>Você ganhou um convite</h1>
-          <p className="referral-invite-offer">
-            <span>Na sua primeira visita</span>
-            <strong>{offer}</strong>
-          </p>
-          {whatsappNumber ? (
-            <>
-              <a
-                className="area-btn"
-                href={whatsappUrl(
-                  whatsappNumber,
-                  invitedMessage(businessName, code),
-                )}
-                rel="noreferrer"
-              >
-                Marcar pelo WhatsApp
-              </a>
-              <p>
-                A mensagem já vai pronta. Envie como está: é ela que registra o
-                convite.
-              </p>
-            </>
-          ) : (
-            <p>
-              Fale com {businessName || "o estúdio"} e diga este convite:{" "}
-              <strong>{code}</strong>
-            </p>
-          )}
-          <p>Vale para quem ainda não é cliente, junto de um serviço pago.</p>
-          <Link href="/politica-de-privacidade#fidelidade" target="_blank">
-          Privacidade
-        </Link>
-        </div>
-      </main>
-    );
+    return <ReferralInviteView code={code} invite={state.invite} />;
   }
   return (
     <main className="customer-area is-message">

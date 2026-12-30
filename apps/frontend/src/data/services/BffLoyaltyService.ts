@@ -3,11 +3,13 @@ import type {
   AppointmentLoyalty,
   AreaCover,
   BusinessLogo,
+  CardArt,
   CustomerArea,
   CustomerAreaVisitInput,
   CustomerAreaVisits,
   CustomerLoyalty,
   CustomerReferrals,
+  InvitePhoto,
   LoyaltyAdjustmentInput,
   LoyaltyAppearance,
   LoyaltyAppearanceInput,
@@ -121,6 +123,42 @@ export class BffLoyaltyService {
       method: "DELETE",
       path: "/v1/loyalty/cover",
       schema: routeSchema<AreaCover>("DELETE", "/v1/loyalty/cover"),
+    });
+  }
+
+  /** Imagem dela no lugar da ilustração do cartão (D-261). */
+  saveArt(art: string) {
+    return this.http.request({
+      body: { art },
+      method: "PUT",
+      path: "/v1/loyalty/art",
+      schema: routeSchema<CardArt>("PUT", "/v1/loyalty/art"),
+    });
+  }
+
+  removeArt() {
+    return this.http.request({
+      method: "DELETE",
+      path: "/v1/loyalty/art",
+      schema: routeSchema<CardArt>("DELETE", "/v1/loyalty/art"),
+    });
+  }
+
+  /** Foto só do convite (D-262). */
+  saveInvitePhoto(invitePhoto: string) {
+    return this.http.request({
+      body: { invitePhoto },
+      method: "PUT",
+      path: "/v1/loyalty/invite-photo",
+      schema: routeSchema<InvitePhoto>("PUT", "/v1/loyalty/invite-photo"),
+    });
+  }
+
+  removeInvitePhoto() {
+    return this.http.request({
+      method: "DELETE",
+      path: "/v1/loyalty/invite-photo",
+      schema: routeSchema<InvitePhoto>("DELETE", "/v1/loyalty/invite-photo"),
     });
   }
 

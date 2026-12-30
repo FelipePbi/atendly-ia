@@ -933,6 +933,7 @@ const schedulingCustomerAreaSchema = customerAreaSchema
 const schedulingInviteSchema = z.object({
   tenantId: z.string().min(1),
   offer: z.string(),
+  shareCode: z.string().nullable(),
 });
 
 const loyaltyCustomerPath = (id: string) =>

@@ -9,6 +9,7 @@ import { BusinessLogoImage } from "./BusinessLogo";
 import { CardBackdrop } from "./design/CardBackdrop";
 import { CardEmblem } from "./design/CardEmblem";
 import { CardFrame } from "./design/CardFrame";
+import { cardLayout } from "./design/cardLayout";
 import { cardColors, cardStyle } from "./design/cardPalette";
 import { Stamp } from "./design/Stamp";
 import { businessInitials } from "./loyaltyCopy";
@@ -49,6 +50,16 @@ export function useFoilId(): string {
   return `foil-${useId().replace(/[^\w-]/gu, "")}`;
 }
 
+/** Cada linha já cabe; o espaço entre elas é para quem ouve a tela. */
+function Lines({ lines }: { lines: readonly string[] }) {
+  return lines.map((line, index) => (
+    <span key={index}>
+      {index > 0 && " "}
+      {line}
+    </span>
+  ));
+}
+
 const DUST = Array.from({ length: 7 }, (_, index) => index);
 
 /** Quantos por linha: até 6 numa só, e de 5 a 10 nas maiores. */
@@ -64,6 +75,7 @@ export function stampColumns(required: number): number {
  */
 export function StampCard({
   animated = false,
+  art = null,
   businessName,
   className,
   design,
@@ -74,6 +86,9 @@ export function StampCard({
 }: {
   /** Vivo: luz em volta e por dentro, selos carimbados, e acompanha o dedo. */
   animated?: boolean;
+  /** Imagem dela no lugar da ilustração, se `emblem` for `own`. */
+  art?: string | null;
+  /** Iniciais do selo e, se ela quiser, a marca d'água. */
   businessName: string;
   className?: string;
   design: CardDesign;
@@ -91,6 +106,21 @@ export function StampCard({
   const initials = businessInitials(businessName);
   const logoPlace = design.logoPlace;
   const showLogo = Boolean(logo) && logoPlace !== "hidden";
+  const { showCount, showName, showReward } = design;
+  // A última escolha vale: pôr a logo no centro tira a ilustração, e vice-versa.
+  const logoOnTop = showLogo && logoPlace === "center";
+  const hasArt =
+    logoOnTop || (design.emblem === "own" ? Boolean(art) : design.emblem !== "none");
+  const layout = useMemo(
+    () =>
+      cardLayout(design, {
+        businessName,
+        hasArt,
+        rewardName,
+        sideLogo: showLogo && !logoOnTop,
+      }),
+    [businessName, design, hasArt, logoOnTop, rewardName, showLogo],
+  );
 
   function tilt(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -124,29 +154,56 @@ export function StampCard({
       )}
       <div
         className="lcard"
+        data-art-align={design.artAlign}
         data-frame={design.frame}
         data-lettering={design.lettering}
         data-logo={showLogo ? logoPlace : "none"}
         data-rows={Math.ceil(stampsRequired / stampColumns(stampsRequired))}
+        data-text-align={design.textAlign}
+        style={layout.style}
       >
         <FoilGradient foil={colors.foil} id={foilId} />
         <CardBackdrop kind={design.backdrop} />
         <span aria-hidden="true" className="lcard-veil" />
         <CardFrame kind={design.frame} />
+        {showName && businessName && (
+          <span
+            aria-hidden="true"
+            className="lcard-mark"
+          >
+            <Lines lines={layout.mark} />
+          </span>
+        )}
         <div className="lcard-body">
           <div className="lcard-head">
-            {showLogo && (
+            {showLogo && !logoOnTop && (
               <span className="lcard-logo">
                 <BusinessLogoImage logo={logo} />
               </span>
             )}
-            {!(showLogo && logoPlace === "center") && (
-              <CardEmblem kind={design.emblem} />
+            {hasArt && (
+              <div className="lcard-art">
+                {logoOnTop ? (
+                  <span className="lcard-logo">
+                    <BusinessLogoImage logo={logo} />
+                  </span>
+                ) : (
+                  <CardEmblem
+                    art={art}
+                    kind={design.emblem}
+                    tint={design.artTint}
+                  />
+                )}
+              </div>
             )}
-            <span className="lcard-title">{design.title}</span>
-            <span className="lcard-name">
-              {[businessName, design.tagline].filter(Boolean).join(" · ")}
-            </span>
+            <div className="lcard-words">
+              <span className="lcard-title">
+                <Lines lines={layout.title} />
+              </span>
+              {design.tagline && (
+                <span className="lcard-name">{design.tagline}</span>
+              )}
+            </div>
           </div>
           <div
             aria-label={`${stamps} de ${stampsRequired} selos`}
@@ -187,12 +244,20 @@ export function StampCard({
               </span>
             ))}
           </div>
-          <p className="lcard-reward">
-            <span>
-              {stamps} de {stampsRequired} selos
-            </span>
-            <strong>{rewardName}</strong>
-          </p>
+          {(showCount || showReward) && (
+            <p className="lcard-foot">
+              {showCount && (
+                <span className="lcard-count">
+                  {stamps} de {stampsRequired} selos
+                </span>
+              )}{" "}
+              {showReward && (
+                <strong className="lcard-reward">
+                  <Lines lines={layout.reward} />
+                </strong>
+              )}
+            </p>
+          )}
         </div>
         <span aria-hidden="true" className="lcard-light" />
         {animated && <span aria-hidden="true" className="card-beam" />}

@@ -129,7 +129,7 @@ describe("área da cliente", () => {
     // O número do negócio aparece; o id do negócio não.
     expect(response.json<{ data: unknown }>().data).toEqual({
       ...shown,
-      appearance: { ...DEFAULT_APPEARANCE, cover: null },
+      appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null },
       businessLogo: null,
       businessName: "Studio Bella",
       whatsappNumber: "5551999998888",
@@ -160,13 +160,18 @@ describe("área da cliente", () => {
       data: {
         referral: {
           ...referral,
-          inviteUrl: expect.stringMatching(/\/i#K7M2P9QX4T$/u) as string,
+          inviteUrl: expect.stringMatching(/\/i\/K7M2P9QX4T$/u) as string,
         },
       },
     });
 
     upstream.body = {
-      data: { tenantId: "tenant-ana", offer: "Desconto de R$ 20", referrer: "Maria" },
+      data: {
+        tenantId: "tenant-ana",
+        offer: "Desconto de R$ 20",
+        referrer: "Maria",
+        shareCode: "MARIA4821",
+      },
       requestId: "up",
     };
     expect(app.routeAccess.get("POST /v1/referral-invite")).toBe("PUBLIC");
@@ -182,6 +187,9 @@ describe("área da cliente", () => {
       whatsappNumber: "5551999998888",
       offer: "Desconto de R$ 20",
       page: DEFAULT_APPEARANCE.page,
+      picture: null,
+      shareCode: "MARIA4821",
+      showName: true,
     });
     expect(calls.at(-1)).toMatchObject({
       auth: `Bearer ${deriveInternalToken(ROOT, "bff", "scheduling-service", "customer-area")}`,
@@ -197,7 +205,7 @@ describe("área da cliente", () => {
     const businessLogo = "data:image/jpeg;base64,/9j/2Q==";
     expect((await open()).json()).toMatchObject({ data: { businessLogo } });
     upstream.body = {
-      data: { tenantId: "tenant-ana", offer: "Um mimo" },
+      data: { tenantId: "tenant-ana", offer: "Um mimo", shareCode: null },
       requestId: "up",
     };
     const invite = await app.inject({
@@ -223,7 +231,7 @@ describe("área da cliente", () => {
       design: { ...design, page: { color: "#8a2540", theme: "extinto" } },
     };
     expect((await open()).json()).toMatchObject({
-      data: { appearance: { ...DEFAULT_APPEARANCE, cover: null } },
+      data: { appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null } },
     });
   });
 

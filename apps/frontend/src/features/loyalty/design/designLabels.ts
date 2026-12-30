@@ -50,6 +50,7 @@ export const EMBLEM_LABELS: Record<CardDesign["emblem"], string> = {
   mirror: "Espelho",
   moon: "Lua",
   none: "Nenhuma",
+  own: "Sua imagem",
   polish: "Esmalte",
   scissors: "Tesoura",
   sprig: "Louros",

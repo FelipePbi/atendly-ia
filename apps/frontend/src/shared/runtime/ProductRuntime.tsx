@@ -355,7 +355,9 @@ function isOnboardingPath(pathname: string): boolean {
 
 function isPublicDocument(pathname: string): boolean {
   // `/c` é a área da cliente (D-247): quem abre não tem conta na Avenly.
-  return ["/c", "/i", "/politica-de-privacidade", "/termos-de-uso"].includes(
-    pathname,
+  return (
+    ["/c", "/i", "/politica-de-privacidade", "/termos-de-uso"].includes(
+      pathname,
+    ) || pathname.startsWith("/i/")
   );
 }

@@ -185,6 +185,24 @@ function sampleArea(
   };
 }
 
+/** Só o começo da página, pequeno e parado. */
+export function AreaThumb({
+  appearance,
+  ...input
+}: {
+  appearance: LoyaltyAppearance;
+  businessLogo: string | null;
+  businessName: string;
+  hasCard: boolean;
+  hasReferral: boolean;
+}) {
+  return (
+    <div className="area-thumb-screen" inert>
+      <CustomerAreaView area={sampleArea(appearance, input)} preview />
+    </div>
+  );
+}
+
 /** A página inteira dentro de um celular, com rolagem e movimento. */
 export function PagePreview({
   appearance,

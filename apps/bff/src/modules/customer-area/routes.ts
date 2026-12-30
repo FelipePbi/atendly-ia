@@ -14,7 +14,7 @@ import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { loadActiveSession } from "../../lib/session.js";
 import { anyFeatureEnabled } from "../features/features.js";
-import { readAppearance } from "../loyalty/appearance.js";
+import { invitePicture, readAppearance } from "../loyalty/appearance.js";
 import { readLogo } from "../loyalty/business-logo.js";
 import { referralInviteUrl } from "../loyalty/routes.js";
 
@@ -77,8 +77,8 @@ export async function registerV1CustomerAreaRoutes(
     },
   );
 
-  // Convite da indicação (D-249): a oferta e o número do negócio. De quem é o
-  // convite não aparece em lugar nenhum da resposta.
+  // Convite da indicação (D-249): a oferta, o número do negócio e o código que
+  // quem convidou também manda por escrito (D-262). Nada mais sobre ela.
   app.post(
     "/v1/referral-invite",
     { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
@@ -90,15 +90,22 @@ export async function registerV1CustomerAreaRoutes(
         request.id,
       );
       if (!invite) throw linkNotFound();
-      const { offer, tenantId } = invite;
-      const [business, { page }] = await withDbScope(tenantId, () =>
+      const { offer, shareCode, tenantId } = invite;
+      const [business, appearance] = await withDbScope(tenantId, () =>
         Promise.all([
           businessOf(tenantId, ["REFERRAL"]),
           readAppearance(tenantId),
         ]),
       );
       if (!business) throw linkNotFound();
-      return dataResponse(request, { ...business, offer, page });
+      return dataResponse(request, {
+        ...business,
+        offer,
+        page: appearance.page,
+        picture: invitePicture(appearance, business.businessLogo),
+        shareCode,
+        showName: appearance.invite.showName,
+      });
     },
   );
 }

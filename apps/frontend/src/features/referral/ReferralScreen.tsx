@@ -144,6 +144,12 @@ function Overview({
               <dd>{offerText(program.friend)}</dd>
             </div>
           </dl>
+          <Link
+            className="return-link-button loyalty-start"
+            href="/fidelidade/aparencia?parte=convite"
+          >
+            Personalizar o convite
+          </Link>
           <Link className="return-link-button loyalty-start" href={REWARD_HREF}>
             {program.enabled ? "Mudar recompensa" : "Ligar de novo"}
           </Link>

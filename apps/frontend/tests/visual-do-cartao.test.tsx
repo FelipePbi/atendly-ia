@@ -12,10 +12,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AREA_THEMES,
   BffHttpError,
+  CARD_ALIGNS,
   CARD_BACKDROPS,
   CARD_EMBLEMS,
   CARD_FOILS,
   CARD_FRAMES,
+  CARD_LETTERINGS,
+  CARD_SIZE_MAX,
+  CARD_SIZE_MIN,
   cardDesignSchema,
   DEFAULT_APPEARANCE,
   STAMP_MARKS,
@@ -24,6 +28,7 @@ import {
 import { AREA_COLORS, areaColors } from "@/features/customer-area/areaPalette";
 import { untilLabel } from "@/features/customer-area/customerAreaCopy";
 import { AppearanceScreen } from "@/features/loyalty/design/AppearanceScreen";
+import { cardLayout } from "@/features/loyalty/design/cardLayout";
 import { cardColors } from "@/features/loyalty/design/cardPalette";
 import {
   CARD_PALETTES,
@@ -31,6 +36,7 @@ import {
   matchingTemplate,
   surpriseLook,
 } from "@/features/loyalty/design/cardTemplates";
+import { visibleBox } from "@/features/loyalty/prepareLogo";
 import { StampCard, stampColumns } from "@/features/loyalty/StampCard";
 import { contrastRatio } from "@/shared/serviceColor";
 
@@ -39,20 +45,31 @@ import { expectNoA11yViolations } from "./support/a11y";
 const loyalty = {
   appearance: vi.fn(),
   logo: vi.fn(),
+  program: vi.fn(),
+  removeArt: vi.fn(),
   removeCover: vi.fn(),
+  removeInvitePhoto: vi.fn(),
   saveAppearance: vi.fn(),
+  saveArt: vi.fn(),
   saveCover: vi.fn(),
+  saveInvitePhoto: vi.fn(),
 };
 const listFeatures = vi.fn();
+let search = "";
 const router = { push: vi.fn(), replace: vi.fn() };
-const { prepareCover } = vi.hoisted(() => ({ prepareCover: vi.fn() }));
+const { prepareArt, prepareCover } = vi.hoisted(() => ({
+  prepareArt: vi.fn(),
+  prepareCover: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/fidelidade/aparencia",
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/shared/layout/ShellConfig", () => ({ useShellConfig: () => undefined }));
 vi.mock("@/features/loyalty/prepareLogo", async (original) => ({
   ...(await original<object>()),
+  prepareArt,
   prepareCover,
 }));
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
@@ -69,16 +86,23 @@ const { refreshFeatures } = await import("@/shared/runtime/features");
 /** Cores de quem escolhe qualquer uma, inclusive as que não ajudam. */
 const HARD = ["#000000", "#ffffff", "#808080", "#ffe600", "#00ff66", "#ff00aa", "#c4657f", "#7f7f00", "#3355ff"];
 const COVER = "data:image/jpeg;base64,Y2FwYQ==";
+const ART = "data:image/png;base64,YXJ0ZQ==";
 
 beforeEach(async () => {
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY", "REFERRAL"] });
   await refreshFeatures();
-  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, cover: null });
+  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null });
   loyalty.logo.mockResolvedValue({ logo: null });
-  loyalty.saveAppearance.mockImplementation(async (input: object) => ({ ...input, cover: null }));
+  loyalty.saveAppearance.mockImplementation(async (input: object) => ({ ...input, art: null, cover: null, invitePhoto: null }));
   loyalty.saveCover.mockImplementation(async (cover: string) => ({ cover }));
   loyalty.removeCover.mockResolvedValue({ cover: null });
   prepareCover.mockResolvedValue(COVER);
+  prepareArt.mockResolvedValue(ART);
+  loyalty.saveArt.mockImplementation(async (art: string) => ({ art }));
+  loyalty.removeArt.mockResolvedValue({ art: null });
+  loyalty.saveInvitePhoto.mockImplementation(async (invitePhoto: string) => ({ invitePhoto }));
+  loyalty.program.mockResolvedValue({ openCards: 0, program: null });
+  search = "";
 });
 afterEach(() => {
   cleanup();
@@ -153,7 +177,8 @@ describe("os desenhos", () => {
     };
     for (const backdrop of CARD_BACKDROPS) collect({ backdrop });
     for (const frame of CARD_FRAMES) collect({ frame });
-    for (const emblem of CARD_EMBLEMS) collect({ emblem });
+    // "own" é a imagem dela, que não é arquivo nosso.
+    for (const emblem of CARD_EMBLEMS) if (emblem !== "own") collect({ emblem });
     expect(masks.size).toBeGreaterThan(25);
     for (const file of [...masks, ...AREA_THEMES.map((theme) => `/loyalty/page-${theme}.webp`)])
       expect(existsSync(`public${file}`), file).toBe(true);
@@ -225,6 +250,7 @@ describe("estúdio", () => {
     const vinho = CARD_TEMPLATES.find(({ name }) => name === "Vinho")!.look;
     expect(loyalty.saveAppearance).toHaveBeenCalledExactlyOnceWith({
       card: { ...DEFAULT_APPEARANCE.card, ...vinho, stampShape: "heart" },
+      invite: DEFAULT_APPEARANCE.invite,
       page: DEFAULT_APPEARANCE.page,
     });
     // Salvo: não há mais o que salvar.
@@ -287,7 +313,7 @@ describe("estúdio", () => {
 
   test("página: modelo, cor do cartão e foto de capa, que grava na hora", async () => {
     const { container } = render(<AppearanceScreen />);
-    await userEvent.click(await screen.findByRole("button", { name: "Página da cliente" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Área da cliente" }));
     await userEvent.click(screen.getByRole("radio", { name: "Noturno" }));
     await userEvent.click(screen.getByRole("button", { name: "Usar a cor do cartão" }));
     fireEvent.change(screen.getByLabelText("Arquivo da foto de capa"), {
@@ -326,5 +352,236 @@ describe("estúdio", () => {
     render(<AppearanceScreen />);
     await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByRole("tab", { name: "Modelos" })).toBeVisible();
+  });
+});
+
+/** Cartão sob medida (D-261, 2026-12-30). */
+describe("textos, tamanhos e imagem dela", () => {
+  const base = DEFAULT_APPEARANCE.card;
+  const long = "Alongamento de cílios fio a fio com manutenção e hidratação profunda";
+  const numbers = (style: object) =>
+    Object.fromEntries(
+      Object.entries(style).map(([name, value]) => [name, parseFloat(String(value))]),
+    );
+
+  // "Design de sobrancelha" encostava na moldura e nos cantos.
+  test("prêmio, título e contador cabem em qualquer moldura, letra, lado e tamanho", () => {
+    for (const frame of CARD_FRAMES)
+      for (const lettering of CARD_LETTERINGS)
+        for (const align of CARD_ALIGNS)
+          for (const size of [CARD_SIZE_MIN, 100, CARD_SIZE_MAX])
+            for (const rewardName of ["Um mimo", "Design de sobrancelha", "MEGAHAIR", long]) {
+              const { reward, style, title } = cardLayout(
+                {
+                  ...base,
+                  frame,
+                  lettering,
+                  sizes: { ...base.sizes, art: size, count: size, reward: size, title: size },
+                  textAlign: align,
+                },
+                { businessName: "Studio Bella", hasArt: true, rewardName, sideLogo: false },
+              );
+              const at = numbers(style);
+              const label = [frame, lettering, align, size, rewardName].join(" ");
+              expect(reward.join(" "), label).toBe(rewardName);
+              expect(title.join(" "), label).toBe(base.title);
+              // A estimativa por letra é conferida contra a real no navegador.
+              expect(at["--foot-left"], label).toBeGreaterThanOrEqual(7);
+              expect(at["--foot-right"], label).toBeGreaterThanOrEqual(7);
+              const room = 100 - at["--foot-left"] - at["--foot-right"];
+              expect(at["--count-size"] * 9.6 + 12, label).toBeLessThanOrEqual(room + 0.1);
+              expect(at["--reward-size"], label).toBeGreaterThan(1.5);
+            }
+  });
+
+  test("o cartão mostra só o que ela deixou ligado, e o nome é marca d'água", () => {
+    const show = (values: object) => {
+      cleanup();
+      return render(
+        <StampCard
+          businessName="Studio Bella"
+          design={{ ...base, ...values }}
+          rewardName="Hidratação"
+          stamps={4}
+          stampsRequired={10}
+        />,
+      ).container;
+    };
+    const all = show({});
+    expect(all).toHaveTextContent("4 de 10 selos");
+    expect(all).toHaveTextContent("Hidratação");
+    expect(all.querySelector(".lcard-mark")).toHaveTextContent("Studio Bella");
+    // Enfeite: quem ouve a tela não escuta o nome no meio do cartão.
+    expect(all.querySelector(".lcard-mark")).toHaveAttribute("aria-hidden", "true");
+    const none = show({ showCount: false, showName: false, showReward: false });
+    expect(none.querySelector(".lcard-foot")).toBeNull();
+    expect(none).not.toHaveTextContent("Studio Bella");
+    // A contagem continua para quem ouve a tela.
+    expect(screen.getByRole("img", { name: "4 de 10 selos" })).toBeVisible();
+  });
+
+  test("ela liga e desliga cada texto no estúdio", async () => {
+    render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Textos" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "O prêmio" }));
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Nome do negócio, em marca d'água" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({
+      card: { showCount: true, showName: false, showReward: false },
+    });
+  });
+
+  test("tamanho e lado de cada parte, e a volta ao normal", async () => {
+    const { container } = render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Tamanhos" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Título" }), {
+      target: { value: "150" },
+    });
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Posição da imagem do topo" })).getByRole(
+        "button",
+        { name: "À esquerda" },
+      ),
+    );
+    // Sem frase escrita, não há tamanho de frase para mudar.
+    expect(screen.queryByRole("slider", { name: "Frase" })).toBeNull();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({
+      card: { artAlign: "left", sizes: { ...base.sizes, title: 150 }, textAlign: "center" },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao normal" }));
+    expect(screen.getByRole("slider", { name: "Título" })).toHaveValue("100");
+  });
+
+  test("a imagem dela entra no lugar da ilustração e resiste a trocar de modelo", async () => {
+    const { container } = render(<AppearanceScreen />);
+    const stage = () => container.querySelector(".studio-stage .lcard-own img");
+    await userEvent.click(await screen.findByRole("tab", { name: "Ilustração" }));
+    expect(screen.queryByRole("radio", { name: "Sua imagem" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Arquivo da imagem"), {
+      target: { files: [new File(["x"], "logo.png", { type: "image/png" })] },
+    });
+    expect(await screen.findByRole("radio", { name: "Sua imagem" })).toBeChecked();
+    expect(loyalty.saveArt).toHaveBeenCalledExactlyOnceWith(ART);
+    expect(stage()).toHaveAttribute("src", ART);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Pintar com o metal do cartão" }));
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("tab", { name: "Modelos" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Vinho" }));
+    expect(stage()).toHaveAttribute("src", ART);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({
+      card: { artTint: true, base: "#4a0d20", emblem: "own" },
+    });
+  });
+
+  test("tirar a imagem devolve uma ilustração", async () => {
+    loyalty.appearance.mockResolvedValue({
+      ...DEFAULT_APPEARANCE,
+      art: ART,
+      card: { ...base, emblem: "own" },
+      cover: null,
+      invitePhoto: null,
+    });
+    const { container } = render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Ilustração" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
+    await waitFor(() =>
+      expect(container.querySelector(".studio-stage .lcard-emblem")).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("radio", { name: "Peônia" })).toBeChecked();
+  });
+
+  // A logo no centro cobria a ilustração, e escolher outra parecia não funcionar.
+  test("escolher uma ilustração tira a logo do centro", async () => {
+    loyalty.logo.mockResolvedValue({ logo: COVER });
+    const { container } = render(<AppearanceScreen />);
+    await waitFor(() =>
+      expect(container.querySelector(".studio-stage .lcard-logo")).toBeInTheDocument(),
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Ilustração" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Coroa" }));
+    expect(container.querySelector(".studio-stage .lcard-logo")).toBeNull();
+    expect(container.querySelector(".studio-stage .lcard-emblem")).toBeInTheDocument();
+  });
+
+  test("o endereço da Fidelidade abre direto na área da cliente", async () => {
+    search = "parte=pagina";
+    render(<AppearanceScreen />);
+    expect(
+      await screen.findByRole("button", { name: "Área da cliente" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a prévia usa o prêmio e a meta de verdade", async () => {
+    loyalty.program.mockResolvedValue({
+      openCards: 0,
+      program: { reward: { name: "Design de sobrancelha" }, stampsRequired: 8 },
+    });
+    const { container } = render(<AppearanceScreen />);
+    await screen.findByRole("img", { name: "4 de 8 selos" });
+    expect(container.querySelector(".studio-stage .lcard-reward")).toHaveTextContent(
+      "Design de sobrancelha",
+    );
+  });
+
+  test("a sobra transparente em volta da imagem sai", () => {
+    // 4 por 3, com só dois pontos visíveis no meio.
+    const pixels = new Uint8ClampedArray(4 * 3 * 4);
+    for (const at of [5, 6]) pixels[at * 4 + 3] = 255;
+    expect(visibleBox(pixels, 4)).toEqual({ height: 1, left: 1, top: 1, width: 2 });
+    expect(visibleBox(new Uint8ClampedArray(16), 2)).toBeNull();
+  });
+});
+
+/** O convite que a amiga recebe (D-262, 2026-12-30). */
+describe("convite", () => {
+  const open = async () => {
+    search = "parte=convite";
+    const view = render(<AppearanceScreen />);
+    await screen.findByRole("region", { name: "Prévia do convite" });
+    return view;
+  };
+
+  test("ela põe outra foto, esconde o nome e salva sem mexer no resto", async () => {
+    const { container } = await open();
+    expect(container.querySelector(".studio-phone .area-brand")).toHaveTextContent("Studio Bella");
+    // Sem logo nem capa, essas opções não aparecem para dar em nada.
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Arquivo da foto do convite"), {
+      target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] },
+    });
+    expect(await screen.findByRole("radio", { name: "Outra foto" })).toBeChecked();
+    expect(container.querySelector(".studio-phone .area-photo")).toHaveAttribute("src", COVER);
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Mostrar o nome do negócio no topo" }),
+    );
+    expect(container.querySelector(".studio-phone .area-brand")).toBeNull();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance).toHaveBeenCalledExactlyOnceWith({
+      card: DEFAULT_APPEARANCE.card,
+      invite: { picture: "own", showName: false },
+      page: DEFAULT_APPEARANCE.page,
+    });
+  });
+
+  test("a logo aparece inteira, e não cortada como foto", async () => {
+    loyalty.logo.mockResolvedValue({ logo: COVER });
+    const { container } = await open();
+    await userEvent.click(await screen.findByRole("radio", { name: "Logo" }));
+    expect(container.querySelector(".studio-phone .area-window")).toHaveClass("is-whole");
+  });
+
+  test("sem o indique e ganhe, não há convite para personalizar", async () => {
+    listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
+    await refreshFeatures();
+    search = "parte=convite";
+    render(<AppearanceScreen />);
+    await screen.findByRole("tab", { name: "Modelos" });
+    expect(screen.queryByRole("button", { name: "Convite" })).toBeNull();
   });
 });

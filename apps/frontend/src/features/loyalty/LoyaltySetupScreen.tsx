@@ -42,7 +42,7 @@ import {
 } from "./loyaltyCopy";
 import { StampCard } from "./StampCard";
 
-const STEPS = ["Prêmio", "Meta", "Aparência"] as const;
+const STEPS = ["Prêmio", "Meta", "Aparência", "Regras"] as const;
 const DEFAULT_DISCOUNT_CENTS = 2_000;
 
 interface Draft extends Omit<LoyaltyProgramInput, "cardColor" | "reward"> {
@@ -200,6 +200,7 @@ function Setup({
   const [error, setError] = useState<string | null>(null);
   const [turningOff, setTurningOff] = useState(false);
   const businessLogo = useBusinessLogo();
+  const [art, setArt] = useState(appearance.art);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const change = (values: Partial<Draft>) => {
     setError(null);
@@ -248,6 +249,7 @@ function Setup({
       return;
     }
     if (!draft.design.title.trim()) {
+      setStep(2);
       setError("Escreva o título do cartão, em Textos.");
       return;
     }
@@ -257,6 +259,7 @@ function Setup({
       const { loyalty } = getProductServices();
       await loyalty.saveAppearance({
         card: draft.design,
+        invite: appearance.invite,
         page: appearance.page,
       });
       await loyalty.saveProgram(input);
@@ -308,6 +311,7 @@ function Setup({
           <p className="return-eyebrow">Como a cliente vê</p>
           <StampCard
             animated
+            art={art}
             businessName={businessName}
             design={draft.design}
             logo={businessLogo.logo}
@@ -339,7 +343,9 @@ function Setup({
               ? "O que ela ganha?"
               : step === 1
                 ? "Quantos selos completam o cartão?"
-                : "A cara do seu cartão"}
+                : step === 2
+                  ? "A cara do seu cartão"
+                  : "As regras do cartão"}
           </h2>
           {step === 0 && (
             <RewardStep change={change} draft={draft} services={services} />
@@ -353,18 +359,25 @@ function Setup({
             />
           )}
           {step === 2 && (
-            <>
-              <CardDesigner
-                businessName={businessName}
-                design={draft.design}
-                logo={businessLogo}
-                onChange={(values) =>
-                  change({ design: { ...draft.design, ...values } })
-                }
-                rewardName={rewardName}
-              />
-              <Adjustments change={change} draft={draft} services={services} />
-            </>
+            <CardDesigner
+              art={art}
+              businessName={businessName}
+              design={draft.design}
+              logo={businessLogo}
+              onArt={setArt}
+              // Enviar a imagem demora: a escolha entra no que estiver lá.
+              onChange={(values) => {
+                setError(null);
+                setDraft((current) => ({
+                  ...current,
+                  design: { ...current.design, ...values },
+                }));
+              }}
+              rewardName={rewardName}
+            />
+          )}
+          {step === 3 && (
+            <RulesStep change={change} draft={draft} services={services} />
           )}
           {program && openCards > 0 && last && dirty && (
             <p className="return-settings-help">
@@ -615,7 +628,8 @@ function GoalStep({
   );
 }
 
-function Adjustments({
+/** Prazos, avisos e o que conta. Já vem preenchido com o que recomendamos. */
+function RulesStep({
   change,
   draft,
   services,
@@ -636,11 +650,11 @@ function Adjustments({
     });
   }
   return (
-    <details className="loyalty-adjust">
-      <summary>
-        Ajustes <Icon name="chevron-down" />
-      </summary>
-      <div>
+    <>
+      <p className="return-settings-help">
+        Já vêm com o que recomendamos. Mude só o que quiser.
+      </p>
+      <div className="loyalty-rules">
         <Choice
           label="Selos a mais por voltar no prazo"
           onChange={(onTimeBonus) => change({ onTimeBonus })}
@@ -703,7 +717,7 @@ function Adjustments({
           </fieldset>
         )}
       </div>
-    </details>
+    </>
   );
 }
 

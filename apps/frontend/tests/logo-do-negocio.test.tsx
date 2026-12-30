@@ -95,7 +95,7 @@ beforeEach(async () => {
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY", "REFERRAL"] });
   await refreshFeatures();
   loyalty.logo.mockResolvedValue({ logo: null });
-  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, cover: null });
+  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null });
   loyalty.program.mockResolvedValue({ openCards: 0, program });
   loyalty.referralProgram.mockResolvedValue({ program: null });
   loyalty.saveLogo.mockImplementation(async (logo: string) => ({ logo }));
@@ -186,7 +186,7 @@ describe("a profissional", () => {
 
 describe("a cliente", () => {
   const area: CustomerArea = {
-    appearance: { ...DEFAULT_APPEARANCE, cover: null },
+    appearance: { ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null },
     businessLogo: OLD,
     businessName: "Studio Bella",
     card: {
@@ -207,7 +207,7 @@ describe("a cliente", () => {
     whatsappNumber: null,
   };
 
-  test("vê a logo no topo e no cartão, e no convite", async () => {
+  test("vê a logo no topo e no cartão, e no convite só se for a imagem dele", async () => {
     loyalty.customerArea.mockResolvedValue(area);
     const { container } = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
@@ -221,11 +221,15 @@ describe("a cliente", () => {
       businessName: "Studio Bella",
       offer: "Desconto de R$ 20",
       page: DEFAULT_APPEARANCE.page,
+      picture: { fit: "contain", image: OLD },
+      shareCode: null,
+      showName: true,
       whatsappNumber: null,
     });
     const invite = render(<ReferralInviteScreen />).container;
     await screen.findByRole("heading", { name: "Você ganhou um convite" });
-    expect(invite.querySelector(".business-logo")).toHaveAttribute("src", OLD);
+    expect(invite.querySelector(".is-whole .area-photo")).toHaveAttribute("src", OLD);
+    expect(invite.querySelector(".business-logo")).toBeNull();
   });
 
   test("imagem que não abre some, sem ícone quebrado", () => {

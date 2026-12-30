@@ -4,7 +4,19 @@ import type { CardDesign } from "@/data";
  * Os modelos prontos (D-254): pontos de partida, e não caixas fechadas. Depois
  * de escolher, cada parte troca sozinha.
  */
-export type CardLook = Omit<CardDesign, "logoPlace" | "tagline" | "title">;
+export type CardLook = Pick<
+  CardDesign,
+  | "backdrop"
+  | "base"
+  | "emblem"
+  | "foil"
+  | "frame"
+  | "lettering"
+  | "stampEmpty"
+  | "stampMark"
+  | "stampShape"
+  | "tint"
+>;
 
 export interface CardTemplate {
   look: CardLook;

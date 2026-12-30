@@ -1269,6 +1269,8 @@ Duas funções por conta (D-248, D-250): `LOYALTY`, do cartão, e `REFERRAL`, do
 | `DELETE /v1/loyalty/logo` | tira a logo; repetir não é erro |
 | `GET /v1/loyalty/appearance` | `{ card, page, cover }`: visual do cartão e da página (D-254); quem nunca escolheu recebe o padrão. Vale com qualquer uma das duas funções |
 | `PUT /v1/loyalty/appearance` | `{ card, page }`, só escolhas das listas do contrato e cores `#rrggbb` |
+| `PUT /v1/loyalty/art`, `DELETE /v1/loyalty/art` | imagem dela no cartão: PNG de até 300 KB e 640 pixels de lado (D-261) |
+| `PUT /v1/loyalty/invite-photo`, `DELETE /v1/loyalty/invite-photo` | foto só do convite, nos limites da capa (D-262) |
 | `PUT /v1/loyalty/cover`, `DELETE /v1/loyalty/cover` | foto de capa da página: JPEG de até 220 KB e 1280 pixels de lado |
 | `GET /v1/loyalty/measurement` | medição do teste: dias entre visitas antes e depois, pela cliente do meio |
 | `PUT /v1/loyalty/customers/:id/participation` | `{ participates }` |
@@ -1298,7 +1300,7 @@ Duas funções por conta (D-248, D-250): `LOYALTY`, do cartão, e `REFERRAL`, do
 
 Recusas próprias: `REFERRAL_NOT_ENABLED`, `REFERRAL_ALREADY_REGISTERED`, `REFERRAL_FRIEND_NOT_NEW`, `REFERRAL_SELF`, `REFERRAL_CODE_NOT_FOUND` e `REFERRAL_NOT_FOUND`.
 
-`POST /v1/referral-invite`, com `{ token }`, é pública, com 30 chamadas por minuto por IP. Responde só `businessName`, `businessLogo`, `whatsappNumber`, `offer` e `page` (modelo e cor da página); qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`.
+`POST /v1/referral-invite`, com `{ token }`, é pública, com 30 chamadas por minuto por IP. Responde só `businessName`, `businessLogo`, `whatsappNumber`, `offer`, `page` (modelo e cor da página), `picture` (a imagem escolhida, ou nula), `showName` e `shareCode` (o código de quem convidou); qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`.
 
 Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPATING`, `LOYALTY_ADJUSTMENT_OUT_OF_RANGE`, `LOYALTY_REWARD_NOT_AVAILABLE`, `LOYALTY_REWARD_NEEDS_PAID_SERVICE`, `LOYALTY_REWARD_ALREADY_ATTACHED`, `LOYALTY_REWARD_WRONG_CUSTOMER`, `LOYALTY_APPOINTMENT_NOT_ATTENDED`, `LOYALTY_REWARD_NOT_ATTACHED` e `LOYALTY_REWARD_SERVICE_INACTIVE`.
 

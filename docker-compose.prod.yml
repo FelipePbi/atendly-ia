@@ -207,6 +207,8 @@ services:
         AVENLY_LEGAL_INDEXABLE: ${AVENLY_LEGAL_INDEXABLE:-false}
     environment:
       PORT: 3001
+      # A prévia do convite é montada no servidor do app, que fala com o BFF.
+      BFF_BASE_URL: http://bff:3002
     depends_on:
       bff:
         condition: service_started

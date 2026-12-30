@@ -29,7 +29,13 @@ export function shareMessage(input: {
   shareCode: string;
 }): string {
   const where = input.businessName ? ` no ${input.businessName}` : "";
-  return `Você ganhou um convite${where}! Na primeira visita: ${input.friendOffer}. É só abrir: ${input.inviteUrl} Ou diga o código ${input.shareCode} quando for marcar.`;
+  return [
+    `Você ganhou um presente${where}! 🎁`,
+    `Na sua primeira visita: ${input.friendOffer}.`,
+    "",
+    `É só abrir: ${input.inviteUrl}`,
+    `Ou diga o código ${input.shareCode} quando for marcar.`,
+  ].join("\n");
 }
 
 /** Mensagem pronta da amiga. A IA reconhece o convite pelo código do fim. */

@@ -190,7 +190,7 @@
 /* Conteúdo */
 .lcard-body {
   width: 100%;
-  padding: 4.4cqw 7cqw 4.6cqw;
+  padding: 4.4cqw 0 7cqw;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -200,13 +200,57 @@
   text-align: center;
 }
 .lcard-head {
+  width: 100%;
+}
+/* Cada faixa conhece as margens da moldura (`cardLayout.ts`); o lado escolhido
+   só empurra dentro delas. */
+.lcard-art,
+.lcard-words,
+.lcard-foot {
+  width: 100%;
   display: flex;
+  box-sizing: border-box;
+}
+.lcard-art {
+  justify-content: center;
+  padding: 0 var(--art-right) 0 var(--art-left);
+}
+.lcard-words {
   flex-direction: column;
   align-items: center;
+  padding: 0 var(--head-right) 0 var(--head-left);
+}
+.lcard[data-art-align="left"] .lcard-art { justify-content: flex-start; }
+.lcard[data-art-align="right"] .lcard-art { justify-content: flex-end; }
+.lcard[data-text-align="left"] :is(.lcard-words, .lcard-foot) {
+  align-items: flex-start;
+  text-align: left;
+}
+.lcard[data-text-align="right"] :is(.lcard-words, .lcard-foot) {
+  align-items: flex-end;
+  text-align: right;
+}
+/* A imagem dela (D-261). Pintada, o desenho vira máscara do metal. */
+.lcard-own {
+  max-width: 100%;
+  display: flex;
+}
+.lcard-own img {
+  max-width: min(100%, calc(48cqw * var(--art-size, 1)));
+  max-height: calc(13.6cqw * var(--art-size, 1));
+  display: block;
+}
+.lcard-own.is-tinted {
+  background: var(--card-metal);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.lcard-own.is-tinted img {
+  visibility: hidden;
 }
 .lcard-emblem {
-  width: 24cqw;
-  height: 13.6cqw;
+  width: min(100%, calc(24cqw * var(--art-size, 1)));
+  height: calc(13.6cqw * var(--art-size, 1));
   background: var(--card-metal);
   -webkit-mask-position: center;
   mask-position: center;
@@ -215,60 +259,56 @@
   -webkit-mask-size: contain;
   mask-size: contain;
 }
+.lcard-title > span,
+.lcard-reward > span {
+  display: block;
+  white-space: nowrap;
+}
 .lcard-title {
-  max-width: 78cqw;
   margin-top: 0.8cqw;
   background: var(--card-text);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   font-family: var(--font-display);
-  font-size: 6.6cqw;
+  font-size: var(--title-size);
   font-weight: 500;
   line-height: 1.12;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 .lcard-name {
-  max-width: 78cqw;
+  max-width: 100%;
   margin-top: 0.5cqw;
-  font-size: 3.1cqw;
+  font-size: calc(3.1cqw * var(--tagline-size));
   font-weight: 500;
   letter-spacing: 0.02em;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .lcard[data-lettering="capitals"] .lcard-title {
-  font-size: 5.7cqw;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .lcard[data-lettering="capitals"] .lcard-name {
-  font-size: 2.7cqw;
+  font-size: calc(2.7cqw * var(--tagline-size));
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 .lcard[data-lettering="modern"] .lcard-title {
   font-family: var(--font-body);
-  font-size: 5.8cqw;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-.lcard[data-lettering="refined"] :is(.lcard-title, .lcard-reward strong) {
+.lcard[data-lettering="refined"] :is(.lcard-title, .lcard-reward, .lcard-mark) {
   font-family: "Cormorant Garamond", var(--font-display);
   font-weight: 600;
 }
 .lcard[data-lettering="refined"] .lcard-title {
-  font-size: 8.2cqw;
   letter-spacing: -0.015em;
   line-height: 1;
 }
-.lcard[data-lettering="refined"] .lcard-reward strong {
-  font-size: 4.8cqw;
-}
 .lcard:is([data-lettering="refined"], [data-lettering="script"]) .lcard-name {
-  font-size: 2.6cqw;
+  font-size: calc(2.6cqw * var(--tagline-size));
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
@@ -277,14 +317,17 @@
   margin-block: 0.4cqw -0.8cqw;
   padding: 0.06em 0.3em;
   font-family: "Pinyon Script", cursive;
-  font-size: 10.6cqw;
   font-weight: 400;
   line-height: 1;
 }
+/* As pernas da cursiva descem: a frase começa depois delas. */
+.lcard[data-lettering="script"] .lcard-name {
+  margin-top: 2cqw;
+}
 .lcard-logo .business-logo {
   display: block;
-  max-width: 34cqw;
-  max-height: 12.5cqw;
+  max-width: min(100%, calc(34cqw * var(--art-size, 1)));
+  max-height: calc(12.5cqw * var(--art-size, 1));
   margin: 0;
   border-radius: 2.4cqw;
 }
@@ -301,11 +344,8 @@
   max-width: 17cqw;
   max-height: 11cqw;
 }
-.lcard:is([data-logo="left"], [data-logo="right"]) :is(.lcard-title, .lcard-name) {
-  max-width: 66cqw;
-}
 .lcard-stamps {
-  width: min(82cqw, calc(var(--stamp-columns) * 14.6cqw));
+  width: min(var(--stamps-room), calc(var(--stamp-columns) * 14.6cqw * var(--stamp-size)));
   display: grid;
   grid-template-columns: repeat(var(--stamp-columns), minmax(0, 1fr));
   justify-items: center;
@@ -317,11 +357,11 @@
 .stamp {
   position: relative;
   width: 100%;
-  max-width: 11.6cqw;
+  max-width: calc(11.6cqw * var(--stamp-size, 1));
   aspect-ratio: 1;
 }
 .lcard[data-rows="1"] .stamp {
-  max-width: 13.4cqw;
+  max-width: calc(13.4cqw * var(--stamp-size, 1));
 }
 .stamp-art {
   width: 100%;
@@ -386,25 +426,90 @@
 .stamp.is-on > .stamp-art .stamp-hole-line {
   stroke: var(--card-shine);
 }
-.lcard-reward {
-  max-width: 80cqw;
+/* Contador e prêmio (D-261): na letra e no metal do cartão, entre os cantos da
+   moldura. */
+.lcard-foot {
   margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0 1.6cqw;
-  font-size: 3cqw;
-  line-height: 1.3;
+  padding: 0 var(--foot-right) 0 var(--foot-left);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7cqw;
 }
-.lcard-reward span {
-  opacity: 0.86;
-}
-.lcard-reward strong {
-  font-family: var(--font-display);
-  font-size: 4.1cqw;
+.lcard-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.8cqw;
+  color: var(--card-note);
+  font-size: var(--count-size);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lcard-count::before,
+.lcard-count::after {
+  content: "";
+  width: 4.4cqw;
+  border-top: 0.25cqw solid var(--card-line);
+}
+.lcard-reward {
+  background: var(--card-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-display);
+  font-size: var(--reward-size);
+  font-weight: 600;
+  line-height: 1.14;
+}
+.lcard[data-lettering="capitals"] .lcard-reward {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.lcard[data-lettering="modern"] .lcard-reward {
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+.lcard[data-lettering="refined"] .lcard-reward {
+  line-height: 1;
+}
+.lcard[data-lettering="script"] .lcard-reward {
+  padding: 0.04em 0.15em;
+  font-family: "Pinyon Script", cursive;
+  font-weight: 400;
+  line-height: 1.02;
+}
+
+/* Nome do negócio em marca d'água, atrás dos selos. */
+.lcard-mark {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--card-line);
+  font-family: var(--font-display);
+  font-size: var(--mark-size);
+  font-weight: 500;
+  line-height: 1.05;
+  opacity: 0.1;
+  pointer-events: none;
+  transform: rotate(-9deg);
+  white-space: nowrap;
+}
+.lcard[data-lettering="capitals"] .lcard-mark {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.lcard[data-lettering="modern"] .lcard-mark {
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+.lcard[data-lettering="script"] .lcard-mark {
+  font-family: "Pinyon Script", cursive;
+  font-weight: 400;
 }
 
 /* Luz: segue o dedo ou o mouse, e passa sozinha de vez em quando. */
@@ -599,13 +704,13 @@
   to { transform: scale(1.06) translate(-3%, -2%) rotate(-1.4deg); }
 }
 /* O metal da ilustração e dos cantos escorre dentro da gravura. */
-.is-animated :is(.lcard-emblem, .lcard-corner) {
+.is-animated :is(.lcard-emblem, .lcard-corner, .lcard-own.is-tinted) {
   background: none;
 }
-.is-animated .lcard-emblem {
+.is-animated :is(.lcard-emblem, .lcard-own.is-tinted) {
   position: relative;
 }
-.is-animated :is(.lcard-emblem, .lcard-corner)::before {
+.is-animated :is(.lcard-emblem, .lcard-corner, .lcard-own.is-tinted)::before {
   content: "";
   position: absolute;
   inset: 0 -32cqw;
@@ -630,7 +735,7 @@
   }
   .is-animated .lcard-texture,
   .is-animated .lcard-backdrop,
-  .is-animated :is(.lcard-emblem, .lcard-corner)::before,
+  .is-animated :is(.lcard-emblem, .lcard-corner, .lcard-own.is-tinted)::before,
   .is-animated .lcard,
   .is-animated .lcard::after,
   .is-animated .stamp.is-on .stamp-art,

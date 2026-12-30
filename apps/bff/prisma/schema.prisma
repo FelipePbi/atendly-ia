@@ -162,6 +162,10 @@ model LoyaltyAppearance {
   tenantId  String   @id
   design    Json?
   cover     Bytes?
+  /// PNG da profissional no lugar da ilustracao do cartao (D-261).
+  art       Bytes?
+  /// Foto do convite (D-262), JPEG como a capa.
+  invitePhoto Bytes?
   updatedAt DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

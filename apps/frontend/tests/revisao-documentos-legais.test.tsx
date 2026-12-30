@@ -60,7 +60,7 @@ test("cada 'seção N' da Privacidade leva ao assunto que ela promete", () => {
 test("a página da cliente e o convite levam à seção escrita para ela", () => {
   for (const file of [
     "src/features/customer-area/CustomerAreaView.tsx",
-    "src/features/referral/ReferralInviteScreen.tsx",
+    "src/features/referral/ReferralInviteView.tsx",
   ]) {
     expect(readFileSync(file, "utf8")).toContain(
       'href="/politica-de-privacidade#fidelidade"',

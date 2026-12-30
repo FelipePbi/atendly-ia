@@ -104,9 +104,12 @@ const ORBITS = [106, 124, 143];
  * recebe a cor da página por cima; a dela sai como ela enviou.
  */
 export function AreaCover({
+  contain = false,
   cover,
   theme,
 }: {
+  /** Logo ou arte: aparece inteira, sem corte. */
+  contain?: boolean;
   cover: string | null;
   theme: AreaDesign["theme"];
 }) {
@@ -131,7 +134,13 @@ export function AreaCover({
           ))}
         </svg>
       )}
-      <div className={cover ? "area-window" : "area-window is-toned"}>
+      <div className={
+          !cover
+            ? "area-window is-toned"
+            : contain
+              ? "area-window is-whole"
+              : "area-window"
+        }>
         {/* eslint-disable-next-line @next/next/no-img-element -- a capa vem dentro da resposta; a do tema já sai no tamanho certo. */}
         <img
           alt=""
@@ -149,7 +158,7 @@ export function AreaCover({
   );
 }
 
-/** Selo giratório com o nome do negócio em volta. */
+/** Selo giratório, só de enfeite. */
 export function AreaBadge({ text }: { text: string }) {
   const ring = `${text} ✦ `.toLocaleUpperCase("pt-BR");
   const repeats = Math.max(1, Math.round(34 / ring.length));
@@ -178,7 +187,7 @@ export function AreaBadge({ text }: { text: string }) {
   );
 }
 
-/** Faixa que corre com o nome do negócio. */
+/** Faixa que corre, só de enfeite. */
 export function AreaRibbon({ text }: { text: string }) {
   return (
     <div aria-hidden="true" className="area-ribbon">

@@ -196,10 +196,10 @@ it("conta sem cartão e sem prêmio: só a regra de sair", () => {
 it("o convite enviado volta ao modelo como marca", () => {
   const sent = withInviteLink(
     "Aqui está: [link de indicação].",
-    { shareCode: "MARIA4821", url: "https://app.x/i#K7M2P9QX4T" },
+    { shareCode: "MARIA4821", url: "https://app.x/i/K7M2P9QX4T" },
   );
   expect(sent).toBe(
-    "Aqui está: https://app.x/i#K7M2P9QX4T (ou ela diz o código MARIA4821)",
+    "Aqui está: https://app.x/i/K7M2P9QX4T (ou ela diz o código MARIA4821)",
   );
   expect(maskAreaLinks(sent)).not.toContain("K7M2P9QX4T");
 });

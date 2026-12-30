@@ -163,6 +163,13 @@ export const referralInvitePageSchema = z.object({
   page: areaDesignSchema,
   whatsappNumber: z.string().nullable(),
   offer: z.string(),
+  /** O mesmo código que quem convidou vê: vai na mensagem da amiga (D-262). */
+  shareCode: z.string().nullable(),
+  /** O que ela escolheu mostrar; nula é a foto do modelo. */
+  picture: z
+    .object({ fit: z.enum(["contain", "cover"]), image: z.string() })
+    .nullable(),
+  showName: z.boolean(),
 });
 
 export type ReferralRewardInput = z.output<typeof referralRewardInputSchema>;

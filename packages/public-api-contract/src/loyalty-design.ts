@@ -50,6 +50,8 @@ export const CARD_EMBLEMS = [
   "crown",
   "sprig",
   "mirror",
+  /** A imagem que ela enviou (D-261). */
+  "own",
 ] as const;
 export const STAMP_SHAPES = [
   "circle",
@@ -86,10 +88,39 @@ export const CARD_LETTERINGS = [
   "script",
 ] as const;
 export const LOGO_PLACES = ["center", "left", "right", "hidden"] as const;
+export const CARD_ALIGNS = ["left", "center", "right"] as const;
 export const AREA_THEMES = ["atelier", "nocturne", "garden", "vivid"] as const;
 
 export const CARD_TITLE_MAX_LENGTH = 28;
 export const CARD_TAGLINE_MAX_LENGTH = 32;
+
+/** Partes do cartão com tamanho próprio, em porcentagem do normal (D-261). */
+export const CARD_SIZE_PARTS = [
+  "art",
+  "title",
+  "tagline",
+  "stamps",
+  "count",
+  "reward",
+  "mark",
+] as const;
+export const CARD_SIZE_MIN = 50;
+export const CARD_SIZE_MAX = 180;
+const sizeSchema = z
+  .number()
+  .int()
+  .min(CARD_SIZE_MIN)
+  .max(CARD_SIZE_MAX)
+  .default(100);
+const NORMAL_SIZES = {
+  art: 100,
+  title: 100,
+  tagline: 100,
+  stamps: 100,
+  count: 100,
+  reward: 100,
+  mark: 100,
+};
 
 const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 
@@ -112,6 +143,30 @@ export const cardDesignSchema = z
     logoPlace: z.enum(LOGO_PLACES),
     title: z.string().trim().min(1).max(CARD_TITLE_MAX_LENGTH),
     tagline: z.string().trim().max(CARD_TAGLINE_MAX_LENGTH),
+    // O que o cartão escreve (D-261). Quem salvou antes disto via tudo.
+    /** Nome do negócio, em marca d'água. */
+    showName: z.boolean().default(true),
+    /** "4 de 10 selos". */
+    showCount: z.boolean().default(true),
+    showReward: z.boolean().default(true),
+    /** Lado da ilustração ou imagem do topo. */
+    artAlign: z.enum(CARD_ALIGNS).default("center"),
+    /** Pinta a imagem dela com o metal do cartão. */
+    artTint: z.boolean().default(false),
+    /** Lado do título, da frase, do contador e do prêmio. */
+    textAlign: z.enum(CARD_ALIGNS).default("center"),
+    sizes: z
+      .object({
+        art: sizeSchema,
+        title: sizeSchema,
+        tagline: sizeSchema,
+        stamps: sizeSchema,
+        count: sizeSchema,
+        reward: sizeSchema,
+        mark: sizeSchema,
+      })
+      .strict()
+      .default(NORMAL_SIZES),
   })
   .strict();
 
@@ -119,8 +174,23 @@ export const areaDesignSchema = z
   .object({ theme: z.enum(AREA_THEMES), color: colorSchema })
   .strict();
 
+/** De onde sai a imagem do convite (D-262). */
+export const INVITE_PICTURES = ["theme", "cover", "logo", "art", "own"] as const;
+const DEFAULT_INVITE = { picture: "theme", showName: true } as const;
+export const inviteDesignSchema = z
+  .object({
+    picture: z.enum(INVITE_PICTURES),
+    /** Nome do negócio no topo do convite e na prévia do link. */
+    showName: z.boolean(),
+  })
+  .strict();
+
 export const loyaltyAppearanceInputSchema = z
-  .object({ card: cardDesignSchema, page: areaDesignSchema })
+  .object({
+    card: cardDesignSchema,
+    page: areaDesignSchema,
+    invite: inviteDesignSchema.default(DEFAULT_INVITE),
+  })
   .strict();
 
 /** Quem nunca escolheu. */
@@ -140,8 +210,16 @@ export const DEFAULT_APPEARANCE: z.output<typeof loyaltyAppearanceInputSchema> =
       logoPlace: "center",
       title: "Cartão fidelidade",
       tagline: "",
+      showName: true,
+      showCount: true,
+      showReward: true,
+      artAlign: "center",
+      artTint: false,
+      textAlign: "center",
+      sizes: NORMAL_SIZES,
     },
     page: { theme: "atelier", color: "#1c5a50" },
+    invite: DEFAULT_INVITE,
   };
 
 // Foto de capa da página, no mesmo formato da logo.
@@ -158,16 +236,40 @@ export const areaCoverSchema = z.object({
   cover: areaCoverImageSchema.nullable(),
 });
 
+// Imagem dela no cartão, em PNG para guardar o fundo transparente (D-261).
+export const CARD_ART_MAX_BYTES = 300 * 1024;
+export const CARD_ART_MAX_SIDE = 640;
+export const cardArtImageSchema = z
+  .string()
+  .max(22 + Math.ceil(CARD_ART_MAX_BYTES / 3) * 4)
+  .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
+export const cardArtInputSchema = z
+  .object({ art: cardArtImageSchema })
+  .strict();
+export const cardArtSchema = z.object({ art: cardArtImageSchema.nullable() });
+
 export const loyaltyAppearanceSchema = z.object({
   card: cardDesignSchema,
   page: areaDesignSchema,
   cover: areaCoverImageSchema.nullable(),
+  art: cardArtImageSchema.nullable(),
+  invite: inviteDesignSchema,
+  invitePhoto: areaCoverImageSchema.nullable(),
+});
+export const invitePhotoInputSchema = z
+  .object({ invitePhoto: areaCoverImageSchema })
+  .strict();
+export const invitePhotoSchema = z.object({
+  invitePhoto: areaCoverImageSchema.nullable(),
 });
 
+export type InviteDesign = z.output<typeof inviteDesignSchema>;
+export type InvitePhoto = z.output<typeof invitePhotoSchema>;
 export type CardDesign = z.output<typeof cardDesignSchema>;
 export type AreaDesign = z.output<typeof areaDesignSchema>;
 export type LoyaltyAppearance = z.output<typeof loyaltyAppearanceSchema>;
 export type AreaCover = z.output<typeof areaCoverSchema>;
+export type CardArt = z.output<typeof cardArtSchema>;
 export type LoyaltyAppearanceInput = z.output<
   typeof loyaltyAppearanceInputSchema
 >;

@@ -22,6 +22,7 @@ import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
 import { AreaVisitsCard } from "./AreaVisitsCard";
+import { CustomerAreaCard } from "./CustomerAreaCard";
 import {
   useCardAccess,
   useLoyaltyAccess,
@@ -114,18 +115,14 @@ export function LoyaltyHubScreen() {
   }
 
   const { cards, program, rewards } = overview;
-  const others = [
-    cardOn
-      ? APPEARANCE_SHORTCUT
-      : { ...APPEARANCE_SHORTCUT, detail: "Página da cliente e foto de capa" },
-    ...(referralOn ? [REFERRAL_SHORTCUT] : []),
-    RETURN_SHORTCUT,
-  ];
+  const others = [...(referralOn ? [REFERRAL_SHORTCUT] : []), RETURN_SHORTCUT];
+  const area = <CustomerAreaCard hasCard={cardOn} hasReferral={referralOn} />;
   // Só com a indicação ligada (D-250): nada aqui fala de cartão.
   if (!cardOn) {
     return (
       <div className="return-hub">
         <HubHeader />
+        {area}
         {rewards.length > 0 && <RewardsCard rewards={rewards} />}
         <Shortcuts items={others} />
         <AreaVisitsCard reload={reload} />
@@ -137,6 +134,7 @@ export function LoyaltyHubScreen() {
       <div className="return-hub">
         <HubHeader />
         <Intro />
+        {area}
         <Shortcuts items={others} />
       </div>
     );
@@ -151,6 +149,7 @@ export function LoyaltyHubScreen() {
           seguem até completar ou vencer.
         </p>
       )}
+      {area}
       <RewardsCard rewards={rewards} />
       <CloseCard cards={close} />
       {program && <ForecastCard overview={overview} />}
@@ -460,12 +459,6 @@ const REFERRAL_SHORTCUT: ShortcutItem = {
   title: "Indique e ganhe",
 };
 
-const APPEARANCE_SHORTCUT: ShortcutItem = {
-  detail: "Cartão, página da cliente e foto de capa",
-  href: "/fidelidade/aparencia",
-  icon: "palette",
-  title: "Visual",
-};
 const RETURN_SHORTCUT: ShortcutItem = {
   detail: "Chame quem está no prazo ou sumiu",
   href: "/retorno",

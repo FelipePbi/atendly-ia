@@ -9,24 +9,29 @@ import {
   CARD_FOILS,
   CARD_FRAMES,
   CARD_LETTERINGS,
+  CARD_SIZE_PARTS,
   CARD_TAGLINE_MAX_LENGTH,
   CARD_TITLE_MAX_LENGTH,
   type CardDesign,
+  DEFAULT_APPEARANCE,
   LOGO_PLACES,
   STAMP_EMPTIES,
   STAMP_MARKS,
   STAMP_SHAPES,
 } from "@/data";
 import { Icon } from "@/shared/icons/Icon";
+import { getProductServices } from "@/shared/runtime/ProductRuntime";
 
-import { type BusinessLogoState, LogoField } from "../BusinessLogo";
+import { type BusinessLogoState, ImageField, LogoField } from "../BusinessLogo";
 import { businessInitials } from "../loyaltyCopy";
+import { prepareArt } from "../prepareLogo";
 import { FoilGradient, StampCard, useFoilId } from "../StampCard";
 import { CardEmblem } from "./CardEmblem";
 import { cardColors, cardStyle } from "./cardPalette";
 import {
   CARD_PALETTES,
   CARD_TEMPLATES,
+  type CardLook,
   matchingTemplate,
   surpriseLook,
 } from "./cardTemplates";
@@ -42,6 +47,7 @@ import {
   MARK_LABELS,
   SHAPE_LABELS,
 } from "./designLabels";
+import { AlignField, SizeField } from "./SizeFields";
 import { Stamp } from "./Stamp";
 
 const PARTS = [
@@ -52,9 +58,27 @@ const PARTS = [
   { id: "emblem", label: "Ilustração" },
   { id: "stamps", label: "Selos" },
   { id: "words", label: "Textos" },
+  { id: "sizes", label: "Tamanhos" },
   { id: "logo", label: "Logo" },
 ] as const;
 type Part = (typeof PARTS)[number]["id"];
+
+const DRAWN_EMBLEMS = CARD_EMBLEMS.filter((emblem) => emblem !== "own");
+const EMBLEMS_WITH_OWN = ["own", ...DRAWN_EMBLEMS] as const;
+const SIZE_LABELS: Record<keyof CardDesign["sizes"], string> = {
+  art: "Imagem do topo",
+  count: "Contador de selos",
+  mark: "Marca d'água",
+  reward: "Prêmio",
+  stamps: "Selos",
+  tagline: "Frase",
+  title: "Título",
+};
+const SHOWN = [
+  { key: "showName", label: "Nome do negócio, em marca d'água" },
+  { key: "showCount", label: "Quantos selos ela tem" },
+  { key: "showReward", label: "O prêmio" },
+] as const;
 
 const TEMPLATE_NAMES = CARD_TEMPLATES.map((template) => template.name);
 const TEMPLATE_LABELS = Object.fromEntries(
@@ -70,15 +94,20 @@ const PALETTE_LABELS = Object.fromEntries(
  * uma parte por vez. Cada opção aparece como vai ficar no cartão dela.
  */
 export function CardDesigner({
+  art,
   businessName,
   design,
   logo,
+  onArt,
   onChange,
   rewardName,
 }: {
+  /** A imagem dela, que grava na hora. */
+  art: string | null;
   businessName: string;
   design: CardDesign;
   logo: BusinessLogoState;
+  onArt: (art: string | null) => void;
   onChange: (values: Partial<CardDesign>) => void;
   rewardName: string;
 }) {
@@ -95,6 +124,7 @@ export function CardDesigner({
   const swatch = cardStyle(colors, foilId);
   const mini = (values: Partial<CardDesign>) => (
     <StampCard
+      art={art}
       businessName={businessName}
       design={{ ...design, ...values }}
       logo={logo.logo}
@@ -115,6 +145,34 @@ export function CardDesigner({
         />
       </span>
     </span>
+  );
+
+  // Trocar de modelo não tira a imagem que ela pôs.
+  const applyLook = (values: CardLook) =>
+    onChange(design.emblem === "own" ? { ...values, emblem: "own" } : values);
+  // A logo no centro cobre a ilustração: escolher uma tira a logo dali.
+  const chooseEmblem = (emblem: CardDesign["emblem"]) =>
+    onChange({
+      emblem,
+      ...(logo.logo && design.logoPlace === "center"
+        ? { logoPlace: "hidden" as const }
+        : {}),
+    });
+  const size = (part: keyof CardDesign["sizes"]) => (
+    <SizeField
+      key={part}
+      label={SIZE_LABELS[part]}
+      onChange={(sizes) => onChange({ sizes })}
+      part={part}
+      sizes={design.sizes}
+    />
+  );
+  const artAlign = (
+    <AlignField
+      label="Posição da imagem do topo"
+      onChange={(value) => onChange({ artAlign: value })}
+      value={design.artAlign}
+    />
   );
 
   function move(step: number) {
@@ -200,19 +258,57 @@ export function CardDesigner({
       </>
     ),
     emblem: (
-      <ChoiceTiles
-        label="Ilustração do topo"
-        labels={EMBLEM_LABELS}
-        onChange={(emblem) => onChange({ emblem })}
-        options={CARD_EMBLEMS}
-        render={(emblem) => (
-          <span className="studio-swatch is-wide" style={swatch}>
-            <CardEmblem kind={emblem} />
-          </span>
+      <>
+        <ImageField
+          help="Sua logo ou um desenho seu, no lugar da ilustração. Um PNG com fundo transparente fica melhor."
+          image={art}
+          name="Imagem"
+          onRemove={async () => {
+            await getProductServices().loyalty.removeArt();
+            onArt(null);
+            if (design.emblem === "own") onChange({ emblem: "bloom" });
+          }}
+          onSend={async (file) => {
+            const saved = await getProductServices().loyalty.saveArt(
+              await prepareArt(file),
+            );
+            onArt(saved.art);
+            chooseEmblem("own");
+          }}
+        >
+          {art && (
+            // eslint-disable-next-line @next/next/no-img-element -- vem dentro da resposta, sem endereço para otimizar.
+            <img alt="" className="studio-own" src={art} />
+          )}
+        </ImageField>
+        {art && design.emblem === "own" && (
+          <label
+            className={clsx("loyalty-option", design.artTint && "is-checked")}
+          >
+            <input
+              checked={design.artTint}
+              onChange={(event) => onChange({ artTint: event.target.checked })}
+              type="checkbox"
+            />
+            <span>Pintar com o metal do cartão</span>
+          </label>
         )}
-        size="small"
-        value={design.emblem}
-      />
+        <ChoiceTiles
+          label="Ilustração do topo"
+          labels={EMBLEM_LABELS}
+          onChange={chooseEmblem}
+          options={art ? EMBLEMS_WITH_OWN : DRAWN_EMBLEMS}
+          render={(emblem) => (
+            <span className="studio-swatch is-wide" style={swatch}>
+              <CardEmblem art={art} kind={emblem} tint={design.artTint} />
+            </span>
+          )}
+          size="small"
+          value={design.emblem}
+        />
+        {artAlign}
+        {size("art")}
+      </>
     ),
     frame: (
       <ChoiceTiles
@@ -245,7 +341,7 @@ export function CardDesigner({
       <>
         <button
           className="studio-surprise"
-          onClick={() => onChange(surpriseLook())}
+          onClick={() => applyLook(surpriseLook())}
           type="button"
         >
           <Icon name="refresh" />
@@ -256,7 +352,7 @@ export function CardDesigner({
           labels={TEMPLATE_LABELS}
           onChange={(name) => {
             const template = CARD_TEMPLATES.find((item) => item.name === name);
-            if (template) onChange(template.look);
+            if (template) applyLook(template.look);
           }}
           options={TEMPLATE_NAMES}
           render={(name) =>
@@ -298,8 +394,60 @@ export function CardDesigner({
         />
       </>
     ),
+    sizes: (
+      <>
+        {artAlign}
+        <AlignField
+          label="Posição dos textos"
+          onChange={(textAlign) => onChange({ textAlign })}
+          value={design.textAlign}
+        />
+        {CARD_SIZE_PARTS.filter(
+          (item) =>
+            !(
+              (item === "tagline" && !design.tagline) ||
+              (item === "count" && !design.showCount) ||
+              (item === "reward" && !design.showReward) ||
+              (item === "mark" && !design.showName)
+            ),
+        ).map(size)}
+        <button
+          className="studio-link"
+          onClick={() =>
+            onChange({
+              artAlign: "center",
+              sizes: DEFAULT_APPEARANCE.card.sizes,
+              textAlign: "center",
+            })
+          }
+          type="button"
+        >
+          <Icon name="refresh" />
+          Voltar ao normal
+        </button>
+        <p className="return-settings-help">
+          Cada parte cresce só até onde cabe, sem encostar na moldura.
+        </p>
+      </>
+    ),
     words: (
       <>
+        <fieldset className="loyalty-options">
+          <legend className="rules-label">O que o cartão mostra</legend>
+          {SHOWN.map(({ key, label }) => (
+            <label
+              className={clsx("loyalty-option", design[key] && "is-checked")}
+              key={key}
+            >
+              <input
+                checked={design[key]}
+                onChange={(event) => onChange({ [key]: event.target.checked })}
+                type="checkbox"
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
         <label className="field">
           <span className="label">Título</span>
           <input
@@ -310,7 +458,7 @@ export function CardDesigner({
           />
         </label>
         <label className="field">
-          <span className="label">Frase ao lado do seu nome (opcional)</span>
+          <span className="label">Frase abaixo do título (opcional)</span>
           <input
             className="input"
             maxLength={CARD_TAGLINE_MAX_LENGTH}

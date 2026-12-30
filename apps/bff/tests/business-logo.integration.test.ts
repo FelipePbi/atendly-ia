@@ -170,7 +170,7 @@ describe.skipIf(!RUN_INTEGRATION)("logo do negócio, com banco", () => {
           ...(payload ? { payload } : {}),
         })
       ).statusCode;
-    expect(await appearance(ana)).toEqual({ ...DEFAULT_APPEARANCE, cover: null });
+    expect(await appearance(ana)).toEqual({ ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null });
     const cover = dataUrl(jpeg(1200, 800));
     // A capa pode vir antes de qualquer escolha de visual.
     expect(await send("PUT", "/v1/loyalty/cover", { cover })).toBe(200);
@@ -179,7 +179,7 @@ describe.skipIf(!RUN_INTEGRATION)("logo do negócio, com banco", () => {
       page: { color: "#8a2540", theme: "vivid" },
     };
     expect(await send("PUT", "/v1/loyalty/appearance", design)).toBe(200);
-    expect(await appearance(ana)).toEqual({ ...design, cover });
+    expect(await appearance(ana)).toEqual({ ...design, art: null, cover, invitePhoto: null });
     expect((await appearance(bia)).page).toEqual(DEFAULT_APPEARANCE.page);
     for (const wrong of [
       { ...design, page: { color: "vermelho", theme: "vivid" } },
@@ -193,7 +193,80 @@ describe.skipIf(!RUN_INTEGRATION)("logo do negócio, com banco", () => {
       await send("PUT", "/v1/loyalty/cover", { cover: dataUrl(jpeg(5000, 5000)) }),
     ).toBe(400);
     expect(await send("DELETE", "/v1/loyalty/cover")).toBe(200);
-    expect(await appearance(ana)).toEqual({ ...design, cover: null });
+    expect(await appearance(ana)).toEqual({ ...design, art: null, cover: null, invitePhoto: null });
+  });
+
+  // D-261, 2026-12-30: imagem dela no cartão, tamanhos e o que ele mostra.
+  it("imagem do cartão: PNG de verdade, de um negócio só, e visual antigo ainda abre", async () => {
+    const card = async (session: SessionHandle) =>
+      (
+        await app.inject({
+          url: "/v1/loyalty/appearance",
+          headers: browserRead(session),
+        })
+      ).json<{ data: { art: string | null; card: Record<string, unknown> } }>().data;
+    const send = async (method: "DELETE" | "PUT", url: string, payload?: object) =>
+      (
+        await app.inject({
+          method,
+          url,
+          headers: browserMutation(ana),
+          ...(payload ? { payload } : {}),
+        })
+      ).statusCode;
+    const png = (width: number, height: number, end = "0000000049454e44ae426082") => {
+      const head = Buffer.alloc(33);
+      Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").copy(head);
+      head.writeUInt32BE(width, 16);
+      head.writeUInt32BE(height, 20);
+      return `data:image/png;base64,${Buffer.concat([head, Buffer.from(end, "hex")]).toString("base64")}`;
+    };
+    const art = png(600, 400);
+    expect(await send("PUT", "/v1/loyalty/art", { art })).toBe(200);
+    expect((await card(ana)).art).toBe(art);
+    expect((await card(bia)).art).toBeNull();
+    for (const wrong of [
+      png(5000, 10),
+      png(0, 10),
+      // Cortado no meio do envio.
+      png(600, 400, "00000000"),
+      `data:image/png;base64,${Buffer.from("<svg onload=alert(1)>".repeat(4)).toString("base64")}`,
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "https://exemplo.invalid/a.png",
+    ])
+      expect(await send("PUT", "/v1/loyalty/art", { art: wrong })).toBe(400);
+    expect((await card(ana)).art).toBe(art);
+
+    // Visual salvo antes desta versão não tem os campos novos: vale o normal.
+    const {
+      artAlign: _a,
+      artTint: _b,
+      showCount: _c,
+      showName: _d,
+      showReward: _e,
+      sizes: _f,
+      textAlign: _g,
+      ...old
+    } = DEFAULT_APPEARANCE.card;
+    await getPrisma().loyaltyAppearance.update({
+      where: { tenantId: ana.tenantId },
+      data: {
+        design: { card: { ...old, title: "Clube Antigo" }, page: DEFAULT_APPEARANCE.page },
+      },
+    });
+    expect((await card(ana)).card).toEqual({
+      ...DEFAULT_APPEARANCE.card,
+      title: "Clube Antigo",
+    });
+    for (const sizes of [{ art: 500 }, { title: 20 }, { outro: 100 }])
+      expect(
+        await send("PUT", "/v1/loyalty/appearance", {
+          ...DEFAULT_APPEARANCE,
+          card: { ...DEFAULT_APPEARANCE.card, sizes },
+        }),
+      ).toBe(400);
+    expect(await send("DELETE", "/v1/loyalty/art")).toBe(200);
+    expect((await card(ana)).art).toBeNull();
   });
 
   it("some junto com o negócio", async () => {

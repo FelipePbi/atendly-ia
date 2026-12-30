@@ -15,7 +15,7 @@ export const INVITE_LINK_MARK = "[link de indicacao]";
 const MARK = /\[link do cart[aã]o\][.!]?/giu;
 const LINK = /https?:\/\/\S+?\/c#[\w-]{32}/gu;
 const INVITE_MARK = /\[link d[ea] indica[cç][aã]o\][.!]?/giu;
-const INVITE_LINK = /https?:\/\/\S+?\/i#[A-Z2-9]{10}/gu;
+const INVITE_LINK = /https?:\/\/\S+?\/i[#/][A-Z2-9]{10}/gu;
 
 export function customerAreaUrl(code: string): string | null {
   const origin = env.APP_PUBLIC_URL.trim().replace(/\/$/u, "");
@@ -24,7 +24,7 @@ export function customerAreaUrl(code: string): string | null {
 
 export function referralInviteUrl(code: string): string | null {
   const origin = env.APP_PUBLIC_URL.trim().replace(/\/$/u, "");
-  return origin ? `${origin}/i#${code}` : null;
+  return origin ? `${origin}/i/${code}` : null;
 }
 
 export function hasInviteLinkMark(text: string): boolean {

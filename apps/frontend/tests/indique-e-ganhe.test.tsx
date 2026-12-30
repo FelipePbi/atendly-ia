@@ -372,14 +372,14 @@ describe("perfil e atendimento", () => {
     loyalty.customerReferrals.mockResolvedValue(referrals());
     loyalty.referralInvite.mockResolvedValue({
       shareCode: "MARIA4821",
-      url: "https://app.exemplo.com/i#K7M2P9QX4T",
+      url: "https://app.exemplo.com/i/K7M2P9QX4T",
     });
     const { container } = render(<CustomerReferralCard customerId="c-maria" />);
     expect(await screen.findByRole("link", { name: "Ana Paula" })).toBeVisible();
     await expectNoA11yViolations(container);
     await userEvent.click(screen.getByRole("button", { name: "Convite dela" }));
     expect(await screen.findByLabelText("Link")).toHaveValue(
-      "https://app.exemplo.com/i#K7M2P9QX4T",
+      "https://app.exemplo.com/i/K7M2P9QX4T",
     );
     expect(screen.getByText("MARIA4821")).toBeVisible();
   });
@@ -461,24 +461,58 @@ describe("página do convite", () => {
     window.location.hash = "#K7M2P9QX4T";
   });
 
-  test("mostra a oferta, e o botão leva o convite para a conversa", async () => {
-    loyalty.referralInvitePage.mockResolvedValue({
-      businessName: "Studio Bella",
-      offer: "Desconto de R$ 20",
-      page: { color: "#1c5a50", theme: "garden" },
-      whatsappNumber: "5551999998888",
-    });
-    const { container } = render(<ReferralInviteScreen />);
+  const invite = {
+    businessLogo: null,
+    businessName: "Studio Bella",
+    offer: "Desconto de R$ 20",
+    page: { color: "#1c5a50", theme: "garden" },
+    picture: null as { fit: "contain" | "cover"; image: string } | null,
+    shareCode: "MARIA4821",
+    showName: true,
+    whatsappNumber: "5551999998888",
+  };
+  const message = () =>
+    new URL(
+      screen
+        .getByRole("link", { name: "Marcar pelo WhatsApp" })
+        .getAttribute("href") ?? "",
+    ).searchParams.get("text");
+
+  // Quem convidou vê MARIA4821, e a amiga mandava K7M2P9QX4T: parecia que a
+  // indicação tinha ido para outra pessoa (relato de 2026-12-30, D-262).
+  test("a mensagem leva o mesmo código que quem convidou vê", async () => {
+    loyalty.referralInvitePage.mockResolvedValue(invite);
+    const { container } = render(<ReferralInviteScreen code="K7M2P9QX4T" />);
     expect(await screen.findByText("Desconto de R$ 20")).toBeVisible();
-    const url = new URL(
-      screen.getByRole("link", { name: "Marcar pelo WhatsApp" }).getAttribute("href") ??
-        "",
-    );
-    // A IA lê exatamente este fim de mensagem (`inviteCodeIn`).
-    expect(url.searchParams.get("text")).toBe(
-      "Oi, Studio Bella! Recebi um convite e quero marcar um horário. Convite: K7M2P9QX4T",
+    expect(loyalty.referralInvitePage.mock.calls[0][0]).toBe("K7M2P9QX4T");
+    expect(message()).toBe(
+      "Oi, Studio Bella! Recebi um convite e quero marcar um horário. Convite: MARIA4821",
     );
     await expectNoA11yViolations(container);
+  });
+
+  test("mostra a imagem que ela escolheu, e o nome só se ela quiser", async () => {
+    loyalty.referralInvitePage.mockResolvedValue({
+      ...invite,
+      businessLogo: "data:image/jpeg;base64,bG9nbw==",
+      picture: { fit: "cover", image: "data:image/jpeg;base64,Zm90bw==" },
+      showName: false,
+    });
+    const { container } = render(<ReferralInviteScreen code="K7M2P9QX4T" />);
+    await screen.findByText("Desconto de R$ 20");
+    // Uma imagem só: a logo pequena que ficava embaixo saiu.
+    expect(
+      [...container.querySelectorAll("img")].map((image) => image.getAttribute("src")),
+    ).toEqual(["data:image/jpeg;base64,Zm90bw=="]);
+    expect(container).not.toHaveTextContent("Studio Bella");
+  });
+
+  test("convite antigo, com o código depois do #, continua abrindo", async () => {
+    loyalty.referralInvitePage.mockResolvedValue({ ...invite, shareCode: null });
+    render(<ReferralInviteScreen />);
+    await screen.findByText("Desconto de R$ 20");
+    // A IA lê exatamente este fim de mensagem (`inviteCodeIn`).
+    expect(message()).toMatch(/Convite: K7M2P9QX4T$/u);
   });
 
   test("convite que não vale diz o que fazer", async () => {

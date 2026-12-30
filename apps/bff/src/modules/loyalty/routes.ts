@@ -1,6 +1,8 @@
 import {
   areaCoverInputSchema,
   businessLogoInputSchema,
+  cardArtInputSchema,
+  invitePhotoInputSchema,
   LOYALTY_APPOINTMENTS_MAX,
   loyaltyAdjustmentInputSchema,
   loyaltyAppearanceInputSchema,
@@ -32,9 +34,13 @@ import { requireFeature } from "../features/features.js";
 import { internalContext } from "../tenant/context.js";
 import {
   readAppearance,
+  removeArt,
   removeCover,
+  removeInvitePhoto,
   saveAppearance,
+  saveArt,
   saveCover,
+  saveInvitePhoto,
 } from "./appearance.js";
 import { readLogo, removeLogo, saveLogo } from "./business-logo.js";
 
@@ -59,9 +65,12 @@ function customerAreaUrl(code: string): string {
   return `${new URL(env.FRONTEND_ORIGIN.trim()).origin}/c#${code}`;
 }
 
-/** Convite da indicação (D-249): outra página, que não mostra nada dela. */
+/**
+ * Convite da indicação (D-249): outra página, que não mostra nada dela. O código
+ * vai no caminho (D-262), para o WhatsApp conseguir montar a prévia.
+ */
 export function referralInviteUrl(code: string): string {
-  return `${new URL(env.FRONTEND_ORIGIN.trim()).origin}/i#${code}`;
+  return `${new URL(env.FRONTEND_ORIGIN.trim()).origin}/i/${code}`;
 }
 
 export async function registerV1LoyaltyRoutes(
@@ -147,6 +156,30 @@ export async function registerV1LoyaltyRoutes(
   app.delete("/v1/loyalty/cover", either, async (request) => {
     await removeCover(currentTenantContext(request).tenantId);
     return dataResponse(request, { cover: null });
+  });
+
+  // Imagem dela no lugar da ilustração do cartão (D-261).
+  app.put("/v1/loyalty/art", either, async (request) => {
+    const { art } = parseBody(cardArtInputSchema, request.body);
+    await saveArt(currentTenantContext(request).tenantId, art);
+    return dataResponse(request, { art });
+  });
+
+  app.delete("/v1/loyalty/art", either, async (request) => {
+    await removeArt(currentTenantContext(request).tenantId);
+    return dataResponse(request, { art: null });
+  });
+
+  // Foto só do convite (D-262).
+  app.put("/v1/loyalty/invite-photo", either, async (request) => {
+    const { invitePhoto } = parseBody(invitePhotoInputSchema, request.body);
+    await saveInvitePhoto(currentTenantContext(request).tenantId, invitePhoto);
+    return dataResponse(request, { invitePhoto });
+  });
+
+  app.delete("/v1/loyalty/invite-photo", either, async (request) => {
+    await removeInvitePhoto(currentTenantContext(request).tenantId);
+    return dataResponse(request, { invitePhoto: null });
   });
 
   app.get("/v1/loyalty/overview", either, async (request) =>

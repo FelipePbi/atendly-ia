@@ -354,11 +354,6 @@
   justify-content: space-between;
   gap: 0 16px;
 }
-.customer-area footer p {
-  flex: 1 0 100%;
-  margin-bottom: 8px;
-  font-size: 14px;
-}
 .customer-area footer a {
   min-height: 44px;
   display: inline-flex;
@@ -381,20 +376,34 @@
   margin: 0 auto 44px;
   box-sizing: border-box;
 }
+/* O nome vem primeiro e tem linha só dele: a capa começa depois, seja qual for
+   o tamanho do nome. `--brand-width` é a linha mais larga, em `em`. */
 .area-brand {
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 12px;
 }
-.area-brand p {
-  font-size: 15px;
-  font-weight: 700;
+.customer-area .area-brand p {
+  max-width: 100%;
+  color: var(--area-accent);
+  font-family: var(--font-display);
+  font-size: clamp(19px, calc((min(100cqw, 500px) - 48px) / var(--brand-width)), 46px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
   overflow-wrap: anywhere;
 }
+.area-brand p > span {
+  display: block;
+}
 .area-brand .business-logo {
-  max-width: 150px;
-  max-height: 52px;
-  border-radius: 12px;
+  max-width: 170px;
+  max-height: 64px;
+  border-radius: 14px;
 }
 .area-hero :is(h1, .area-next) {
   position: relative;
@@ -422,26 +431,24 @@
 
 /* --- Ateliê ----------------------------------------------------------------- */
 [data-theme-area="atelier"] .area-hero {
-  min-height: 148cqw;
-  padding: 24px 20px 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-@container (min-width: 560px) {
-  [data-theme-area="atelier"] .area-hero { min-height: 760px; }
+  padding: 28px 20px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 [data-theme-area="atelier"] .area-cover {
-  position: absolute;
-  top: 74px;
-  right: 0;
-  bottom: 70px;
-  left: 31%;
+  position: relative;
+  grid-area: 2 / 1 / 5 / 2;
+  min-height: 118cqw;
+  margin: 22px -20px 70px calc(31cqw - 20px);
   z-index: -1;
 }
+@container (min-width: 560px) {
+  [data-theme-area="atelier"] .area-cover { min-height: 600px; margin-left: 135px; }
+}
 [data-theme-area="atelier"] .area-window {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   border-radius: 999px 0 0 0;
   animation: area-window 1.3s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -477,24 +484,33 @@
   from { opacity: 0; transform: translateY(0.5em) rotate(3deg); }
 }
 [data-theme-area="atelier"] .area-brand {
+  grid-area: 1 / 1;
   align-items: flex-start;
 }
 [data-theme-area="atelier"] .area-next {
-  align-self: flex-start;
+  grid-area: 4 / 1;
+  justify-self: start;
   margin-top: 14px;
   padding: 14px 18px;
   background: var(--area-surface);
   box-shadow: 0 12px 30px color-mix(in srgb, var(--area-ink) 12%, transparent);
 }
 [data-theme-area="atelier"] h1 {
-  margin-top: auto;
+  grid-area: 3 / 1;
 }
 .area-badge {
-  position: absolute;
-  top: 25%;
-  left: calc(31% - 62px);
+  position: relative;
+  grid-area: 2 / 1;
+  align-self: start;
+  justify-self: start;
   width: 124px;
   height: 124px;
+}
+[data-theme-area="atelier"] .area-badge {
+  margin: 92px 0 0 calc(31cqw - 82px);
+}
+@container (min-width: 560px) {
+  [data-theme-area="atelier"] .area-badge { margin-left: 73px; }
 }
 .area-badge-disc { fill: var(--area-accent); }
 .area-badge text {
@@ -618,16 +634,16 @@
 }
 [data-theme-area="nocturne"] .area-brand {
   grid-row: 1;
-  flex-direction: column;
 }
 [data-theme-area="nocturne"] .area-brand p {
-  color: var(--area-accent);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--area-accent) 55%, transparent);
 }
 [data-theme-area="nocturne"] .area-cover {
   width: min(84cqw, 400px);
   aspect-ratio: 1;
   position: relative;
-  margin: 10px 0 -46px;
+  /* As órbitas passam 6% da capa. */
+  margin: calc(5cqw + 14px) 0 -46px;
 }
 [data-theme-area="nocturne"] .area-window {
   position: absolute;
@@ -745,14 +761,13 @@
 }
 [data-theme-area="garden"] .area-brand {
   grid-row: 1;
-  flex-direction: column;
-  gap: 8px;
 }
 [data-theme-area="garden"] .area-cover {
   position: relative;
   width: min(88cqw, 420px);
   aspect-ratio: 1;
-  margin: -4px 0 6px;
+  /* O ramo balança alguns pixels para cima. */
+  margin: 22px 0 6px;
 }
 .area-bough {
   position: absolute;
@@ -857,25 +872,29 @@
 /* --- Vibrante --------------------------------------------------------------- */
 [data-theme-area="vivid"] .area-hero {
   width: 100%;
-  min-height: 150cqw;
   margin-bottom: 0;
-  padding: 24px max(20px, calc((100cqw - 460px) / 2)) 58px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  padding: 28px max(20px, calc((100cqw - 460px) / 2)) 58px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(112cqw, 1fr) auto;
   overflow: hidden;
   background: var(--area-accent);
   color: var(--area-onaccent);
 }
 @container (min-width: 560px) {
-  [data-theme-area="vivid"] .area-hero { min-height: 760px; }
+  [data-theme-area="vivid"] .area-hero { grid-template-rows: auto 580px auto; }
 }
 [data-theme-area="vivid"] .area-cover {
-  position: absolute;
-  top: 15%;
-  right: max(-24cqw, calc((100cqw - 900px) / 2));
+  position: relative;
+  grid-area: 2 / 1;
+  align-self: start;
+  justify-self: end;
   width: min(98cqw, 560px);
   aspect-ratio: 1;
+  margin: 30px calc(-24cqw - 20px) 0 0;
+}
+@container (min-width: 560px) {
+  [data-theme-area="vivid"] .area-cover { margin-right: -180px; }
 }
 [data-theme-area="vivid"] .area-window {
   width: 100%;
@@ -892,11 +911,27 @@
   to { clip-path: circle(72% at 50% 50%); }
 }
 [data-theme-area="vivid"] .area-brand {
-  position: relative;
+  grid-area: 1 / 1;
+  justify-self: start;
+  align-items: flex-start;
+}
+/* A cor da página pode ser qualquer uma; tarja escura com a cor companheira se
+   lê sobre todas. */
+[data-theme-area="vivid"] .area-brand p {
+  padding: 0.3em 0.6em 0.36em;
+  border-radius: 0.62em;
+  box-sizing: border-box;
+  background: var(--area-ink);
+  color: var(--area-buddy);
+  font-family: var(--font-body);
+  font-size: clamp(18px, calc((min(100cqw, 500px) - 48px) / (var(--brand-width) + 1.2)), 42px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
 }
 [data-theme-area="vivid"] h1 {
   position: relative;
-  margin-top: auto;
+  grid-area: 2 / 1;
+  align-self: end;
   font-family: var(--font-body);
   font-size: min(31cqw, 170px, var(--name-fit));
   font-weight: 700;
@@ -912,7 +947,8 @@
 }
 [data-theme-area="vivid"] .area-next {
   position: relative;
-  align-self: flex-start;
+  grid-area: 3 / 1;
+  justify-self: start;
   margin-top: 26px;
   padding: 13px 18px;
   border-radius: 999px;
@@ -920,8 +956,7 @@
   color: var(--area-ink);
 }
 [data-theme-area="vivid"] .area-badge {
-  top: 14%;
-  left: max(20px, calc((100cqw - 460px) / 2));
+  margin-top: 24px;
 }
 [data-theme-area="vivid"] .area-badge-disc { fill: var(--area-buddy); }
 [data-theme-area="vivid"] .area-badge text,
@@ -1021,50 +1056,112 @@
   height: 12px;
 }
 
-/* --- Convite que a amiga abre ------------------------------------------------ */
+/* --- Convite que a amiga abre ------------------------------------------------
+   Ocupa a tela: o nome em cima, o presente no meio, a letra miúda no pé. */
+.referral-invite[data-theme-area] {
+  padding: 28px 20px calc(14px + env(safe-area-inset-bottom));
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  box-sizing: border-box;
+  text-align: center;
+}
+.referral-invite .area-brand {
+  align-items: center;
+}
+.referral-invite-main {
+  width: 100%;
+  margin-block: auto;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
 .referral-invite[data-theme-area] .area-cover {
   position: relative;
   inset: auto;
-  width: min(62cqw, 260px);
+  width: min(72cqw, 300px, 38svh);
+  min-height: 0;
+  align-self: center;
   aspect-ratio: 1;
   margin: 0 0 8px;
 }
 .referral-invite[data-theme-area] .area-window {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
   border-radius: 999px 999px 0 0;
 }
 .referral-invite:is([data-theme-area="nocturne"], [data-theme-area="garden"], [data-theme-area="vivid"]) .area-window {
   border-radius: 50%;
 }
+.referral-invite[data-theme-area="garden"] .area-window {
+  inset: 9%;
+}
+/* Logo e arte aparecem inteiras, sobre papel. */
+.referral-invite[data-theme-area] .area-window.is-whole {
+  background: var(--area-surface);
+  -webkit-mask: none;
+  mask: none;
+}
+.area-window.is-whole .area-photo {
+  padding: 17%;
+  box-sizing: border-box;
+  object-fit: contain;
+  object-position: center;
+}
 .referral-invite[data-theme-area] h1 {
   margin: 0;
-  font-size: min(11cqw, 46px);
+  font-size: min(11.5cqw, 50px);
   letter-spacing: -0.03em;
   line-height: 1.02;
+  text-wrap: balance;
 }
 .referral-invite-offer {
   width: 100%;
-  margin: 8px 0;
-  padding: 22px 20px;
+  margin: 4px 0 8px;
+  padding: 20px 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   box-sizing: border-box;
   border-block: 1.5px dashed var(--area-accent);
+  color: var(--area-soft);
+  font-size: 15px;
 }
 .customer-area .referral-invite-offer strong {
   color: var(--area-accent);
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: min(9cqw, 38px);
   font-weight: 500;
-  line-height: 1.15;
+  line-height: 1.12;
   overflow-wrap: anywhere;
 }
-.referral-invite a:not(.area-btn) {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
+.referral-invite-code {
   color: var(--area-soft);
-  font-size: 14px;
+  font-size: 15px;
+}
+.customer-area .referral-invite-notes {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+/* A largura manda no tamanho: numa linha só até em 320 px. */
+.customer-area .referral-invite-notes p {
+  color: var(--area-soft);
+  font-size: min(3.7cqw, 12px);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.customer-area .referral-invite-notes a {
+  min-height: 32px;
+  font-size: 12px;
 }
 
 /* --- Ornamento do convite ---------------------------------------------------- */
@@ -1205,7 +1302,8 @@
 [data-motion="on"] .area-stage-pin {
   position: sticky;
   top: 0;
-  height: var(--screen);
+  /* Cartão alto num celular baixo passa da tela, em vez de cobrir o resto. */
+  min-height: var(--screen);
   padding-bottom: 72px;
   justify-content: center;
   box-sizing: border-box;

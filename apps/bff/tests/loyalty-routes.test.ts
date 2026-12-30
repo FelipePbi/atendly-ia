@@ -225,7 +225,7 @@ describe("rotas da profissional", () => {
     });
     expect(invite.json()).toMatchObject({
       data: {
-        url: "https://app.exemplo.com/i#K7M2P9QX4T",
+        url: "https://app.exemplo.com/i/K7M2P9QX4T",
         shareCode: "ANA4821",
       },
     });

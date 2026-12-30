@@ -467,6 +467,8 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
     expect(await readReferralInvite(prisma, invite)).toEqual({
       tenantId,
       offer: "Hidratação grátis",
+      // O mesmo que a área dela mostra e que ela manda por escrito (D-262).
+      shareCode: expect.stringMatching(/^MARIA\d{4}$/u) as string,
     });
     await prisma.service.update({ where: { id: spa }, data: { discreet: true } });
     expect((await readReferralInvite(prisma, invite))?.offer).toBe("Um atendimento grátis");

@@ -86,6 +86,8 @@ export interface CardColors {
   ink: string;
   line: string;
   low: string;
+  /** Letra pequena, no tom do metal. */
+  note: string;
   /** O metal nas letras: cada faixa lê sobre o cartão. */
   text: readonly string[];
   tint: string;
@@ -117,6 +119,7 @@ export function cardColors(
     ink,
     line: legibleOn(foil[light ? 0 : 1], base, 3),
     low: light ? tint : mix(base, "#000000", 0.62),
+    note: legibleOn(foil[light ? 0 : 1], base, 4.8),
     // O traço da cursiva é fino como o de um texto pequeno.
     text: foil.map((stop) =>
       legibleOn(stop, base, design.lettering === "script" ? 4.6 : 3.2),
@@ -136,6 +139,7 @@ export function cardStyle(colors: CardColors, foilId: string): CSSProperties {
     "--card-ink": colors.ink,
     "--card-line": colors.line,
     "--card-low": colors.low,
+    "--card-note": colors.note,
     "--card-metal": `repeating-linear-gradient(118deg, ${[...colors.foil, ...colors.foil.slice(0, -1).reverse()].map((stop, index) => `${stop} calc(var(--metal-step, 3.4cqw) * ${index})`).join(", ")})`,
     "--card-shine": colors.foil[3],
     "--card-text": `linear-gradient(100deg, ${colors.text.join(", ")})`,

@@ -179,7 +179,7 @@ beforeEach(() => {
     mock.mockReset();
   }
   loyalty.logo.mockResolvedValue({ logo: null });
-  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, cover: null });
+  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, art: null, cover: null, invitePhoto: null });
   listServices.mockReset().mockResolvedValue({ items: SERVICES });
   getAppointment.mockReset();
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
@@ -458,6 +458,21 @@ describe("montagem do cartão", () => {
     await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("radio", { name: "Vinho" }));
     await expectNoA11yViolations(container);
+    // As regras são uma etapa, e não um "Ajustes" escondido no fim da
+    // Aparência (D-261, 2026-12-30).
+    expect(screen.queryByText("O prêmio liberado vale por")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(
+      screen.getByRole("heading", { name: "As regras do cartão" }),
+    ).toHaveFocus();
+    for (const rule of [
+      "Selos a mais por voltar no prazo",
+      "O prêmio liberado vale por",
+      "Avisar que os selos vão vencer",
+    ])
+      expect(screen.getByRole("group", { name: rule })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "60 dias" }));
+    await expectNoA11yViolations(container);
     await user.click(screen.getByRole("button", { name: "Ligar cartão" }));
     await waitFor(() =>
       expect(loyalty.saveProgram).toHaveBeenCalledWith({
@@ -468,7 +483,7 @@ describe("montagem do cartão", () => {
         onTimeBonus: 1,
         reminderLine: true,
         reward: { kind: "SERVICE", serviceId: "spa" },
-        rewardValidDays: 90,
+        rewardValidDays: 60,
         stampsRequired: 9,
       }),
     );
@@ -495,8 +510,7 @@ describe("montagem do cartão", () => {
     loyalty.program.mockResolvedValue({ openCards: 3, program });
     const user = userEvent.setup();
     render(<LoyaltySetupScreen />);
-    await user.click(await screen.findByRole("button", { name: /3. Aparência/ }));
-    await user.click(screen.getByText("Ajustes"));
+    await user.click(await screen.findByRole("button", { name: /4. Regras/ }));
     await user.click(screen.getByRole("checkbox", { name: "Hidratação" }));
     await user.click(screen.getByRole("checkbox", { name: "Cílios" }));
     expect(screen.getByRole("checkbox", { name: "Cílios" })).toBeChecked();
@@ -860,6 +874,56 @@ test("a etiqueta tem a largura do texto, e as ações do link ficam na mesma lin
   expect(rule(".loyalty-profile-actions .return-link-button")).toContain(
     "align-items: center",
   );
+});
+
+/** Ela procurou onde mudar a página e só achou dentro de "Visual" (D-261). */
+describe("área da cliente em destaque", () => {
+  const card = async () =>
+    (await screen.findByRole("heading", { name: "Área da cliente" })).closest(
+      "section",
+    )!;
+
+  test("fica no começo e leva direto à página ou ao cartão", async () => {
+    const { container } = render(<LoyaltyHubScreen />);
+    const area = await card();
+    expect(within(area).getByRole("link", { name: "Personalizar a página" })).toHaveAttribute(
+      "href",
+      "/fidelidade/aparencia?parte=pagina",
+    );
+    expect(within(area).getByRole("link", { name: "Personalizar o cartão" })).toHaveAttribute(
+      "href",
+      "/fidelidade/aparencia?parte=cartao",
+    );
+    // Antes de prêmios, previsão e atalhos.
+    const titles = [...container.querySelectorAll("section h2.return-card-title")].map(
+      (title) => title.textContent,
+    );
+    expect(titles[0]).toBe("Área da cliente");
+    // A miniatura é a página dela, mas quem usa leitor de tela não a percorre.
+    await waitFor(() =>
+      expect(area.querySelector(".area-thumb-screen .area-brand")).toHaveTextContent(
+        "Studio Bella",
+      ),
+    );
+    expect(within(area).queryByRole("link", { name: /Remarcar/ })).toBeNull();
+    await expectNoA11yViolations(container);
+  });
+
+  test("sem a miniatura, os botões continuam", async () => {
+    loyalty.appearance.mockRejectedValue(new Error("rede"));
+    render(<LoyaltyHubScreen />);
+    expect(
+      within(await card()).getByRole("link", { name: "Personalizar a página" }),
+    ).toBeVisible();
+  });
+
+  test("só com a indicação, não fala de cartão", async () => {
+    listFeatures.mockResolvedValue({ enabled: ["REFERRAL"] });
+    render(<LoyaltyHubScreen />);
+    const area = await card();
+    expect(within(area).getAllByRole("link")).toHaveLength(1);
+    expect(area).not.toHaveTextContent(/cartão/iu);
+  });
 });
 
 /** Acessos à página da cliente (D-260, 2026-12-30). */

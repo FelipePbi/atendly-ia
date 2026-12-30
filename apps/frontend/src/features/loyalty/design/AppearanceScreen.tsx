@@ -1,10 +1,15 @@
 "use client";
 
 import clsx from "clsx";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import type { AreaDesign, CardDesign, LoyaltyAppearance } from "@/data";
+import type {
+  AreaDesign,
+  CardDesign,
+  InviteDesign,
+  LoyaltyAppearance,
+} from "@/data";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { useDeferredLoading } from "@/shared/motion/useDeferredLoading";
@@ -27,9 +32,16 @@ import {
 import { loyaltyError } from "../loyaltyCopy";
 import { StampCard } from "../StampCard";
 import { CardDesigner } from "./CardDesigner";
+import { InviteDesigner, InvitePreview } from "./InviteDesigner";
 import { PageDesigner, PagePreview } from "./PageDesigner";
 
 const BACK = "/fidelidade";
+const SIDES = [
+  { id: "card", label: "Cartão" },
+  { id: "page", label: "Área da cliente" },
+  { id: "invite", label: "Convite" },
+] as const;
+type Side = (typeof SIDES)[number]["id"];
 
 /**
  * Visual do cartão e da página da cliente (D-254). Vale para as duas funções:
@@ -113,11 +125,46 @@ function Studio({
   const [card, setCard] = useState<CardDesign>(saved.card);
   const [page, setPage] = useState<AreaDesign>(saved.page);
   const [cover, setCover] = useState(saved.cover);
-  const [side, setSide] = useState<"card" | "page">(hasCard ? "card" : "page");
+  const [art, setArt] = useState(saved.art);
+  const [invite, setInvite] = useState<InviteDesign>(saved.invite);
+  const [invitePhoto, setInvitePhoto] = useState(saved.invitePhoto);
+  const appearance = { art, card, cover, invite, invitePhoto, page };
+  const wanted = useSearchParams().get("parte");
+  // O prêmio de verdade, para ela ver se cabe; sem cartão montado, um exemplo.
+  const [reward, setReward] = useState({ name: "Seu prêmio", stamps: 10 });
+  useEffect(() => {
+    if (!hasCard) return;
+    let current = true;
+    Promise.resolve()
+      .then(() => getProductServices().loyalty.program())
+      .then(({ program }) => {
+        if (current && program)
+          setReward({
+            name: program.reward.name,
+            stamps: program.stampsRequired,
+          });
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [hasCard]);
+  const [side, setSide] = useState<Side>(
+    wanted === "convite" && hasReferral
+      ? "invite"
+      : hasCard && wanted !== "pagina"
+        ? "card"
+        : "page",
+  );
+  const sides = SIDES.filter(
+    ({ id }) =>
+      id === "page" || (id === "card" ? hasCard : hasReferral),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty =
-    JSON.stringify([card, page]) !== JSON.stringify([saved.card, saved.page]);
+    JSON.stringify([card, invite, page]) !==
+    JSON.stringify([saved.card, saved.invite, saved.page]);
   const { dialog } = useLeaveGuard(
     dirty,
     BACK,
@@ -139,9 +186,11 @@ function Studio({
     try {
       const next = await getProductServices().loyalty.saveAppearance({
         card,
+        invite,
         page,
       });
       setCard(next.card);
+      setInvite(next.invite);
       setPage(next.page);
       onSaved(next);
       showToast("Visual salvo. Suas clientes já veem assim.");
@@ -162,14 +211,14 @@ function Studio({
         title="Visual"
       />
       <div className={clsx("studio", `is-${side}`)}>
-        {hasCard && (
-          <div aria-label="O que personalizar" className="studio-sides" role="group">
-            {(
-              [
-                ["card", "Cartão"],
-                ["page", "Página da cliente"],
-              ] as const
-            ).map(([value, label]) => (
+        {sides.length > 1 && (
+          <div
+            aria-label="O que personalizar"
+            className="studio-sides"
+            role="group"
+            style={{ gridTemplateColumns: `repeat(${sides.length}, auto)` }}
+          >
+            {sides.map(({ id: value, label }) => (
               <button
                 aria-pressed={side === value}
                 key={value}
@@ -185,16 +234,23 @@ function Studio({
           {side === "card" ? (
             <StampCard
               animated
+              art={art}
               businessName={businessName}
               design={card}
               logo={logo.logo}
-              rewardName="Seu prêmio"
-              stamps={4}
-              stampsRequired={10}
+              rewardName={reward.name}
+              stamps={Math.min(4, reward.stamps - 1)}
+              stampsRequired={reward.stamps}
+            />
+          ) : side === "invite" ? (
+            <InvitePreview
+              appearance={appearance}
+              businessLogo={logo.logo}
+              businessName={businessName}
             />
           ) : (
             <PagePreview
-              appearance={{ card, cover, page }}
+              appearance={appearance}
               businessLogo={logo.logo}
               businessName={businessName}
               hasCard={hasCard}
@@ -205,14 +261,31 @@ function Studio({
         <div className="studio-controls">
           {side === "card" ? (
             <CardDesigner
+              art={art}
               businessName={businessName}
               design={card}
               logo={logo}
+              onArt={(next) => {
+                setArt(next);
+                onSaved({ ...saved, art: next });
+              }}
               onChange={(values) => {
                 setError(null);
                 setCard((current) => ({ ...current, ...values }));
               }}
-              rewardName="Seu prêmio"
+              rewardName={reward.name}
+            />
+          ) : side === "invite" ? (
+            <InviteDesigner
+              appearance={appearance}
+              businessLogo={logo.logo}
+              onChange={(values) =>
+                setInvite((current) => ({ ...current, ...values }))
+              }
+              onPhoto={(next) => {
+                setInvitePhoto(next);
+                onSaved({ ...saved, invitePhoto: next });
+              }}
             />
           ) : (
             <PageDesigner

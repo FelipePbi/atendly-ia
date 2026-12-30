@@ -1315,10 +1315,13 @@ function notNew(): AppError {
 export interface ReferralInvitePage {
   tenantId: string;
   offer: string;
+  /** O código de quem convidou, para ir na mensagem; nulo se ainda não tem. */
+  shareCode: string | null;
 }
 
 /**
- * A página do convite, para a amiga: só a oferta. Código inventado, de quem
+ * A página do convite, para a amiga: a oferta e o código falado, o mesmo que
+ * quem convidou vê e manda (D-262). Código inventado, de quem
  * saiu ou de negócio com a indicação desligada dão o mesmo `null`.
  */
 export async function readReferralInvite(
@@ -1332,12 +1335,13 @@ export async function readReferralInvite(
       where: { code },
       select: {
         tenantId: true,
+        shareCode: true,
         customer: { select: { loyaltyOptOutAt: true } },
       },
     }),
   );
   if (!invite || invite.customer.loyaltyOptOutAt) return null;
-  const { tenantId } = invite;
+  const { shareCode, tenantId } = invite;
   return withDbScope(tenantId, async () => {
     const program = await prisma.referralProgram.findUnique({
       where: { tenantId },
@@ -1354,6 +1358,7 @@ export async function readReferralInvite(
         readTerms(program.friendReward),
         await discreetServices(prisma, tenantId),
       ),
+      shareCode,
     };
   });
 }

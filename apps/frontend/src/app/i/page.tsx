@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { ReferralInviteScreen } from "@/features/referral/ReferralInviteScreen";
 
 /**
- * Convite do Indique e ganhe (D-249): a página que a amiga abre. O código vem
- * depois do `#`, e nada aqui diz de quem é o convite.
+ * Convite do Indique e ganhe (D-249) no endereço antigo, com o código depois do
+ * `#`: os que já foram enviados continuam abrindo. Os novos usam `/i/<código>`.
  */
 export const metadata: Metadata = {
   title: "Você recebeu um convite",

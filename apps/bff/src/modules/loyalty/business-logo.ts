@@ -12,26 +12,43 @@ import { getPrisma } from "../../lib/prisma.js";
  */
 const PREFIX = "data:image/jpeg;base64,";
 
+export function toDataUrl(image: Uint8Array): string {
+  return PREFIX + Buffer.from(image).toString("base64");
+}
+
+/** Os bytes de um JPEG inteiro dentro dos limites, ou a recusa. */
+export function jpegBytes(
+  dataUrl: string,
+  limits: { bytes: number; field: string; side: number },
+): Buffer<ArrayBuffer> {
+  const image = Buffer.from(dataUrl.slice(PREFIX.length), "base64");
+  const size = jpegSize(image);
+  if (
+    !size ||
+    image.length > limits.bytes ||
+    Math.max(size.width, size.height) > limits.side
+  ) {
+    throw new AppError("VALIDATION_ERROR", "This is not a valid image.", 400, {
+      [limits.field]: ["Expected a small JPEG image."],
+    });
+  }
+  return image;
+}
+
 export async function readLogo(tenantId: string): Promise<string | null> {
   const row = await getPrisma().businessLogo.findUnique({
     where: { tenantId },
     select: { image: true },
   });
-  return row ? PREFIX + Buffer.from(row.image).toString("base64") : null;
+  return row ? toDataUrl(row.image) : null;
 }
 
 export async function saveLogo(tenantId: string, logo: string): Promise<void> {
-  const image = Buffer.from(logo.slice(PREFIX.length), "base64");
-  const size = jpegSize(image);
-  if (
-    !size ||
-    image.length > BUSINESS_LOGO_MAX_BYTES ||
-    Math.max(size.width, size.height) > BUSINESS_LOGO_MAX_SIDE
-  ) {
-    throw new AppError("VALIDATION_ERROR", "Logo is not a valid image.", 400, {
-      logo: ["Expected a small JPEG image."],
-    });
-  }
+  const image = jpegBytes(logo, {
+    bytes: BUSINESS_LOGO_MAX_BYTES,
+    field: "logo",
+    side: BUSINESS_LOGO_MAX_SIDE,
+  });
   await getPrisma().businessLogo.upsert({
     where: { tenantId },
     create: { tenantId, image },

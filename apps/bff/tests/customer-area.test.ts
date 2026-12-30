@@ -1,3 +1,4 @@
+import { DEFAULT_APPEARANCE } from "@avenly-ia/public-api-contract";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,7 @@ const owner = { suspendedAt: null as Date | null };
 let allowed: boolean;
 let phoneNumber: string | null;
 let logo: { image: Uint8Array } | null;
+let appearance: { cover: Uint8Array | null; design: unknown } | null;
 const scopes: string[] = [];
 vi.mock("../src/lib/db-scope.js", async (original) => ({
   ...(await original<object>()),
@@ -28,6 +30,7 @@ vi.mock("../src/lib/prisma.js", () => ({
       findUnique: async () => ({ businessName: "Studio Bella" }),
     },
     businessLogo: { findUnique: async () => logo },
+    loyaltyAppearance: { findUnique: async () => appearance },
     whatsAppInstance: { findUnique: async () => ({ phoneNumber }) },
   }),
 }));
@@ -63,6 +66,7 @@ beforeEach(async () => {
   owner.suspendedAt = null;
   allowed = true;
   logo = null;
+  appearance = null;
   phoneNumber = "5551999998888:12@s.whatsapp.net";
   scopes.length = 0;
   calls = [];
@@ -112,6 +116,7 @@ describe("área da cliente", () => {
     // O número do negócio aparece; o id do negócio não.
     expect(response.json<{ data: unknown }>().data).toEqual({
       ...shown,
+      appearance: { ...DEFAULT_APPEARANCE, cover: null },
       businessLogo: null,
       businessName: "Studio Bella",
       whatsappNumber: "5551999998888",
@@ -163,6 +168,7 @@ describe("área da cliente", () => {
       businessName: "Studio Bella",
       whatsappNumber: "5551999998888",
       offer: "Desconto de R$ 20",
+      page: DEFAULT_APPEARANCE.page,
     });
     expect(calls.at(-1)).toMatchObject({
       auth: `Bearer ${deriveInternalToken(ROOT, "bff", "scheduling-service", "customer-area")}`,
@@ -187,6 +193,25 @@ describe("área da cliente", () => {
       payload: { token: "K7M2P9QX4T" },
     });
     expect(invite.json()).toMatchObject({ data: { businessLogo } });
+  });
+
+  // Modelo que saiu do contrato não pode derrubar a página da cliente (D-254).
+  it("mostra o visual escolhido, e volta ao padrão se ele não existe mais", async () => {
+    const design = {
+      card: { ...DEFAULT_APPEARANCE.card, title: "Clube Bella" },
+      page: { color: "#8a2540", theme: "nocturne" },
+    };
+    appearance = { cover: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]), design };
+    expect((await open()).json()).toMatchObject({
+      data: { appearance: { ...design, cover: "data:image/jpeg;base64,/9j/2Q==" } },
+    });
+    appearance = {
+      cover: null,
+      design: { ...design, page: { color: "#8a2540", theme: "extinto" } },
+    };
+    expect((await open()).json()).toMatchObject({
+      data: { appearance: { ...DEFAULT_APPEARANCE, cover: null } },
+    });
   });
 
   it("sem número conhecido, a página ainda abre", async () => {

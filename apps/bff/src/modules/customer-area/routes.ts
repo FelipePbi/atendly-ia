@@ -11,6 +11,7 @@ import { dataResponse } from "../../lib/http.js";
 import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { anyFeatureEnabled } from "../features/features.js";
+import { readAppearance } from "../loyalty/appearance.js";
 import { readLogo } from "../loyalty/business-logo.js";
 import { referralInviteUrl } from "../loyalty/routes.js";
 
@@ -38,11 +39,14 @@ export async function registerV1CustomerAreaRoutes(
       const area = await scheduling.customerArea(body.data.token, request.id);
       if (!area) throw linkNotFound();
       const { referral, tenantId, ...shown } = area;
-      const business = await withDbScope(tenantId, () => businessOf(tenantId));
+      const [business, appearance] = await withDbScope(tenantId, () =>
+        Promise.all([businessOf(tenantId), readAppearance(tenantId)]),
+      );
       if (!business) throw linkNotFound();
       return dataResponse(request, {
         ...business,
         ...shown,
+        appearance,
         referral: referral && {
           friendOffer: referral.friendOffer,
           referrerOffer: referral.referrerOffer,
@@ -68,11 +72,14 @@ export async function registerV1CustomerAreaRoutes(
       );
       if (!invite) throw linkNotFound();
       const { offer, tenantId } = invite;
-      const business = await withDbScope(tenantId, () =>
-        businessOf(tenantId, ["REFERRAL"]),
+      const [business, { page }] = await withDbScope(tenantId, () =>
+        Promise.all([
+          businessOf(tenantId, ["REFERRAL"]),
+          readAppearance(tenantId),
+        ]),
       );
       if (!business) throw linkNotFound();
-      return dataResponse(request, { ...business, offer });
+      return dataResponse(request, { ...business, offer, page });
     },
   );
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { businessLogoImageSchema } from "./business-logo.js";
+import { areaDesignSchema } from "./loyalty-design.js";
 
 // --- Indique e ganhe (D-249) --------------------------------------------------
 // Parte da Fidelidade: mesma função por conta (`LOYALTY`).
@@ -159,6 +160,7 @@ export const referralInviteLinkSchema = z.object({
 export const referralInvitePageSchema = z.object({
   businessName: z.string(),
   businessLogo: businessLogoImageSchema.nullable(),
+  page: areaDesignSchema,
   whatsappNumber: z.string().nullable(),
   offer: z.string(),
 });

@@ -3,6 +3,7 @@ export * from "./customer-return.js";
 export * from "./features.js";
 export * from "./business-logo.js";
 export * from "./loyalty.js";
+export * from "./loyalty-design.js";
 export * from "./referral.js";
 export * from "./password-policy.js";
 export * from "./reminder-message-example.js";

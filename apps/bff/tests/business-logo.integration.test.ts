@@ -1,3 +1,4 @@
+import { DEFAULT_APPEARANCE } from "@avenly-ia/public-api-contract";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -150,6 +151,49 @@ describe.skipIf(!RUN_INTEGRATION)("logo do negócio, com banco", () => {
     // Religar traz a mesma logo de volta.
     await allow(ana.tenantId, "REFERRAL");
     expect(await read(ana)).toContain("data:image/jpeg");
+  });
+
+  it("visual e capa: cada negócio o seu, e um não apaga o outro (D-254)", async () => {
+    const appearance = async (session: SessionHandle) =>
+      (
+        await app.inject({
+          url: "/v1/loyalty/appearance",
+          headers: browserRead(session),
+        })
+      ).json<{ data: { cover: string | null; page: { theme: string } } }>().data;
+    const send = async (method: "DELETE" | "PUT", url: string, payload?: object) =>
+      (
+        await app.inject({
+          method,
+          url,
+          headers: browserMutation(ana),
+          ...(payload ? { payload } : {}),
+        })
+      ).statusCode;
+    expect(await appearance(ana)).toEqual({ ...DEFAULT_APPEARANCE, cover: null });
+    const cover = dataUrl(jpeg(1200, 800));
+    // A capa pode vir antes de qualquer escolha de visual.
+    expect(await send("PUT", "/v1/loyalty/cover", { cover })).toBe(200);
+    const design = {
+      ...DEFAULT_APPEARANCE,
+      page: { color: "#8a2540", theme: "vivid" },
+    };
+    expect(await send("PUT", "/v1/loyalty/appearance", design)).toBe(200);
+    expect(await appearance(ana)).toEqual({ ...design, cover });
+    expect((await appearance(bia)).page).toEqual(DEFAULT_APPEARANCE.page);
+    for (const wrong of [
+      { ...design, page: { color: "vermelho", theme: "vivid" } },
+      { ...design, page: { color: "#8a2540", theme: "outro" } },
+      { ...design, card: { ...design.card, title: " " } },
+      { ...design, card: { ...design.card, base: "url(https://x.invalid)" } },
+      { ...design, tenantId: bia.tenantId },
+    ])
+      expect(await send("PUT", "/v1/loyalty/appearance", wrong)).toBe(400);
+    expect(
+      await send("PUT", "/v1/loyalty/cover", { cover: dataUrl(jpeg(5000, 5000)) }),
+    ).toBe(400);
+    expect(await send("DELETE", "/v1/loyalty/cover")).toBe(200);
+    expect(await appearance(ana)).toEqual({ ...design, cover: null });
   });
 
   it("some junto com o negócio", async () => {

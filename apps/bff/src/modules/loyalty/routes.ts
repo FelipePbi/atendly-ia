@@ -1,7 +1,9 @@
 import {
+  areaCoverInputSchema,
   businessLogoInputSchema,
   LOYALTY_APPOINTMENTS_MAX,
   loyaltyAdjustmentInputSchema,
+  loyaltyAppearanceInputSchema,
   loyaltyAreaLinkInputSchema,
   loyaltyCancelStampInputSchema,
   loyaltyParticipationInputSchema,
@@ -28,6 +30,12 @@ import {
 } from "../../lib/tenant-context.js";
 import { requireFeature } from "../features/features.js";
 import { internalContext } from "../tenant/context.js";
+import {
+  readAppearance,
+  removeCover,
+  saveAppearance,
+  saveCover,
+} from "./appearance.js";
 import { readLogo, removeLogo, saveLogo } from "./business-logo.js";
 
 /**
@@ -111,6 +119,34 @@ export async function registerV1LoyaltyRoutes(
   app.delete("/v1/loyalty/logo", either, async (request) => {
     await removeLogo(currentTenantContext(request).tenantId);
     return dataResponse(request, { logo: null });
+  });
+
+  // Visual do cartão e da página (D-254), com a foto de capa à parte.
+  app.get("/v1/loyalty/appearance", either, async (request) =>
+    dataResponse(
+      request,
+      await readAppearance(currentTenantContext(request).tenantId),
+    ),
+  );
+
+  app.put("/v1/loyalty/appearance", either, async (request) => {
+    const { tenantId } = currentTenantContext(request);
+    await saveAppearance(
+      tenantId,
+      parseBody(loyaltyAppearanceInputSchema, request.body),
+    );
+    return dataResponse(request, await readAppearance(tenantId));
+  });
+
+  app.put("/v1/loyalty/cover", either, async (request) => {
+    const { cover } = parseBody(areaCoverInputSchema, request.body);
+    await saveCover(currentTenantContext(request).tenantId, cover);
+    return dataResponse(request, { cover });
+  });
+
+  app.delete("/v1/loyalty/cover", either, async (request) => {
+    await removeCover(currentTenantContext(request).tenantId);
+    return dataResponse(request, { cover: null });
   });
 
   app.get("/v1/loyalty/overview", either, async (request) =>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { businessLogoSchema } from "./business-logo.js";
+import { areaCoverSchema, loyaltyAppearanceSchema } from "./loyalty-design.js";
 import {
   customerReturnStatusSchema,
   returnCampaignDetailSchema,
@@ -322,6 +323,10 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "GET", pathPattern: "/v1/loyalty/logo", schema: businessLogoSchema },
   { method: "PUT", pathPattern: "/v1/loyalty/logo", schema: businessLogoSchema },
   { method: "DELETE", pathPattern: "/v1/loyalty/logo", schema: businessLogoSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/appearance", schema: loyaltyAppearanceSchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/appearance", schema: loyaltyAppearanceSchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/cover", schema: areaCoverSchema },
+  { method: "DELETE", pathPattern: "/v1/loyalty/cover", schema: areaCoverSchema },
   { method: "GET", pathPattern: "/v1/loyalty/measurement", schema: loyaltyMeasurementSchema },
 
   // referral (D-249)

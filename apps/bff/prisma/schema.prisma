@@ -134,6 +134,18 @@ model Tenant {
   activityLogs           ActivityLog[]
   features               TenantFeature[]
   logo                   BusinessLogo?
+  appearance             LoyaltyAppearance?
+}
+
+/// Visual do cartao e da pagina da cliente (D-254). `design` segue
+/// `loyaltyAppearanceInputSchema` do contrato; nulo e o visual padrao.
+model LoyaltyAppearance {
+  tenantId  String   @id
+  design    Json?
+  cover     Bytes?
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 /// Logo do negocio (D-252): JPEG pequeno, ja reduzido pelo app. Fica no banco,

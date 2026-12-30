@@ -609,7 +609,7 @@ async function rules(world) {
     await sweep();
     const answer = await area(await link(cia));
     equal(answer.status, 200);
-    equal(Object.keys(answer.data).sort(), ["businessLogo", "businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
+    equal(Object.keys(answer.data).sort(), ["appearance", "businessLogo", "businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
     equal([answer.data.customerName, answer.data.history.map((row) => row.services[0])], ["Cia", ["Atendimento", "Extensão de cílios"]]);
     for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify({ ...answer.data, whatsappNumber: "" }).includes(secret), `vazou: ${secret}`);
     ensure(answer.data.whatsappNumber, "sem número para abrir a conversa");
@@ -812,7 +812,7 @@ async function referralRules(world, code) {
     const token = await invite(maria);
     equal(await invite(maria), token);
     const page = await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token });
-    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessLogo", "businessName", "offer", "whatsappNumber"]]);
+    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessLogo", "businessName", "offer", "page", "whatsappNumber"]]);
     for (const secret of ["Maria", maria.id, maria.wa.slice(-8), pro.tenantId]) ensure(!page.text.includes(secret), `vazou: ${secret}`);
     equal([(await area(token)).status, (await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token: await link(maria) })).status], [404, 404]);
   });

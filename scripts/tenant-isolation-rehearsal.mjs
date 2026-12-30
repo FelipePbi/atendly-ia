@@ -622,6 +622,19 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     200,
     "seed logo",
   );
+  const look = await expectStatus(
+    b.request("GET", "/v1/loyalty/appearance"),
+    200,
+    "appearance",
+  );
+  await expectStatus(
+    b.request("PUT", "/v1/loyalty/appearance", {
+      card: { ...look.card, title: "Cartao-do-b" },
+      page: look.page,
+    }),
+    200,
+    "seed appearance",
+  );
   const customer = await post("/v1/customers", {
     name: "Cliente-do-b",
     phone: "11987650001",
@@ -1292,6 +1305,8 @@ async function attackReferences(a, ids) {
     logos.every((text) => text.includes('"logo":null')),
     logos,
   );
+  const look = (await a.request("GET", "/v1/loyalty/appearance")).text;
+  check("nem o visual do cartão dele", !look.includes("Cartao-do-b"), look);
 
   // `tenantId` no corpo é ignorado: o registro nasce no negócio da sessão.
   const forged = await expectStatus(

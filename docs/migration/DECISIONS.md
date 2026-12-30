@@ -9018,7 +9018,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 ## D-247 — Fidelidade: cartão, área da cliente e indicação
 
-**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para quem a administração libera (D-248). O indique e ganhe entrou no mesmo dia (D-249). **Falta:** medição e Carteira do Google.
+**Data:** 2026-12-29. **Pedido do usuário**, com o desenho revisto em quatro rodadas de perguntas e confirmado no mesmo dia. **Implementado em 2026-12-29:** cartão, rotas e tela da profissional, área da cliente e conversa (IA, lembrete, Retorno e saída), só para quem a administração libera (D-248). O indique e ganhe (D-249) e a medição (D-250) entraram no mesmo dia. **Falta:** Carteira do Google.
 
 **Decisão.**
 
@@ -9058,7 +9058,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Decisão.**
 
 - A área administrativa ganha **Funções**: quem vê cada função do app, com liga e desliga para uma conta ou várias de uma vez. O detalhe do usuário mostra e muda as dele.
-- Uma função só, **Fidelidade**, vale para cartão, área da cliente e indique e ganhe. Ela substitui a variável `LOYALTY_ACCOUNT_EMAILS`, que saiu.
+- Uma função só, **Fidelidade**, valia para cartão, área da cliente e indique e ganhe; a D-250 separou em duas. Ela substitui a variável `LOYALTY_ACCOUNT_EMAILS`, que saiu.
 - **Tudo nasce desligado**, inclusive para conta nova.
 - **Reflete sem sair e entrar:** o app relê as funções no ritmo do status, a cada 45 segundos e ao voltar para a aba.
 - **Toda mudança avisa a profissional** na central de notificações, e fica no registro da administração. Repetir o que já vale não muda nada nem avisa.
@@ -9089,3 +9089,22 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Alternativas rejeitadas:** link direto do WhatsApp, porque mostraria o número antes da oferta e quebraria ao trocar de número; criar a cliente ao abrir o convite, porque encheria Clientes de quem nunca marcou; aviso na central para cada pergunta, porque o Início já é onde ela responde.
 
 **Prova:** `referral.integration.test.ts` na agenda, `referral-claim.test.ts` e `indicacao.eval.test.ts` na IA, `indique-e-ganhe.test.tsx` no app e os cenários de [`testes-da-fidelidade.md`](../architecture/testes-da-fidelidade.md).
+
+## D-250 — Fidelidade: engano, repetição, duas funções e a medição do teste
+
+**Data:** 2026-12-29. **Pedido do usuário**, com cenários adversos simulados de ponta a ponta e no navegador.
+
+**Decisão.**
+
+- **Duas funções por conta:** `LOYALTY` (Cartão fidelidade) e `REFERRAL` (Indique e ganhe). Prêmio, participação e área da cliente valem com qualquer uma. **A área da cliente não tem função:** segue as duas. Prêmio de função desligada fica guardado, sem aparecer.
+- **Mudar uma função é uma operação por vez na conta**, com trava no banco. A agenda recebe só a função que mudou, nunca uma cópia das duas.
+- **Selo à mão leva a chave do pedido** (`requestKey`), uma por folha aberta. Repetida, não faz nada; com outro número, é recusada com aviso, porque calar daria a impressão de que o segundo valeu.
+- **Selo se cancela, e não se apaga:** fica no extrato com motivo, data e autora.
+- **Quem indicou pode ser trocado**, só pela profissional. O prêmio já usado pela pessoa errada fica com ela, solto da indicação, para a certa receber o seu.
+- **O prêmio acompanha a edição do atendimento:** sem o serviço grátis, volta para a cliente; incluído depois, sai de graça.
+- **Amiga que virou dependente de quem a indicou não gera prêmio.**
+- **Medição por mediana, e não por média:** na simulação, uma cliente que sumiu levava o resultado de -30% para +464%. Quem está atrasada conta como atraso; sem isso só apareceria quem voltou.
+
+**Alternativas rejeitadas:** recusar dois selos iguais em poucos segundos, porque duas clientes da mesma família podem ganhar juntas; apagar o selo cancelado, porque a cliente pode perguntar dele; função própria para a área da cliente, porque dava para ligá-la sem nada para mostrar.
+
+**Prova:** `loyalty-corrections.integration.test.ts` e `loyalty-measurement.test.ts` na agenda, `features.integration.test.ts` no BFF, `flags.test.tsx` no admin, `fidelidade.test.tsx` e `indique-e-ganhe.test.tsx` no app, e os cenários de [`testes-da-fidelidade.md`](../architecture/testes-da-fidelidade.md).

@@ -1,6 +1,6 @@
 # Plano técnico: Fidelidade, etapa 1
 
-**Status:** entregas 1 a 5 implementadas em 2026-12-29; falta a 6 (medição). Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
+**Status:** entregas 1 a 6 implementadas em 2026-12-29 (a medição, em D-250). Quando a etapa for entregue, o que valer daqui vai para `visao-geral.md` e `seguranca.md`, e este arquivo sai.
 
 Produto: [`08-Area-da-Cliente.md`](../product-vault/02-Fluxos/08-Area-da-Cliente.md) e D-247. Esta etapa entrega cartão, área da cliente e tela da profissional, para uma conta em teste por 4 meses. Carteira do Google e logo são a etapa 2; indicação, a etapa 3, entregue em 2026-12-29 (D-249).
 
@@ -133,7 +133,7 @@ Cada uma termina com testes e pode ir para a `main` sozinha.
 
 ## Medição
 
-Para cada cliente com cartão, comparar o intervalo médio entre visitas antes de ligar o programa com o de depois. Entram só clientes com pelo menos duas visitas antes. A meta é voltar 10% mais cedo. Com poucas clientes o resultado é indício, não prova.
+Para cada cliente com cartão, comparar o intervalo médio entre visitas antes de ligar o programa com o de depois, e mostrar a cliente do meio (D-250). Entram só clientes com pelo menos duas visitas antes. A meta é voltar 10% mais cedo. Com poucas clientes o resultado é indício, não prova.
 
 ## Fora desta etapa
 

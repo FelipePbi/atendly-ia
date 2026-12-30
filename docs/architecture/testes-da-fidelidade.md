@@ -1,6 +1,6 @@
 # Testes da Fidelidade
 
-Como provar, na própria máquina, o cartão, a área da cliente, a conversa e o indique e ganhe e as funções por conta (D-247 a D-249). Nada sai para a rede: o WhatsApp é falso, e o modelo de linguagem é o local.
+Como provar, na própria máquina, o cartão, a área da cliente, a conversa e o indique e ganhe e as funções por conta (D-247 a D-250). Nada sai para a rede: o WhatsApp é falso, e o modelo de linguagem é o local.
 
 ## Simulação de ponta a ponta
 
@@ -8,7 +8,7 @@ Como provar, na própria máquina, o cartão, a área da cliente, a conversa e o
 
 | Comando | O que faz |
 | --- | --- |
-| `node scripts/loyalty-simulation.mjs` | 64 cenários de regra, em cerca de 40 segundos |
+| `node scripts/loyalty-simulation.mjs` | 92 cenários de regra, em cerca de 1 minuto |
 | `node scripts/loyalty-simulation.mjs --conversa` | 9 conversas com o modelo do Ollama (`SIM_MODEL`, padrão `qwen3.5:4b`), sem custo |
 | `node scripts/loyalty-simulation.mjs --conversa --so=<texto>` | só a conversa cujo nome tem o texto |
 | `node scripts/loyalty-simulation.mjs --tela` | monta um estúdio com movimento e deixa os serviços no ar; imprime endereços e acessos |
@@ -33,10 +33,15 @@ Uma simulação por vez no mesmo PostgreSQL: cada uma troca a senha do papel que
 | Indique e ganhe: código | um por cliente, também na área dela; maiúscula, espaço e só os números depois do nome; duas Marias; errado, inventado e o dela mesma; a profissional anota por ele |
 | Indique e ganhe: registro | "a Maria me indicou" com duas Marias; "não reconheço"; vale a primeira; ela mesma, a família e telefone já atendido; até 30 dias depois; pergunta do Início e "ninguém"; etiqueta do atendimento |
 | Indique e ganhe: prêmio | um por visita com o do cartão; três amigas, três prêmios; falta marcada depois; selos dos dois lados; mudar ou desligar a regra; desfazer; só a indicação ligada |
+| Engano no selo | o mesmo pedido seis vezes; resposta perdida e número trocado; cancelar duas vezes juntas; sem motivo; selo de visita na varredura e na falta; o que completou o cartão; prêmio reservado e prêmio usado; junto com a varredura |
+| Pressa nas telas | salvar a regra três vezes; link e código pedidos cinco vezes; serviço grátis tirado e incluído na edição |
+| Era a outra Maria | antes e depois da visita; prêmio já usado; dois toques; trocas impossíveis; a IA e a cliente não trocam; duas pessoas respondendo juntas; texto com HTML |
+| Duas funções | as quatro combinações, em rotas, página, IA e lembrete; ligar e desligar quase juntos; religar devolve tudo |
+| Medição | quem adianta e quem atrasa; a administração lê sem nome; conta que nunca ligou |
 | Conversa | pergunta dos selos; link que abre a página dela; sair pela mensagem pronta; marcar usando o prêmio; convite que registra, conta a oferta e reserva o desconto; indicação pelo nome, sem confirmar quem é cliente; a IA pede o código, e ele libera o desconto; sem código, basta o nome; cliente que pede o convite; conta sem Fidelidade |
 | Isolamento | outra conta com a função não alcança cliente, prêmio nem link |
 
-No navegador, em 2026-12-29: administração em lote e no detalhe, menu que muda sozinho em até 45 segundos, aviso na central, montagem, perfil, etiqueta no Início, atendimento, serviço discreto, página da cliente no celular e a tela aberta que sai quando a função é desligada. Do indique e ganhe: as duas perguntas do Início, a tela de indicações, a recompensa, o perfil, o atendimento, a área da cliente e a página do convite, em celular e computador.
+No navegador, em 2026-12-29: administração em lote e no detalhe, menu que muda sozinho em até 45 segundos, aviso na central, montagem, perfil, etiqueta no Início, atendimento, serviço discreto, página da cliente no celular e a tela aberta que sai quando a função é desligada. Do indique e ganhe: as duas perguntas do Início, a tela de indicações, a recompensa, o perfil, o atendimento, a área da cliente e a página do convite, em celular e computador. Da D-250: toque duplo com rede lenta, resposta perdida e nova tentativa, duas abas cancelando o mesmo selo, página sem internet, e administração, profissional e cliente abertas juntas enquanto as funções mudam.
 
 A Carteira do Google não tem cenário: ainda não existe no código.
 

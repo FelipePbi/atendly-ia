@@ -1242,7 +1242,7 @@ Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CH
 
 ## Fidelidade (D-247)
 
-Só para conta com a função `LOYALTY` (D-248). Para as outras, `404`.
+Duas funções por conta (D-248, D-250): `LOYALTY`, do cartão, e `REFERRAL`, do indique e ganhe. Cada rota responde `404` sem a função dela; `overview`, `customers/:id`, `participation`, `area-link`, `rewards/*` e `appointments` valem com qualquer uma, e a área da cliente também.
 
 `GET /v1/features` responde `{ enabled }`, a lista das funções que a administração liberou para a conta. O app a relê a cada 45 segundos.
 
@@ -1253,7 +1253,9 @@ Só para conta com a função `LOYALTY` (D-248). Para as outras, `404`.
 | `DELETE /v1/loyalty/program` | desliga e responde `{ openCards }`, os que ainda podem completar |
 | `GET /v1/loyalty/overview` | prêmios a usar, cartões (o mais perto do prêmio primeiro, no máximo 500) e a previsão do mês pelos horários marcados |
 | `GET /v1/loyalty/customers/:id` | cartão, prêmios e extrato. De dependente, os da responsável (`holderId`) |
-| `POST /v1/loyalty/customers/:id/adjustments` | `{ quantity, reason }`: selo posto ou tirado à mão |
+| `POST /v1/loyalty/customers/:id/adjustments` | `{ quantity, reason, requestKey }`: selo posto ou tirado à mão. A mesma chave repetida não faz nada; com outro número, `LOYALTY_REQUEST_ALREADY_APPLIED` |
+| `POST /v1/loyalty/stamps/:id/cancel` | `{ reason }`: cancela um selo, que fica no extrato com `voidReason`, `voidNote` e `voidedOn`. `LOYALTY_STAMP_SPENT` se o prêmio dele já foi usado |
+| `GET /v1/loyalty/measurement` | medição do teste: dias entre visitas antes e depois, pela cliente do meio |
 | `PUT /v1/loyalty/customers/:id/participation` | `{ participates }` |
 | `POST /v1/loyalty/customers/:id/area-link` | `{ rotate? }`: responde `{ url }`, o link pessoal da área da cliente. É o mesmo toda vez; `rotate: true` cria outro e o anterior para de abrir. De dependente, o da responsável |
 | `POST /v1/loyalty/rewards/:id/use` | `{ appointmentId, finalValue?, standalone? }`. O serviço do prêmio passa a custar zero no atendimento; `finalValue` registra o valor já com desconto |
@@ -1271,6 +1273,7 @@ Só para conta com a função `LOYALTY` (D-248). Para as outras, `404`.
 | `GET /v1/loyalty/referral-questions` | só o que espera resposta: nomes ditos na conversa e primeiras visitas da semana |
 | `POST /v1/loyalty/referrals` | `{ friendCustomerId, referrerId }` ou `{ friendCustomerId, referrerCode }`: anotar à mão |
 | `POST /v1/loyalty/referrals/:id/referrer` | `{ referrerId }` ou `{ referrerCode }`: qual cliente é a pessoa citada |
+| `PUT /v1/loyalty/referrals/:id/referrer` | `{ referrerId }` ou `{ referrerCode }`: troca quem indicou uma indicação já registrada |
 | `POST /v1/loyalty/referrals/:id/dismiss` | descarta ou desfaz; o que não foi usado sai dos dois lados |
 | `GET /v1/loyalty/customers/:id/referrals` | por quem ela veio e quem ela indicou |
 | `POST /v1/loyalty/customers/:id/no-referrer` | "ninguém indicou": a pergunta não volta |

@@ -1,6 +1,6 @@
 # Fidelidade: cartão, área da cliente e indicação
 
-**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, só para quem a administração libera** ([[00-Produto/06-Area-Administrativa#Funções]])**:** o cartão, a tela da profissional, a área da cliente, a conversa (IA, lembrete, Retorno e saída pelo WhatsApp) e o indique e ganhe ([[../../migration/DECISIONS#D-249|D-249]]). **Ainda não:** a medição do teste e a Carteira do Google. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
+**Status:** desenho confirmado com o usuário em 2026-12-29 ([[../../migration/DECISIONS#D-247|D-247]]). **Implementado, só para quem a administração libera** ([[00-Produto/06-Area-Administrativa#Funções]])**:** o cartão, a tela da profissional, a área da cliente, a conversa (IA, lembrete, Retorno e saída pelo WhatsApp) e o indique e ganhe ([[../../migration/DECISIONS#D-249|D-249]]). A medição do teste também ([[../../migration/DECISIONS#D-250|D-250]]). **Ainda não:** a Carteira do Google. Esta nota descreve o produto inteiro; o plano técnico da primeira etapa está em `docs/architecture/plano-fidelidade-etapa-1.md`.
 
 "Cliente" aqui é quem a profissional atende, não quem assina a Avenly.
 
@@ -34,6 +34,13 @@ As mensagens que chamam a cliente de volta continuam em [[02-Fluxos/06-Retorno-d
 - **Selos iniciais**, só no primeiro cartão e só para quem já era cliente: 1 visita anterior dá 1 selo, 2 ou mais dão 2. Cliente nova começa do zero.
 - Não há valor mínimo: o valor final é opcional na Avenly, e a regra falharia sem ninguém perceber.
 - Selos vencem depois de 12 meses sem visita, prazo igual para todas.
+
+### Engano e repetição
+
+- **O mesmo pedido vale um selo.** Toque duplo, tela lenta ou nova tentativa depois de a internet cair não dão dois.
+- **Selo dado por engano se cancela**, no extrato do perfil, sempre com o motivo. Ele não some: fica riscado, com a data e o que ela escreveu, e entra na Atividade. Selo de visita leva junto o extra por voltar no prazo, e não volta sozinho.
+- Se o cartão completou por causa do engano, o prêmio ainda não usado cai e o cartão volta a contar. Prêmio já usado não se desfaz por aí.
+- Tirar do atendimento o serviço que sairia de graça devolve o prêmio à cliente. Incluir esse serviço depois de usar o prêmio também sai de graça.
 
 ### Montagem pela profissional
 
@@ -105,7 +112,7 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 
 ## 2. Área da cliente
 
-Uma página para cada cliente, aberta por um link só dela, com o nome e a cor do negócio. **É só consulta: nada na agenda muda por ali.** Existe quando a profissional liga o cartão ou a indicação.
+Uma página para cada cliente, aberta por um link só dela, com o nome e a cor do negócio. **É só consulta: nada na agenda muda por ali.** Existe quando a profissional liga o cartão ou a indicação. Na administração são duas funções separadas, e a área não tem uma só dela: com qualquer uma ela abre, sem nenhuma ela fecha sozinha, e volta no mesmo link.
 
 ### O que ela vê
 
@@ -176,7 +183,8 @@ Quando uma cliente nova é atendida sem indicação registrada, o Início pergun
 - indicação esquecida pode ser anotada até 30 dias depois da primeira visita;
 - não há limite de indicações por cliente;
 - quem é do mesmo cartão família não indica um ao outro;
-- a profissional pode desfazer uma indicação anotada errado: o que não foi usado sai dos dois lados;
+- a profissional pode **trocar quem indicou** ("era a outra Maria"), pela lista ou pelo código, antes ou depois da visita da amiga. O prêmio que a primeira não usou passa para a certa; o que já usou fica com ela, e a certa recebe o seu. A amiga não perde nada. Só a profissional troca, e fica registrado;
+- ela também pode desfazer a indicação: o que não foi usado sai dos dois lados;
 - a IA nunca recebe o nome de quem indicou, então não tem como contá-lo à amiga.
 
 ## 4. Fidelidade: a área da profissional
@@ -219,6 +227,8 @@ Ranking e totais ficam fora do Início, que responde "tem alguma coisa que eu pr
 
 - **Só a conta da namorada do usuário, por 4 meses.** Para as outras contas nada aparece.
 - Quatro meses porque, com retorno a cada 21 dias, até a cliente pontual completa o cartão perto do terceiro mês e só usa o prêmio na visita seguinte.
+- **Como se mede:** cada cliente é comparada com ela mesma, em dias entre visitas, antes e depois do cartão. Só entra quem tinha pelo menos duas visitas antes. Quem está demorando mais do que costumava conta como demora, mesmo sem ter voltado. O número mostrado é o da cliente do meio: uma só que sumiu não decide o resultado.
+- **Onde aparece:** no detalhe da conta, na administração, desde o primeiro dia, com "cedo para concluir" antes de três meses e "só indício" com menos de dez clientes comparadas. Para a profissional, só depois de três meses, em Fidelidade.
 - **Deu certo** se as clientes com cartão voltarem pelo menos 10% mais cedo do que elas mesmas voltavam antes. Com poucas clientes o número é só indício, então a opinião da profissional pesa junto.
 
 ## Fora por agora

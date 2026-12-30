@@ -114,24 +114,269 @@
   font-size: 15px;
   line-height: 1.55;
 }
-.area-opening > span {
-  width: 92px;
-  height: 58px;
-  border-radius: 10px;
-  background: linear-gradient(
-    110deg,
-    var(--at-color-primary-tint) 30%,
-    var(--surface) 50%,
-    var(--at-color-primary-tint) 70%
-  );
-  background-size: 240% 100%;
-  box-shadow: 0 10px 24px rgb(var(--at-shadow-rgb) / 0.14);
-  animation: area-opening 1.6s ease-in-out infinite;
+/* --- Abertura (D-264) --------------------------------------------------------
+   Cobre a tela enquanto os dados vêm; depois a página cresce num círculo por
+   cima dela, a partir do cartão ou do presente. */
+.area-open {
+  --area-ink: var(--fg);
+  --area-paper: var(--bg);
+  --area-soft: var(--fg-soft);
+  --area-accent: var(--at-color-primary);
+  --area-buddy: var(--at-color-primary-tint);
+  --area-wash: var(--at-color-primary-tint);
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 44%, var(--area-wash), var(--area-paper) 62%);
+  background-color: var(--area-paper);
+  color: var(--area-soft);
 }
-@keyframes area-opening {
-  0% { background-position: 100% 0; transform: rotate(-4deg); }
-  50% { transform: rotate(4deg) translateY(-4px); }
-  100% { background-position: -40% 0; transform: rotate(-4deg); }
+.area-open-scene {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 40px;
+  margin-top: -6svh;
+}
+.area-open-scene p {
+  margin: 0;
+  font-size: 15px;
+  animation: area-open-text 1.8s ease-in-out infinite;
+}
+@keyframes area-open-text { 50% { opacity: 0.5; } }
+.area-open-halo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 260px;
+  height: 260px;
+  margin: -156px 0 0 -130px;
+  border-radius: 50%;
+  background: conic-gradient(transparent 0 40%, var(--area-buddy) 62%, var(--area-accent) 82%, transparent 84%);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 96%, var(--area-ink) 97%);
+  mask: radial-gradient(circle closest-side, transparent 96%, var(--area-ink) 97%);
+  animation: area-spin 1.6s linear infinite;
+}
+/* Cartão que se carimba */
+.area-open-card {
+  position: relative;
+  width: 176px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(140deg, var(--area-accent), color-mix(in srgb, var(--area-accent) 62%, var(--area-ink)));
+  box-shadow: 0 22px 46px color-mix(in srgb, var(--area-accent) 42%, transparent);
+  animation: area-open-float 2.6s ease-in-out infinite;
+}
+@keyframes area-open-float {
+  0%, 100% { transform: perspective(700px) rotateY(-16deg) rotateX(7deg); }
+  50% { transform: perspective(700px) translateY(-9px) rotateY(16deg) rotateX(-5deg); }
+}
+.area-open-card > div {
+  display: flex;
+  gap: 7px;
+}
+.area-open-card i {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--area-buddy);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.area-open-card svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+  background: var(--area-buddy);
+  fill: var(--area-accent);
+  animation: area-open-stamp 2.4s calc(var(--stamp) * 260ms) cubic-bezier(0.2, 1.4, 0.4, 1) infinite both;
+}
+@keyframes area-open-stamp {
+  0% { opacity: 0; transform: scale(2.4) rotate(-30deg); }
+  14%, 76% { opacity: 1; transform: none; }
+  90%, 100% { opacity: 0; transform: scale(0.6); }
+}
+.area-open-shine {
+  position: absolute;
+  inset: -30% -60%;
+  background: linear-gradient(105deg, transparent 44%, var(--area-buddy) 50%, transparent 56%);
+  opacity: 0.5;
+  animation: area-open-shine 2.4s ease-in-out infinite;
+}
+@keyframes area-open-shine {
+  from { transform: translateX(-60%); }
+  60%, to { transform: translateX(60%); }
+}
+/* Presente que treme */
+.area-open-gift {
+  position: relative;
+  width: 132px;
+  height: 124px;
+  transform-origin: 50% 100%;
+  animation: area-open-shake 1.7s ease-in-out infinite;
+}
+@keyframes area-open-shake {
+  0%, 46%, 100% { transform: none; }
+  54% { transform: translateY(-12px) rotate(-5deg) scale(1.03, 0.98); }
+  62% { transform: rotate(5deg); }
+  70% { transform: translateY(-5px) rotate(-4deg); }
+  78% { transform: rotate(3deg); }
+  86% { transform: scale(1.04, 0.95); }
+}
+.area-open-box,
+.area-open-lid {
+  position: absolute;
+  background: linear-gradient(90deg, transparent calc(50% - 10px), var(--area-buddy) 0 calc(50% + 10px), transparent 0), var(--area-accent);
+}
+.area-open-box {
+  inset: 50px 8px 0;
+  border-radius: 6px 6px 14px 14px;
+  box-shadow: 0 22px 40px color-mix(in srgb, var(--area-accent) 40%, transparent);
+}
+.area-open-lid {
+  top: 26px;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: 30px;
+  border-radius: 8px;
+  filter: brightness(1.08);
+}
+.area-open-lid b {
+  position: absolute;
+  bottom: 96%;
+  left: 50%;
+  width: 34px;
+  height: 24px;
+  border: 7px solid var(--area-buddy);
+  border-radius: 60% 60% 10% 60%;
+  box-sizing: border-box;
+  transform: translateX(-100%) rotate(8deg);
+}
+.area-open-lid b + b { transform: scaleX(-1) rotate(8deg); }
+.area-open-light {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  width: 240px;
+  height: 260px;
+  margin-left: -120px;
+  background: linear-gradient(to top, var(--area-buddy), transparent);
+  clip-path: polygon(34% 100%, 66% 100%, 100% 0, 0 0);
+  opacity: 0;
+  transform-origin: 50% 100%;
+}
+/* A entrada */
+.area-open[data-phase="opening"] .area-open-halo {
+  animation: area-open-ring 700ms ease-out forwards;
+}
+@keyframes area-open-ring { to { opacity: 0; transform: scale(3.4); } }
+.area-open[data-phase="opening"] .area-open-card {
+  animation: area-open-flip 760ms cubic-bezier(0.5, 0, 0.3, 1) forwards;
+}
+@keyframes area-open-flip {
+  50% { transform: perspective(700px) rotateY(180deg) scale(1.25); }
+  100% { transform: perspective(700px) rotateY(360deg) scale(5); }
+}
+.area-open[data-phase="opening"] .area-open-card svg { animation: none; }
+.area-open[data-phase="opening"] .area-open-gift { animation: none; }
+.area-open[data-phase="opening"] .area-open-lid {
+  animation: area-open-lid 720ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+@keyframes area-open-lid {
+  20% { transform: translateY(5px); }
+  100% { opacity: 0; transform: translate(70px, -230px) rotate(64deg); }
+}
+.area-open[data-phase="opening"] .area-open-light {
+  animation: area-open-light 720ms ease-out forwards;
+}
+@keyframes area-open-light {
+  0%, 15% { opacity: 0; transform: scale(0.4, 0); }
+  100% { opacity: 0.85; transform: scale(1.3); }
+}
+/* Estouro: fica por cima da página que chega. */
+.area-open[data-phase="opening"] { z-index: auto; }
+.area-open-burst {
+  position: fixed;
+  top: 40svh;
+  left: 50%;
+  z-index: 30;
+  pointer-events: none;
+}
+.area-open-burst i {
+  position: absolute;
+  width: 13px;
+  height: 21px;
+  margin: -10px -6px;
+  border-radius: 2px;
+  background: var(--area-accent);
+  opacity: 0;
+  animation: area-open-burst 1.7s 260ms cubic-bezier(0.12, 0.7, 0.3, 1) both;
+}
+.area-open-burst i:nth-child(3n) { width: 14px; height: 14px; border-radius: 50%; background: var(--area-buddy); }
+.area-open-burst i:nth-child(3n + 1) { height: 12px; background: color-mix(in srgb, var(--area-accent) 45%, var(--area-buddy)); }
+@keyframes area-open-burst {
+  0% { opacity: 1; transform: rotate(var(--turn)) translateY(0) scale(0.3); }
+  55% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(26svh) rotate(var(--turn)) translateY(calc(var(--far) * -1svh)) rotate(420deg); }
+}
+.area-enter {
+  position: relative;
+  z-index: 2;
+}
+.area-enter[data-phase="opening"] {
+  animation: area-enter 900ms 420ms cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+@keyframes area-enter {
+  from { clip-path: circle(0 at 50% 42svh); }
+  to { clip-path: circle(130vmax at 50% 42svh); }
+}
+/* Cada parte do topo chega no seu tempo, com um leve salto. */
+.area-enter[data-phase="opening"] :is(.area-brand, .area-next, .area-photo-edit, .area-badge, .area-dock, .referral-invite-main > *, .referral-invite-notes) {
+  animation: area-land 760ms var(--land, 900ms) cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes area-land {
+  from { opacity: 0; transform: translateY(34px) scale(0.86); }
+}
+.area-enter[data-phase="opening"] .area-hero .area-cover,
+.area-enter[data-phase="opening"] .referral-invite-main > .area-cover {
+  animation: area-land-cover 1.2s 640ms cubic-bezier(0.16, 1.25, 0.3, 1) both;
+}
+@keyframes area-land-cover {
+  from { opacity: 0; transform: scale(0.5) rotate(-9deg); }
+}
+.area-enter[data-phase="opening"] .area-brand { --land: 760ms; }
+.area-enter[data-phase="opening"] :is(.area-next, .area-badge) { --land: 1250ms; }
+.area-enter[data-phase="opening"] :is(.area-dock, .area-photo-edit) { --land: 1400ms; }
+.area-enter[data-phase="opening"] .referral-invite-main > h1 { --land: 960ms; }
+.area-enter[data-phase="opening"] .referral-invite-main > .referral-invite-offer { --land: 1130ms; }
+.area-enter[data-phase="opening"] .referral-invite-main > .area-btn { --land: 1320ms; }
+.area-enter[data-phase="opening"] .referral-invite-notes { --land: 1480ms; }
+/* O prêmio pulsa uma vez depois de chegar, e o botão chama de vez em quando. */
+.referral-invite-offer strong {
+  animation: area-pop 700ms 2.1s ease-in-out;
+}
+.referral-invite-main > .area-btn {
+  animation: area-call 5s 3.4s ease-in-out infinite;
+}
+@keyframes area-call {
+  0%, 86%, 100% { transform: none; }
+  90% { transform: scale(1.05); }
+  94% { transform: scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .area-open *,
+  .area-enter,
+  .referral-invite-offer strong,
+  .referral-invite-main > .area-btn {
+    animation: none !important;
+  }
 }
 
 /* --- Botões ---------------------------------------------------------------- */

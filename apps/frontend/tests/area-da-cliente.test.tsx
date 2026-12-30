@@ -21,6 +21,8 @@ import {
   type CustomerArea,
   DEFAULT_APPEARANCE,
 } from "@/data";
+import { rememberedLook } from "@/features/customer-area/areaLook";
+import { areaColors } from "@/features/customer-area/areaPalette";
 import { brandLines } from "@/features/customer-area/BrandName";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 import { sceneProgress } from "@/features/customer-area/useAreaMotion";
@@ -614,5 +616,99 @@ describe("foto da cliente", () => {
     await screen.findByRole("heading", { name: "Oi, Ana" });
     expect(customerAreaPhoto).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /minha foto/u })).toBeNull();
+  });
+});
+
+/** Abertura e bordas do navegador (D-264, 2026-12-30). */
+describe("abertura", () => {
+  const themed = (theme: "nocturne" | "vivid", color = "#c07a86") =>
+    area({
+      appearance: {
+        ...DEFAULT_APPEARANCE,
+        art: null,
+        cover: null,
+        invitePhoto: null,
+        page: { color, theme },
+      },
+    });
+  let meta: HTMLMetaElement;
+  beforeEach(() => {
+    localStorage.clear();
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = "#f7f4ef";
+    document.head.append(meta);
+  });
+  afterEach(() => {
+    meta.remove();
+    vi.unstubAllGlobals();
+  });
+
+  test("o loading fica o bastante para ser visto, e some depois da entrada", async () => {
+    const { container } = render(<CustomerAreaScreen />);
+    expect(screen.getByRole("status")).toHaveTextContent("Abrindo sua área...");
+    await act(async () => undefined);
+    // Os dados já vieram: a página espera a abertura, sem piscar.
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Oi, Ana" })).toBeInTheDocument();
+    expect(container.querySelector(".area-open")).toHaveAttribute("data-phase", "opening");
+    await waitFor(() => expect(container.querySelector(".area-open")).toBeNull(), {
+      timeout: 4_000,
+    });
+  });
+
+  test("com menos movimento pedido, abre direto", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const { container } = render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" }, { timeout: 500 });
+    expect(container.querySelector(".area-open")).toBeNull();
+  });
+
+  // No iPhone a borda ficava branca em volta de uma página escura.
+  test("as bordas do navegador ganham a cor da página, e voltam ao sair", async () => {
+    customerArea.mockResolvedValue(themed("nocturne"));
+    const { unmount } = render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    const { paper } = areaColors({ color: "#c07a86", theme: "nocturne" });
+    expect(meta.content).toBe(paper);
+    // O Safari novo lê o fundo, e não a marca.
+    expect(document.body.style.backgroundColor).not.toBe("");
+    expect(document.documentElement.style.backgroundColor).toBe(
+      document.body.style.backgroundColor,
+    );
+    unmount();
+    expect(meta.content).toBe("#f7f4ef");
+    expect(document.body.style.backgroundColor).toBe("");
+  });
+
+  test("no Vibrante a borda é a cor forte do topo", async () => {
+    customerArea.mockResolvedValue(themed("vivid", "#2f5fae"));
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    expect(meta.content).toBe(areaColors({ color: "#2f5fae", theme: "vivid" }).accent);
+  });
+
+  test("na segunda visita o loading já nasce na cor dela, sem guardar quem é", async () => {
+    customerArea.mockResolvedValue(themed("nocturne"));
+    const first = render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    first.unmount();
+    expect(Object.values({ ...localStorage })).toEqual([
+      JSON.stringify({ color: "#c07a86", theme: "nocturne" }),
+    ]);
+    customerArea.mockReturnValue(new Promise(() => undefined));
+    const { container } = render(<CustomerAreaScreen />);
+    expect(
+      container.querySelector<HTMLElement>(".area-open")!.style.getPropertyValue("--area-paper"),
+    ).toBe(areaColors({ color: "#c07a86", theme: "nocturne" }).paper);
+    localStorage.setItem("avenly.area-look", '{"color":"url(x)","theme":"nocturne"}');
+    expect(rememberedLook()).toBeNull();
+  });
+
+  test("link que não abre não fica preso no loading", async () => {
+    customerArea.mockRejectedValue(failure(404));
+    const { container } = render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Este link não abre mais" });
+    expect(container.querySelector(".area-open")).toBeNull();
   });
 });

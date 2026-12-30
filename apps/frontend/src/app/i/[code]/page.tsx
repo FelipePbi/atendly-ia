@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 
+import { areaColors } from "@/features/customer-area/areaPalette";
 import { readInvite } from "@/features/referral/invitePreview";
 import { ReferralInviteScreen } from "@/features/referral/ReferralInviteScreen";
 
@@ -51,7 +52,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ReferralInviteByCodePage({ params }: Props) {
+async function lookOf({ params }: Props) {
   const { code } = await params;
-  return <ReferralInviteScreen code={code} />;
+  const invite = await readInvite(
+    code,
+    (await headers()).get("x-forwarded-for"),
+  );
+  return invite?.page ?? null;
+}
+
+/** A borda do navegador já nasce da cor do convite (D-264). */
+export async function generateViewport(props: Props): Promise<Viewport> {
+  const look = await lookOf(props);
+  return look ? { themeColor: areaColors(look).paper } : {};
+}
+
+export default async function ReferralInviteByCodePage(props: Props) {
+  const { code } = await props.params;
+  return <ReferralInviteScreen code={code} look={await lookOf(props)} />;
 }

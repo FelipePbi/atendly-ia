@@ -16,7 +16,7 @@ const incoming = new Map<string, string>();
 vi.mock("next/headers", () => ({
   headers: async () => ({ get: (name: string) => incoming.get(name) ?? null }),
 }));
-const { generateMetadata } = await import("@/app/i/[code]/page");
+const { generateMetadata, generateViewport } = await import("@/app/i/[code]/page");
 
 const invite = (extra: Partial<ReferralInvitePage> = {}): ReferralInvitePage => ({
   businessLogo: null,
@@ -77,6 +77,14 @@ describe("texto da prévia", () => {
         url: "http://bff:3002/v1/referral-invite",
       },
     ]);
+  });
+
+  test("a borda do navegador já vem na cor do convite", async () => {
+    const viewport = (code: string) =>
+      generateViewport({ params: Promise.resolve({ code }) });
+    expect((await viewport("K7M2P9QX4F")).themeColor).toMatch(/^#[0-9a-f]{6}$/u);
+    answer = () => new Response("{}", { status: 404 });
+    expect(await viewport("K7M2P9QX4G")).toEqual({});
   });
 
   test("nome oculto no convite também não sai na prévia", async () => {

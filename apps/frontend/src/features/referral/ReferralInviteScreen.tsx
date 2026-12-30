@@ -2,7 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-import { BffHttpError, type ReferralInvitePage } from "@/data";
+import {
+  type AreaDesign,
+  BffHttpError,
+  type ReferralInvitePage,
+} from "@/data";
+import {
+  rememberedLook,
+  rememberLook,
+  useBrowserColor,
+} from "@/features/customer-area/areaLook";
+import { AreaOpening } from "@/features/customer-area/AreaOpening";
+import { useOpening } from "@/features/customer-area/useOpening";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useHashCode } from "@/shared/runtime/useHashCode";
 
@@ -18,7 +29,14 @@ type State =
  * O convite aberto pela amiga (D-249): a oferta e o botão do WhatsApp. O código
  * vem no caminho; os convites já enviados o trazem depois do `#`.
  */
-export function ReferralInviteScreen({ code: given }: { code?: string }) {
+export function ReferralInviteScreen({
+  code: given,
+  look: known = null,
+}: {
+  code?: string;
+  /** Modelo e cor que o servidor já leu para a prévia. */
+  look?: AreaDesign | null;
+}) {
   const hash = useHashCode();
   const code = given ?? hash;
   const [attempt, setAttempt] = useState(0);
@@ -54,12 +72,41 @@ export function ReferralInviteScreen({ code: given }: { code?: string }) {
         ? loaded.state
         : { status: "loading" };
 
-  if (state.status === "ready" && code) {
-    return <ReferralInviteView code={code} invite={state.invite} />;
+  const ready = state.status === "ready";
+  const phase = useOpening(ready);
+  const design = state.status === "ready" ? state.invite.page : null;
+  // Lida depois de montar: o servidor não sabe qual foi a última cor.
+  const [last, setLast] = useState<AreaDesign | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- só existe no navegador.
+    setLast(rememberedLook());
+  }, []);
+  useEffect(() => {
+    if (design) rememberLook(design);
+  }, [design]);
+  const look = design ?? known ?? last;
+  const waiting = state.status === "loading" || ready;
+  useBrowserColor(waiting ? look : null, false);
+
+  if (waiting) {
+    return (
+      <>
+        <AreaOpening
+          kind="gift"
+          label="Abrindo seu convite..."
+          look={look}
+          phase={phase}
+        />
+        {state.status === "ready" && phase !== "loading" && (
+          <div className="area-enter" data-phase={phase}>
+            <ReferralInviteView code={code ?? ""} invite={state.invite} />
+          </div>
+        )}
+      </>
+    );
   }
   return (
     <main className="customer-area is-message">
-      {state.status === "loading" && <p role="status">Abrindo o convite...</p>}
       {state.status === "invalid" && (
         <>
           <h1>Este convite não vale mais</h1>

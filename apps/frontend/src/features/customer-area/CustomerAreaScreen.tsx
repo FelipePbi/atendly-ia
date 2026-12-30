@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 
-import { BffHttpError, type CustomerArea } from "@/data";
+import { type AreaDesign, BffHttpError, type CustomerArea } from "@/data";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useHashCode } from "@/shared/runtime/useHashCode";
 
+import { rememberedLook, rememberLook, useBrowserColor } from "./areaLook";
+import { AreaOpening } from "./AreaOpening";
 import { CustomerAreaView } from "./CustomerAreaView";
 import { useCustomerPhoto } from "./CustomerPhoto";
 import { useAreaVisits } from "./useAreaVisits";
+import { useOpening } from "./useOpening";
 
 type State =
   | { status: "error" }
@@ -56,7 +59,24 @@ export function CustomerAreaScreen() {
         ? loaded.state
         : { status: "loading" };
 
-  useAreaVisits(state.status === "ready" ? (code ?? null) : null);
+  const ready = state.status === "ready";
+  const phase = useOpening(ready);
+  const design = state.status === "ready" ? state.area.appearance.page : null;
+  // Lida depois de montar: o servidor não sabe qual foi a última cor.
+  const [last, setLast] = useState<AreaDesign | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- só existe no navegador.
+    setLast(rememberedLook());
+  }, []);
+  useEffect(() => {
+    if (design) rememberLook(design);
+  }, [design]);
+  const look = design ?? last;
+  const waiting = state.status === "loading" || ready;
+  useBrowserColor(waiting ? look : null, phase !== "loading");
+
+  // Só depois de a página existir na tela: é ela que ele observa.
+  useAreaVisits(phase !== "loading" ? (code ?? null) : null);
 
   const photo = useCustomerPhoto(
     state.status === "ready" &&
@@ -65,16 +85,25 @@ export function CustomerAreaScreen() {
       : null,
   );
 
-  if (state.status === "ready")
-    return <CustomerAreaView area={state.area} photo={photo} />;
+  if (waiting) {
+    return (
+      <>
+        <AreaOpening
+          kind="card"
+          label="Abrindo sua área..."
+          look={look}
+          phase={phase}
+        />
+        {state.status === "ready" && phase !== "loading" && (
+          <div className="area-enter" data-phase={phase}>
+            <CustomerAreaView area={state.area} photo={photo} />
+          </div>
+        )}
+      </>
+    );
+  }
   return (
     <main className="customer-area is-message">
-      {state.status === "loading" && (
-        <div className="area-opening" role="status">
-          <span aria-hidden="true" />
-          <p>Abrindo sua área...</p>
-        </div>
-      )}
       {state.status === "invalid" && (
         <>
           <h1>Este link não abre mais</h1>

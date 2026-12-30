@@ -269,11 +269,13 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
       features: [
         { feature: "LOYALTY", enabled: true, changedBy: ADMIN },
         { feature: "REFERRAL", enabled: false, changedBy: null },
+        { feature: "RECAP", enabled: false, changedBy: null },
       ],
       actions: [{ action: "feature.enabled", detail: "LOYALTY" }],
     });
     expect(await read(`/v1/admin/users/${bia.userId}`)).toMatchObject({
       features: [
+        { enabled: false, changedAt: null },
         { enabled: false, changedAt: null },
         { enabled: false, changedAt: null },
       ],

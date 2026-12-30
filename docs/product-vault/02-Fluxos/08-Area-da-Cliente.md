@@ -155,6 +155,10 @@ O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só e
 
 Aparece **uma vez**, no topo, grande, na letra e na cor do modelo. A capa começa depois dele, então nome comprido nunca encosta na imagem. Nenhum outro texto da página o repete.
 
+### Foto do topo
+
+A profissional escolhe, em Visual > Área da cliente, entre a foto do negócio e **a da cliente** ([[../../migration/DECISIONS#D-263|D-263]]). Com a da cliente, vale a do WhatsApp, buscada na hora e não gravada; sem ela, a imagem do modelo. Na página, a cliente pode pôr outra, voltar à do WhatsApp ou não mostrar nenhuma. É a única coisa que ela muda por ali.
+
 ### Cartão sob medida
 
 Em Fidelidade > Visual, ou direto pelo destaque "Área da cliente" no começo da Fidelidade ([[../../migration/DECISIONS#D-261|D-261]]):

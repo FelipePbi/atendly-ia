@@ -9298,3 +9298,20 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Segurança.** O código do convite passa a ficar em registro de acesso. Ele abre só a oferta. O código falado leva o primeiro nome de quem convidou, e já ia escrito na mensagem dela. O link pessoal, `/c#`, não mudou.
 
 **Prova:** `convite-previa.test.ts`, `indique-e-ganhe.test.tsx`, `referral.integration.test.ts` e a simulação.
+
+## D-263 — O topo da página pode ser a foto da cliente
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- A profissional escolhe entre a foto do negócio, como antes, e a da cliente. Vale para todas as clientes.
+- Com a da cliente, a página busca a foto de perfil do WhatsApp em tamanho inteiro. Sem ela, aparece a imagem do modelo.
+- A cliente pode pôr outra, voltar à do WhatsApp ou não mostrar nenhuma. É a única coisa que se muda pela página, e só afeta a própria página.
+- A do WhatsApp continua sem ser gravada (decisão de 2026-10-15). A que ela põe fica em `CustomerAreaPhoto`, no Scheduling, e sai do banco quando ela a tira.
+- A foto vem numa chamada à parte, para a página não esperar pelo WhatsApp.
+- A Política de Privacidade passa à versão 0.4, em revisão.
+
+**Limite.** Quem tiver o link vê a foto e pode trocá-la, como já vê o resto. Trocar o link, no perfil, resolve.
+
+**Prova:** `customer-area.integration.test.ts` (Scheduling), `customer-area.test.ts` (BFF), `area-da-cliente.test.tsx` e `visual-do-cartao.test.tsx` (frontend).

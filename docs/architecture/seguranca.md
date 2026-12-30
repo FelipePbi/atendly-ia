@@ -79,13 +79,14 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 
 - **O link é `/c#<código>`.** O navegador não manda o que vem depois do `#` a servidor nenhum: o código não fica em registro de acesso nem em `Referer`. A página o envia no corpo da chamada.
 - **O código não é guardado.** Ele é o HMAC (192 bits) do negócio, da cliente e da versão com `INTERNAL_SERVICE_TOKEN`; o banco tem só o hash. Trocar o link sobe a versão. **Trocar `INTERNAL_SERVICE_TOKEN` derruba todos os links**: cada um volta a existir, com outro código, quando a profissional o abrir de novo no perfil.
-- **Credencial própria.** O BFF chama a agenda com o uso `customer-area`, que abre só `POST /internal/customer-area`, `POST /internal/customer-area/invite` e `POST /internal/customer-area/visit`. A agenda descobre o negócio pelo código e lê o resto restrita a ele.
+- **Credencial própria.** O BFF chama a agenda com o uso `customer-area`, que abre só `POST /internal/customer-area`, `POST /internal/customer-area/invite`, `POST /internal/customer-area/visit` e `POST /internal/customer-area/photo` (e `/choice`). A agenda descobre o negócio pelo código e lê o resto restrita a ele.
 - **Lista fechada.** Sem preço, valor pago, dívida, telefone, observação, etiqueta, falta ou cancelamento. Serviço marcado como discreto e atendimento avulso saem como "Atendimento".
 - **Mesma resposta (`404`)** para código inexistente ou trocado, cliente que saiu ou virou dependente, conta sem o cartão nem a indicação (D-250) e conta suspensa.
 - **Nas mensagens, quem põe o link é o código.** O modelo de linguagem escreve uma marca; o histórico que volta para ele também tem a marca no lugar do endereço.
 - A IA alcança só `/internal/loyalty/conversation`: lê o cartão de quem escreve pelo número, guarda prêmio para horário futuro e registra a saída. Dar selo e dar baixa são da profissional.
+- **Foto da cliente (D-263).** `POST` e `PUT /v1/customer-area/photo` leem e trocam a foto com o mesmo link, 30 e 10 vezes por minuto por IP, só quando a profissional escolheu a foto da cliente. Só entra JPEG inteiro de até 220 KB; do WhatsApp, só JPEG, PNG ou WebP. O telefone usado na busca não sai do BFF.
 - **Aviso de acesso (D-260).** `POST /v1/customer-area/visit` só grava partes e botões de uma lista fechada, e responde igual para qualquer código. A sessão do navegador, se houver, serve apenas para não contar a própria profissional. Sem IP, aparelho ou localização; uma linha por cliente a cada 30 minutos, no máximo; apagado depois de um ano. A IA não alcança a leitura.
-- A página é só leitura. O que mexe na agenda abre o WhatsApp, e lá quem pede é o número que mandou a mensagem.
+- Fora a foto, a página é só leitura. O que mexe na agenda abre o WhatsApp, e lá quem pede é o número que mandou a mensagem.
 
 ## Arquivos, páginas e chamadas externas
 

@@ -565,7 +565,7 @@
 [data-theme-area="atelier"] .area-gift {
   border-radius: 999px 999px 0 0;
 }
-[data-theme-area="atelier"] .is-past .area-day b {
+[data-theme-area="atelier"] .customer-area-visits.is-past .area-day b {
   color: var(--area-ink);
 }
 
@@ -849,7 +849,7 @@
   border-radius: 26px;
   text-align: left;
 }
-[data-theme-area="garden"] .is-past li {
+[data-theme-area="garden"] .customer-area-visits.is-past li {
   background: none;
   padding-block: 6px;
 }
@@ -987,11 +987,11 @@
   font-weight: 700;
   letter-spacing: -0.05em;
 }
-[data-theme-area="vivid"] .is-past li {
+[data-theme-area="vivid"] .customer-area-visits.is-past li {
   background: none;
   padding-block: 4px;
 }
-[data-theme-area="vivid"] .is-past .area-day {
+[data-theme-area="vivid"] .customer-area-visits.is-past .area-day {
   background: var(--area-wash);
   color: var(--area-ink);
 }
@@ -1365,10 +1365,10 @@
 }
 
 /* Visitas: uma linha que se desenha até a última. */
-.is-past {
+.customer-area-visits.is-past {
   position: relative;
 }
-.is-past::before {
+.customer-area-visits.is-past::before {
   content: "";
   position: absolute;
   top: 34px;
@@ -1380,13 +1380,13 @@
   background: linear-gradient(var(--area-accent), var(--area-buddy));
   transform-origin: top;
 }
-[data-motion="on"] .is-past::before {
+[data-motion="on"] .customer-area-visits.is-past::before {
   transform: scaleY(var(--p, 1));
 }
-[data-theme-area="atelier"] .is-past::before { display: none; }
-[data-theme-area="nocturne"] .is-past::before { left: 45px; }
-[data-theme-area="garden"] .is-past::before { left: 46px; }
-[data-theme-area="vivid"] .is-past::before { left: 48px; }
+[data-theme-area="atelier"] .customer-area-visits.is-past::before { display: none; }
+[data-theme-area="nocturne"] .customer-area-visits.is-past::before { left: 45px; }
+[data-theme-area="garden"] .customer-area-visits.is-past::before { left: 46px; }
+[data-theme-area="vivid"] .customer-area-visits.is-past::before { left: 48px; }
 
 /* Convite: o ornamento gira para dentro e o código se escreve. */
 [data-motion="on"] .area-ornament {

@@ -89,6 +89,8 @@ export const LETTERING_LABELS: Record<CardDesign["lettering"], string> = {
   capitals: "Maiúsculas",
   classic: "Clássica",
   modern: "Moderna",
+  refined: "Fina",
+  script: "Cursiva",
 };
 export const LOGO_PLACE_LABELS: Record<CardDesign["logoPlace"], string> = {
   center: "No centro, no lugar da ilustração",

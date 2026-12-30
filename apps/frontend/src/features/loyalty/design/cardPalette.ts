@@ -92,7 +92,8 @@ export interface CardColors {
 }
 
 export function cardColors(
-  design: Pick<CardDesign, "base" | "foil" | "tint">,
+  design: Pick<CardDesign, "base" | "foil" | "tint"> &
+    Partial<Pick<CardDesign, "lettering">>,
 ): CardColors {
   const { base, tint } = design;
   const light = isLightCard(base);
@@ -116,7 +117,10 @@ export function cardColors(
     ink,
     line: legibleOn(foil[light ? 0 : 1], base, 3),
     low: light ? tint : mix(base, "#000000", 0.62),
-    text: foil.map((stop) => legibleOn(stop, base, 3.2)),
+    // O traço da cursiva é fino como o de um texto pequeno.
+    text: foil.map((stop) =>
+      legibleOn(stop, base, design.lettering === "script" ? 4.6 : 3.2),
+    ),
     tint,
   };
 }

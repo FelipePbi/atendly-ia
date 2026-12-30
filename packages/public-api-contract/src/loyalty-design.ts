@@ -78,7 +78,13 @@ export const STAMP_MARKS = [
   "monogram",
 ] as const;
 export const STAMP_EMPTIES = ["number", "mark", "blank"] as const;
-export const CARD_LETTERINGS = ["classic", "capitals", "modern"] as const;
+export const CARD_LETTERINGS = [
+  "classic",
+  "capitals",
+  "modern",
+  "refined",
+  "script",
+] as const;
 export const LOGO_PLACES = ["center", "left", "right", "hidden"] as const;
 export const AREA_THEMES = ["atelier", "nocturne", "garden", "vivid"] as const;
 

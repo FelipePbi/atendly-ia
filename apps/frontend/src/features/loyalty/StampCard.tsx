@@ -81,10 +81,10 @@ export function StampCard({
   stampsRequired: number;
 }) {
   const foilId = useFoilId();
-  const { base, foil, tint } = design;
+  const { base, foil, lettering, tint } = design;
   const colors = useMemo(
-    () => cardColors({ base, foil, tint }),
-    [base, foil, tint],
+    () => cardColors({ base, foil, lettering, tint }),
+    [base, foil, lettering, tint],
   );
   const initials = businessInitials(businessName);
   const logoPlace = design.logoPlace;

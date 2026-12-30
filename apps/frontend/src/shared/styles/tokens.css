@@ -7,6 +7,23 @@
  * outras cores de destaque ficam em themes.css (D-181).
  */
 
+/* Letras do cartão fidelidade (D-255): só baixam onde um cartão as usa. */
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-garamond/cormorant-garamond-latin-variable.woff2")
+    format("woff2");
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pinyon Script";
+  src: url("/fonts/pinyon-script/pinyon-script-latin-400-normal.woff2")
+    format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
 @font-face {
   font-family: "Literata";
   src: url("/fonts/literata/literata-latin-400-normal.woff2") format("woff2");

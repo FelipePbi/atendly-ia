@@ -37,20 +37,20 @@ const look = (
 
 export const CARD_TEMPLATES: readonly CardTemplate[] = [
   { name: "Ouro negro", look: look("#15110d", "#7a5a26", "gold", "silk", "filigree", "lashes", "circle", "lash", "blank", "capitals") },
-  { name: "Jardim rosé", look: look("#f6dedb", "#e6a7a6", "rose", "petals", "botanical", "bloom", "flower", "flower", "mark", "classic") },
-  { name: "Maré", look: look("#e6f3ef", "#5fae9f", "gold", "ink", "none", "eye", "pearl", "drop", "mark", "classic") },
-  { name: "Meia-noite", look: look("#0d1836", "#3c5cb4", "rose", "night", "line", "moon", "circle", "star", "number", "classic") },
+  { name: "Jardim rosé", look: look("#f6dedb", "#e6a7a6", "rose", "petals", "botanical", "bloom", "flower", "flower", "mark", "script") },
+  { name: "Maré", look: look("#e6f3ef", "#5fae9f", "gold", "ink", "none", "eye", "pearl", "drop", "mark", "refined") },
+  { name: "Meia-noite", look: look("#0d1836", "#3c5cb4", "rose", "night", "line", "moon", "circle", "star", "number", "refined") },
   { name: "Terracota", look: look("#9c4227", "#dd8d4a", "gold", "rays", "arch", "lotus", "arch", "sparkle", "number", "capitals") },
-  { name: "Lilás", look: look("#eee4f7", "#b592d8", "gold", "marble", "none", "polish", "heart", "heart", "number", "classic") },
+  { name: "Lilás", look: look("#eee4f7", "#b592d8", "gold", "marble", "none", "polish", "heart", "heart", "number", "script") },
   { name: "Esmeralda", look: look("#0c3a31", "#1e7e67", "gold", "deco", "deco", "scissors", "hexagon", "scissors", "mark", "capitals") },
-  { name: "Marfim", look: look("#f8f1e2", "#d9bd85", "gold", "silk", "lace", "hair", "circle", "leaf", "blank", "classic") },
+  { name: "Marfim", look: look("#f8f1e2", "#d9bd85", "gold", "silk", "lace", "hair", "circle", "leaf", "blank", "refined") },
   { name: "Vinho", look: look("#4a0d20", "#99304f", "gold", "waves", "line", "crown", "scallop", "crown", "blank", "capitals") },
   { name: "Nude lapidado", look: look("#efd9cd", "#cd9581", "copper", "facets", "none", "brow", "diamond", "sparkle", "number", "modern") },
   { name: "Ametista", look: look("#2b1140", "#8443b4", "rose", "aurora", "pearls", "butterfly", "flower", "butterfly", "mark", "classic") },
   { name: "Eucalipto", look: look("#f4f1e6", "#8fb39c", "tone", "shade", "botanical", "sprig", "circle", "leaf", "mark", "classic") },
   { name: "Granilite", look: look("#fbe9df", "#ee8d72", "tone", "terrazzo", "scallop", "hand", "bottle", "polish", "number", "modern") },
   { name: "Boreal", look: look("#101a3a", "#27b8a6", "silver", "aurora", "none", "mirror", "pearl", "sparkle", "blank", "modern") },
-  { name: "Buquê", look: look("#5b1f3b", "#d77a98", "rose", "petals", "floral", "lipstick", "scallop", "heart", "number", "classic") },
+  { name: "Buquê", look: look("#5b1f3b", "#d77a98", "rose", "petals", "floral", "lipstick", "scallop", "heart", "number", "script") },
   { name: "Galeria", look: look("#fbfaf6", "#d9d2c3", "tone", "plain", "line", "none", "circle", "check", "number", "modern") },
 ];
 

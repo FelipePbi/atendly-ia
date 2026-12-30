@@ -227,6 +227,7 @@
   font-weight: 500;
   line-height: 1.12;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .lcard-name {
   max-width: 78cqw;
@@ -253,6 +254,32 @@
   font-size: 5.8cqw;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+.lcard[data-lettering="refined"] :is(.lcard-title, .lcard-reward strong) {
+  font-family: "Cormorant Garamond", var(--font-display);
+  font-weight: 600;
+}
+.lcard[data-lettering="refined"] .lcard-title {
+  font-size: 8.2cqw;
+  letter-spacing: -0.015em;
+  line-height: 1;
+}
+.lcard[data-lettering="refined"] .lcard-reward strong {
+  font-size: 4.8cqw;
+}
+.lcard:is([data-lettering="refined"], [data-lettering="script"]) .lcard-name {
+  font-size: 2.6cqw;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+/* As voltas das maiúsculas passam da linha: a folga evita que o metal as corte. */
+.lcard[data-lettering="script"] .lcard-title {
+  margin-block: 0.4cqw -0.8cqw;
+  padding: 0.06em 0.3em;
+  font-family: "Pinyon Script", cursive;
+  font-size: 10.6cqw;
+  font-weight: 400;
+  line-height: 1;
 }
 .lcard-logo .business-logo {
   display: block;

@@ -3,7 +3,7 @@
  * Visual do cartão e da página da cliente (D-254, 2026-12-30): as escolhas, a
  * leitura garantida em qualquer cor e o estúdio.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -99,6 +99,9 @@ describe("leitura em qualquer cor", () => {
       expect(contrastRatio(colors.line, base), `linha em ${base}`).toBeGreaterThanOrEqual(2.99);
       for (const stop of colors.text)
         expect(contrastRatio(stop, base), `título em ${base}`).toBeGreaterThanOrEqual(3);
+      // A cursiva tem traço fino: lê como texto pequeno (D-255).
+      for (const stop of cardColors({ base, foil, lettering: "script", tint }).text)
+        expect(contrastRatio(stop, base), `cursiva em ${base}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -156,6 +159,24 @@ describe("os desenhos", () => {
       expect(existsSync(`public${file}`), file).toBe(true);
   });
 
+  // Sem a regra ou sem o arquivo, a letra cai na reserva e ninguém percebe.
+  test("cada letra baixada tem regra, arquivo e licença", () => {
+    const tokens = readFileSync("src/shared/styles/tokens.css", "utf8");
+    const sheet = readFileSync("src/shared/styles/avenly-card.css", "utf8");
+    for (const [lettering, family, folder] of [
+      ["refined", "Cormorant Garamond", "cormorant-garamond"],
+      ["script", "Pinyon Script", "pinyon-script"],
+    ]) {
+      expect(sheet).toContain(`[data-lettering="${lettering}"]`);
+      expect(sheet).toContain(`font-family: "${family}"`);
+      const face = tokens.slice(tokens.indexOf(`font-family: "${family}"`));
+      const file = /url\("(\/fonts\/[^"]+)"\)/u.exec(face)?.[1] ?? "";
+      expect(file).toContain(folder);
+      expect(readFileSync(`public${file}`).subarray(0, 4).toString()).toBe("wOF2");
+      expect(existsSync(`public/fonts/${folder}/OFL.txt`)).toBe(true);
+    }
+  });
+
   test("todo formato aceita todo desenho", () => {
     for (const stampShape of STAMP_SHAPES)
       for (const stampMark of STAMP_MARKS) {
@@ -211,6 +232,20 @@ describe("estúdio", () => {
       expect(screen.getByRole("button", { name: "Salvar visual" })).toBeDisabled(),
     );
     expect(card()).toBeVisible();
+  });
+
+  test("troca a letra em Textos", async () => {
+    const { container } = render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Textos" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Cursiva" }));
+    expect(container.querySelector(".studio-stage .lcard")).toHaveAttribute(
+      "data-lettering",
+      "script",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({
+      card: { lettering: "script" },
+    });
   });
 
   test("as partes andam pelo teclado", async () => {

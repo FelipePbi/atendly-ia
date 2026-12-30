@@ -808,10 +808,14 @@
   position: absolute;
   right: 6px;
   top: calc(var(--week-head-h) - 7px + var(--at) * var(--hour-h));
-  color: var(--at-color-ink-muted);
+  color: var(--at-color-ink-soft);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.week-map-hour.is-between {
+  color: var(--at-color-ink-muted);
+  font-weight: 400;
 }
 .week-map-days {
   min-width: 0;
@@ -907,11 +911,19 @@
   height: calc(var(--hours) * var(--hour-h));
   position: relative;
   border-top: 1px solid var(--at-color-border);
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--hour-h) * 2 - 1px),
-    var(--at-color-border) calc(var(--hour-h) * 2 - 1px) calc(var(--hour-h) * 2)
-  );
+  /* Linha cheia nas horas em destaque e mais leve nas do meio, como no eixo. */
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(var(--hour-h) * 2 - 1px),
+      var(--at-color-border) calc(var(--hour-h) * 2 - 1px) calc(var(--hour-h) * 2)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(var(--hour-h) - 1px),
+      color-mix(in srgb, var(--at-color-border) 50%, transparent)
+        calc(var(--hour-h) - 1px) var(--hour-h)
+    );
 }
 .week-map-off {
   position: absolute;
@@ -1031,8 +1043,24 @@ button.week-bar:focus-visible,
   opacity: 0;
   background: color-mix(in srgb, var(--at-color-primary) 16%, transparent);
 }
+/* O horário que vai abrir, escrito na faixa. */
+.week-map-slot::after {
+  content: attr(data-time);
+  position: absolute;
+  top: calc(var(--quarter, 0) * 25% + 12.5%);
+  left: 6px;
+  color: var(--at-color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
 @media (hover: hover) {
-  .week-map-slot:hover::before {
+  .week-map-slot:hover::before,
+  .week-map-slot:hover::after {
     opacity: 1;
   }
 }

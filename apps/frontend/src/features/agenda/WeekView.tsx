@@ -60,7 +60,7 @@ function mapBounds(allEntries: AgendaEntry[]): {
     ...entries.map((entry) => Math.ceil(entry.endMinutes / 60)),
   );
   const hours: number[] = [];
-  for (let hour = startHour; hour <= endHour; hour += 2) hours.push(hour);
+  for (let hour = startHour; hour <= endHour; hour += 1) hours.push(hour);
   return { endHour, hours, startHour };
 }
 
@@ -215,7 +215,12 @@ export function WeekView({
         <div className="week-map-axis" aria-hidden="true">
           {hours.map((hour) => (
             <span
-              className="week-map-hour"
+              // Todas as horas, uma sim e outra não em destaque: dá para achar
+              // onde tocar sem encher o eixo (pedido de 2026-12-30).
+              className={clsx(
+                "week-map-hour",
+                (hour - startHour) % 2 === 1 && "is-between",
+              )}
               key={hour}
               style={{ "--at": hour - startHour } as CSSProperties}
             >
@@ -310,13 +315,20 @@ export function WeekView({
                               minutesToTime(hour * 60 + quarterAt(event)),
                             )
                           }
-                          // O fundo acompanha o quarto de hora sob o mouse.
-                          onMouseMove={(event) =>
-                            event.currentTarget.style.setProperty(
+                          data-time={time}
+                          // O fundo e o horário escrito acompanham o quarto
+                          // de hora sob o mouse.
+                          onMouseMove={(event) => {
+                            const minutes = quarterAt(event);
+                            const slot = event.currentTarget;
+                            slot.style.setProperty(
                               "--quarter",
-                              String(quarterAt(event) / BOOKING_STEP_MINUTES),
-                            )
-                          }
+                              String(minutes / BOOKING_STEP_MINUTES),
+                            );
+                            slot.dataset.time = minutesToTime(
+                              hour * 60 + minutes,
+                            );
+                          }}
                           style={
                             { "--start": hour - startHour } as CSSProperties
                           }

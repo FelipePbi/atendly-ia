@@ -132,6 +132,7 @@ O Dia é uma grade das 24 horas, como numa agenda de papel: tocar em qualquer es
 ### Agenda — visualização Semana
 
 - compromissos distribuídos entre os dias;
+- todas as horas no eixo, de duas em duas em destaque e as do meio mais leves, com uma linha para cada uma; com o mouse, a grade escreve o horário exato que o clique vai abrir;
 - possibilidade de ser a visualização padrão em telas maiores;
 - adaptação própria para mobile, tablet, notebook e desktop;
 - tocar no cabeçalho de um dia escolhe esse dia (coluna destacada) e o resumo abaixo da grade passa a mostrá-lo; `Abrir dia` no resumo é que leva ao Dia.

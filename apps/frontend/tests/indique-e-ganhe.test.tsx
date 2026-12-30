@@ -191,7 +191,19 @@ describe("recompensa", () => {
     await expectNoA11yViolations(container);
   });
 
+  // A tela pedia a regra do cartão, que responde 404 a quem só tem a indicação,
+  // e nunca abria (achado e validado em 2026-12-30).
+  test("só com a indicação ligada, abre sem pedir a regra do cartão", async () => {
+    loyalty.program.mockRejectedValue(new Error("404"));
+    render(<ReferralRewardScreen />);
+    expect(
+      await screen.findByRole("button", { name: "Ligar indique e ganhe" }),
+    ).toBeVisible();
+    expect(loyalty.program).not.toHaveBeenCalled();
+  });
+
   test("lados diferentes, e a validade começa na do cartão", async () => {
+    listFeatures.mockResolvedValue({ enabled: ["LOYALTY", "REFERRAL"] });
     loyalty.program.mockResolvedValue({
       openCards: 0,
       program: { rewardValidDays: 60 },

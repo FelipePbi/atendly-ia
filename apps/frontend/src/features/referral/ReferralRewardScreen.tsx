@@ -14,7 +14,7 @@ import {
   type ReferralRewardInput,
   type Service,
 } from "@/data";
-import { useReferralAccess } from "@/features/loyalty/loyaltyAccess";
+import { useCardAccess, useReferralAccess } from "@/features/loyalty/loyaltyAccess";
 import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
@@ -88,6 +88,7 @@ interface Loaded {
 export function ReferralRewardScreen() {
   const router = useRouter();
   const access = useReferralAccess();
+  const hasCard = useCardAccess();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -97,12 +98,15 @@ export function ReferralRewardScreen() {
   }, [access, router]);
 
   useEffect(() => {
-    if (!access) return;
+    if (!access || hasCard === null) return;
     const controller = new AbortController();
     const product = getProductServices();
     Promise.all([
       product.loyalty.referralProgram(controller.signal),
-      product.loyalty.program(controller.signal),
+      // Sem a função do cartão, a rota dele não existe para esta conta.
+      hasCard
+        ? product.loyalty.program(controller.signal)
+        : { program: null },
       product.serviceCatalog.list(controller.signal),
     ])
       .then(([{ program }, card, catalog]) => {
@@ -123,7 +127,7 @@ export function ReferralRewardScreen() {
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [access, reload]);
+  }, [access, hasCard, reload]);
 
   useShellConfig({
     active: "retorno",

@@ -402,6 +402,7 @@ model Customer {
   loyaltyCards   LoyaltyCard[]
   loyaltyRewards LoyaltyReward[]
   areaLink       CustomerAreaLink?
+  areaVisits     CustomerAreaVisit[]
   referralInvite ReferralInvite?
   /// Indicacao pela qual esta pessoa veio (D-249).
   referredBy     Referral?  @relation("ReferralFriend")
@@ -1755,6 +1756,25 @@ model CustomerAreaLink {
   customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "CustomerAreaLink_customer_fkey")
 
   @@unique([tenantId, customerId])
+}
+
+/// Acesso a area da cliente (D-260). `parts` sao as partes que apareceram na
+/// tela e `actions` o que ela tocou; recarregar ou voltar em ate 30 minutos
+/// continua o mesmo acesso. Apagado depois de um ano.
+model CustomerAreaVisit {
+  id         String   @id @default(cuid())
+  tenantId   String
+  customerId String
+  openedAt   DateTime
+  lastSeenAt DateTime
+  parts      String[] @default([])
+  actions    String[] @default([])
+
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "CustomerAreaVisit_customer_fkey")
+
+  @@index([tenantId, customerId, openedAt])
+  @@index([tenantId, openedAt])
+  @@index([lastSeenAt])
 }
 
 model LoyaltyCard {

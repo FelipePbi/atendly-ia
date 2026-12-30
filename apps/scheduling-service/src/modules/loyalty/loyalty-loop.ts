@@ -1,6 +1,7 @@
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { ALL_TENANTS, withDbScope } from "../../shared/db-scope.js";
 import { toErrorMessage } from "../../shared/errors/app-error.js";
+import { forgetOldAreaVisits } from "./customer-area-visits.js";
 import { runLoyaltySweep } from "./loyalty-ledger.js";
 
 /**
@@ -39,9 +40,10 @@ export class LoyaltyLoop {
     this.timer = setTimeout(() => {
       const onError = (error: unknown) =>
         this.logger.error({ err: toErrorMessage(error) }, "Loyalty sweep failed");
-      this.cycle = withDbScope(ALL_TENANTS, () =>
-        runLoyaltySweep(this.prisma, { onError }),
-      )
+      this.cycle = withDbScope(ALL_TENANTS, async () => {
+        await runLoyaltySweep(this.prisma, { onError });
+        await forgetOldAreaVisits(this.prisma);
+      })
         .then(() => undefined, onError)
         .then(() => this.schedule(this.pollIntervalMs));
     }, delayMs);

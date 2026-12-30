@@ -32,6 +32,7 @@ const ACCESSOR = {
   Charge: "charge",
   LoyaltyAccess: "loyaltyAccess",
   CustomerAreaLink: "customerAreaLink",
+  CustomerAreaVisit: "customerAreaVisit",
   LoyaltyReward: "loyaltyReward",
   LoyaltyEntry: "loyaltyEntry",
   LoyaltyCard: "loyaltyCard",
@@ -364,6 +365,14 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
     });
     await prisma.customerAreaLink.create({
       data: { tenantId, customerId: customer.id, tokenHash: `hash-${tenantId}` },
+    });
+    await prisma.customerAreaVisit.create({
+      data: {
+        tenantId,
+        customerId: customer.id,
+        openedAt: new Date(),
+        lastSeenAt: new Date(),
+      },
     });
     await prisma.loyaltyReward.create({
       data: {

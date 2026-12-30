@@ -14,6 +14,7 @@ import { Button } from "@/shared/ui/Button";
 import { Dialog } from "@/shared/ui/Dialog";
 import { showToast } from "@/shared/ui/toastBus";
 
+import { CustomerAreaVisitsBlock } from "./AreaVisitsCard";
 import { useLoyaltyAccess } from "./loyaltyAccess";
 import {
   dayMonth,
@@ -193,6 +194,9 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
                 </li>
               ))}
             </ul>
+          )}
+          {!data.isDependent && (
+            <CustomerAreaVisitsBlock customerId={customerId} />
           )}
           {data.entries.length > 0 && (
             <details className="loyalty-adjust">

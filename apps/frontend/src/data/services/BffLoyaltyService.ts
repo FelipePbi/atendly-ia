@@ -4,6 +4,8 @@ import type {
   AreaCover,
   BusinessLogo,
   CustomerArea,
+  CustomerAreaVisitInput,
+  CustomerAreaVisits,
   CustomerLoyalty,
   CustomerReferrals,
   LoyaltyAdjustmentInput,
@@ -16,6 +18,7 @@ import type {
   LoyaltyProgramState,
   LoyaltyReward,
   LoyaltyUseRewardInput,
+  RecentAreaVisits,
   Referral,
   ReferralInput,
   ReferralInviteLink,
@@ -205,6 +208,40 @@ export class BffLoyaltyService {
       method: "POST",
       path: "/v1/customer-area",
       schema: routeSchema<CustomerArea>("POST", "/v1/customer-area"),
+      signal,
+    });
+  }
+
+  /** A página conta que foi aberta (D-260), mesmo se ela sair em seguida. */
+  areaVisit(input: CustomerAreaVisitInput) {
+    return this.http.request({
+      body: input,
+      keepalive: true,
+      method: "POST",
+      path: "/v1/customer-area/visit",
+      schema: routeSchema<{ received: true }>(
+        "POST",
+        "/v1/customer-area/visit",
+      ),
+    });
+  }
+
+  /** Quem abriu a própria página nos últimos dias. */
+  areaVisits(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/area-visits",
+      schema: routeSchema<RecentAreaVisits>("GET", "/v1/loyalty/area-visits"),
+      signal,
+    });
+  }
+
+  customerAreaVisits(id: string, signal?: AbortSignal) {
+    return this.http.request({
+      path: `/v1/loyalty/customers/${encodeURIComponent(id)}/area-visits`,
+      schema: routeSchema<CustomerAreaVisits>(
+        "GET",
+        "/v1/loyalty/customers/:id/area-visits",
+      ),
       signal,
     });
   }

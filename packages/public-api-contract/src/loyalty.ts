@@ -301,6 +301,73 @@ export const customerAreaSchema = z.object({
 });
 
 export type CustomerArea = z.output<typeof customerAreaSchema>;
+
+// --- Acessos à área da cliente (D-260) ----------------------------------------
+// O que a página conta: partes que apareceram na tela e botões tocados. Nada de
+// IP, aparelho ou localização.
+
+/** Partes da página, na ordem em que aparecem; `END` é o fim dela. */
+export const AREA_PARTS = [
+  "CARD",
+  "UPCOMING",
+  "REFERRAL",
+  "HISTORY",
+  "END",
+] as const;
+/** O que dá para tocar. Os de horário só abrem a conversa. */
+export const AREA_ACTIONS = [
+  "BOOK",
+  "CHANGE",
+  "CANCEL",
+  "COPY_CODE",
+  "INVITE",
+  "LEAVE",
+] as const;
+const areaPartsSchema = z.array(z.enum(AREA_PARTS)).max(AREA_PARTS.length);
+const areaActionsSchema = z
+  .array(z.enum(AREA_ACTIONS))
+  .max(AREA_ACTIONS.length);
+
+export const customerAreaVisitInputSchema = customerAreaInputSchema
+  .extend({ parts: areaPartsSchema, actions: areaActionsSchema })
+  .strict();
+export const customerAreaVisitReceivedSchema = z.object({
+  received: z.literal(true),
+});
+
+export const areaVisitItemSchema = z.object({
+  openedAt: z.iso.datetime(),
+  parts: areaPartsSchema,
+  actions: areaActionsSchema,
+});
+export const customerAreaVisitsSchema = z.object({
+  total: z.number().int().min(0),
+  /** Os mais novos primeiro, no máximo 10. */
+  visits: z.array(areaVisitItemSchema),
+});
+export const recentAreaVisitsSchema = z.object({
+  /** Quantos dias a lista cobre. */
+  days: z.number().int(),
+  /** Quantas clientes abriram a página no período. */
+  total: z.number().int().min(0),
+  customers: z.array(
+    z.object({
+      customerId: z.string(),
+      customerName: z.string().nullable(),
+      visits: z.number().int().min(1),
+      last: areaVisitItemSchema,
+    }),
+  ),
+});
+
+export type AreaPart = (typeof AREA_PARTS)[number];
+export type AreaAction = (typeof AREA_ACTIONS)[number];
+export type AreaVisitItem = z.output<typeof areaVisitItemSchema>;
+export type CustomerAreaVisitInput = z.output<
+  typeof customerAreaVisitInputSchema
+>;
+export type CustomerAreaVisits = z.output<typeof customerAreaVisitsSchema>;
+export type RecentAreaVisits = z.output<typeof recentAreaVisitsSchema>;
 export type LoyaltyProgramInput = z.output<typeof loyaltyProgramInputSchema>;
 export type LoyaltyProgram = z.output<typeof loyaltyProgramSchema>;
 export type LoyaltyProgramState = z.output<typeof loyaltyProgramStateSchema>;

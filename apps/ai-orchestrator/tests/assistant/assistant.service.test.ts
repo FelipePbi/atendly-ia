@@ -6595,8 +6595,8 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // funções por conta e o modelo gerado, no lugar da trava por e-mail.
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
     // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
-    // dois modelos gerados.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(302);
+    // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(305);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12302,8 +12302,8 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // funções por conta e o modelo gerado, no lugar da trava por e-mail.
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
     // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
-    // dois modelos gerados.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(302);
+    // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(305);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12322,8 +12322,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // +2 em 2026-12-27: ler e responder a pergunta à profissional (D-237).
     // +1 em 2026-12-27: a mensagem de cobrança (D-244).
     // +1 em 2026-12-29: a leitura da área da cliente (D-247).
-    expect(totalOccurrences).toBe(59);
-    expect(totalDirectCalls).toBe(59);
+    // +1 em 2026-12-30: o aviso de acesso à área da cliente (D-260).
+    expect(totalOccurrences).toBe(60);
+    expect(totalDirectCalls).toBe(60);
     expect(() =>
       discoverGoServiceHttpRequests(aiOrchestratorSrcPath, bffSrcPath, envSchemaSourcePath),
     ).not.toThrow();

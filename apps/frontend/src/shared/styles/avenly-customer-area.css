@@ -354,6 +354,11 @@
   justify-content: space-between;
   gap: 0 16px;
 }
+.customer-area footer p {
+  flex: 1 0 100%;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
 .customer-area footer a {
   min-height: 44px;
   display: inline-flex;

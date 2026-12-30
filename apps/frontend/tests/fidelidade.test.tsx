@@ -19,6 +19,11 @@ import {
   type LoyaltyReward,
 } from "@/data";
 import { AppointmentLoyaltyBlock } from "@/features/loyalty/AppointmentLoyaltyBlock";
+import {
+  openedLabel,
+  reachLabel,
+  touchedLabel,
+} from "@/features/loyalty/areaVisitCopy";
 import { CustomerLoyaltyCard } from "@/features/loyalty/CustomerLoyaltyCard";
 import {
   appointmentTag,
@@ -43,6 +48,8 @@ const loyalty = {
   adjust: vi.fn(),
   appointments: vi.fn(),
   areaLink: vi.fn(),
+  areaVisits: vi.fn(),
+  customerAreaVisits: vi.fn(),
   cancelStamp: vi.fn(),
   customer: vi.fn(),
   measurement: vi.fn(),
@@ -179,6 +186,8 @@ beforeEach(() => {
   loyalty.overview.mockResolvedValue(overview());
   loyalty.program.mockResolvedValue({ openCards: 0, program: null });
   loyalty.measurement.mockRejectedValue(new Error("sem medição"));
+  loyalty.areaVisits.mockResolvedValue({ customers: [], days: 30, total: 0 });
+  loyalty.customerAreaVisits.mockResolvedValue({ total: 0, visits: [] });
 });
 afterEach(cleanup);
 
@@ -851,4 +860,144 @@ test("a etiqueta tem a largura do texto, e as ações do link ficam na mesma lin
   expect(rule(".loyalty-profile-actions .return-link-button")).toContain(
     "align-items: center",
   );
+});
+
+/** Acessos à página da cliente (D-260, 2026-12-30). */
+describe("quem abriu a página", () => {
+  const at = (minutesAgo: number) =>
+    new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const visit = (parts: string[], actions: string[] = [], minutesAgo = 5) => ({
+    actions,
+    openedAt: at(minutesAgo),
+    parts,
+  });
+  const profile = {
+    card: card("ana"),
+    enabled: true,
+    entries: [],
+    holderId: "c-ana",
+    holderName: "Ana Paula",
+    isDependent: false,
+    leftBy: null,
+    participates: true,
+    rewards: [],
+  };
+
+  test("diz até onde foi e o que tocou, sem prometer que ela marcou", () => {
+    expect(
+      [[], ["CARD"], ["CARD", "UPCOMING"], ["CARD", "UPCOMING", "END"]].map(
+        (parts) => reachLabel(parts as never),
+      ),
+    ).toEqual([
+      "Viu só o início",
+      "Viu só o início",
+      "Viu até os próximos horários",
+      "Viu a página inteira",
+    ]);
+    expect(touchedLabel([])).toBe("não tocou em nenhum botão");
+    expect(touchedLabel(["BOOK", "CHANGE", "INVITE"])).toBe(
+      "tocou em “Marcar horário”, “Remarcar” e “Convidar amiga”",
+    );
+  });
+
+  test("o dia é o de quem lê, também na virada do ano", () => {
+    const now = new Date(2027, 0, 1, 10, 0);
+    const label = (...value: [number, number, number, number, number]) =>
+      openedLabel(new Date(...value).toISOString(), now);
+    expect(label(2027, 0, 1, 9, 5)).toBe("hoje, às 9h05");
+    expect(label(2026, 11, 31, 23, 59)).toBe("ontem, às 23h59");
+    expect(label(2026, 11, 28, 19, 0)).toBe("28/12, às 19h00");
+  });
+
+  test("a lista leva ao perfil e mostra o resto quando pedem", async () => {
+    loyalty.areaVisits.mockResolvedValue({
+      customers: Array.from({ length: 7 }, (_, index) => ({
+        customerId: `c-${index}`,
+        customerName: `Pessoa ${index}`,
+        last: visit(["CARD", "END"], index === 0 ? ["BOOK"] : []),
+        visits: index === 0 ? 3 : 1,
+      })),
+      days: 30,
+      total: 7,
+    });
+    const { container } = render(<LoyaltyHubScreen />);
+    const block = (
+      await screen.findByRole("heading", { name: "Quem abriu a página" })
+    ).closest("section")!;
+    const first = within(block).getByRole("link", { name: /Pessoa 0/u });
+    expect(first).toHaveAttribute(
+      "href",
+      "/clientes/detalhes?id=c-0&voltar=%2Ffidelidade",
+    );
+    expect(first).toHaveTextContent(
+      "Viu a página inteira e tocou em “Marcar horário”",
+    );
+    expect(first).toHaveTextContent("3 acessos");
+    expect(within(block).getAllByRole("listitem")).toHaveLength(5);
+    await userEvent.click(
+      within(block).getByRole("button", { name: "Ver todas (7)" }),
+    );
+    expect(within(block).getAllByRole("listitem")).toHaveLength(7);
+    await expectNoA11yViolations(container);
+  });
+
+  // Lista vazia por falha diria que ninguém abriu.
+  test("ninguém abriu é diferente de não deu para ler", async () => {
+    const { unmount } = render(<LoyaltyHubScreen />);
+    expect(
+      await screen.findByText(/Nenhuma cliente abriu a página dela/u),
+    ).toBeVisible();
+    unmount();
+    claimSessionMemory("outra-pessoa");
+    loyalty.areaVisits.mockRejectedValue(new Error("rede"));
+    render(<LoyaltyHubScreen />);
+    await screen.findByText("Prêmios para usar");
+    expect(screen.queryByText("Quem abriu a página")).toBeNull();
+  });
+
+  test("só com a indicação ligada, a lista também aparece", async () => {
+    listFeatures.mockResolvedValue({ enabled: ["REFERRAL"] });
+    render(<LoyaltyHubScreen />);
+    expect(
+      await screen.findByRole("heading", { name: "Quem abriu a página" }),
+    ).toBeVisible();
+  });
+
+  test("no perfil, o último acesso e os anteriores", async () => {
+    loyalty.customer.mockResolvedValue(profile);
+    loyalty.customerAreaVisits.mockResolvedValue({
+      total: 12,
+      visits: [visit(["CARD"]), visit(["CARD", "END"], ["CHANGE"], 9_000)],
+    });
+    const { container } = render(<CustomerLoyaltyCard customerId="c-ana" />);
+    expect(
+      await screen.findByText(
+        /Abriu a página dela .+\. Viu só o início e não tocou em nenhum botão\./u,
+      ),
+    ).toBeVisible();
+    await userEvent.click(screen.getByText("Acessos à página (12)"));
+    expect(
+      screen.getByText("Viu a página inteira e tocou em “Remarcar”"),
+    ).toBeVisible();
+    expect(screen.getByText("Os 2 mais recentes.")).toBeVisible();
+    await expectNoA11yViolations(container);
+  });
+
+  test("quem nunca abriu aparece assim, e dependente não tem página", async () => {
+    loyalty.customer.mockResolvedValue(profile);
+    const { unmount } = render(<CustomerLoyaltyCard customerId="c-ana" />);
+    expect(
+      await screen.findByText("Ela ainda não abriu a página dela."),
+    ).toBeVisible();
+    unmount();
+    loyalty.customerAreaVisits.mockClear();
+    loyalty.customer.mockResolvedValue({
+      ...profile,
+      holderId: "c-mae",
+      isDependent: true,
+    });
+    render(<CustomerLoyaltyCard customerId="c-leo" />);
+    await screen.findByText(/Soma no cartão de/u);
+    expect(loyalty.customerAreaVisits).not.toHaveBeenCalled();
+  });
 });

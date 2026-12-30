@@ -32,6 +32,8 @@ export interface BffHttpClientOptions {
 export interface BffRequestOptions<TSchema extends z.ZodType> {
   body?: unknown;
   headers?: Readonly<Record<string, string>>;
+  /** Termina de enviar mesmo se a página fechar no meio. */
+  keepalive?: boolean;
   method?: HttpMethod;
   path: string;
   query?: Readonly<Record<string, QueryValue>>;
@@ -309,6 +311,7 @@ export class BffHttpClient {
               : JSON.stringify(options.body),
           credentials: "include",
           headers,
+          ...(options.keepalive && { keepalive: true }),
           method,
           signal: options.signal,
         });

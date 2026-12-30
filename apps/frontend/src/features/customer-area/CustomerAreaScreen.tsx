@@ -7,6 +7,7 @@ import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useHashCode } from "@/shared/runtime/useHashCode";
 
 import { CustomerAreaView } from "./CustomerAreaView";
+import { useAreaVisits } from "./useAreaVisits";
 
 type State =
   | { status: "error" }
@@ -53,6 +54,8 @@ export function CustomerAreaScreen() {
       : loaded?.key === key
         ? loaded.state
         : { status: "loading" };
+
+  useAreaVisits(state.status === "ready" ? (code ?? null) : null);
 
   if (state.status === "ready") return <CustomerAreaView area={state.area} />;
   return (

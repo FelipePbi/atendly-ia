@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import type { CardDesign, CustomerArea } from "@/data";
+import type { AreaAction, CardDesign, CustomerArea } from "@/data";
 import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { maskOf } from "@/features/loyalty/design/CardBackdrop";
 import { StampCard } from "@/features/loyalty/StampCard";
@@ -111,7 +111,7 @@ export function CustomerAreaView({
                   <i />
                   <i />
                 </span>
-                <h2 id="area-card">
+                <h2 data-part="CARD" id="area-card">
                   <Words text="Cartão fidelidade" />
                 </h2>
                 <div className="area-stage-card">
@@ -144,7 +144,7 @@ export function CustomerAreaView({
             </div>
           ) : (
             <>
-              <h2 data-reveal="" id="area-card">
+              <h2 data-part="CARD" data-reveal="" id="area-card">
                 <Words text={hasCard ? "Cartão fidelidade" : "Seus prêmios"} />
               </h2>
               {rewards.length === 0 && (
@@ -182,7 +182,7 @@ export function CustomerAreaView({
 
       <section aria-labelledby="area-upcoming" data-reveal="">
         <Drift emblem={appearance.card.emblem} side="right" />
-        <h2 id="area-upcoming">
+        <h2 data-part="UPCOMING" id="area-upcoming">
           <Words text="Próximos horários" />
         </h2>
         {area.upcoming.length === 0 ? (
@@ -192,12 +192,14 @@ export function CustomerAreaView({
             {area.upcoming.map((visit, index) => (
               <VisitRow key={index} order={index} visit={visit}>
                 <ChatLink
+                  act="CHANGE"
                   href={chat(changeMessage(businessName, "remarcar", visit))}
                   label={`Remarcar ${visitDay(visit.date)}`}
                 >
                   Remarcar
                 </ChatLink>
                 <ChatLink
+                  act="CANCEL"
                   href={chat(changeMessage(businessName, "cancelar", visit))}
                   label={`Cancelar ${visitDay(visit.date)}`}
                 >
@@ -222,13 +224,14 @@ export function CustomerAreaView({
       {area.history.length > 0 && (
         <section aria-labelledby="area-history" data-reveal="">
           <Drift emblem={appearance.card.emblem} side="left" />
-          <h2 id="area-history">
+          <h2 data-part="HISTORY" id="area-history">
             <Words text="Últimas visitas" />
           </h2>
           <ul className="customer-area-visits is-past" data-scroll="line">
             {area.history.map((visit, index) => (
               <VisitRow key={index} order={index} past visit={visit}>
                 <ChatLink
+                  act="BOOK"
                   href={chat(bookMessage(businessName, visit))}
                   label={`Marcar ${servicesLabel(visit)} de novo`}
                 >
@@ -240,7 +243,7 @@ export function CustomerAreaView({
         </section>
       )}
 
-      <p className="area-farewell" data-scroll="in">
+      <p className="area-farewell" data-part="END" data-scroll="in">
         <Words
           text={`Até ${next ? weekdayName(next.date) : "a próxima"}${area.customerName ? `, ${area.customerName}` : ""}.`}
         />
@@ -250,6 +253,7 @@ export function CustomerAreaView({
         <div className="area-dock">
           <a
             className="area-btn"
+            data-act="BOOK"
             href={whatsappUrl(whatsappNumber, bookMessage(businessName))}
             rel="noreferrer"
             target="_blank"
@@ -260,8 +264,13 @@ export function CustomerAreaView({
         </div>
       )}
       <footer>
+        <p className="customer-area-note">
+          {businessName || "Quem atende você"} vê quando você abre esta página,
+          até onde vai e em quais botões toca.
+        </p>
         {whatsappNumber && (
           <a
+            data-act="LEAVE"
             href={whatsappUrl(
               whatsappNumber,
               leaveMessage(businessName, hasCard),
@@ -380,7 +389,7 @@ function Invite({
         className="area-ornament"
         style={maskOf("corner-floral")}
       />
-      <h2 id="area-referral">
+      <h2 data-part="REFERRAL" id="area-referral">
         <Words text="Indique uma amiga" />
       </h2>
       <p className="customer-area-note">
@@ -401,6 +410,7 @@ function Invite({
         <strong>{shareCode}</strong>
         <button
           className={clsx(copied && "is-copied")}
+          data-act="COPY_CODE"
           onClick={() => void copy()}
           type="button"
         >
@@ -414,6 +424,7 @@ function Invite({
       </p>
       <a
         className="area-btn is-quiet"
+        data-act="INVITE"
         href={`https://wa.me/?text=${encodeURIComponent(message)}`}
         rel="noreferrer"
         target="_blank"
@@ -474,17 +485,25 @@ function VisitRow({
 
 /** Sem número do negócio não há para onde ir: o botão não aparece. */
 function ChatLink({
+  act,
   children,
   href,
   label,
 }: {
+  act: AreaAction;
   children: ReactNode;
   href: string | null;
   label: string;
 }) {
   if (!href) return null;
   return (
-    <a aria-label={label} href={href} rel="noreferrer" target="_blank">
+    <a
+      aria-label={label}
+      data-act={act}
+      href={href}
+      rel="noreferrer"
+      target="_blank"
+    >
       {children}
     </a>
   );

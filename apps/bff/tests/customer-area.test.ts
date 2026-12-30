@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE } from "@avenly-ia/public-api-contract";
+import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +16,7 @@ let phoneNumber: string | null;
 let logo: { image: Uint8Array } | null;
 let appearance: { cover: Uint8Array | null; design: unknown } | null;
 const scopes: string[] = [];
+const sessions = new Map<string, object>();
 vi.mock("../src/lib/db-scope.js", async (original) => ({
   ...(await original<object>()),
   withDbScope: (tenantId: string, work: () => unknown) => {
@@ -25,7 +27,14 @@ vi.mock("../src/lib/db-scope.js", async (original) => ({
 vi.mock("../src/lib/prisma.js", () => ({
   getPrisma: () => ({
     tenantFeature: { findUnique: async () => ({ enabled: allowed }) },
-    tenantMember: { findFirst: async () => ({ user: owner }) },
+    tenantMember: {
+      findFirst: async ({ where }: { where: { userId?: string } }) =>
+        where.userId ? { tenantId: `tenant-of-${where.userId}` } : { user: owner },
+    },
+    userSession: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        sessions.get(where.id) ?? null,
+    },
     businessProfile: {
       findUnique: async () => ({ businessName: "Studio Bella" }),
     },
@@ -43,6 +52,8 @@ const { enforceRouteAccess } = await import("../src/lib/route-access.js");
 const { deriveInternalToken } =
   await import("../src/lib/internal-credentials.js");
 const { AppError } = await import("../src/lib/errors.js");
+const { signSession } = await import("../src/lib/auth.js");
+const { env } = await import("../src/config/env.js");
 
 const area = {
   tenantId: "tenant-ana",
@@ -83,7 +94,9 @@ beforeEach(async () => {
       status: upstream.status,
     });
   });
+  sessions.clear();
   app = Fastify();
+  await app.register(cookie);
   enforceRouteAccess(app);
   registerResponseContractCheck(app);
   app.setErrorHandler((error, _request, reply) =>
@@ -247,5 +260,70 @@ describe("área da cliente", () => {
   it("agenda fora do ar não vira link inválido", async () => {
     upstream = { status: 500, body: { error: { code: "X", message: "x" } } };
     expect((await open()).statusCode).toBe(502);
+  });
+});
+
+/** Acessos à página (D-260, 2026-12-30). */
+describe("aviso de acesso", () => {
+  const visit = (payload: object, cookies?: Record<string, string>) =>
+    app.inject({
+      method: "POST",
+      url: "/v1/customer-area/visit",
+      payload,
+      cookies,
+    });
+  const body = { token: "codigo", parts: ["CARD"], actions: ["BOOK"] };
+  beforeEach(() => {
+    upstream.body = { data: { received: true }, requestId: "up" };
+  });
+
+  it("é público, usa a credencial da página e não responde nada dela", async () => {
+    expect(app.routeAccess.get("POST /v1/customer-area/visit")).toBe("PUBLIC");
+    const response = await visit(body);
+    expect(response.statusCode).toBe(200);
+    expect(response.json<{ data: unknown }>().data).toEqual({ received: true });
+    expect(calls).toEqual([
+      {
+        auth: `Bearer ${deriveInternalToken(ROOT, "bff", "scheduling-service", "customer-area")}`,
+        body: { ...body, viewerTenantId: null },
+        url: "POST /internal/customer-area/visit",
+      },
+    ]);
+  });
+
+  // "Ver a página", no perfil, abre o link no navegador da profissional: sem
+  // isto, a olhada dela apareceria como acesso da cliente.
+  it("diz à agenda quem está olhando, só com sessão que ainda vale", async () => {
+    const live = {
+      id: "s1",
+      userId: "u1",
+      csrfTokenHash: "",
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null as Date | null,
+      user: { email: "pro@exemplo.com", suspendedAt: null },
+    };
+    const token = await signSession({ id: "u1", email: "pro@exemplo.com" }, "s1");
+    const viewer = async (value: string) => {
+      const response = await visit(body, { [env.SESSION_COOKIE_NAME]: value });
+      expect(response.statusCode).toBe(200);
+      return (calls.at(-1)!.body as { viewerTenantId: unknown }).viewerTenantId;
+    };
+    sessions.set("s1", live);
+    expect(await viewer(token)).toBe("tenant-of-u1");
+    sessions.set("s1", { ...live, revokedAt: new Date() });
+    expect(await viewer(token)).toBeNull();
+    expect(await viewer("lixo")).toBeNull();
+  });
+
+  it("não aceita negócio vindo de fora, nem parte desconhecida", async () => {
+    for (const extra of [
+      { viewerTenantId: "tenant-ana" },
+      { parts: ["SENHA"] },
+      { actions: ["PAGAR"] },
+      { token: undefined },
+    ]) {
+      expect((await visit({ ...body, ...extra })).statusCode).toBe(400);
+    }
+    expect(calls).toEqual([]);
   });
 });

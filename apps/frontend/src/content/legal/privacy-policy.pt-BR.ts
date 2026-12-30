@@ -59,6 +59,7 @@ export function createPrivacyPolicy(
               "Visitas concluídas, serviços, datas, selos, prêmios, validade e correções feitas pelo Cliente, com o motivo.",
               "Vínculo entre responsável e dependente, quando os dois usam o mesmo cartão.",
               "Código de indicação e controle do link pessoal de cada Contato.",
+              "Acessos do Contato à própria página: data e hora, até onde ela foi vista e em quais botões ele tocou.",
               "Nome e telefone de quem foi indicado, quem indicou ou o nome informado na conversa, benefício e data da primeira visita.",
             ],
           },
@@ -192,6 +193,7 @@ export function createPrivacyPolicy(
               "Não mostra preço, valor pago, dívida, telefone nem anotações do negócio. O negócio pode esconder o nome de um serviço, que aparece só como “Atendimento”.",
               "Ela não pede senha: quem tiver o link consegue abrir. Trate o link como pessoal. Se ele foi parar com outra pessoa, peça um novo ao negócio, e o anterior deixa de funcionar.",
               "Pela página ninguém altera nada. Os botões abrem o WhatsApp do negócio com uma mensagem pronta, que só é enviada se você quiser.",
+              "O negócio vê quando sua página foi aberta, até onde ela foi vista e em quais botões você tocou, para saber se ela é útil. Esse registro não guarda sua localização, seu aparelho nem seu endereço de internet, e é apagado depois de 12 meses.",
             ],
           },
           {

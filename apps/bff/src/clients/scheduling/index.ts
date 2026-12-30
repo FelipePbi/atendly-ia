@@ -4,6 +4,9 @@ import {
   chargeListSchema,
   chargeSchema,
   customerAreaSchema,
+  type CustomerAreaVisitInput,
+  customerAreaVisitReceivedSchema,
+  customerAreaVisitsSchema,
   customerLoyaltySchema,
   customerReferralsSchema,
   type LoyaltyAdjustmentInput,
@@ -15,6 +18,7 @@ import {
   loyaltyRewardSchema,
   loyaltyTurnedOffSchema,
   type LoyaltyUseRewardInput,
+  recentAreaVisitsSchema,
   referralDismissedSchema,
   type ReferralInput,
   referralOverviewSchema,
@@ -2216,6 +2220,37 @@ export class SchedulingClient {
       token,
       requestId,
       schedulingCustomerAreaSchema,
+    );
+  }
+
+  /** Anota um acesso à página (D-260); código que não abre nada é ignorado. */
+  async recordAreaVisit(
+    input: CustomerAreaVisitInput & { viewerTenantId: string | null },
+    requestId: string,
+  ): Promise<void> {
+    await this.http.request({
+      method: "POST",
+      path: "/internal/customer-area/visit",
+      use: "customer-area",
+      requestId,
+      body: input,
+      schema: envelope(customerAreaVisitReceivedSchema),
+    });
+  }
+
+  async recentAreaVisits(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/area-visits",
+      recentAreaVisitsSchema,
+    );
+  }
+
+  async customerAreaVisits(context: InternalRequestContext, id: string) {
+    return this.get(
+      context,
+      `${loyaltyCustomerPath(id)}/area-visits`,
+      customerAreaVisitsSchema,
     );
   }
 

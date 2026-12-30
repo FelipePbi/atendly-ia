@@ -3,7 +3,15 @@
  * Área da cliente (D-247): a página que ela abre pelo link pessoal. Só mostra;
  * o que mexe na agenda abre o WhatsApp com a mensagem pronta.
  */
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -14,8 +22,9 @@ import { sceneProgress } from "@/features/customer-area/useAreaMotion";
 import { expectNoA11yViolations } from "./support/a11y";
 
 const customerArea = vi.fn();
+const areaVisit = vi.fn();
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
-  getProductServices: () => ({ loyalty: { customerArea } }),
+  getProductServices: () => ({ loyalty: { areaVisit, customerArea } }),
 }));
 
 const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
@@ -61,6 +70,7 @@ function messageOf(link: HTMLElement): string {
 beforeEach(() => {
   window.location.hash = "#codigo-da-ana";
   customerArea.mockResolvedValue(area());
+  areaVisit.mockResolvedValue({ received: true });
 });
 afterEach(() => {
   cleanup();
@@ -252,7 +262,8 @@ describe("movimento ao rolar", () => {
     const calm = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
     expect(root(calm.container).dataset.motion).toBeUndefined();
-    expect(observers).toHaveLength(0);
+    // Só o que conta até onde ela rolou (D-260), que não mexe em nada.
+    expect(observers).toHaveLength(1);
   });
 
   test("com suporte, toda cena recebe os três números, até o zero", async () => {
@@ -299,5 +310,175 @@ describe("movimento ao rolar", () => {
     render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Sua área" });
     expect(document.querySelector(".area-farewell")).toHaveTextContent("Até a próxima.");
+  });
+});
+
+/** Acessos (D-260, 2026-12-30): o que a página conta à profissional. */
+describe("acessos à página", () => {
+  let show: (...parts: string[]) => void;
+  let visibility: DocumentVisibilityState;
+  const look = (state: DocumentVisibilityState) => {
+    visibility = state;
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  const sent = () =>
+    areaVisit.mock.calls.map(
+      ([input]) => input as { actions: string[]; parts: string[]; token: string },
+    );
+
+  beforeEach(() => {
+    visibility = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(
+      () => visibility,
+    );
+    const watchers: Array<{
+      callback: IntersectionObserverCallback;
+      nodes: Set<Element>;
+    }> = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        private readonly entry: (typeof watchers)[number];
+        constructor(callback: IntersectionObserverCallback) {
+          this.entry = { callback, nodes: new Set() };
+          watchers.push(this.entry);
+        }
+        disconnect() {
+          this.entry.nodes.clear();
+        }
+        observe(node: Element) {
+          this.entry.nodes.add(node);
+        }
+        unobserve(node: Element) {
+          this.entry.nodes.delete(node);
+        }
+      },
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    show = (...parts) => {
+      for (const { callback, nodes } of watchers) {
+        const entries = [...nodes]
+          .filter((node) => parts.includes((node as HTMLElement).dataset.part ?? ""))
+          .map((target) => ({ isIntersecting: true, target }));
+        if (entries.length > 0)
+          callback(entries as never, {} as IntersectionObserver);
+      }
+    };
+    // Sem isto o jsdom tenta navegar de verdade.
+    document.addEventListener("click", stay);
+  });
+  const stay = (event: Event) => event.preventDefault();
+  afterEach(() => {
+    document.removeEventListener("click", stay);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const opened = async () => {
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    await waitFor(() => expect(areaVisit).toHaveBeenCalledTimes(1));
+  };
+
+  test("avisa ao abrir, junta o que passou na rolagem e manda tudo de novo", async () => {
+    await opened();
+    expect(sent()[0]).toEqual({ actions: [], parts: [], token: "codigo-da-ana" });
+    vi.useFakeTimers();
+    show("CARD");
+    show("UPCOMING", "HISTORY", "END");
+    expect(areaVisit).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(sent()).toHaveLength(2);
+    expect(new Set(sent()[1].parts)).toEqual(
+      new Set(["CARD", "UPCOMING", "HISTORY", "END"]),
+    );
+  });
+
+  test("cada botão é contado no toque, antes de ela ir para a conversa", async () => {
+    customerArea.mockResolvedValue(
+      area({
+        referral: {
+          came: 0,
+          friendOffer: "Um mimo",
+          inviteUrl: "https://app.exemplo.com/i#X",
+          referrerOffer: "Um mimo",
+          shareCode: "ANA4821",
+        },
+      }),
+    );
+    await opened();
+    const touch = async (role: "button" | "link", name: RegExp) => {
+      fireEvent.click(screen.getByRole(role, { name }));
+      await waitFor(() => expect(areaVisit.mock.calls.length).toBeGreaterThan(1));
+      const { actions } = sent().at(-1)!;
+      return actions.at(-1);
+    };
+    expect(await touch("link", /^Remarcar/u)).toBe("CHANGE");
+    expect(await touch("link", /^Cancelar/u)).toBe("CANCEL");
+    expect(await touch("link", /^Marcar Corte de novo/u)).toBe("BOOK");
+    expect(await touch("link", /^Convidar/u)).toBe("INVITE");
+    expect(await touch("button", /^Copiar código/u)).toBe("COPY_CODE");
+    expect(await touch("link", /^Não quero mais/u)).toBe("LEAVE");
+    const before = areaVisit.mock.calls.length;
+    fireEvent.click(screen.getByRole("link", { name: "Privacidade" }));
+    await act(async () => undefined);
+    expect(areaVisit).toHaveBeenCalledTimes(before);
+  });
+
+  test("sair no meio manda o que faltava; voltar logo é o mesmo acesso, e depois de meia hora, outro", async () => {
+    await opened();
+    vi.useFakeTimers();
+    show("CARD");
+    look("hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent().at(-1)?.parts).toEqual(["CARD"]);
+    look("visible");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(areaVisit).toHaveBeenCalledTimes(2);
+    look("hidden");
+    await vi.advanceTimersByTimeAsync(31 * 60_000);
+    look("visible");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent().at(-1)?.parts).toEqual([]);
+    show("CARD");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sent().at(-1)?.parts).toEqual(["CARD"]);
+  });
+
+  test("aba que ela ainda não viu não é acesso", async () => {
+    visibility = "hidden";
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    look("hidden");
+    await act(async () => undefined);
+    expect(areaVisit).not.toHaveBeenCalled();
+    look("visible");
+    await waitFor(() => expect(areaVisit).toHaveBeenCalledTimes(1));
+  });
+
+  test("falha no aviso não aparece para ela e vai junto no próximo", async () => {
+    areaVisit.mockRejectedValue(failure(0));
+    await opened();
+    fireEvent.click(screen.getByRole("link", { name: "Marcar horário" }));
+    await waitFor(() => expect(areaVisit).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+    areaVisit.mockResolvedValue({ received: true });
+    await act(async () => undefined);
+    look("hidden");
+    await waitFor(() => expect(sent().at(-1)?.actions).toEqual(["BOOK"]));
+    expect(areaVisit).toHaveBeenCalledTimes(3);
+  });
+
+  test("link que não abre não conta acesso, e a página avisa que conta", async () => {
+    await opened();
+    expect(
+      screen.getByText(/Studio Bella vê quando você abre esta página/u),
+    ).toBeVisible();
+    cleanup();
+    areaVisit.mockClear();
+    customerArea.mockRejectedValue(failure(404));
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Este link não abre mais" });
+    expect(areaVisit).not.toHaveBeenCalled();
   });
 });

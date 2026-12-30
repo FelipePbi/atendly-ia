@@ -21,6 +21,7 @@ import { Button } from "@/shared/ui/Button";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
+import { AreaVisitsCard } from "./AreaVisitsCard";
 import {
   useCardAccess,
   useLoyaltyAccess,
@@ -127,6 +128,7 @@ export function LoyaltyHubScreen() {
         <HubHeader />
         {rewards.length > 0 && <RewardsCard rewards={rewards} />}
         <Shortcuts items={others} />
+        <AreaVisitsCard reload={reload} />
       </div>
     );
   }
@@ -165,6 +167,7 @@ export function LoyaltyHubScreen() {
           ...others,
         ]}
       />
+      <AreaVisitsCard reload={reload} />
       <AllCards cards={cards} total={overview.openCards} />
       <LoyaltyPaceCard />
       {program && (

@@ -23,6 +23,7 @@ export async function resetTenant(
   // D-247: premio e extrato antes do cartao, e o cartao antes da regra.
   await prisma.loyaltyAccess.deleteMany({ where: { tenantId } });
   await prisma.customerAreaLink.deleteMany({ where: { tenantId } });
+  await prisma.customerAreaVisit.deleteMany({ where: { tenantId } });
   await prisma.loyaltyReward.deleteMany({ where: { tenantId } });
   await prisma.loyaltyEntry.deleteMany({ where: { tenantId } });
   await prisma.loyaltyCard.deleteMany({ where: { tenantId } });

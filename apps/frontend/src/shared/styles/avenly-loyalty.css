@@ -21,6 +21,7 @@
 }
 .loyalty-list,
 .loyalty-entries,
+.loyalty-area-visits,
 .loyalty-profile-rewards {
   margin: 0;
   padding: 0;
@@ -393,6 +394,17 @@
 .loyalty-tag {
   background: var(--at-color-primary-tint-strong);
   color: var(--at-color-primary-ink);
+}
+.loyalty-area-visits li {
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.loyalty-area-visits span {
+  color: var(--fg-soft);
 }
 .loyalty-entries li {
   padding: 8px 0;

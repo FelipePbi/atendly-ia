@@ -650,6 +650,37 @@ async function rules(world) {
     equal((await area(own)).status, 404);
     equal((await area(await link(mom))).data.upcoming.map((row) => row.person), ["Filho"]);
   });
+  const opened = (token, parts = [], actions = [], who = browser(world.baseUrl)) =>
+    who.request("POST", "/v1/customer-area/visit", { token, parts, actions });
+  const visitsOf = (who) => api("GET", `/v1/loyalty/customers/${who.id}/area-visits`);
+  await scenario("a profissional vê quem abriu, até onde foi e o que tocou; a olhada dela não conta", async () => {
+    const [gal, hoje] = [await customer("Gal Acesso"), await customer("Iara Acesso")];
+    const token = await link(gal);
+    equal((await visitsOf(gal)).total, 0);
+    equal((await opened(token, ["CARD"], [], pro)).status, 200);
+    equal((await visitsOf(gal)).total, 0, "a própria profissional");
+    // Celular lento: os avisos saem juntos e fora de ordem, e um se repete.
+    await Promise.all([opened(token), opened(token, ["CARD", "UPCOMING"]), opened(token, ["CARD", "UPCOMING", "END"], ["BOOK"]), opened(token, ["CARD"])]);
+    const seen = await visitsOf(gal);
+    equal([seen.total, seen.visits[0].parts, seen.visits[0].actions], [1, ["CARD", "UPCOMING", "END"], ["BOOK"]]);
+    await opened(await link(hoje));
+    const recent = await api("GET", "/v1/loyalty/area-visits");
+    equal(recent.customers.slice(0, 2).map((row) => row.customerName), ["Iara Acesso", "Gal Acesso"]);
+    equal((await neighbor.request("GET", "/v1/loyalty/area-visits")).status, 404, "conta sem a função");
+    equal((await browser(world.baseUrl).request("GET", "/v1/loyalty/area-visits")).status, 401);
+  });
+  await scenario("aviso de acesso com link inventado, trocado ou sem a função não conta nem se denuncia", async () => {
+    const jana = await customer("Jana Acesso");
+    const old = await link(jana);
+    const fresh = await link(jana, true);
+    const answers = [await opened("x".repeat(32), ["CARD"]), await opened(old, ["CARD"])];
+    await world.flag([pro], false);
+    answers.push(await opened(fresh, ["CARD"]));
+    await world.flag([pro], true);
+    equal(answers.map((answer) => [answer.status, answer.data]), Array(3).fill([200, { received: true }]));
+    equal((await visitsOf(jana)).total, 0);
+    equal((await opened(fresh, ["SENHA"])).status, 400);
+  });
   await scenario("tentativa em massa para no limite por IP", async () => {
     const same = { "x-forwarded-for": "198.51.100.7" };
     const statuses = [];
@@ -757,6 +788,7 @@ async function rules(world) {
     const theirs = await post("/v1/loyalty/referrals", { friendCustomerId: (await customer("Amiga do Alvo")).id, referrerId: alvo.id });
     for (const [method, route, body] of [
       ["GET", `/v1/loyalty/customers/${alvo.id}`],
+      ["GET", `/v1/loyalty/customers/${alvo.id}/area-visits`],
       ["POST", `/v1/loyalty/customers/${alvo.id}/area-link`, {}],
       ["POST", `/v1/loyalty/customers/${alvo.id}/adjustments`, { quantity: 1, reason: "x", requestKey: "simulacao-9012" }],
       ["POST", `/v1/loyalty/stamps/${stamp.id}/cancel`, { reason: "x" }],
@@ -769,6 +801,7 @@ async function rules(world) {
       ["PUT", `/v1/loyalty/referrals/${theirs.id}/referrer`, { referrerId: alvo.id }],
     ]) equal((await neighbor.request(method, route, body)).status, 404, route);
     equal((await call(neighbor, "GET", "/v1/loyalty/overview", undefined, 200)).cards, []);
+    equal((await call(neighbor, "GET", "/v1/loyalty/area-visits", undefined, 200)).customers, []);
     equal((await call(neighbor, "GET", "/v1/loyalty/referrals", undefined, 200)).items, []);
   });
 }

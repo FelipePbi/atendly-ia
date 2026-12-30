@@ -164,6 +164,26 @@ export async function registerV1LoyaltyRoutes(
     );
   });
 
+  // Quem abriu a própria página, até onde foi e o que tocou (D-260).
+  app.get("/v1/loyalty/area-visits", either, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.recentAreaVisits(internalContext(request)),
+    ),
+  );
+
+  app.get(
+    "/v1/loyalty/customers/:id/area-visits",
+    either,
+    async (request) => {
+      const { id } = parseParams(paramsSchema, request.params);
+      return dataResponse(
+        request,
+        await scheduling.customerAreaVisits(internalContext(request), id),
+      );
+    },
+  );
+
   app.post(
     "/v1/loyalty/customers/:id/adjustments",
     guarded,

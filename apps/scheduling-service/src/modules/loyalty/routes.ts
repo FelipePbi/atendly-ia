@@ -13,6 +13,13 @@ import {
 import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { readCustomerArea } from "./customer-area.js";
+import {
+  AREA_ACTIONS,
+  AREA_PARTS,
+  customerAreaVisits,
+  recentAreaVisits,
+  recordAreaVisit,
+} from "./customer-area-visits.js";
 import { loyaltyByPhone } from "./loyalty-conversation.js";
 import { loyaltyMeasurement } from "./loyalty-measurement.js";
 import { LoyaltyService } from "./loyalty-service.js";
@@ -71,6 +78,14 @@ const areaLinkBodySchema = z
   .object({ rotate: z.boolean().optional() })
   .strict();
 const areaBodySchema = z.object({ token: z.string().max(128) }).strict();
+const areaVisitBodySchema = z
+  .object({
+    token: z.string().max(128),
+    parts: z.array(z.enum(AREA_PARTS)).max(AREA_PARTS.length),
+    actions: z.array(z.enum(AREA_ACTIONS)).max(AREA_ACTIONS.length),
+    viewerTenantId: idSchema.nullable(),
+  })
+  .strict();
 const useRewardBodySchema = z
   .object({
     appointmentId: idSchema,
@@ -156,6 +171,12 @@ export async function registerLoyaltyRoutes(
     const context = currentInternalContext(request);
     requireHumanCaller(context);
     return new LoyaltyService(prisma, context);
+  };
+  /** Negócio de quem pede, quando é a profissional; a IA não lê acesso. */
+  const ownerTenant = (request: FastifyRequest) => {
+    const context = currentInternalContext(request);
+    requireHumanCaller(context);
+    return context.tenantId;
   };
   const id = (request: FastifyRequest) =>
     parse(paramsSchema, request.params).id;
@@ -430,6 +451,30 @@ export async function registerLoyaltyRoutes(
       }
       return data(request, area);
     },
+  );
+
+  // Acessos à página (D-260). A resposta é a mesma para qualquer código.
+  app.post(
+    "/internal/customer-area/visit",
+    { preHandler: requireCustomerAreaAuth },
+    async (request) => {
+      await recordAreaVisit(prisma, parse(areaVisitBodySchema, request.body));
+      return data(request, { received: true });
+    },
+  );
+
+  app.get("/internal/loyalty/area-visits", internalOnly, async (request) =>
+    data(request, await recentAreaVisits(prisma, ownerTenant(request))),
+  );
+
+  app.get(
+    "/internal/loyalty/customers/:id/area-visits",
+    internalOnly,
+    async (request) =>
+      data(
+        request,
+        await customerAreaVisits(prisma, ownerTenant(request), id(request)),
+      ),
   );
 
   app.post(

@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { PrismaClient } from "../../src/generated/prisma/client.js";
+import { forgetOldAreaVisits } from "../../src/modules/loyalty/customer-area-visits.js";
 import { LoyaltyService } from "../../src/modules/loyalty/loyalty-service.js";
 import { registerLoyaltyRoutes } from "../../src/modules/loyalty/routes.js";
 import { AppError } from "../../src/shared/errors/app-error.js";
@@ -354,5 +355,153 @@ describe.skipIf(!connectionString)("área da cliente", () => {
       },
     });
     expect(response.statusCode).toBe(401);
+  });
+
+  // Pedido do usuário em 2026-12-30 (D-260): a profissional quer saber quem
+  // abriu a página, até onde foi e o que tocou.
+  describe("acessos", () => {
+    const report = async (
+      code: string,
+      parts: string[] = [],
+      actions: string[] = [],
+      viewerTenantId: string | null = null,
+      use: InternalUse = "customer-area",
+    ) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/internal/customer-area/visit",
+        headers: { authorization: `Bearer ${token(use)}` },
+        payload: { token: code, parts, actions, viewerTenantId },
+      });
+      return { status: response.statusCode, body: response.json<{ data?: unknown }>().data };
+    };
+    const read = async (path: string, tenant = tenantId, caller = "bff") => {
+      const response = await app.inject({
+        method: "GET",
+        url: `/internal/loyalty/${path}`,
+        headers: {
+          authorization: `Bearer ${deriveInternalToken(TEST_INTERNAL_SERVICE_TOKEN, caller as "bff", SERVICE_AUDIENCE, "command")}`,
+          "x-tenant-id": tenant,
+          "x-user-id": "owner-1",
+          "x-request-id": "req-visits",
+        },
+      });
+      return { status: response.statusCode, data: response.json<{ data?: any }>().data }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    };
+    /** Envelhece os acessos, como se o tempo tivesse passado. */
+    const age = (minutes: number) =>
+      prisma.$executeRaw`UPDATE "CustomerAreaVisit" SET
+        "openedAt" = "openedAt" - make_interval(mins => ${minutes}::int),
+        "lastSeenAt" = "lastSeenAt" - make_interval(mins => ${minutes}::int)
+        WHERE "tenantId" = ${tenantId}`;
+
+    it("junta o que veio aos poucos num acesso só, na ordem da página", async () => {
+      const code = await loyalty().areaCode(ana);
+      await report(code);
+      await report(code, ["UPCOMING", "CARD"], ["BOOK"]);
+      // A mesma notícia de novo, como numa rede que cai e volta.
+      await report(code, ["UPCOMING", "CARD"], ["BOOK"]);
+      expect((await report(code, ["END"], ["CHANGE"])).body).toEqual({
+        received: true,
+      });
+      const { data } = await read(`customers/${ana}/area-visits`);
+      expect(data).toMatchObject({
+        total: 1,
+        visits: [
+          { parts: ["CARD", "UPCOMING", "END"], actions: ["BOOK", "CHANGE"] },
+        ],
+      });
+    });
+
+    it("avisos ao mesmo tempo não abrem dois acessos", async () => {
+      const code = await loyalty().areaCode(ana);
+      await Promise.all(
+        ["CARD", "UPCOMING", "HISTORY", "END"].map((part) =>
+          report(code, [part]),
+        ),
+      );
+      const { data } = await read(`customers/${ana}/area-visits`);
+      expect(data.total).toBe(1);
+      expect(data.visits[0].parts).toEqual(["CARD", "UPCOMING", "HISTORY", "END"]);
+    });
+
+    it("voltar depois de meia hora é outro acesso, e o de antes não muda", async () => {
+      const code = await loyalty().areaCode(ana);
+      await report(code, ["CARD", "END"]);
+      await age(29);
+      await report(code, ["CARD"]);
+      expect((await read(`customers/${ana}/area-visits`)).data.total).toBe(1);
+      await age(31);
+      await report(code, ["CARD"]);
+      const { data } = await read(`customers/${ana}/area-visits`);
+      expect(data.visits.map((row: { parts: string[] }) => row.parts)).toEqual([
+        ["CARD"],
+        ["CARD", "END"],
+      ]);
+    });
+
+    it("não conta a própria profissional, link trocado, nem quem saiu; e não conta para quem pergunta", async () => {
+      const code = await loyalty().areaCode(ana);
+      const same = await report("x".repeat(32), ["CARD"]);
+      expect(await report(code, ["CARD"], [], tenantId)).toEqual(same);
+      expect(await report("curto")).toEqual(same);
+      const fresh = await loyalty().areaCode(ana, { rotate: true });
+      expect(await report(code, ["CARD"])).toEqual(same);
+      await loyalty().setParticipation(ana, false);
+      expect(await report(fresh, ["CARD"])).toEqual(same);
+      expect(await prisma.customerAreaVisit.count({ where: { tenantId } })).toBe(0);
+      await loyalty().setParticipation(ana, true);
+      // Outra profissional, com a Avenly aberta, pode ser cliente desta.
+      await report(fresh, ["CARD"], [], other);
+      expect(await prisma.customerAreaVisit.count({ where: { tenantId } })).toBe(1);
+    });
+
+    it("recusa parte ou botão que não existe, e credencial que não é a da página", async () => {
+      const code = await loyalty().areaCode(ana);
+      expect((await report(code, ["SENHA"])).status).toBe(400);
+      expect((await report(code, [], ["<script>"])).status).toBe(400);
+      expect((await report(code, [], [], null, "command")).status).toBe(401);
+      expect(await prisma.customerAreaVisit.count({ where: { tenantId } })).toBe(0);
+    });
+
+    it("lista quem abriu nos últimos 30 dias, da mais recente à mais antiga, só deste negócio", async () => {
+      await report(await loyalty().areaCode(ana), ["CARD", "END"], ["INVITE"]);
+      await age(60 * 24);
+      const bia = (
+        await prisma.customer.create({ data: { tenantId, name: "Bia" } })
+      ).id;
+      const biaCode = await loyalty().areaCode(bia);
+      await report(biaCode, ["CARD"]);
+      await age(60);
+      await report(biaCode, []);
+      const { data } = await read("area-visits");
+      expect(data).toMatchObject({
+        days: 30,
+        total: 2,
+        customers: [
+          { customerId: bia, customerName: "Bia", visits: 2, last: { parts: [] } },
+          { customerId: ana, visits: 1, last: { parts: ["CARD", "END"], actions: ["INVITE"] } },
+        ],
+      });
+      expect((await read("area-visits", other)).data).toMatchObject({ total: 0 });
+      expect((await read(`customers/${ana}/area-visits`, other)).status).toBe(404);
+      await age(60 * 24 * 31);
+      expect((await read("area-visits")).data.total).toBe(0);
+    });
+
+    it("a IA não lê acesso", async () => {
+      expect((await read("area-visits", tenantId, "ai-orchestrator")).status).toBe(403);
+    });
+
+    // A política de privacidade promete um ano.
+    it("apaga o que passou de um ano e guarda o resto", async () => {
+      const code = await loyalty().areaCode(ana);
+      await report(code, ["CARD"]);
+      await age(60 * 24 * 366);
+      await report(code, ["END"]);
+      await forgetOldAreaVisits(prisma);
+      const rows = await prisma.customerAreaVisit.findMany({ where: { tenantId } });
+      expect(rows.map((row) => row.parts)).toEqual([["END"]]);
+    });
   });
 });

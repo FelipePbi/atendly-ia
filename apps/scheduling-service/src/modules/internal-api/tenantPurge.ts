@@ -26,6 +26,7 @@ export const TENANT_PURGE_TABLES = [
   // para a regra (RESTRICT); tudo sai antes do atendimento e da cliente.
   "LoyaltyAccess",
   "CustomerAreaLink",
+  "CustomerAreaVisit",
   "LoyaltyReward",
   "LoyaltyEntry",
   "LoyaltyCard",
@@ -135,6 +136,7 @@ const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
   Charge: { sql: Prisma.sql`"Charge"`, idColumn: "id" },
   LoyaltyAccess: { sql: Prisma.sql`"LoyaltyAccess"`, idColumn: "tenantId" },
   CustomerAreaLink: { sql: Prisma.sql`"CustomerAreaLink"`, idColumn: "id" },
+  CustomerAreaVisit: { sql: Prisma.sql`"CustomerAreaVisit"`, idColumn: "id" },
   LoyaltyReward: { sql: Prisma.sql`"LoyaltyReward"`, idColumn: "id" },
   LoyaltyEntry: { sql: Prisma.sql`"LoyaltyEntry"`, idColumn: "id" },
   LoyaltyCard: { sql: Prisma.sql`"LoyaltyCard"`, idColumn: "id" },

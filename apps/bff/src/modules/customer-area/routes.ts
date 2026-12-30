@@ -1,15 +1,18 @@
 import {
   customerAreaInputSchema,
+  customerAreaVisitInputSchema,
   type FeatureKey,
 } from "@avenly-ia/public-api-contract";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { SchedulingClient } from "../../clients/scheduling/index.js";
-import { withDbScope } from "../../lib/db-scope.js";
+import { presentedCredential, verifySessionToken } from "../../lib/auth.js";
+import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { AppError } from "../../lib/errors.js";
-import { dataResponse } from "../../lib/http.js";
+import { dataResponse, parseBody } from "../../lib/http.js";
 import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
+import { loadActiveSession } from "../../lib/session.js";
 import { anyFeatureEnabled } from "../features/features.js";
 import { readAppearance } from "../loyalty/appearance.js";
 import { readLogo } from "../loyalty/business-logo.js";
@@ -23,7 +26,8 @@ function linkNotFound(): AppError {
 /**
  * Área da cliente (D-247): a única página pública com dado de cliente. Quem abre
  * é o código do link pessoal, no corpo — nunca na URL, que iria para o registro
- * do servidor. Só leitura; a sessão de quem chama, se houver, é ignorada.
+ * do servidor. A página é só leitura e ignora a sessão de quem chama; o aviso
+ * de acesso (D-260) só a usa para não contar a própria profissional.
  */
 export async function registerV1CustomerAreaRoutes(
   app: FastifyInstance,
@@ -58,6 +62,21 @@ export async function registerV1CustomerAreaRoutes(
     },
   );
 
+  // Acesso à página (D-260): partes que apareceram e botões tocados. A resposta
+  // é sempre a mesma, então não serve para descobrir se um código existe.
+  app.post(
+    "/v1/customer-area/visit",
+    { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
+    async (request) => {
+      const input = parseBody(customerAreaVisitInputSchema, request.body);
+      await scheduling.recordAreaVisit(
+        { ...input, viewerTenantId: await viewerTenant(request) },
+        request.id,
+      );
+      return dataResponse(request, { received: true });
+    },
+  );
+
   // Convite da indicação (D-249): a oferta e o número do negócio. De quem é o
   // convite não aparece em lugar nenhum da resposta.
   app.post(
@@ -82,6 +101,26 @@ export async function registerV1CustomerAreaRoutes(
       return dataResponse(request, { ...business, offer, page });
     },
   );
+}
+
+/**
+ * Negócio de quem está com a Avenly aberta neste navegador, para a olhada da
+ * profissional não virar acesso da cliente. Não autoriza nada: sem sessão, ou
+ * com uma vencida, é só `null`.
+ */
+async function viewerTenant(request: FastifyRequest): Promise<string | null> {
+  const credential = presentedCredential(request);
+  if (!credential) return null;
+  const claims = await verifySessionToken(credential.token).catch(() => null);
+  const session = claims && (await loadActiveSession(claims.sessionId));
+  if (!session || session.userId !== claims.userId) return null;
+  const membership = await withDbScope(ALL_TENANTS, async () =>
+    getPrisma().tenantMember.findFirst({
+      where: { userId: session.userId },
+      select: { tenantId: true },
+    }),
+  );
+  return membership?.tenantId ?? null;
 }
 
 /** Nome, logo e número do negócio; `null` se a conta não pode mostrar a área. */

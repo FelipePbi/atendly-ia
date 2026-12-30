@@ -9183,3 +9183,16 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - A cursiva tem traço fino, então o metal dela segue o contraste de texto pequeno, 4,5:1, e não o de título.
 - São só do cartão. O app continua com Literata e Hanken Grotesk.
 - Seis modelos passaram a usá-las: Jardim rosé, Lilás e Buquê com a Cursiva; Maré, Meia-noite e Marfim com a Fina.
+
+## D-256 — A página da cliente é viva: as cenas andam com a rolagem
+
+**Data:** 2026-12-30. **Pedido do usuário:** mais animação ao rolar, elementos que aparecem e se movem, e um cartão com luz própria. Ele pensava em usar o Rive.
+
+**Decisão.**
+
+- **Cartão vivo:** aura com as cores do metal, um fio de luz na borda, brilho que sobe, tecido que respira e metal que escorre dentro da gravura.
+- **Cenas:** a capa se desfaz em camadas; a tela segura o cartão enquanto cada selo é carimbado; a ilustração dele atravessa o fundo; horários chegam dos lados; a linha das visitas se desenha; a despedida se acende palavra por palavra. Cada modelo tem ambiente próprio.
+- **Sem Rive por enquanto.** O arquivo dele é feito à mão no editor deles, e não acompanharia as cores e os desenhos que cada profissional escolhe. Cabe bem numa ilustração isolada, como a abertura do prêmio, se um dia houver o arquivo.
+- **Motor próprio, pequeno** (`useAreaMotion`): escreve de 0 a 1 quanto cada cena andou, e a folha de estilo faz o resto. A rolagem animada em CSS puro só existe em celular novo, e quem tem iPhone depende desta página.
+- **Só esconde o que sabe mostrar.** Sem suporte, ou com menos movimento pedido no aparelho, tudo nasce visível e parado.
+- Movem-se só `transform` e `opacity`, salvo recortes pequenos, e o que sai da tela pausa.

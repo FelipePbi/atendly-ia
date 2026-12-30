@@ -75,7 +75,8 @@ Cada um ganhou teste de regressão.
 
 - `apps/frontend/tests/visual-do-cartao.test.tsx`: contraste de tinta, linha, título, botão e link em todos os modelos, metais e temas, também com cores difíceis (preto, branco, amarelo puro); cada opção tem o arquivo que pede; o estúdio pelo teclado e com rede caída.
 - `apps/bff/tests/business-logo.integration.test.ts`: visual e capa por negócio, e escolha fora da lista recusada.
-- **Navegador**, em 2026-12-30: 360, 390, 1280 e 1366 de largura, nome comprido, e 60 quadros por segundo rolando com o processador 4 vezes mais lento. Só no Chromium.
+- `apps/frontend/tests/area-da-cliente.test.tsx`: sem suporte ou com menos movimento, tudo visível e parado; com suporte, toda cena recebe os números, e a conta vale também dentro da prévia.
+- **Navegador**, em 2026-12-30: 360, 390, 1280 e 1366 de largura, nome comprido. Rolando, sem placa de vídeo e em tela densa: 60 quadros por segundo, e perto de 51 com o processador 4 vezes mais lento. Só no Chromium.
 
 ## Limites
 

@@ -114,7 +114,7 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 
 ## 2. Área da cliente
 
-Uma página para cada cliente, aberta por um link só dela, com a cara do negócio: quatro modelos animados (Ateliê, Noturno, Jardim e Vibrante), qualquer cor e uma foto de capa, em Fidelidade > Visual. Sem foto, entra a do modelo. O convite da indicação usa o mesmo modelo e a mesma cor. **É só consulta: nada na agenda muda por ali.** Existe quando a profissional liga o cartão ou a indicação. Na administração são duas funções separadas, e a área não tem uma só dela: com qualquer uma ela abre, sem nenhuma ela fecha sozinha, e volta no mesmo link.
+Uma página para cada cliente, aberta por um link só dela, com a cara do negócio: quatro modelos animados (Ateliê, Noturno, Jardim e Vibrante), qualquer cor e uma foto de capa, em Fidelidade > Visual. Sem foto, entra a do modelo. A página conta uma história ao rolar ([[../../migration/DECISIONS#D-256|D-256]]): a capa se abre, a tela segura o cartão enquanto os selos são carimbados um a um, os horários chegam dos lados, a linha das visitas se desenha e uma despedida se acende com o nome dela. O convite da indicação usa o mesmo modelo e a mesma cor. **É só consulta: nada na agenda muda por ali.** Existe quando a profissional liga o cartão ou a indicação. Na administração são duas funções separadas, e a área não tem uma só dela: com qualquer uma ela abre, sem nenhuma ela fecha sozinha, e volta no mesmo link.
 
 ### O que ela vê
 

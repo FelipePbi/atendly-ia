@@ -504,4 +504,61 @@ describe.skipIf(!connectionString)("área da cliente", () => {
       expect(rows.map((row) => row.parts)).toEqual([["END"]]);
     });
   });
+
+  // Pedido do usuário em 2026-12-30 (D-263): a foto dela no topo da página.
+  describe("foto da cliente", () => {
+    const image = Buffer.from("ffd8ffc0000b080064006401011100ffd9", "hex").toString("base64");
+    const call = async (path: string, payload: object, use: InternalUse = "customer-area") => {
+      const response = await app.inject({
+        method: "POST",
+        url: `/internal/customer-area/photo${path}`,
+        headers: { authorization: `Bearer ${token(use)}` },
+        payload,
+      });
+      return {
+        status: response.statusCode,
+        raw: response.body,
+        data: response.json<{ data?: { choice: object; phone: string } }>().data,
+      };
+    };
+    const choose = (code: string, choice: object) =>
+      call("/choice", { token: code, choice });
+
+    it("sem escolha vale a do WhatsApp; a dela entra, sai e some do banco", async () => {
+      const code = await loyalty().areaCode(ana);
+      expect((await call("", { token: code })).data).toMatchObject({
+        choice: { kind: "WHATSAPP" },
+        phone: "5551999998888",
+      });
+      await choose(code, { image, kind: "OWN" });
+      expect((await call("", { token: code })).data?.choice).toEqual({ image, kind: "OWN" });
+      await choose(code, { kind: "HIDDEN" });
+      expect((await call("", { token: code })).data?.choice).toEqual({ kind: "HIDDEN" });
+      // Esconder não guarda a imagem anterior.
+      expect(
+        await prisma.customerAreaPhoto.findFirst({ where: { tenantId } }),
+      ).toMatchObject({ hidden: true, image: null });
+      await choose(code, { kind: "WHATSAPP" });
+      expect(await prisma.customerAreaPhoto.count({ where: { tenantId } })).toBe(0);
+    });
+
+    it("link trocado, inventado ou de quem saiu não lê nem troca, e responde igual", async () => {
+      const old = await loyalty().areaCode(ana);
+      const fresh = await loyalty().areaCode(ana, { rotate: true });
+      const wrong = await call("", { token: "x".repeat(32) });
+      expect(wrong.status).toBe(404);
+      expect((await call("", { token: old })).raw).toBe(wrong.raw);
+      expect((await choose(old, { image, kind: "OWN" })).raw).toBe(wrong.raw);
+      await loyalty().setParticipation(ana, false);
+      expect((await choose(fresh, { image, kind: "OWN" })).raw).toBe(wrong.raw);
+      expect(await prisma.customerAreaPhoto.count({ where: { tenantId } })).toBe(0);
+    });
+
+    it("recusa imagem que não é base64, enorme ou com outra credencial", async () => {
+      const code = await loyalty().areaCode(ana);
+      for (const wrong of ["<svg/>", "A".repeat(400_000), ""])
+        expect((await choose(code, { image: wrong, kind: "OWN" })).status).toBe(400);
+      expect((await call("", { token: code }, "command")).status).toBe(401);
+    });
+  });
 });

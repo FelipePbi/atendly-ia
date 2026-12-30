@@ -28,6 +28,9 @@ export const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/admin/auth/set-password",
   // Quem prova o acesso é o código do link pessoal, no corpo (D-247).
   "POST /v1/customer-area",
+  // A foto dela, vista e trocada com o mesmo link (D-263).
+  "POST /v1/customer-area/photo",
+  "PUT /v1/customer-area/photo",
   // Só anota o acesso à mesma página; não devolve nada (D-260).
   "POST /v1/customer-area/visit",
   // Mostra só a oferta do negócio, nunca de quem é o convite (D-249).

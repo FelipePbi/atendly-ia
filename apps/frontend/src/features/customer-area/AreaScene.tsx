@@ -106,11 +106,14 @@ const ORBITS = [106, 124, 143];
 export function AreaCover({
   contain = false,
   cover,
+  person = false,
   theme,
 }: {
   /** Logo ou arte: aparece inteira, sem corte. */
   contain?: boolean;
   cover: string | null;
+  /** Foto de alguém: o rosto fica no alto, e a troca é suave. */
+  person?: boolean;
   theme: AreaDesign["theme"];
 }) {
   return (
@@ -139,12 +142,15 @@ export function AreaCover({
             ? "area-window is-toned"
             : contain
               ? "area-window is-whole"
-              : "area-window"
+              : person
+                ? "area-window is-person"
+                : "area-window"
         }>
         {/* eslint-disable-next-line @next/next/no-img-element -- a capa vem dentro da resposta; a do tema já sai no tamanho certo. */}
         <img
           alt=""
           className="area-photo"
+          key={person ? cover : "area-photo"}
           src={cover ?? `/loyalty/page-${theme}.webp`}
         />
       </div>

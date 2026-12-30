@@ -2859,7 +2859,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // Foto de perfil da cliente (2026-10-15): o link vem da Evolution, mas
         // o destino é a origem da CDN fixada em configuração.
         file: "bff/src/modules/whatsapp/contact-photo.ts",
-        line: 124,
+        line: 127,
         category: "env_var_WHATSAPP_PROFILE_PHOTO_ORIGIN",
       },
       {
@@ -6596,7 +6596,8 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
     // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
     // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(305);
+    // +1 (D-263): a foto da cliente na página dela, no BFF.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(306);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12303,7 +12304,8 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
     // +4 em 2026-12-30 (D-252, D-254): a logo e o visual da Fidelidade no BFF, com os
     // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(305);
+    // +1 (D-263): a foto da cliente na página dela, no BFF.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(306);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

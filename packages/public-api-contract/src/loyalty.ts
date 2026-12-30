@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { businessLogoImageSchema } from "./business-logo.js";
-import { loyaltyAppearanceSchema } from "./loyalty-design.js";
+import { areaCoverImageSchema, loyaltyAppearanceSchema } from "./loyalty-design.js";
 import { referralSchema } from "./referral.js";
 
 // --- Fidelidade (D-247) -------------------------------------------------------
@@ -301,6 +301,27 @@ export const customerAreaSchema = z.object({
 });
 
 export type CustomerArea = z.output<typeof customerAreaSchema>;
+
+// --- A foto da cliente na página dela (D-263) ----------------------------------
+
+export const customerAreaPhotoInputSchema = customerAreaInputSchema
+  .extend({
+    choice: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("WHATSAPP") }).strict(),
+      z.object({ kind: z.literal("HIDDEN") }).strict(),
+      z.object({ kind: z.literal("OWN"), photo: areaCoverImageSchema }).strict(),
+    ]),
+  })
+  .strict();
+export const customerAreaPhotoSchema = z.object({
+  /** Pronta para o `src`; nula quando não há o que mostrar. */
+  photo: z.string().nullable(),
+  source: z.enum(["HIDDEN", "OWN", "WHATSAPP"]),
+});
+export type CustomerAreaPhoto = z.output<typeof customerAreaPhotoSchema>;
+export type CustomerAreaPhotoInput = z.output<
+  typeof customerAreaPhotoInputSchema
+>;
 
 // --- Acessos à área da cliente (D-260) ----------------------------------------
 // O que a página conta: partes que apareceram na tela e botões tocados. Nada de

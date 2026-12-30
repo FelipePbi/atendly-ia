@@ -4,7 +4,10 @@ import { EvolutionClient } from "../../clients/evolution/index.js";
 import { env } from "../../config/env.js";
 import { normalizeWhatsappPhone } from "../../lib/phone.js";
 import { sendUntrustedFile } from "../../lib/safe-media.js";
-import { currentTenantContext } from "../../lib/tenant-context.js";
+import {
+  currentTenantContext,
+  type TenantContext,
+} from "../../lib/tenant-context.js";
 import {
   findLinkedInstance,
   resolveInstanceCredential,
@@ -156,6 +159,33 @@ export const CONTACT_PHOTO_RATE_LIMIT = {
 } as const;
 
 /**
+ * A foto de um contato, ou `null`. A inteira é para a página da cliente
+ * (D-263); as listas usam a miniatura, e cada tamanho tem a própria memória.
+ */
+export async function contactPhoto(
+  request: FastifyRequest,
+  tenant: TenantContext,
+  contact: string | null | undefined,
+  size: "full" | "small" = "small",
+): Promise<ContactPhoto | null> {
+  const phone = contact ? normalizeWhatsappPhone(contact) : "";
+  if (!phone) return null;
+  const key = `${tenant.tenantId}:${phone}${size === "full" ? ":full" : ""}`;
+  return cache(request).get(key, async () => {
+    const instance = await findLinkedInstance(tenant);
+    if (!instance || instance.status !== "CONNECTED") return null;
+    const credential = await resolveInstanceCredential(instance);
+    const url = await evolution.getAvatarUrl(
+      credential,
+      phone,
+      request.id,
+      size,
+    );
+    return url ? downloadContactPhoto(url) : null;
+  });
+}
+
+/**
  * Responde a rota de foto de uma cliente pelo telefone ou JID do contato.
  * Sem foto — telefone ausente, número sem WhatsApp conectado, foto escondida
  * ou erro na consulta — é `204`, e a tela fica com as iniciais.
@@ -165,17 +195,11 @@ export async function replyContactPhoto(
   reply: FastifyReply,
   contact: string | null | undefined,
 ) {
-  const phone = contact ? normalizeWhatsappPhone(contact) : "";
-  const tenant = currentTenantContext(request);
-  const photo = phone
-    ? await cache(request).get(`${tenant.tenantId}:${phone}`, async () => {
-        const instance = await findLinkedInstance(tenant);
-        if (!instance || instance.status !== "CONNECTED") return null;
-        const credential = await resolveInstanceCredential(instance);
-        const url = await evolution.getAvatarUrl(credential, phone, request.id);
-        return url ? downloadContactPhoto(url) : null;
-      })
-    : null;
+  const photo = await contactPhoto(
+    request,
+    currentTenantContext(request),
+    contact,
+  );
 
   if (!photo) {
     return reply

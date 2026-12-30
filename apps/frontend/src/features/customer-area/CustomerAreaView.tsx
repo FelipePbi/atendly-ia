@@ -33,6 +33,7 @@ import {
   weekdayName,
   whatsappUrl,
 } from "./customerAreaCopy";
+import { PhotoEditor, type useCustomerPhoto } from "./CustomerPhoto";
 import { useAreaMotion } from "./useAreaMotion";
 
 type Visit = CustomerArea["upcoming"][number];
@@ -43,9 +44,12 @@ type Visit = CustomerArea["upcoming"][number];
  */
 export function CustomerAreaView({
   area,
+  photo,
   preview = false,
 }: {
   area: CustomerArea;
+  /** A foto da cliente, quando a profissional a deixa no topo (D-263). */
+  photo?: ReturnType<typeof useCustomerPhoto>;
   /** Dentro do estúdio da profissional: não é a página principal. */
   preview?: boolean;
 }) {
@@ -69,7 +73,15 @@ export function CustomerAreaView({
       <AreaScene theme={theme} />
       <header className="area-hero" data-scroll="leave">
         <BrandName logo={area.businessLogo} name={businessName} />
-        <AreaCover cover={appearance.cover} theme={theme} />
+        <AreaCover
+          cover={
+            appearance.heroPhoto === "customer"
+              ? (photo?.shown?.photo ?? null)
+              : appearance.cover
+          }
+          person={appearance.heroPhoto === "customer"}
+          theme={theme}
+        />
         <h1
           style={
             {
@@ -91,6 +103,9 @@ export function CustomerAreaView({
               {visitTime(next.time)}
             </span>
           </p>
+        )}
+        {appearance.heroPhoto === "customer" && photo?.shown && (
+          <PhotoEditor choose={photo.choose} shown={photo.shown} style={style} />
         )}
         {(theme === "atelier" || theme === "vivid") && (
           <AreaBadge text="Feito para você" />

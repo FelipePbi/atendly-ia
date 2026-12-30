@@ -24,6 +24,7 @@ export async function resetTenant(
   await prisma.loyaltyAccess.deleteMany({ where: { tenantId } });
   await prisma.customerAreaLink.deleteMany({ where: { tenantId } });
   await prisma.customerAreaVisit.deleteMany({ where: { tenantId } });
+  await prisma.customerAreaPhoto.deleteMany({ where: { tenantId } });
   await prisma.loyaltyReward.deleteMany({ where: { tenantId } });
   await prisma.loyaltyEntry.deleteMany({ where: { tenantId } });
   await prisma.loyaltyCard.deleteMany({ where: { tenantId } });

@@ -250,6 +250,7 @@ describe("estúdio", () => {
     const vinho = CARD_TEMPLATES.find(({ name }) => name === "Vinho")!.look;
     expect(loyalty.saveAppearance).toHaveBeenCalledExactlyOnceWith({
       card: { ...DEFAULT_APPEARANCE.card, ...vinho, stampShape: "heart" },
+      heroPhoto: "business",
       invite: DEFAULT_APPEARANCE.invite,
       page: DEFAULT_APPEARANCE.page,
     });
@@ -334,6 +335,26 @@ describe("estúdio", () => {
         "/loyalty/page-nocturne.webp",
       ),
     );
+  });
+
+  // D-263: a página pode abrir com a foto de cada cliente.
+  test("foto do topo: a da cliente tira a do negócio, e grava a escolha", async () => {
+    loyalty.appearance.mockResolvedValue({
+      ...DEFAULT_APPEARANCE,
+      art: null,
+      cover: COVER,
+      invitePhoto: null,
+    });
+    const { container } = render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("button", { name: "Área da cliente" }));
+    const picture = () => container.querySelector(".studio-phone .area-photo");
+    expect(picture()).toHaveAttribute("src", COVER);
+    await userEvent.click(screen.getByRole("button", { name: "Da cliente" }));
+    expect(picture()).toHaveAttribute("src", "/loyalty/page-atelier.webp");
+    expect(screen.queryByLabelText("Arquivo da foto de capa")).toBeNull();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({ heroPhoto: "customer" });
   });
 
   test("só com o indique e ganhe, sobra a página e nada fala de cartão", async () => {
@@ -564,6 +585,7 @@ describe("convite", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
     expect(loyalty.saveAppearance).toHaveBeenCalledExactlyOnceWith({
       card: DEFAULT_APPEARANCE.card,
+      heroPhoto: "business",
       invite: { picture: "own", showName: false },
       page: DEFAULT_APPEARANCE.page,
     });

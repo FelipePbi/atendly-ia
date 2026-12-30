@@ -936,6 +936,16 @@ const schedulingInviteSchema = z.object({
   shareCode: z.string().nullable(),
 });
 
+const schedulingAreaPhotoSchema = z.object({
+  tenantId: z.string().min(1),
+  phone: z.string().nullable(),
+  choice: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("WHATSAPP") }),
+    z.object({ kind: z.literal("HIDDEN") }),
+    z.object({ kind: z.literal("OWN"), image: z.string().min(1) }),
+  ]),
+});
+
 const loyaltyCustomerPath = (id: string) =>
   `/internal/loyalty/customers/${encodeURIComponent(id)}`;
 const chargePath = (id: string) =>
@@ -2224,6 +2234,30 @@ export class SchedulingClient {
     );
   }
 
+  /** A escolha de foto da cliente (D-263); `null` se o link não abre. */
+  async customerAreaPhoto(token: string, requestId: string) {
+    return this.publicPage(
+      "/internal/customer-area/photo",
+      token,
+      requestId,
+      schedulingAreaPhotoSchema,
+    );
+  }
+
+  async chooseCustomerAreaPhoto(
+    token: string,
+    choice: z.output<typeof schedulingAreaPhotoSchema>["choice"],
+    requestId: string,
+  ) {
+    return this.publicPage(
+      "/internal/customer-area/photo/choice",
+      token,
+      requestId,
+      schedulingAreaPhotoSchema,
+      { choice },
+    );
+  }
+
   /** Anota um acesso à página (D-260); código que não abre nada é ignorado. */
   async recordAreaVisit(
     input: CustomerAreaVisitInput & { viewerTenantId: string | null },
@@ -2260,6 +2294,7 @@ export class SchedulingClient {
     token: string,
     requestId: string,
     schema: TSchema,
+    extra: object = {},
   ): Promise<z.output<TSchema> | null> {
     try {
       const response = await this.http.request({
@@ -2267,7 +2302,7 @@ export class SchedulingClient {
         path,
         use: "customer-area",
         requestId,
-        body: { token },
+        body: { token, ...extra },
         schema: envelope(schema),
       });
       return (response as { data: z.output<TSchema> }).data;

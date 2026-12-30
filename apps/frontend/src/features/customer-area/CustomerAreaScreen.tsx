@@ -7,6 +7,7 @@ import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useHashCode } from "@/shared/runtime/useHashCode";
 
 import { CustomerAreaView } from "./CustomerAreaView";
+import { useCustomerPhoto } from "./CustomerPhoto";
 import { useAreaVisits } from "./useAreaVisits";
 
 type State =
@@ -57,7 +58,15 @@ export function CustomerAreaScreen() {
 
   useAreaVisits(state.status === "ready" ? (code ?? null) : null);
 
-  if (state.status === "ready") return <CustomerAreaView area={state.area} />;
+  const photo = useCustomerPhoto(
+    state.status === "ready" &&
+      state.area.appearance.heroPhoto === "customer"
+      ? (code ?? null)
+      : null,
+  );
+
+  if (state.status === "ready")
+    return <CustomerAreaView area={state.area} photo={photo} />;
   return (
     <main className="customer-area is-message">
       {state.status === "loading" && (

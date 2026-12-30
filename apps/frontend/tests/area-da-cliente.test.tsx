@@ -29,8 +29,15 @@ import { expectNoA11yViolations } from "./support/a11y";
 
 const customerArea = vi.fn();
 const areaVisit = vi.fn();
+const customerAreaPhoto = vi.fn();
+const chooseCustomerAreaPhoto = vi.fn();
+const { prepareCover } = vi.hoisted(() => ({ prepareCover: vi.fn() }));
+vi.mock("@/features/loyalty/prepareLogo", async (original) => ({
+  ...(await original<object>()),
+  prepareCover,
+}));
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
-  getProductServices: () => ({ loyalty: { areaVisit, customerArea } }),
+  getProductServices: () => ({ loyalty: { areaVisit, chooseCustomerAreaPhoto, customerArea, customerAreaPhoto } }),
 }));
 
 const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
@@ -534,5 +541,78 @@ describe("acessos à página", () => {
     render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Este link não abre mais" });
     expect(areaVisit).not.toHaveBeenCalled();
+  });
+});
+
+/** A foto dela no topo (D-263, 2026-12-30). */
+describe("foto da cliente", () => {
+  const MINE = "data:image/jpeg;base64,bWluaGE=";
+  const WHATS = "data:image/jpeg;base64,d2hhdHM=";
+  const cover = () => document.querySelector(".area-photo")?.getAttribute("src");
+  beforeEach(() => {
+    customerArea.mockResolvedValue(
+      area({
+        appearance: {
+          ...DEFAULT_APPEARANCE,
+          art: null,
+          // Existe, mas não aparece no lugar da foto dela.
+          cover: "data:image/jpeg;base64,Y2FwYQ==",
+          heroPhoto: "customer",
+          invitePhoto: null,
+        },
+      }),
+    );
+  });
+
+  test("mostra a do WhatsApp; ela troca, esconde e volta", async () => {
+    customerAreaPhoto.mockResolvedValue({ photo: WHATS, source: "WHATSAPP" });
+    render(<CustomerAreaScreen />);
+    await waitFor(() => expect(cover()).toBe(WHATS));
+    await userEvent.click(screen.getByRole("button", { name: "Trocar minha foto" }));
+    const dialog = screen.getByRole("dialog", { name: "Sua foto" });
+    // Já é a do WhatsApp: não oferece o que já está.
+    expect(within(dialog).queryByRole("button", { name: "Usar a do WhatsApp" })).toBeNull();
+    await expectNoA11yViolations(dialog);
+    prepareCover.mockResolvedValue(MINE);
+    chooseCustomerAreaPhoto.mockResolvedValue({ photo: MINE, source: "OWN" });
+    fireEvent.change(within(dialog).getByLabelText("Arquivo da sua foto"), {
+      target: { files: [new File(["x"], "eu.jpg", { type: "image/jpeg" })] },
+    });
+    await waitFor(() => expect(cover()).toBe(MINE));
+    expect(chooseCustomerAreaPhoto).toHaveBeenCalledWith({
+      choice: { kind: "OWN", photo: MINE },
+      token: "codigo-da-ana",
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Trocar minha foto" }));
+    chooseCustomerAreaPhoto.mockResolvedValue({ photo: null, source: "HIDDEN" });
+    await userEvent.click(screen.getByRole("button", { name: "Não mostrar foto minha" }));
+    await waitFor(() => expect(cover()).toBe("/loyalty/page-atelier.webp"));
+    expect(screen.getByRole("button", { name: "Pôr minha foto" })).toBeVisible();
+  });
+
+  test("sem foto, ou sem resposta, fica a imagem do modelo e a página abre", async () => {
+    customerAreaPhoto.mockRejectedValue(failure(0));
+    render(<CustomerAreaScreen />);
+    expect(await screen.findByRole("heading", { name: "Oi, Ana" })).toBeVisible();
+    expect(cover()).toBe("/loyalty/page-atelier.webp");
+    expect(screen.queryByRole("button", { name: /minha foto/u })).toBeNull();
+  });
+
+  test("falha ao trocar avisa e mantém a que estava", async () => {
+    customerAreaPhoto.mockResolvedValue({ photo: WHATS, source: "WHATSAPP" });
+    chooseCustomerAreaPhoto.mockRejectedValue(failure(500));
+    render(<CustomerAreaScreen />);
+    await userEvent.click(await screen.findByRole("button", { name: "Trocar minha foto" }));
+    await userEvent.click(screen.getByRole("button", { name: "Não mostrar foto minha" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tente de novo");
+    expect(cover()).toBe(WHATS);
+  });
+
+  test("com a foto do negócio, nada é pedido nem oferecido", async () => {
+    customerArea.mockResolvedValue(area());
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Oi, Ana" });
+    expect(customerAreaPhoto).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /minha foto/u })).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useMemo, useState } from "react";
 
 import {
@@ -31,17 +32,23 @@ const COLOR_LABELS = Object.fromEntries(COLOR_NAMES.map((name) => [name, name]))
 export function PageDesigner({
   cardColor,
   cover,
+  heroPhoto,
   onChange,
   onCover,
+  onHeroPhoto,
   page,
 }: {
   /** Cor do cartão, para a página combinar; nula sem cartão. */
   cardColor: string | null;
   cover: string | null;
+  heroPhoto: LoyaltyAppearance["heroPhoto"];
   onChange: (values: Partial<AreaDesign>) => void;
+  onHeroPhoto: (value: LoyaltyAppearance["heroPhoto"]) => void;
   onCover: (cover: string | null) => void;
   page: AreaDesign;
 }) {
+  // Com a foto da cliente, a do negócio não aparece no topo.
+  const shown = heroPhoto === "business" ? cover : null;
   return (
     <div className="studio-panel">
       <ChoiceTiles
@@ -56,9 +63,9 @@ export function PageDesigner({
             style={areaStyle({ color: page.color, theme })}
           >
             <span
-              className={cover ? "area-window" : "area-window is-toned"}
+              className={shown ? "area-window" : "area-window is-toned"}
               style={{
-                backgroundImage: `url(${cover ?? `/loyalty/page-${theme}.webp`})`,
+                backgroundImage: `url(${shown ?? `/loyalty/page-${theme}.webp`})`,
               }}
             />
             <b>Oi, Ana</b>
@@ -108,6 +115,33 @@ export function PageDesigner({
           </button>
         )}
       </div>
+      <div aria-label="Foto do topo" className="studio-align is-pair" role="group">
+        <span className="label">Foto do topo</span>
+        <div>
+          {(
+            [
+              ["business", "Do negócio"],
+              ["customer", "Da cliente"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              aria-pressed={heroPhoto === value}
+              className={clsx(heroPhoto === value && "is-checked")}
+              key={value}
+              onClick={() => onHeroPhoto(value)}
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {heroPhoto === "customer" ? (
+        <p className="return-settings-help">
+          Cada cliente vê a própria foto do WhatsApp, e pode trocar ou tirar
+          pela página. Sem foto, aparece a imagem do modelo.
+        </p>
+      ) : (
       <ImageField
         help="Uma foto sua, do espaço ou de um trabalho, no lugar da nossa. Se aparecer uma cliente, peça a autorização dela. Vale na hora, sem precisar salvar."
         image={cover}
@@ -128,6 +162,7 @@ export function PageDesigner({
           <img alt="" className="studio-cover" src={cover} />
         )}
       </ImageField>
+      )}
     </div>
   );
 }

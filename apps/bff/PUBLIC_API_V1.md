@@ -1306,6 +1306,8 @@ Recusas em `details.upstreamCode`: `LOYALTY_NOT_ENABLED`, `LOYALTY_NOT_PARTICIPA
 
 **Área da cliente.** `POST /v1/customer-area`, com `{ token }` (o que vem depois do `#` no link), é pública: sem sessão, 30 chamadas por minuto por IP. Responde `businessName`, `businessLogo`, `appearance`, `whatsappNumber`, `customerName` (primeiro nome), `cardColor`, `cardEnabled`, `card`, `rewards`, `referral` (a oferta, o convite, o código dela e quantas amigas vieram), `upcoming` e `history` (10 últimas visitas), e nada além disso. Qualquer motivo para não abrir é o mesmo `404 NOT_FOUND`. Detalhe em [`seguranca.md`](../../docs/architecture/seguranca.md).
 
+`POST /v1/customer-area/photo`, com `{ token }`, responde `{ photo, source }`: a foto da cliente pronta para o `src`, ou nula, e de onde veio (`WHATSAPP`, `OWN` ou `HIDDEN`). `PUT` no mesmo endereço, com `{ token, choice }`, troca: `{ kind: "OWN", photo }`, `{ kind: "WHATSAPP" }` ou `{ kind: "HIDDEN" }`. Só com `heroPhoto: "customer"` no visual; senão, `404` (D-263).
+
 `POST /v1/customer-area/visit`, com `{ token, parts, actions }`, é o aviso de acesso da própria página (D-260): pública, 60 por minuto por IP. `parts` aceita `CARD`, `UPCOMING`, `REFERRAL`, `HISTORY` e `END`; `actions`, `BOOK`, `CHANGE`, `CANCEL`, `COPY_CODE`, `INVITE` e `LEAVE`. Repetir não conta duas vezes, e a resposta é `{ received: true }` para qualquer código.
 
 `discreet`, no serviço, troca o nome dele por "Atendimento" nessa página.

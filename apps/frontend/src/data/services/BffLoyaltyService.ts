@@ -5,6 +5,8 @@ import type {
   BusinessLogo,
   CardArt,
   CustomerArea,
+  CustomerAreaPhoto,
+  CustomerAreaPhotoInput,
   CustomerAreaVisitInput,
   CustomerAreaVisits,
   CustomerLoyalty,
@@ -247,6 +249,26 @@ export class BffLoyaltyService {
       path: "/v1/customer-area",
       schema: routeSchema<CustomerArea>("POST", "/v1/customer-area"),
       signal,
+    });
+  }
+
+  /** A foto dela no topo da página (D-263). */
+  customerAreaPhoto(token: string, signal?: AbortSignal) {
+    return this.http.request({
+      body: { token },
+      method: "POST",
+      path: "/v1/customer-area/photo",
+      schema: routeSchema<CustomerAreaPhoto>("POST", "/v1/customer-area/photo"),
+      signal,
+    });
+  }
+
+  chooseCustomerAreaPhoto(input: CustomerAreaPhotoInput) {
+    return this.http.request({
+      body: input,
+      method: "PUT",
+      path: "/v1/customer-area/photo",
+      schema: routeSchema<CustomerAreaPhoto>("PUT", "/v1/customer-area/photo"),
     });
   }
 

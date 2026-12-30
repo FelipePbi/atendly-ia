@@ -13,6 +13,7 @@ import {
 import { registerRequestDbScope } from "../../shared/db-scope.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { readCustomerArea } from "./customer-area.js";
+import { chooseAreaPhoto, readAreaPhoto } from "./customer-area-photo.js";
 import {
   AREA_ACTIONS,
   AREA_PARTS,
@@ -78,6 +79,21 @@ const areaLinkBodySchema = z
   .object({ rotate: z.boolean().optional() })
   .strict();
 const areaBodySchema = z.object({ token: z.string().max(128) }).strict();
+const areaPhotoBodySchema = z
+  .object({
+    token: z.string().max(128),
+    choice: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("WHATSAPP") }).strict(),
+      z.object({ kind: z.literal("HIDDEN") }).strict(),
+      z
+        .object({
+          kind: z.literal("OWN"),
+          image: z.base64().min(1).max(350_000),
+        })
+        .strict(),
+    ]),
+  })
+  .strict();
 const areaVisitBodySchema = z
   .object({
     token: z.string().max(128),
@@ -155,6 +171,15 @@ function parse<TSchema extends z.ZodType>(
     );
   }
   return parsed.data;
+}
+
+function areaFound<T>(area: T | null): T {
+  if (area) return area;
+  throw new AppError(
+    "CUSTOMER_AREA_NOT_FOUND",
+    "Customer area was not found.",
+    404,
+  );
 }
 
 function data<T>(request: FastifyRequest, value: T) {
@@ -441,15 +466,10 @@ export async function registerLoyaltyRoutes(
     { preHandler: requireCustomerAreaAuth },
     async (request) => {
       const { token } = parse(areaBodySchema, request.body);
-      const area = await readCustomerArea(prisma, token, request.id);
-      if (!area) {
-        throw new AppError(
-          "CUSTOMER_AREA_NOT_FOUND",
-          "Customer area was not found.",
-          404,
-        );
-      }
-      return data(request, area);
+      return data(
+        request,
+        areaFound(await readCustomerArea(prisma, token, request.id)),
+      );
     },
   );
 
@@ -460,6 +480,27 @@ export async function registerLoyaltyRoutes(
     async (request) => {
       await recordAreaVisit(prisma, parse(areaVisitBodySchema, request.body));
       return data(request, { received: true });
+    },
+  );
+
+  // A foto dela na página (D-263): ler, e escolher pelo mesmo link.
+  app.post(
+    "/internal/customer-area/photo",
+    { preHandler: requireCustomerAreaAuth },
+    async (request) => {
+      const { token } = parse(areaBodySchema, request.body);
+      return data(request, areaFound(await readAreaPhoto(prisma, token)));
+    },
+  );
+  app.post(
+    "/internal/customer-area/photo/choice",
+    { preHandler: requireCustomerAreaAuth },
+    async (request) => {
+      const { choice, token } = parse(areaPhotoBodySchema, request.body);
+      return data(
+        request,
+        areaFound(await chooseAreaPhoto(prisma, token, choice)),
+      );
     },
   );
 

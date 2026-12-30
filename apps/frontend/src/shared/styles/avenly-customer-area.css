@@ -429,6 +429,47 @@
   flex: none;
 }
 
+/* A foto dela (D-263): o rosto costuma estar no alto, e ela chega depois da
+   página, por cima da imagem do modelo. */
+[data-theme-area] .area-window.is-person .area-photo {
+  object-position: 50% 28%;
+  animation: area-photo-in 700ms ease both;
+}
+@keyframes area-photo-in {
+  from { opacity: 0; transform: scale(1.06); }
+}
+.area-photo-edit {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.area-photo-edit .icon {
+  width: 16px;
+  height: 16px;
+}
+[data-theme-area="atelier"] .area-photo-edit { grid-area: 5 / 1; justify-self: start; }
+[data-theme-area="vivid"] .area-photo-edit { grid-area: 4 / 1; justify-self: start; }
+.area-photo-sheet {
+  display: grid;
+  gap: 12px;
+}
+.area-photo-sheet p {
+  margin: 0;
+}
+
 /* --- Ateliê ----------------------------------------------------------------- */
 [data-theme-area="atelier"] .area-hero {
   padding: 28px 20px 0;

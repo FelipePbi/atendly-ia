@@ -403,6 +403,7 @@ model Customer {
   loyaltyRewards LoyaltyReward[]
   areaLink       CustomerAreaLink?
   areaVisits     CustomerAreaVisit[]
+  areaPhoto      CustomerAreaPhoto?
   referralInvite ReferralInvite?
   /// Indicacao pela qual esta pessoa veio (D-249).
   referredBy     Referral?  @relation("ReferralFriend")
@@ -1775,6 +1776,21 @@ model CustomerAreaVisit {
   @@index([tenantId, customerId, openedAt])
   @@index([tenantId, openedAt])
   @@index([lastSeenAt])
+}
+
+/// Foto que a cliente pos na propria pagina, ou a escolha de nao mostrar
+/// nenhuma (D-263). Sem linha, vale a do WhatsApp, que nunca e gravada.
+model CustomerAreaPhoto {
+  id         String   @id @default(cuid())
+  tenantId   String
+  customerId String
+  image      Bytes?
+  hidden     Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+
+  customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "CustomerAreaPhoto_customer_fkey")
+
+  @@unique([tenantId, customerId])
 }
 
 model LoyaltyCard {

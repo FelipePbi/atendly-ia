@@ -16,6 +16,8 @@ let phoneNumber: string | null;
 let logo: { image: Uint8Array } | null;
 let appearance: { cover: Uint8Array | null; design: unknown } | null;
 const scopes: string[] = [];
+const contactPhoto = vi.hoisted(() => vi.fn());
+vi.mock("../src/modules/whatsapp/contact-photo.js", () => ({ contactPhoto }));
 const sessions = new Map<string, object>();
 vi.mock("../src/lib/db-scope.js", async (original) => ({
   ...(await original<object>()),
@@ -332,6 +334,92 @@ describe("aviso de acesso", () => {
     ]) {
       expect((await visit({ ...body, ...extra })).statusCode).toBe(400);
     }
+    expect(calls).toEqual([]);
+  });
+});
+
+/** A foto dela no topo da página (D-263, 2026-12-30). */
+describe("foto da cliente", () => {
+  const JPEG = Buffer.from("ffd8ffc0000b080064006401011100ffd9", "hex");
+  const photo = `data:image/jpeg;base64,${JPEG.toString("base64")}`;
+  const on = { ...DEFAULT_APPEARANCE, heroPhoto: "customer" };
+  const internal = (choice: object) => ({
+    status: 200,
+    body: { data: { choice, phone: "5551988887777", tenantId: "tenant-ana" }, requestId: "up" },
+  });
+  const ask = (method: "POST" | "PUT", payload: object) =>
+    app.inject({ method, url: "/v1/customer-area/photo", payload });
+  beforeEach(() => {
+    contactPhoto.mockReset();
+    appearance = { cover: null, design: on };
+    upstream = internal({ kind: "WHATSAPP" });
+  });
+
+  it("traz a do WhatsApp em tamanho inteiro, sem devolver o telefone", async () => {
+    contactPhoto.mockResolvedValue({ body: JPEG, contentType: "image/jpeg" });
+    expect(app.routeAccess.get("POST /v1/customer-area/photo")).toBe("PUBLIC");
+    expect(app.routeAccess.get("PUT /v1/customer-area/photo")).toBe("PUBLIC");
+    const response = await ask("POST", { token: "codigo" });
+    expect(response.json<{ data: unknown }>().data).toEqual({ photo, source: "WHATSAPP" });
+    expect(response.body).not.toContain("88887777");
+    expect(contactPhoto.mock.calls[0].slice(1)).toEqual([
+      { role: "OWNER", tenantId: "tenant-ana", userId: "customer-area" },
+      "5551988887777",
+      "full",
+    ]);
+  });
+
+  it("sem foto no WhatsApp, ou arquivo que não é imagem comum, é nula", async () => {
+    for (const found of [null, { body: Buffer.from("<svg/>"), contentType: "image/svg+xml" }]) {
+      contactPhoto.mockResolvedValue(found);
+      expect((await ask("POST", { token: "codigo" })).json()).toMatchObject({
+        data: { photo: null, source: "WHATSAPP" },
+      });
+    }
+  });
+
+  it("a que ela pôs e a escolha de esconder não consultam o WhatsApp", async () => {
+    upstream = internal({ image: JPEG.toString("base64"), kind: "OWN" });
+    expect(
+      (await ask("PUT", { token: "codigo", choice: { kind: "OWN", photo } })).json(),
+    ).toMatchObject({ data: { photo, source: "OWN" } });
+    expect(calls.at(-1)).toMatchObject({
+      body: { choice: { image: JPEG.toString("base64"), kind: "OWN" }, token: "codigo" },
+      url: "POST /internal/customer-area/photo/choice",
+    });
+    upstream = internal({ kind: "HIDDEN" });
+    expect((await ask("POST", { token: "codigo" })).json()).toMatchObject({
+      data: { photo: null, source: "HIDDEN" },
+    });
+    expect(contactPhoto).not.toHaveBeenCalled();
+  });
+
+  // Quem tem o link antigo não pode pôr foto numa página que não a mostra.
+  it("com a foto do negócio escolhida, ou conta sem a função, não lê nem grava", async () => {
+    const closed = async () => {
+      for (const response of [
+        await ask("POST", { token: "codigo" }),
+        await ask("PUT", { token: "codigo", choice: { kind: "HIDDEN" } }),
+      ])
+        expect(response.statusCode).toBe(404);
+    };
+    appearance = { cover: null, design: DEFAULT_APPEARANCE };
+    await closed();
+    appearance = { cover: null, design: on };
+    allowed = false;
+    await closed();
+    expect(calls.some(({ url }) => url.endsWith("/choice"))).toBe(false);
+  });
+
+  it("recusa arquivo que não é JPEG inteiro antes de falar com a agenda", async () => {
+    for (const wrong of [
+      "https://exemplo.invalid/a.jpg",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      `data:image/jpeg;base64,${JPEG.subarray(0, 8).toString("base64")}`,
+    ])
+      expect(
+        (await ask("PUT", { token: "codigo", choice: { kind: "OWN", photo: wrong } })).statusCode,
+      ).toBe(400);
     expect(calls).toEqual([]);
   });
 });

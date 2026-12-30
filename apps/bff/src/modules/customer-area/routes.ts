@@ -1,5 +1,6 @@
 import {
   customerAreaInputSchema,
+  customerAreaPhotoInputSchema,
   customerAreaVisitInputSchema,
   type FeatureKey,
 } from "@avenly-ia/public-api-contract";
@@ -17,6 +18,7 @@ import { anyFeatureEnabled } from "../features/features.js";
 import { invitePicture, readAppearance } from "../loyalty/appearance.js";
 import { readLogo } from "../loyalty/business-logo.js";
 import { referralInviteUrl } from "../loyalty/routes.js";
+import { photoBase64, shownPhoto, usesCustomerPhoto } from "./customer-photo.js";
 
 /** Um link inválido não diz se não existe, foi trocado ou perdeu a validade. */
 function linkNotFound(): AppError {
@@ -59,6 +61,48 @@ export async function registerV1CustomerAreaRoutes(
           came: referral.came,
         },
       });
+    },
+  );
+
+  // A foto dela no topo da página (D-263). À parte da página, porque a do
+  // WhatsApp pode demorar: a página abre antes, com a imagem do modelo.
+  app.post(
+    "/v1/customer-area/photo",
+    { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+    async (request) => {
+      const body = customerAreaInputSchema.safeParse(request.body);
+      const found =
+        body.success &&
+        (await scheduling.customerAreaPhoto(body.data.token, request.id));
+      if (!found || !(await opensWithCustomerPhoto(found.tenantId))) {
+        throw linkNotFound();
+      }
+      return dataResponse(request, await shownPhoto(request, found));
+    },
+  );
+
+  app.put(
+    "/v1/customer-area/photo",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (request) => {
+      const { choice, token } = parseBody(
+        customerAreaPhotoInputSchema,
+        request.body,
+      );
+      const image = choice.kind === "OWN" ? photoBase64(choice.photo) : null;
+      const open = await scheduling.customerAreaPhoto(token, request.id);
+      if (!open || !(await opensWithCustomerPhoto(open.tenantId))) {
+        throw linkNotFound();
+      }
+      const saved = await scheduling.chooseCustomerAreaPhoto(
+        token,
+        image
+          ? { image, kind: "OWN" }
+          : { kind: choice.kind === "HIDDEN" ? "HIDDEN" : "WHATSAPP" },
+        request.id,
+      );
+      if (!saved) throw linkNotFound();
+      return dataResponse(request, await shownPhoto(request, saved));
     },
   );
 
@@ -128,6 +172,14 @@ async function viewerTenant(request: FastifyRequest): Promise<string | null> {
     }),
   );
   return membership?.tenantId ?? null;
+}
+
+/** A conta mostra a página, e a profissional escolheu a foto da cliente. */
+async function opensWithCustomerPhoto(tenantId: string): Promise<boolean> {
+  return (
+    (await withDbScope(tenantId, () => businessOf(tenantId))) !== null &&
+    (await usesCustomerPhoto(tenantId))
+  );
 }
 
 /** Nome, logo e número do negócio; `null` se a conta não pode mostrar a área. */

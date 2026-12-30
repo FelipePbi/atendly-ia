@@ -681,6 +681,23 @@ async function rules(world) {
     equal((await visitsOf(jana)).total, 0);
     equal((await opened(fresh, ["SENHA"])).status, 400);
   });
+  await scenario("foto da cliente: só quando a profissional deixa, e só na página dela", async () => {
+    const [lia, mel] = [await customer("Lia Foto"), await customer("Mel Foto")];
+    const [mine, hers] = [await link(lia), await link(mel)];
+    const photo = `data:image/jpeg;base64,${Buffer.from("ffd8ffc0000b080064006401011100ffd9", "hex").toString("base64")}`;
+    const ask = async (token, choice) =>
+      browser(world.baseUrl).request(choice ? "PUT" : "POST", "/v1/customer-area/photo", { token, ...(choice ? { choice } : {}) });
+    equal((await ask(mine, { kind: "OWN", photo })).status, 404, "foto do negócio");
+    const { art, cover, invitePhoto, ...look } = await api("GET", "/v1/loyalty/appearance");
+    await api("PUT", "/v1/loyalty/appearance", { ...look, heroPhoto: "customer" });
+    equal((await ask(mine, { kind: "OWN", photo })).data, { photo, source: "OWN" });
+    equal([(await ask(mine)).data.source, (await ask(hers)).data.source], ["OWN", "WHATSAPP"]);
+    equal((await ask(mine, { kind: "HIDDEN" })).data, { photo: null, source: "HIDDEN" });
+    const old = mine;
+    await link(lia, true);
+    equal((await ask(old)).status, 404, "link trocado");
+    await api("PUT", "/v1/loyalty/appearance", { ...look, heroPhoto: "business" });
+  });
   await scenario("tentativa em massa para no limite por IP", async () => {
     const same = { "x-forwarded-for": "198.51.100.7" };
     const statuses = [];

@@ -128,7 +128,16 @@ function Studio({
   const [art, setArt] = useState(saved.art);
   const [invite, setInvite] = useState<InviteDesign>(saved.invite);
   const [invitePhoto, setInvitePhoto] = useState(saved.invitePhoto);
-  const appearance = { art, card, cover, invite, invitePhoto, page };
+  const [heroPhoto, setHeroPhoto] = useState(saved.heroPhoto);
+  const appearance = {
+    art,
+    card,
+    cover,
+    heroPhoto,
+    invite,
+    invitePhoto,
+    page,
+  };
   const wanted = useSearchParams().get("parte");
   // O prêmio de verdade, para ela ver se cabe; sem cartão montado, um exemplo.
   const [reward, setReward] = useState({ name: "Seu prêmio", stamps: 10 });
@@ -163,8 +172,8 @@ function Studio({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty =
-    JSON.stringify([card, invite, page]) !==
-    JSON.stringify([saved.card, saved.invite, saved.page]);
+    JSON.stringify([card, heroPhoto, invite, page]) !==
+    JSON.stringify([saved.card, saved.heroPhoto, saved.invite, saved.page]);
   const { dialog } = useLeaveGuard(
     dirty,
     BACK,
@@ -186,6 +195,7 @@ function Studio({
     try {
       const next = await getProductServices().loyalty.saveAppearance({
         card,
+        heroPhoto,
         invite,
         page,
       });
@@ -291,9 +301,11 @@ function Studio({
             <PageDesigner
               cardColor={hasCard ? card.base : null}
               cover={cover}
+              heroPhoto={heroPhoto}
               onChange={(values) =>
                 setPage((current) => ({ ...current, ...values }))
               }
+              onHeroPhoto={setHeroPhoto}
               onCover={(next) => {
                 setCover(next);
                 onSaved({ ...saved, cover: next });

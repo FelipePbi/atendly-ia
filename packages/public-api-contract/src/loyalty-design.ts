@@ -190,6 +190,8 @@ export const loyaltyAppearanceInputSchema = z
     card: cardDesignSchema,
     page: areaDesignSchema,
     invite: inviteDesignSchema.default(DEFAULT_INVITE),
+    /** Foto da abertura da página: a do negócio ou a da cliente (D-263). */
+    heroPhoto: z.enum(["business", "customer"]).default("business"),
   })
   .strict();
 
@@ -220,6 +222,7 @@ export const DEFAULT_APPEARANCE: z.output<typeof loyaltyAppearanceInputSchema> =
     },
     page: { theme: "atelier", color: "#1c5a50" },
     invite: DEFAULT_INVITE,
+    heroPhoto: "business",
   };
 
 // Foto de capa da página, no mesmo formato da logo.
@@ -254,6 +257,7 @@ export const loyaltyAppearanceSchema = z.object({
   cover: areaCoverImageSchema.nullable(),
   art: cardArtImageSchema.nullable(),
   invite: inviteDesignSchema,
+  heroPhoto: z.enum(["business", "customer"]),
   invitePhoto: areaCoverImageSchema.nullable(),
 });
 export const invitePhotoInputSchema = z

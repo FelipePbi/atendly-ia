@@ -234,7 +234,8 @@ export class EvolutionClient {
   }
 
   /**
-   * Link da miniatura da foto de perfil de um número, na CDN do WhatsApp. O
+   * Link da foto de perfil de um número (a miniatura, ou `full`), na CDN do
+   * WhatsApp. O
    * link é assinado e expira; serve só para baixar a imagem na hora. Sem foto
    * ou com foto escondida do número conectado, a Evolution responde erro (os
    * dois casos sem código próprio), e quem chama trata como "sem foto".
@@ -243,13 +244,14 @@ export class EvolutionClient {
     instanceToken: string,
     phone: string,
     requestId?: string,
+    size: "full" | "small" = "small",
   ): Promise<string | null> {
     const response = await this.http.request({
       method: "POST",
       path: "/user/avatar",
       headers: { apikey: instanceToken },
       requestId,
-      body: { number: phone, preview: true },
+      body: { number: phone, preview: size === "small" },
       schema: envelope(avatarDataSchema.nullable()),
     });
     return response.data?.url || null;

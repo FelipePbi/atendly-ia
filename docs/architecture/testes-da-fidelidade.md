@@ -57,7 +57,8 @@ Todos passavam nos testes de cada serviço, porque cada lado era provado com o o
 6. salvar o cartão ou a recompensa com alterações deixava a tela parada: a guarda de "sair sem salvar" desfazia a navegação;
 7. a tela dizia que a amiga veio no dia da varredura, e não no da visita;
 8. a IA esquecia de contar a oferta do convite em uma de três conversas: agora o código a acrescenta;
-9. a IA chamava a profissional para decidir um "desconto" que era o prêmio já reservado.
+9. a IA chamava a profissional para decidir um "desconto" que era o prêmio já reservado;
+10. "02/01" dito em dezembro era procurado no janeiro que já passou (D-251).
 
 Cada um ganhou teste de regressão.
 

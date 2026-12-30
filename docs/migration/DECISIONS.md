@@ -9108,3 +9108,16 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Alternativas rejeitadas:** recusar dois selos iguais em poucos segundos, porque duas clientes da mesma família podem ganhar juntas; apagar o selo cancelado, porque a cliente pode perguntar dele; função própria para a área da cliente, porque dava para ligá-la sem nada para mostrar.
 
 **Prova:** `loyalty-corrections.integration.test.ts` e `loyalty-measurement.test.ts` na agenda, `features.integration.test.ts` no BFF, `flags.test.tsx` no admin, `fidelidade.test.tsx` e `indique-e-ganhe.test.tsx` no app, e os cenários de [`testes-da-fidelidade.md`](../architecture/testes-da-fidelidade.md).
+
+## D-251 — Data sem ano: vale a próxima vez que o dia acontece
+
+**Data:** 2026-12-29. **Pedido do usuário**, depois de a simulação mostrar "02/01", dito em dezembro, procurado em janeiro de 2026.
+
+**Decisão.** Quem decide a data é o que a cliente escreveu, lido por código (`writtenDate`), e não o que o modelo mandou.
+
+- "02/01", "2 de janeiro" e "02/01/27" são lidos com dia e mês. Antes, o mês em número era ignorado, e "02/03" virava 2 de janeiro.
+- Sem ano, vale a próxima vez. O dia que passou há até 60 dias continua passado: a IA diz que já passou, em vez de marcar para daqui a um ano.
+- A primeira consulta do turno vai para o dia pedido, também quando o modelo pede vários dias. Depois dela ele pode olhar outros, com o aviso de dizer à cliente que o dia mudou.
+- Nada é preparado em outro dia. Se o dia da semana não bate com a data ("sexta 02/01", que é sábado), a IA pergunta.
+
+**Prova:** `tests/tools/virada-do-ano.test.ts`, e as conversas de `scripts/loyalty-simulation.mjs --conversa`, que agora conferem o dia gravado na agenda.

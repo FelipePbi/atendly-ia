@@ -528,6 +528,157 @@
   justify-self: start;
 }
 
+/* --- Indique e ganhe (D-249) --------------------------------------------- */
+.referral-questions {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.referral-questions h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+}
+.referral-questions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.referral-questions li {
+  padding: 10px 0 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.referral-questions li + li {
+  border-top: 1px solid var(--border);
+}
+.referral-questions p {
+  margin: 0;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.referral-question-actions {
+  display: flex;
+  gap: 20px;
+}
+.referral-question-actions button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-color-primary-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.referral-question-actions .is-quiet {
+  color: var(--fg-soft);
+}
+.referral-question-actions button:focus-visible {
+  outline: var(--at-focus-ring-width) solid var(--at-focus-ring-color);
+  outline-offset: 2px;
+}
+.referral-content,
+.referral-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.referral-content .return-link-button {
+  text-decoration: none;
+}
+.referral-reward {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.referral-reward dt {
+  color: var(--fg-soft);
+  font-size: 13px;
+}
+.referral-reward dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.referral-row {
+  min-height: 56px;
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.referral-side {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  border: 0;
+}
+.referral-side legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+.referral-same {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.referral-same input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--at-color-primary);
+}
+.referral-entries li {
+  min-height: 44px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.referral-entries span:first-child {
+  color: var(--fg);
+}
+.referral-invite-offer {
+  width: 100%;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--at-color-primary-tint);
+}
+.customer-area .referral-invite-offer strong {
+  color: var(--at-color-primary-ink);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.referral-invite a:not(.btn) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-soft);
+  font-size: 14px;
+}
+
 @media (min-width: 900px) {
   .loyalty-wide {
     grid-column: 1 / -1;

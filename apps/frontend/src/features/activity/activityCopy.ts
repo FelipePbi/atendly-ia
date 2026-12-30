@@ -766,6 +766,19 @@ export function activitySentence(entry: ActivityEntry): string {
     case "loyalty.reward_undone":
       return `${who} desfez o uso do prêmio de ${person}${quoted(text(details.reward))}`;
 
+    case "referral.enabled":
+      return `${who} ligou o indique e ganhe`;
+    case "referral.updated":
+      return `${who} mudou a recompensa do indique e ganhe`;
+    case "referral.disabled":
+      return `${who} desligou o indique e ganhe`;
+    case "referral.claimed":
+      return `${person} disse que foi indicada por ${text(details.claimedName) ?? "alguém"}`;
+    case "referral.registered":
+      return `${person} veio por indicação de ${text(details.referrer) ?? "outra cliente"}`;
+    case "referral.undone":
+      return `${who} desfez a indicação de ${person}`;
+
     case "service.created":
       return `${who} criou ${service}`;
     case "service.updated":

@@ -1,0 +1,430 @@
+// @vitest-environment jsdom
+/**
+ * Indique e ganhe (D-249): recompensa, perguntas do Início, quem veio por quem,
+ * perfil, atendimento e a página do convite.
+ */
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  type Appointment,
+  BffHttpError,
+  type CustomerReferrals,
+  type Referral,
+  type ReferralOverview,
+} from "@/data";
+import { AppointmentLoyaltyBlock } from "@/features/loyalty/AppointmentLoyaltyBlock";
+import { CustomerReferralCard } from "@/features/referral/CustomerReferralCard";
+import { ReferralInviteScreen } from "@/features/referral/ReferralInviteScreen";
+import { ReferralQuestions } from "@/features/referral/ReferralQuestions";
+import { ReferralRewardScreen } from "@/features/referral/ReferralRewardScreen";
+import { ReferralScreen } from "@/features/referral/ReferralScreen";
+import { claimSessionMemory } from "@/shared/runtime/sessionMemory";
+
+import { expectNoA11yViolations } from "./support/a11y";
+
+const loyalty = {
+  appointments: vi.fn(),
+  customerReferrals: vi.fn(),
+  dismissReferral: vi.fn(),
+  noReferrer: vi.fn(),
+  program: vi.fn(),
+  referralInvite: vi.fn(),
+  referralInvitePage: vi.fn(),
+  referralProgram: vi.fn(),
+  referralQuestions: vi.fn(),
+  referrals: vi.fn(),
+  registerReferral: vi.fn(),
+  resolveReferral: vi.fn(),
+  saveReferralProgram: vi.fn(),
+  turnOffReferrals: vi.fn(),
+};
+const listFeatures = vi.fn();
+const listCustomers = vi.fn();
+const router = { push: vi.fn(), replace: vi.fn() };
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/fidelidade/indicacoes",
+  useRouter: () => router,
+}));
+vi.mock("@/shared/layout/ShellConfig", () => ({ useShellConfig: () => undefined }));
+vi.mock("@/shared/runtime/ProductRuntime", () => ({
+  getProductServices: () => ({
+    customers: { list: listCustomers },
+    features: { list: listFeatures },
+    loyalty,
+    serviceCatalog: {
+      list: async () => ({
+        items: [
+          { active: true, id: "spa", name: "Hidratação", price: 60, priceType: "FIXED" },
+        ],
+      }),
+    },
+  }),
+  useProductRuntime: () => ({ session: null }),
+}));
+
+const discount = {
+  amount: 20,
+  kind: "DISCOUNT" as const,
+  name: "Desconto de R$ 20",
+  serviceId: null,
+  stamps: null,
+};
+const program = {
+  enabled: true,
+  friend: discount,
+  referrer: discount,
+  rewardValidDays: 90,
+};
+const referral = (extra: Partial<Referral> = {}): Referral => ({
+  cameOn: "2027-01-05",
+  claimedName: null,
+  friendCustomerId: "c-ana",
+  friendName: "Ana Paula",
+  id: "ref-1",
+  referrerId: "c-maria",
+  referrerName: "Maria Silva",
+  registeredOn: "2027-01-02",
+  revenue: 90,
+  source: "LINK",
+  status: "COMPLETED",
+  ...extra,
+});
+const noQuestions = { firstVisits: [], pending: [] };
+const questions = {
+  firstVisits: [
+    {
+      appointmentId: "apt-1",
+      customerId: "c-bia",
+      customerName: "Bia Castro",
+      visitedOn: "2027-01-05",
+    },
+  ],
+  pending: [
+    {
+      claimedName: "Maria",
+      friendCustomerId: null,
+      friendName: "Ana",
+      id: "ref-9",
+      registeredOn: "2027-01-05",
+    },
+  ],
+};
+const overview = (extra: Partial<ReferralOverview> = {}): ReferralOverview => ({
+  items: [
+    referral(),
+    referral({
+      cameOn: null,
+      friendCustomerId: null,
+      friendName: "Duda",
+      id: "ref-2",
+      revenue: 0,
+      status: "CONFIRMED",
+    }),
+  ],
+  program,
+  questions: noQuestions,
+  ranking: [
+    { came: 1, customerId: "c-maria", name: "Maria Silva", revenue: 90, waiting: 1 },
+  ],
+  totals: { came: 1, revenue: 90, waiting: 1 },
+  ...extra,
+});
+const refused = (upstreamCode: string) =>
+  new BffHttpError({
+    code: "CONFLICT",
+    details: { upstreamCode },
+    message: "x",
+    requestId: "r",
+    status: 409,
+  });
+
+/** Busca e escolhe a Maria no seletor aberto. */
+async function pickMaria() {
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.type(within(dialog).getByLabelText("Cliente"), "mar");
+  await userEvent.click(
+    await within(dialog).findByRole("button", { name: /Maria Silva/u }),
+  );
+  await userEvent.click(
+    within(dialog).getByRole("button", { name: "Anotar indicação" }),
+  );
+}
+
+let identity = 0;
+beforeEach(() => {
+  identity += 1;
+  claimSessionMemory(`user-${identity}`);
+  for (const mock of [...Object.values(loyalty), ...Object.values(router)]) {
+    mock.mockReset();
+  }
+  listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
+  listCustomers.mockResolvedValue({
+    items: [{ id: "c-maria", name: "Maria Silva", phone: "5511987650001" }],
+  });
+  loyalty.program.mockResolvedValue({ openCards: 0, program: null });
+  loyalty.referralProgram.mockResolvedValue({ program: null });
+  loyalty.referralQuestions.mockResolvedValue(noQuestions);
+  loyalty.referrals.mockResolvedValue(overview());
+  loyalty.registerReferral.mockResolvedValue(referral());
+  loyalty.resolveReferral.mockResolvedValue(referral());
+  loyalty.dismissReferral.mockResolvedValue({ dismissed: true });
+  loyalty.noReferrer.mockResolvedValue({ dismissed: true });
+});
+afterEach(cleanup);
+
+describe("recompensa", () => {
+  test("já vem pronta: liga com um toque, R$ 20 para as duas", async () => {
+    const { container } = render(<ReferralRewardScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ligar indique e ganhe" }),
+    );
+    expect(loyalty.saveReferralProgram).toHaveBeenCalledWith({
+      friend: { amount: 20, kind: "DISCOUNT" },
+      referrer: { amount: 20, kind: "DISCOUNT" },
+      rewardValidDays: 90,
+    });
+    expect(router.push).toHaveBeenCalledWith("/fidelidade/indicacoes");
+    await expectNoA11yViolations(container);
+  });
+
+  test("lados diferentes, e a validade começa na do cartão", async () => {
+    loyalty.program.mockResolvedValue({
+      openCards: 0,
+      program: { rewardValidDays: 60 },
+    });
+    render(<ReferralRewardScreen />);
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: /mesma coisa/u }),
+    );
+    const friend = screen.getAllByRole("group", { name: "A amiga ganha" }).at(-1)!;
+    await userEvent.click(within(friend).getByRole("button", { name: "Outro mimo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ligar indique e ganhe" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Complete o que cada uma");
+    await userEvent.type(screen.getByLabelText(/O que ela ganha/u), "Um kit");
+    const referrer = screen
+      .getAllByRole("group", { name: "Quem indicou ganha" })
+      .at(-1)!;
+    await userEvent.click(
+      within(referrer).getByRole("button", { name: "Um serviço seu" }),
+    );
+    await userEvent.selectOptions(screen.getByLabelText("Serviço"), "spa");
+    await userEvent.click(screen.getByRole("button", { name: "Ligar indique e ganhe" }));
+    expect(loyalty.saveReferralProgram).toHaveBeenCalledWith({
+      friend: { kind: "TEXT", text: "Um kit" },
+      referrer: { kind: "SERVICE", serviceId: "spa" },
+      rewardValidDays: 60,
+    });
+  });
+
+  // Salvar com alteração deixava a tela parada: a guarda de "sair sem salvar"
+  // desfazia a navegação (navegador, 2026-12-29).
+  test("salvar o que mudou sai da tela sem a entrada repetida do histórico", async () => {
+    const held: unknown[] = [];
+    router.push.mockImplementation(() =>
+      held.push(
+        (window.history.state as Record<string, unknown> | null)?.avenlyLeaveGuard,
+      ),
+    );
+    render(<ReferralRewardScreen />);
+    await userEvent.selectOptions(await screen.findByLabelText("Vale por"), "30");
+    await userEvent.click(screen.getByRole("button", { name: "Ligar indique e ganhe" }));
+    await waitFor(() => expect(held).toEqual([undefined]));
+  });
+
+  test("selo sem cartão ligado explica o que falta", async () => {
+    render(<ReferralRewardScreen />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Selos no cartão" }),
+    );
+    expect(screen.getByText(/ligue o cartão fidelidade antes/u)).toBeVisible();
+    loyalty.saveReferralProgram.mockRejectedValue(refused("LOYALTY_NOT_ENABLED"));
+    await userEvent.click(screen.getByRole("button", { name: "Ligar indique e ganhe" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Para dar selos, ligue o cartão",
+    );
+  });
+});
+
+describe("perguntas do Início", () => {
+  test("qual Maria: escolhe a cliente e a pergunta some", async () => {
+    loyalty.referralQuestions
+      .mockResolvedValueOnce(questions)
+      .mockResolvedValue(noQuestions);
+    const { container } = render(<ReferralQuestions />);
+    expect(
+      await screen.findByText("Ana disse que foi indicada por Maria. Quem é?"),
+    ).toBeVisible();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Escolher: Ana" }));
+    await pickMaria();
+    expect(loyalty.resolveReferral).toHaveBeenCalledWith("ref-9", "c-maria");
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  test("primeira visita: 'Ninguém' responde sem abrir nada", async () => {
+    loyalty.referralQuestions
+      .mockResolvedValueOnce(questions)
+      .mockResolvedValue(noQuestions);
+    render(<ReferralQuestions />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ninguém: Bia Castro" }),
+    );
+    expect(loyalty.noReferrer).toHaveBeenCalledWith("c-bia");
+  });
+
+  test("regra que impede aparece na folha, em português", async () => {
+    loyalty.referralQuestions.mockResolvedValue(questions);
+    loyalty.registerReferral.mockRejectedValue(refused("REFERRAL_SELF"));
+    render(<ReferralQuestions />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Anotar quem: Bia Castro" }),
+    );
+    await pickMaria();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Quem indica precisa ser outra pessoa",
+    );
+  });
+
+  test("conta sem a função não lê nem mostra nada", async () => {
+    listFeatures.mockResolvedValue({ enabled: [] });
+    const { container } = render(<ReferralQuestions />);
+    await waitFor(() => expect(listFeatures).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+    expect(loyalty.referralQuestions).not.toHaveBeenCalled();
+  });
+});
+
+describe("tela de indicações", () => {
+  test("quem mais indicou, quem veio por quem e quanto deixaram", async () => {
+    const { container } = render(<ReferralScreen />);
+    const ranking = await screen.findByRole("region", { name: "Quem mais indicou" });
+    expect(ranking).toHaveTextContent("Maria Silva1 amiga veio · 1 a caminho");
+    const list = screen.getByRole("region", { name: "Quem veio por quem" });
+    expect(list).toHaveTextContent("Ana PaulaIndicada por Maria SilvaVeio em 05/01");
+    // Quem só abriu o convite ainda não tem perfil para abrir.
+    expect(within(list).queryByRole("link", { name: /Duda/u })).toBeNull();
+    expect(screen.getByText(/Indique uma amiga e vocês duas ganham/u)).toBeVisible();
+    await expectNoA11yViolations(container);
+  });
+
+  test("sem nada montado, explica e leva à recompensa", async () => {
+    loyalty.referrals.mockResolvedValue(
+      overview({ items: [], program: null, ranking: [] }),
+    );
+    render(<ReferralScreen />);
+    expect(
+      await screen.findByRole("link", { name: "Escolher a recompensa" }),
+    ).toHaveAttribute("href", "/fidelidade/indicacoes/recompensa");
+  });
+});
+
+describe("perfil e atendimento", () => {
+  const referrals = (extra: Partial<CustomerReferrals> = {}): CustomerReferrals => ({
+    canInvite: true,
+    canNote: false,
+    enabled: true,
+    referred: [referral()],
+    referredBy: null,
+    ...extra,
+  });
+
+  test("mostra quem ela indicou e copia o convite", async () => {
+    loyalty.customerReferrals.mockResolvedValue(referrals());
+    loyalty.referralInvite.mockResolvedValue({
+      url: "https://app.exemplo.com/i#K7M2P9QX4T",
+    });
+    const { container } = render(<CustomerReferralCard customerId="c-maria" />);
+    expect(await screen.findByRole("link", { name: "Ana Paula" })).toBeVisible();
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Convite dela" }));
+    expect(await screen.findByLabelText("Link")).toHaveValue(
+      "https://app.exemplo.com/i#K7M2P9QX4T",
+    );
+  });
+
+  test("desfazer pede confirmação", async () => {
+    loyalty.customerReferrals.mockResolvedValue(
+      referrals({ referred: [], referredBy: referral() }),
+    );
+    render(<CustomerReferralCard customerId="c-ana" />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Desfazer indicação" }),
+    );
+    expect(loyalty.dismissReferral).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }),
+    );
+    expect(loyalty.dismissReferral).toHaveBeenCalledWith("ref-1");
+  });
+
+  test("no atendimento, anota quem indicou a cliente nova", async () => {
+    loyalty.appointments.mockResolvedValue([
+      {
+        appointmentId: "apt-1",
+        attached: null,
+        available: [],
+        canNoteReferral: true,
+        completesCard: false,
+        referredBy: null,
+      },
+    ]);
+    render(
+      <AppointmentLoyaltyBlock
+        appointment={
+          {
+            customer: { id: "c-bia", name: "Bia Castro" },
+            id: "apt-1",
+            services: [],
+          } as unknown as Appointment
+        }
+        onChanged={() => undefined}
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Anotar quem indicou" }),
+    );
+    await pickMaria();
+    expect(loyalty.registerReferral).toHaveBeenCalledWith({
+      friendCustomerId: "c-bia",
+      referrerId: "c-maria",
+    });
+  });
+});
+
+describe("página do convite", () => {
+  beforeEach(() => {
+    window.location.hash = "#K7M2P9QX4T";
+  });
+
+  test("mostra a oferta, e o botão leva o convite para a conversa", async () => {
+    loyalty.referralInvitePage.mockResolvedValue({
+      businessName: "Studio Bella",
+      offer: "Desconto de R$ 20",
+      whatsappNumber: "5551999998888",
+    });
+    const { container } = render(<ReferralInviteScreen />);
+    expect(await screen.findByText("Desconto de R$ 20")).toBeVisible();
+    const url = new URL(
+      screen.getByRole("link", { name: "Marcar pelo WhatsApp" }).getAttribute("href") ??
+        "",
+    );
+    // A IA lê exatamente este fim de mensagem (`inviteCodeIn`).
+    expect(url.searchParams.get("text")).toBe(
+      "Oi, Studio Bella! Recebi um convite e quero marcar um horário. Convite: K7M2P9QX4T",
+    );
+    await expectNoA11yViolations(container);
+  });
+
+  test("convite que não vale diz o que fazer", async () => {
+    loyalty.referralInvitePage.mockRejectedValue(
+      new BffHttpError({ code: "X", message: "x", requestId: "r", status: 404 }),
+    );
+    render(<ReferralInviteScreen />);
+    expect(
+      await screen.findByRole("heading", { name: "Este convite não vale mais" }),
+    ).toBeVisible();
+  });
+});

@@ -5,6 +5,9 @@ import {
   loyaltyParticipationInputSchema,
   loyaltyProgramInputSchema,
   loyaltyUseRewardInputSchema,
+  referralInputSchema,
+  referralProgramInputSchema,
+  referralReferrerInputSchema,
 } from "@avenly-ia/public-api-contract";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -40,6 +43,11 @@ const appointmentsQuerySchema = z.object({
  */
 function customerAreaUrl(code: string): string {
   return `${new URL(env.FRONTEND_ORIGIN.trim()).origin}/c#${code}`;
+}
+
+/** Convite da indicação (D-249): outra página, que não mostra nada dela. */
+export function referralInviteUrl(code: string): string {
+  return `${new URL(env.FRONTEND_ORIGIN.trim()).origin}/i#${code}`;
 }
 
 export async function registerV1LoyaltyRoutes(
@@ -157,5 +165,101 @@ export async function registerV1LoyaltyRoutes(
       request,
       await scheduling.appointmentsLoyalty(internalContext(request), ids),
     );
+  });
+
+  // --- Indique e ganhe (D-249) ------------------------------------------------
+
+  app.get("/v1/loyalty/referral-program", guarded, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.referralProgram(internalContext(request)),
+    ),
+  );
+
+  app.put("/v1/loyalty/referral-program", guarded, async (request) => {
+    const body = parseBody(referralProgramInputSchema, request.body);
+    return dataResponse(
+      request,
+      await scheduling.saveReferralProgram(internalContext(request), body),
+    );
+  });
+
+  app.delete("/v1/loyalty/referral-program", guarded, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.turnOffReferrals(internalContext(request)),
+    ),
+  );
+
+  app.get("/v1/loyalty/referrals", guarded, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.referrals(internalContext(request)),
+    ),
+  );
+
+  app.get("/v1/loyalty/referral-questions", guarded, async (request) =>
+    dataResponse(
+      request,
+      await scheduling.referralQuestions(internalContext(request)),
+    ),
+  );
+
+  app.post("/v1/loyalty/referrals", guarded, async (request) => {
+    const body = parseBody(referralInputSchema, request.body);
+    return dataResponse(
+      request,
+      await scheduling.registerReferral(internalContext(request), body),
+    );
+  });
+
+  app.post("/v1/loyalty/referrals/:id/referrer", guarded, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    const { referrerId } = parseBody(referralReferrerInputSchema, request.body);
+    return dataResponse(
+      request,
+      await scheduling.resolveReferral(
+        internalContext(request),
+        id,
+        referrerId,
+      ),
+    );
+  });
+
+  app.post("/v1/loyalty/referrals/:id/dismiss", guarded, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    return dataResponse(
+      request,
+      await scheduling.dismissReferral(internalContext(request), id),
+    );
+  });
+
+  app.get("/v1/loyalty/customers/:id/referrals", guarded, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    return dataResponse(
+      request,
+      await scheduling.customerReferrals(internalContext(request), id),
+    );
+  });
+
+  app.post(
+    "/v1/loyalty/customers/:id/no-referrer",
+    guarded,
+    async (request) => {
+      const { id } = parseParams(paramsSchema, request.params);
+      return dataResponse(
+        request,
+        await scheduling.noReferrer(internalContext(request), id),
+      );
+    },
+  );
+
+  app.post("/v1/loyalty/customers/:id/invite", guarded, async (request) => {
+    const { id } = parseParams(paramsSchema, request.params);
+    const code = await scheduling.referralInviteCode(
+      internalContext(request),
+      id,
+    );
+    return dataResponse(request, { url: referralInviteUrl(code) });
   });
 }

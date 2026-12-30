@@ -206,8 +206,10 @@ describe.skipIf(!connectionString)("área da cliente", () => {
     expect(Object.keys(area!).sort()).toEqual([
       "card",
       "cardColor",
+      "cardEnabled",
       "customerName",
       "history",
+      "referral",
       "rewards",
       "tenantId",
       "upcoming",

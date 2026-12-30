@@ -81,7 +81,8 @@ export function appointmentTag(
 ): string | null {
   if (!loyalty) return null;
   if (loyalty.attached || loyalty.available.length > 0) return "Tem prêmio";
-  return loyalty.completesCard ? "Completa o cartão" : null;
+  if (loyalty.completesCard) return "Completa o cartão";
+  return loyalty.referredBy ? "Veio por indicação" : null;
 }
 
 const MONTHS = [

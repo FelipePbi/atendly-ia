@@ -17,10 +17,14 @@ export function buildLoyaltyPrompt(
       "- Esta cliente pediu para sair do cartao fidelidade. Nao fale dele por conta propria. Se ela quiser voltar, chame set_loyalty_participation com participates true; os selos dela continuam guardados.",
     ];
   }
+  // Cartao desligado e so premio de indicacao: nada de selo para falar.
+  const hasCard = active.some((card) => card.card || card.cardEnabled !== false);
   const rewards = active.flatMap((card) => card.rewards);
   const free = rewards.filter((reward) => !reward.reservedFor);
   return [
-    "CARTAO FIDELIDADE DESTA CLIENTE (dados da agenda; use so o que esta aqui):",
+    hasCard
+      ? "CARTAO FIDELIDADE DESTA CLIENTE (dados da agenda; use so o que esta aqui):"
+      : "PREMIOS DESTA CLIENTE (dados da agenda; use so o que esta aqui):",
     ...active.flatMap((card) => cardLines(card)),
     ...(free.length > 0
       ? [
@@ -39,8 +43,17 @@ export function buildLoyaltyPrompt(
           "- Falta 1 visita para o premio: comente isso uma vez, em uma frase, quando ela marcar ou perguntar do cartao.",
         ]
       : []),
+    ...(hasCard ? cardRules() : [NO_PROMISE]),
+  ];
+}
+
+const NO_PROMISE =
+  "- Nao fale do cartao em toda mensagem e nao prometa selo, premio, desconto ou prazo que nao esteja aqui.";
+
+function cardRules(): string[] {
+  return [
     `- Se ela perguntar do cartao, dos selos ou dos premios, responda em uma frase com os dados acima. Se ela quiser ver o cartao, escreva ${AREA_LINK_MARK} no lugar do link, exatamente assim; o sistema troca pelo link dela. Nunca escreva outro endereco.`,
-    "- Nao fale do cartao em toda mensagem e nao prometa selo, premio, desconto ou prazo que nao esteja aqui.",
+    NO_PROMISE,
     "- Voce nao da nem tira selo e nao muda a validade. Se ela disser que falta selo ou que o cartao esta errado, chame ask_owner.",
     "- Se ela disser que nao quer mais participar do cartao fidelidade, chame set_loyalty_participation com participates false na hora, sem perguntar o motivo, e confirme em uma frase que ela saiu e que os selos ficam guardados se quiser voltar.",
   ];
@@ -50,15 +63,21 @@ function cardLines(loyalty: ConversationLoyalty): string[] {
   const { card } = loyalty;
   const name = loyalty.customerName?.trim() || "a cliente";
   return [
-    card
-      ? `- Cartao de ${name}: ${card.stamps} de ${card.stampsRequired} selos. Completo, ganha: ${card.rewardName}. ${card.visitsLeft === 1 ? "Falta 1 visita" : `Faltam ${card.visitsLeft} visitas`}, voltando no prazo.${card.expiringSoon ? ` Sem visita ate ${shortDate(card.expiresOn)}, os selos vencem.` : ""}`
-      : `- Cartao de ${name}: o proximo comeca na proxima visita.`,
+    ...(card || loyalty.cardEnabled !== false
+      ? [cardLine(name, card)]
+      : []),
     ...loyalty.rewards.map((reward) =>
       reward.reservedFor
         ? `- Premio ja reservado para ${shortDate(reward.reservedFor)}: ${reward.name}.`
-        : `- Premio liberado: ${reward.name} (rewardId ${reward.id}), vale ate ${shortDate(reward.expiresOn)}.`,
+        : `- Premio liberado${reward.origin === "REFERRAL" ? " por indicacao" : ""}: ${reward.name} (rewardId ${reward.id}), vale ate ${shortDate(reward.expiresOn)}.`,
     ),
   ];
+}
+
+function cardLine(name: string, card: ConversationLoyalty["card"]): string {
+  return card
+      ? `- Cartao de ${name}: ${card.stamps} de ${card.stampsRequired} selos. Completo, ganha: ${card.rewardName}. ${card.visitsLeft === 1 ? "Falta 1 visita" : `Faltam ${card.visitsLeft} visitas`}, voltando no prazo.${card.expiringSoon ? ` Sem visita ate ${shortDate(card.expiresOn)}, os selos vencem.` : ""}`
+      : `- Cartao de ${name}: o proximo comeca na proxima visita.`;
 }
 
 function shortDate(date: string): string {

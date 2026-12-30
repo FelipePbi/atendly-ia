@@ -21,6 +21,16 @@ import {
   loyaltyRewardSchema,
   loyaltyTurnedOffSchema,
 } from "./loyalty.js";
+import {
+  customerReferralsSchema,
+  referralDismissedSchema,
+  referralInviteLinkSchema,
+  referralInvitePageSchema,
+  referralOverviewSchema,
+  referralProgramStateSchema,
+  referralQuestionsSchema,
+  referralSchema,
+} from "./referral.js";
 
 import {
   chargeListSchema,
@@ -305,6 +315,20 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/use", schema: loyaltyRewardSchema },
   { method: "POST", pathPattern: "/v1/loyalty/rewards/:id/undo", schema: loyaltyRewardSchema },
   { method: "GET", pathPattern: "/v1/loyalty/appointments", schema: z.array(appointmentLoyaltySchema) },
+
+  // referral (D-249)
+  { method: "GET", pathPattern: "/v1/loyalty/referral-program", schema: referralProgramStateSchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/referral-program", schema: referralProgramStateSchema },
+  { method: "DELETE", pathPattern: "/v1/loyalty/referral-program", schema: referralProgramStateSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/referrals", schema: referralOverviewSchema },
+  { method: "POST", pathPattern: "/v1/loyalty/referrals", schema: referralSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/referral-questions", schema: referralQuestionsSchema },
+  { method: "POST", pathPattern: "/v1/loyalty/referrals/:id/referrer", schema: referralSchema },
+  { method: "POST", pathPattern: "/v1/loyalty/referrals/:id/dismiss", schema: referralDismissedSchema },
+  { method: "GET", pathPattern: "/v1/loyalty/customers/:id/referrals", schema: customerReferralsSchema },
+  { method: "POST", pathPattern: "/v1/loyalty/customers/:id/no-referrer", schema: referralDismissedSchema },
+  { method: "POST", pathPattern: "/v1/loyalty/customers/:id/invite", schema: referralInviteLinkSchema },
+  { method: "POST", pathPattern: "/v1/referral-invite", schema: referralInvitePageSchema },
 
   // charges
   { method: "GET", pathPattern: "/v1/charges", schema: chargeListSchema },

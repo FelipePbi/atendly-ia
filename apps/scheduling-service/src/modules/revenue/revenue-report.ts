@@ -333,8 +333,12 @@ function fromCents(cents: number): number {
   return cents / 100;
 }
 
+type PricedItems = {
+  items: Array<Pick<RevenueAppointmentRow["items"][number], "price" | "priceType">>;
+};
+
 /** Valor do acordo pelo snapshot, sem olhar o valor final. */
-export function agreementCents(row: RevenueAppointmentRow): number | null {
+export function agreementCents(row: PricedItems): number | null {
   if (row.items.length === 0) return null;
   let total = 0;
   for (const item of row.items) {
@@ -347,7 +351,7 @@ export function agreementCents(row: RevenueAppointmentRow): number | null {
 
 /** Valor do atendimento concluído: o final registrado vence o do acordo. */
 export function appointmentValueCents(
-  row: RevenueAppointmentRow,
+  row: PricedItems & Pick<RevenueAppointmentRow, "finalValue">,
 ): number | null {
   return toCents(row.finalValue) ?? agreementCents(row);
 }

@@ -36,6 +36,9 @@ const ACCESSOR = {
   LoyaltyEntry: "loyaltyEntry",
   LoyaltyCard: "loyaltyCard",
   LoyaltyProgram: "loyaltyProgram",
+  Referral: "referral",
+  ReferralInvite: "referralInvite",
+  ReferralProgram: "referralProgram",
   CalendarMutationIdempotency: "calendarMutationIdempotency",
   ReturnCampaignTarget: "returnCampaignTarget",
   ReturnCampaign: "returnCampaign",
@@ -335,6 +338,28 @@ describe.skipIf(!connectionString)("tenant purge against PostgreSQL", () => {
       },
     });
     await prisma.loyaltyAccess.create({ data: { tenantId, enabled: true } });
+    const terms = {
+      friendReward: { kind: "TEXT", name: "Mimo" },
+      referrerReward: { kind: "TEXT", name: "Mimo" },
+      rewardValidDays: 90,
+    };
+    await prisma.referralProgram.create({
+      data: { tenantId, ...terms, activatedAt: new Date(), updatedBy: "owner" },
+    });
+    await prisma.referralInvite.create({
+      data: { tenantId, customerId: customer.id, code: `convite-${tenantId}` },
+    });
+    await prisma.referral.create({
+      data: {
+        tenantId,
+        ...terms,
+        friendPhone: "5511900000000",
+        referrerId: customer.id,
+        source: "LINK",
+        status: "CONFIRMED",
+        createdBy: "ai",
+      },
+    });
     await prisma.customerAreaLink.create({
       data: { tenantId, customerId: customer.id, tokenHash: `hash-${tenantId}` },
     });

@@ -22,6 +22,7 @@ import {
 import { CustomerChargeNotice } from "@/features/charges/CustomerCharges";
 import { CustomerReturnMessages } from "@/features/customer-return/CustomerReturnMessages";
 import { CustomerLoyaltyCard } from "@/features/loyalty/CustomerLoyaltyCard";
+import { CustomerReferralCard } from "@/features/referral/CustomerReferralCard";
 import { Icon } from "@/shared/icons/Icon";
 import { ListDetailLayout } from "@/shared/layout/ListDetail";
 import { PushedBar } from "@/shared/layout/PushedBar";
@@ -584,6 +585,7 @@ export function CustomerProfile({
                 <div className="resume-main">
                   <CustomerHistory stats={customer.appointmentStats} />
                   <CustomerLoyaltyCard customerId={customer.id} />
+                  <CustomerReferralCard customerId={customer.id} />
                   <CustomerReturnMessages customerId={customer.id} />
                 </div>
                 <div className="resume-side">

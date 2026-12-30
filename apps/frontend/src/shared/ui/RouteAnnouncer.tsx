@@ -13,6 +13,8 @@ const routeTitles: [RegExp, string][] = [
   [/^\/onboarding/, "Configuração inicial"],
   [/^\/inicio/, "Início"],
   [/^\/c$/, "Sua área"],
+  [/^\/i$/, "Convite"],
+  [/^\/fidelidade\/indicacoes/, "Indique e ganhe"],
   [/^\/fidelidade/, "Fidelidade"],
   [/^\/conversas/, "Conversas"],
   [/^\/agenda/, "Agenda"],

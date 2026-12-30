@@ -8,6 +8,7 @@ import { dataResponse } from "../../lib/http.js";
 import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { featureEnabled } from "../features/features.js";
+import { referralInviteUrl } from "../loyalty/routes.js";
 
 /** Um link inválido não diz se não existe, foi trocado ou perdeu a validade. */
 function linkNotFound(): AppError {
@@ -15,7 +16,7 @@ function linkNotFound(): AppError {
 }
 
 /**
- * Área da cliente (D-247): a única rota pública com dado de cliente. Quem abre
+ * Área da cliente (D-247): a única página pública com dado de cliente. Quem abre
  * é o código do link pessoal, no corpo — nunca na URL, que iria para o registro
  * do servidor. Só leitura; a sessão de quem chama, se houver, é ignorada.
  */
@@ -32,10 +33,39 @@ export async function registerV1CustomerAreaRoutes(
       if (!body.success) throw linkNotFound();
       const area = await scheduling.customerArea(body.data.token, request.id);
       if (!area) throw linkNotFound();
-      const { tenantId, ...shown } = area;
+      const { referral, tenantId, ...shown } = area;
       const business = await withDbScope(tenantId, () => businessOf(tenantId));
       if (!business) throw linkNotFound();
-      return dataResponse(request, { ...business, ...shown });
+      return dataResponse(request, {
+        ...business,
+        ...shown,
+        referral: referral && {
+          friendOffer: referral.friendOffer,
+          referrerOffer: referral.referrerOffer,
+          inviteUrl: referralInviteUrl(referral.code),
+          came: referral.came,
+        },
+      });
+    },
+  );
+
+  // Convite da indicação (D-249): a oferta e o número do negócio. De quem é o
+  // convite não aparece em lugar nenhum da resposta.
+  app.post(
+    "/v1/referral-invite",
+    { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+    async (request) => {
+      const body = customerAreaInputSchema.safeParse(request.body);
+      if (!body.success) throw linkNotFound();
+      const invite = await scheduling.referralInvite(
+        body.data.token,
+        request.id,
+      );
+      if (!invite) throw linkNotFound();
+      const { offer, tenantId } = invite;
+      const business = await withDbScope(tenantId, () => businessOf(tenantId));
+      if (!business) throw linkNotFound();
+      return dataResponse(request, { ...business, offer });
     },
   );
 }

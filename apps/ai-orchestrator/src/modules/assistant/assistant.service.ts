@@ -44,9 +44,12 @@ import type {
 } from "../knowledge/knowledge-vector-store.js";
 import {
   hasAreaLinkMark,
+  hasInviteLinkMark,
   maskAreaLinks,
   withAreaLink,
+  withInviteLink,
 } from "../loyalty/customer-area-link.js";
+import { inviteCodeIn, mentionsOffer } from "../loyalty/referral-claim.js";
 import {
   markTranscribedAudioTurn,
   mediaHistoryContent,
@@ -86,7 +89,10 @@ import {
   farewellForNow,
   promptFacts,
 } from "../prompts/system.js";
-import type { ConversationLoyalty } from "../scheduling-service/types.js";
+import type {
+  ConversationLoyalty,
+  ConversationReferral,
+} from "../scheduling-service/types.js";
 import type { CategorySuggestionPort } from "../session/SessionService.js";
 import {
   AI_CONVERSATION_STYLES,
@@ -285,6 +291,8 @@ export interface AssistantGraphSession {
   bookingGrantId?: string | null;
   /** Cartao fidelidade de quem escreve (D-247). */
   loyalty?: ConversationLoyalty[];
+  /** Indicacao de quem escreve (D-249). */
+  referral?: ConversationReferral | null;
   /** O que o negocio informou: texto livre, trechos recuperados, endereco. */
   businessFacts?: string[];
   /** Estilo configurado, para os textos que o runtime monta. */
@@ -961,6 +969,7 @@ export class AssistantService {
       businessHours,
       lastBooking,
       loyalty,
+      referral,
     ] = await Promise.all([
         this.loadReturnInvitation(conversation.tenantId, conversation.id),
         this.loadOwnerQuestions(conversation.tenantId, conversation.id),
@@ -968,6 +977,7 @@ export class AssistantService {
         this.loadBusinessHours(channelMessage),
         this.loadLastBooking(conversation.tenantId, conversation.id),
         this.loadLoyalty(channelMessage, phone),
+        this.loadReferral(channelMessage, phone, customerName, input.text),
       ]);
     const immediateDecision = !businessContextConfigured(businessContext)
       ? incompleteBusinessContextDecision()
@@ -976,6 +986,7 @@ export class AssistantService {
           // retorno, a IA responde; sem isso, a decisao e dela.
           discountIsKnown:
             Boolean(returnInvitation) ||
+            referral !== null ||
             loyalty.some((card) =>
               card.rewards.some((reward) => reward.kind === "DISCOUNT"),
             ) ||
@@ -998,11 +1009,13 @@ export class AssistantService {
       businessHours,
       lastBooking,
       loyalty,
+      referral,
     });
 
     return {
       conversationId: conversation.id,
       loyalty,
+      referral,
       tenantId: channelMessage.tenantId,
       channelId: channelMessage.channelId,
       userId: channelMessage.userId,
@@ -1025,6 +1038,9 @@ export class AssistantService {
         // O que a IA diz dos selos esta no prompt dela. Sem a palavra "cartao",
         // que liberaria resposta inventada sobre forma de pagamento.
         loyalty.length > 0 ? "Fidelidade: selos da cliente" : "",
+        referral
+          ? `Indicacao: ${[referral.friendOffer, referral.referrerOffer].filter(Boolean).join(", ")}`
+          : "",
       ].filter(Boolean),
       tone: aiSettings.tone,
       businessContext,
@@ -2564,9 +2580,10 @@ export class AssistantService {
             .join("\n\n")
         : (grounded ?? reviewed),
     );
-    const text = await this.withCustomerAreaLink(
+    const offered = withInviteOffer(session, decision, composed);
+    const text = await this.withCustomerLinks(
       session,
-      session.tone === "CASUAL" ? withoutFinalDots(composed) : composed,
+      session.tone === "CASUAL" ? withoutFinalDots(offered) : offered,
     );
     // A saida existe antes de qualquer chamada ao transporte, com
     // `correlationId` estavel: e ele que viaja como id da mensagem no envio e
@@ -3364,21 +3381,62 @@ export class AssistantService {
     }
   }
 
-  /** A marca do modelo vira o link de verdade, so na hora de gravar. */
-  private async withCustomerAreaLink(
+  /** Indicacao de quem escreve (D-249); sem conseguir ler, segue sem ela. */
+  private async loadReferral(
+    message: ChannelInboundMessage,
+    phone: string,
+    customerName: string | null | undefined,
+    text: string,
+  ): Promise<ConversationReferral | null> {
+    try {
+      return (
+        (await this.tools.referralOf?.(
+          {
+            phone,
+            customerName,
+            tenantId: message.tenantId,
+            userId: message.userId,
+            requestId: message.requestId,
+          },
+          text,
+        )) ?? null
+      );
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: message.tenantId, err: toErrorMessage(error) },
+        "Referral load failed",
+      );
+      return null;
+    }
+  }
+
+  /** As marcas do modelo viram os links de verdade, so na hora de gravar. */
+  private async withCustomerLinks(
     session: AssistantGraphSession,
     text: string,
   ): Promise<string> {
-    if (!hasAreaLinkMark(text)) return text;
-    let url: string | null = null;
-    try {
-      url = (await this.tools.customerAreaUrl?.(session)) ?? null;
-    } catch (error) {
-      this.logger.warn(
-        { tenantId: session.tenantId, err: toErrorMessage(error) },
-        "Customer area link failed",
+    const linkOrNull = async (read: () => Promise<string | null> | undefined) => {
+      try {
+        return (await read()) ?? null;
+      } catch (error) {
+        this.logger.warn(
+          { tenantId: session.tenantId, err: toErrorMessage(error) },
+          "Customer link failed",
+        );
+        return null;
+      }
+    };
+    if (hasInviteLinkMark(text)) {
+      const invite = await linkOrNull(() =>
+        this.tools.referralInviteUrl?.(session),
       );
+      if (!invite) {
+        return "Não consegui abrir o seu convite agora. Tento de novo daqui a pouco?";
+      }
+      text = withInviteLink(text, invite);
     }
+    if (!hasAreaLinkMark(text)) return text;
+    const url = await linkOrNull(() => this.tools.customerAreaUrl?.(session));
     return url
       ? withAreaLink(text, url)
       : "Não consegui abrir o link do seu cartão agora. Tento de novo daqui a pouco?";
@@ -3924,6 +3982,37 @@ function incompleteBusinessContextDecision(): AiDecision {
   };
 }
 
+/**
+ * Quem chega pelo convite sai da primeira resposta sabendo o que ganha. O
+ * modelo local contava a oferta em duas de tres vezes (simulacao de
+ * 2026-12-29), e e ela que convence a amiga a marcar.
+ */
+function withInviteOffer(
+  session: AssistantGraphSession,
+  decision: AiDecision,
+  reply: string,
+): string {
+  const { referral } = session;
+  if (
+    decision.action === "handoff_human" ||
+    referral?.status !== "CONFIRMED" ||
+    !referral.friendOffer ||
+    !inviteCodeIn(latestCustomerText(session)) ||
+    mentionsOffer(reply, referral.friendOffer)
+  ) {
+    return reply;
+  }
+  const when =
+    referral.friendKind === "STAMPS"
+      ? "depois da primeira visita"
+      : "já na primeira visita";
+  const offer = `Pelo convite, você ganha ${when}: ${referral.friendOffer}.`;
+  // A pergunta que move a conversa continua por ultimo.
+  const parts = reply.split("\n\n");
+  parts.splice(Math.max(0, parts.length - 1), 0, offer);
+  return parts.join("\n\n");
+}
+
 /** Pediu para sair do cartao, participa dele e nada foi registrado no turno. */
 function leavesLoyalty(session: AssistantGraphSession): boolean {
   return (
@@ -3950,6 +4039,7 @@ function graphToolContext(session: AssistantGraphSession, aiRunId: string) {
     businessContext: session.businessContext,
     bookingGrantId: session.bookingGrantId ?? null,
     loyalty: session.loyalty ?? [],
+    referral: session.referral ?? null,
     aiRunId,
   };
 }

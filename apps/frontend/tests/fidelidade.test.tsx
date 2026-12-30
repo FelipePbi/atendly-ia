@@ -105,6 +105,7 @@ function reward(extra: Partial<LoyaltyReward> = {}): LoyaltyReward {
     issuedAt: "2026-12-30T12:00:00.000Z",
     kind: "SERVICE",
     name: "Hidratação",
+    origin: "CARD",
     serviceId: "spa",
     state: "AVAILABLE",
     ...extra,
@@ -223,7 +224,13 @@ describe("textos e contas", () => {
   });
 
   test("etiqueta do atendimento: prêmio vem antes de completar", () => {
-    const base = { appointmentId: "a", attached: null, available: [] };
+    const base = {
+      appointmentId: "a",
+      attached: null,
+      available: [],
+      canNoteReferral: false,
+      referredBy: null,
+    };
     expect(appointmentTag(undefined)).toBeNull();
     expect(appointmentTag({ ...base, completesCard: false })).toBeNull();
     expect(appointmentTag({ ...base, completesCard: true })).toBe(
@@ -358,6 +365,13 @@ describe("tela de abertura", () => {
 describe("montagem do cartão", () => {
   test("três passos: escolhe o prêmio, vê o custo e liga", async () => {
     loyalty.saveProgram.mockResolvedValue(program);
+    const held: unknown[] = [];
+    router.push.mockImplementation(() =>
+      held.push(
+        (window.history.state as Record<string, unknown> | null)
+          ?.avenlyLeaveGuard,
+      ),
+    );
     const user = userEvent.setup();
     const { container } = render(<LoyaltySetupScreen />);
     const next = await screen.findByRole("button", { name: "Continuar" });
@@ -390,7 +404,12 @@ describe("montagem do cartão", () => {
         stampsRequired: 9,
       }),
     );
-    expect(router.push).toHaveBeenCalledWith("/fidelidade");
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith("/fidelidade"),
+    );
+    // Com a entrada repetida ainda no histórico, a navegação se desfazia e a
+    // tela ficava parada depois de salvar (navegador, 2026-12-29).
+    expect(held).toEqual([undefined]);
   });
 
   test("quem tem um serviço só já começa pelo desconto", async () => {

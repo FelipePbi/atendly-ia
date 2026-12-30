@@ -15,6 +15,7 @@ import { AppError } from "../../shared/errors/app-error.js";
 import { readCustomerArea } from "./customer-area.js";
 import { loyaltyByPhone } from "./loyalty-conversation.js";
 import { LoyaltyService } from "./loyalty-service.js";
+import { readReferralInvite, ReferralService } from "./referral-service.js";
 
 /**
  * Rotas internas da Fidelidade (D-247). A IA só alcança as de
@@ -70,6 +71,40 @@ const useRewardBodySchema = z
     appointmentId: idSchema,
     finalValue: z.number().min(0).max(999_999).optional(),
     standalone: z.boolean().optional(),
+  })
+  .strict();
+const referralRewardSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("DISCOUNT"),
+      amount: z.number().positive().max(99_999),
+    })
+    .strict(),
+  z.object({ kind: z.literal("SERVICE"), serviceId: idSchema }).strict(),
+  z
+    .object({ kind: z.literal("STAMPS"), stamps: z.number().int().min(1).max(10) })
+    .strict(),
+  z
+    .object({ kind: z.literal("TEXT"), text: z.string().trim().min(3).max(80) })
+    .strict(),
+]);
+const referralProgramBodySchema = z
+  .object({
+    friend: referralRewardSchema,
+    referrer: referralRewardSchema,
+    rewardValidDays: z.number().int().min(7).max(365),
+  })
+  .strict();
+const referralBodySchema = z
+  .object({ friendCustomerId: idSchema, referrerId: idSchema })
+  .strict();
+const resolveBodySchema = z.object({ referrerId: idSchema }).strict();
+const conversationReferralBodySchema = z
+  .object({
+    phone: z.string().trim().min(6).max(40),
+    name: z.string().trim().max(120).nullish(),
+    code: z.string().trim().max(20).optional(),
+    referredBy: z.string().trim().min(2).max(80).optional(),
   })
   .strict();
 const appointmentsQuerySchema = z.object({
@@ -156,6 +191,91 @@ export async function registerLoyaltyRoutes(
     },
   );
 
+  // --- Indique e ganhe (D-249) ------------------------------------------------
+  const referrals = (request: FastifyRequest) => {
+    const context = currentInternalContext(request);
+    requireHumanCaller(context);
+    return new ReferralService(prisma, context);
+  };
+
+  app.get("/internal/loyalty/referral-program", internalOnly, async (request) =>
+    data(request, await referrals(request).program()),
+  );
+
+  app.put(
+    "/internal/loyalty/referral-program",
+    internalOnly,
+    async (request) => {
+      const body = parse(referralProgramBodySchema, request.body);
+      return data(request, await referrals(request).saveProgram(body));
+    },
+  );
+
+  app.delete(
+    "/internal/loyalty/referral-program",
+    internalOnly,
+    async (request) => data(request, await referrals(request).turnOff()),
+  );
+
+  app.get("/internal/loyalty/referrals", internalOnly, async (request) =>
+    data(request, await referrals(request).overview()),
+  );
+
+  app.get(
+    "/internal/loyalty/referral-questions",
+    internalOnly,
+    async (request) => data(request, await referrals(request).questions()),
+  );
+
+  app.post("/internal/loyalty/referrals", internalOnly, async (request) => {
+    const body = parse(referralBodySchema, request.body);
+    return data(request, await referrals(request).register(body));
+  });
+
+  app.post(
+    "/internal/loyalty/referrals/:id/referrer",
+    internalOnly,
+    async (request) => {
+      const { referrerId } = parse(resolveBodySchema, request.body);
+      return data(
+        request,
+        await referrals(request).resolve(id(request), referrerId),
+      );
+    },
+  );
+
+  app.post(
+    "/internal/loyalty/referrals/:id/dismiss",
+    internalOnly,
+    async (request) => {
+      await referrals(request).dismiss(id(request));
+      return data(request, { dismissed: true });
+    },
+  );
+
+  app.get(
+    "/internal/loyalty/customers/:id/referrals",
+    internalOnly,
+    async (request) =>
+      data(request, await referrals(request).customer(id(request))),
+  );
+
+  app.post(
+    "/internal/loyalty/customers/:id/no-referrer",
+    internalOnly,
+    async (request) => {
+      await referrals(request).nobody(id(request));
+      return data(request, { dismissed: true });
+    },
+  );
+
+  app.post(
+    "/internal/loyalty/customers/:id/invite",
+    internalOnly,
+    async (request) =>
+      data(request, { code: await referrals(request).inviteCode(id(request)) }),
+  );
+
   // --- Conversa (IA) --------------------------------------------------------
   const conversation = (request: FastifyRequest) => {
     const context = currentInternalContext(request);
@@ -203,6 +323,44 @@ export async function registerLoyaltyRoutes(
       data(request, { code: await conversation(request).areaCode(id(request)) }),
   );
 
+  const conversationReferral = (request: FastifyRequest) => {
+    const context = currentInternalContext(request);
+    requireAiCaller(context);
+    return new ReferralService(prisma, context);
+  };
+
+  app.get(
+    "/internal/loyalty/conversation/referral",
+    internalOnly,
+    async (request) => {
+      const { phone } = parse(phoneQuerySchema, request.query);
+      return data(request, await conversationReferral(request).byPhone(phone));
+    },
+  );
+
+  // O telefone é o de quem escreve, posto pelo código da IA: nenhum modelo
+  // escolhe por quem registrar.
+  app.post(
+    "/internal/loyalty/conversation/referral",
+    internalOnly,
+    async (request) => {
+      const body = parse(conversationReferralBodySchema, request.body);
+      return data(
+        request,
+        await conversationReferral(request).fromConversation(body),
+      );
+    },
+  );
+
+  app.post(
+    "/internal/loyalty/conversation/customers/:id/invite",
+    internalOnly,
+    async (request) =>
+      data(request, {
+        code: await conversationReferral(request).inviteCode(id(request)),
+      }),
+  );
+
   app.post(
     "/internal/loyalty/customers/:id/area-link",
     internalOnly,
@@ -229,6 +387,23 @@ export async function registerLoyaltyRoutes(
         );
       }
       return data(request, area);
+    },
+  );
+
+  app.post(
+    "/internal/customer-area/invite",
+    { preHandler: requireCustomerAreaAuth },
+    async (request) => {
+      const { token } = parse(areaBodySchema, request.body);
+      const invite = await readReferralInvite(prisma, token);
+      if (!invite) {
+        throw new AppError(
+          "REFERRAL_INVITE_NOT_FOUND",
+          "Invite was not found.",
+          404,
+        );
+      }
+      return data(request, invite);
     },
   );
 

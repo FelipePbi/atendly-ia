@@ -3,6 +3,7 @@ import type {
   AppointmentLoyalty,
   CustomerArea,
   CustomerLoyalty,
+  CustomerReferrals,
   LoyaltyAdjustmentInput,
   LoyaltyOverview,
   LoyaltyProgram,
@@ -10,6 +11,13 @@ import type {
   LoyaltyProgramState,
   LoyaltyReward,
   LoyaltyUseRewardInput,
+  Referral,
+  ReferralInput,
+  ReferralInvitePage,
+  ReferralOverview,
+  ReferralProgramInput,
+  ReferralProgramState,
+  ReferralQuestions,
 } from "../mappers/publicApiSchemas";
 
 /** Fidelidade (D-247): cartão, selos e prêmios. */
@@ -137,6 +145,139 @@ export class BffLoyaltyService {
         "GET",
         "/v1/loyalty/appointments",
       ),
+      signal,
+    });
+  }
+
+  // --- Indique e ganhe (D-249) ------------------------------------------------
+
+  referralProgram(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/referral-program",
+      schema: routeSchema<ReferralProgramState>(
+        "GET",
+        "/v1/loyalty/referral-program",
+      ),
+      signal,
+    });
+  }
+
+  saveReferralProgram(input: ReferralProgramInput) {
+    return this.http.request({
+      body: input,
+      method: "PUT",
+      path: "/v1/loyalty/referral-program",
+      schema: routeSchema<ReferralProgramState>(
+        "PUT",
+        "/v1/loyalty/referral-program",
+      ),
+    });
+  }
+
+  turnOffReferrals() {
+    return this.http.request({
+      method: "DELETE",
+      path: "/v1/loyalty/referral-program",
+      schema: routeSchema<ReferralProgramState>(
+        "DELETE",
+        "/v1/loyalty/referral-program",
+      ),
+    });
+  }
+
+  referrals(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/referrals",
+      schema: routeSchema<ReferralOverview>("GET", "/v1/loyalty/referrals"),
+      signal,
+    });
+  }
+
+  referralQuestions(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/referral-questions",
+      schema: routeSchema<ReferralQuestions>(
+        "GET",
+        "/v1/loyalty/referral-questions",
+      ),
+      signal,
+    });
+  }
+
+  registerReferral(input: ReferralInput) {
+    return this.http.request({
+      body: input,
+      method: "POST",
+      path: "/v1/loyalty/referrals",
+      schema: routeSchema<Referral>("POST", "/v1/loyalty/referrals"),
+    });
+  }
+
+  /** Qual cliente é a pessoa que a amiga citou. */
+  resolveReferral(id: string, referrerId: string) {
+    return this.http.request({
+      body: { referrerId },
+      method: "POST",
+      path: `/v1/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
+      schema: routeSchema<Referral>(
+        "POST",
+        "/v1/loyalty/referrals/:id/referrer",
+      ),
+    });
+  }
+
+  dismissReferral(id: string) {
+    return this.http.request({
+      method: "POST",
+      path: `/v1/loyalty/referrals/${encodeURIComponent(id)}/dismiss`,
+      schema: routeSchema<{ dismissed: true }>(
+        "POST",
+        "/v1/loyalty/referrals/:id/dismiss",
+      ),
+    });
+  }
+
+  customerReferrals(id: string, signal?: AbortSignal) {
+    return this.http.request({
+      path: `/v1/loyalty/customers/${encodeURIComponent(id)}/referrals`,
+      schema: routeSchema<CustomerReferrals>(
+        "GET",
+        "/v1/loyalty/customers/:id/referrals",
+      ),
+      signal,
+    });
+  }
+
+  /** "Ninguém indicou": a pergunta não volta. */
+  noReferrer(id: string) {
+    return this.http.request({
+      method: "POST",
+      path: `/v1/loyalty/customers/${encodeURIComponent(id)}/no-referrer`,
+      schema: routeSchema<{ dismissed: true }>(
+        "POST",
+        "/v1/loyalty/customers/:id/no-referrer",
+      ),
+    });
+  }
+
+  referralInvite(id: string) {
+    return this.http.request({
+      method: "POST",
+      path: `/v1/loyalty/customers/${encodeURIComponent(id)}/invite`,
+      schema: routeSchema<{ url: string }>(
+        "POST",
+        "/v1/loyalty/customers/:id/invite",
+      ),
+    });
+  }
+
+  /** O convite aberto pela amiga, sem sessão. */
+  referralInvitePage(token: string, signal?: AbortSignal) {
+    return this.http.request({
+      body: { token },
+      method: "POST",
+      path: "/v1/referral-invite",
+      schema: routeSchema<ReferralInvitePage>("POST", "/v1/referral-invite"),
       signal,
     });
   }

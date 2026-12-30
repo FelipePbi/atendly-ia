@@ -28,11 +28,13 @@ const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
     visitsLeft: 3,
   },
   cardColor: "#993556",
+  cardEnabled: true,
   customerName: "Ana",
   history: [
     { date: "2026-12-18", person: "Léo", services: ["Corte"], time: "15:00" },
     { date: "2026-11-27", person: null, services: ["Atendimento"], time: "15:00" },
   ],
+  referral: null,
   rewards: [
     { expiresOn: "2027-03-30", name: "Hidratação", reservedFor: null },
   ],
@@ -60,6 +62,43 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+describe("indique uma amiga (D-249)", () => {
+  const referral = {
+    came: 2,
+    friendOffer: "Desconto de R$ 20",
+    inviteUrl: "https://app.exemplo.com/i#K7M2P9QX4T",
+    referrerOffer: "Desconto de R$ 20",
+  };
+
+  test("mostra a oferta e quantas vieram, e o convite não leva o link dela", async () => {
+    customerArea.mockResolvedValue(area({ referral }));
+    const { container } = render(<CustomerAreaScreen />);
+    expect(
+      await screen.findByText(/2 amigas já vieram pelo seu convite/u),
+    ).toBeVisible();
+    const href = screen
+      .getByRole("link", { name: "Convidar pelo WhatsApp" })
+      .getAttribute("href");
+    const message = new URL(href ?? "").searchParams.get("text");
+    expect(message).toContain("https://app.exemplo.com/i#K7M2P9QX4T");
+    expect(message).not.toContain("codigo-da-ana");
+    await expectNoA11yViolations(container);
+  });
+
+  // Conta só com a indicação ligada não pode prometer selo.
+  test("sem cartão, a página não fala de cartão", async () => {
+    customerArea.mockResolvedValue(
+      area({ card: null, cardEnabled: false, referral, rewards: [] }),
+    );
+    render(<CustomerAreaScreen />);
+    await screen.findByRole("heading", { name: "Indique uma amiga" });
+    expect(screen.queryByText(/cartão/iu)).toBeNull();
+    expect(
+      messageOf(screen.getByRole("link", { name: "Não quero mais participar" })),
+    ).toContain("participar da fidelidade");
+  });
 });
 
 describe("área da cliente", () => {

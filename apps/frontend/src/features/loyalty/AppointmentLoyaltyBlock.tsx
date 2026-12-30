@@ -3,6 +3,8 @@
 import { type FormEvent, useMemo, useState } from "react";
 
 import type { Appointment, LoyaltyReward } from "@/data";
+import { PickPersonDialog } from "@/features/referral/PickPersonDialog";
+import { personName } from "@/features/referral/referralCopy";
 import { formatMoney } from "@/features/revenue/revenueFormat";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { Button } from "@/shared/ui/Button";
@@ -29,12 +31,15 @@ export function AppointmentLoyaltyBlock({
   const { items, refresh } = useAppointmentsLoyalty(ids);
   const [using, setUsing] = useState<LoyaltyReward | null>(null);
   const [busy, setBusy] = useState(false);
+  const [noting, setNoting] = useState(false);
   const loyalty = items?.get(appointment.id);
   if (
     !loyalty ||
     (!loyalty.attached &&
       loyalty.available.length === 0 &&
-      !loyalty.completesCard)
+      !loyalty.completesCard &&
+      !loyalty.referredBy &&
+      !loyalty.canNoteReferral)
   ) {
     return null;
   }
@@ -66,7 +71,8 @@ export function AppointmentLoyaltyBlock({
     }
   }
 
-  const { attached } = loyalty;
+  const { attached, canNoteReferral, referredBy } = loyalty;
+  const customer = appointment.customer;
   return (
     <section className="agenda-appt-block loyalty-block">
       <h2 className="agenda-appt-label">Fidelidade</h2>
@@ -115,6 +121,37 @@ export function AppointmentLoyaltyBlock({
         <p className="loyalty-block-line">
           <span>Esta visita completa o cartão dela.</span>
         </p>
+      )}
+      {referredBy && (
+        <p className="loyalty-block-line">
+          <span>
+            {referredBy.status === "PENDING"
+              ? `Ela disse que foi indicada por ${referredBy.claimedName ?? "alguém"}. Escolha quem é no Início.`
+              : `Veio por indicação de ${personName(referredBy.referrerName)}.`}
+          </span>
+        </p>
+      )}
+      {canNoteReferral && customer?.id && (
+        <p className="charge-links">
+          <button onClick={() => setNoting(true)} type="button">
+            Anotar quem indicou
+          </button>
+        </p>
+      )}
+      {noting && customer?.id && (
+        <PickPersonDialog
+          onClose={() => setNoting(false)}
+          onPick={async (referrer) => {
+            await getProductServices().loyalty.registerReferral({
+              friendCustomerId: customer.id,
+              referrerId: referrer.id,
+            });
+            setNoting(false);
+            showToast("Indicação anotada.");
+            refresh();
+          }}
+          title={`Quem indicou ${customer.name ?? "esta cliente"}?`}
+        />
       )}
       {using && (
         <UseRewardDialog
@@ -203,6 +240,8 @@ function UseRewardDialog({
                 : `Já com ${formatMoney(reward.amount ?? 0)} de desconto sobre ${formatMoney(known)}.`}
             </span>
           </label>
+        ) : reward.kind === "TEXT" ? (
+          <p>Entregue junto do atendimento. O valor da visita não muda.</p>
         ) : alone ? (
           <p>
             Este atendimento só tem o prêmio. Ele costuma ir junto de um serviço

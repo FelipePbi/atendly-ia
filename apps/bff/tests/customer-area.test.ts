@@ -43,7 +43,9 @@ const area = {
   tenantId: "tenant-ana",
   customerName: "Ana",
   cardColor: "#993556",
+  cardEnabled: true,
   card: null,
+  referral: null as object | null,
   rewards: [],
   upcoming: [
     { date: "2027-01-15", time: "17:30", services: ["Cílios"], person: null },
@@ -118,6 +120,46 @@ describe("área da cliente", () => {
       },
     ]);
     expect(scopes).toEqual([tenantId]);
+  });
+
+  // O convite é outro link: quem o recebe não pode chegar à área dela (D-249).
+  it("mostra a indicação com o link do convite, e o convite só mostra a oferta", async () => {
+    const referral = { friendOffer: "Desconto de R$ 20", referrerOffer: "Um mimo", came: 2 };
+    upstream.body = {
+      data: { ...area, referral: { ...referral, code: "K7M2P9QX4T" } },
+      requestId: "up",
+    };
+    expect((await open()).json()).toMatchObject({
+      data: {
+        referral: {
+          ...referral,
+          inviteUrl: expect.stringMatching(/\/i#K7M2P9QX4T$/u) as string,
+        },
+      },
+    });
+
+    upstream.body = {
+      data: { tenantId: "tenant-ana", offer: "Desconto de R$ 20", referrer: "Maria" },
+      requestId: "up",
+    };
+    expect(app.routeAccess.get("POST /v1/referral-invite")).toBe("PUBLIC");
+    const invite = () =>
+      app.inject({
+        method: "POST",
+        url: "/v1/referral-invite",
+        payload: { token: "K7M2P9QX4T" },
+      });
+    expect((await invite()).json<{ data: unknown }>().data).toEqual({
+      businessName: "Studio Bella",
+      whatsappNumber: "5551999998888",
+      offer: "Desconto de R$ 20",
+    });
+    expect(calls.at(-1)).toMatchObject({
+      auth: `Bearer ${deriveInternalToken(ROOT, "bff", "scheduling-service", "customer-area")}`,
+      url: "POST /internal/customer-area/invite",
+    });
+    allowed = false;
+    expect((await invite()).statusCode).toBe(404);
   });
 
   it("sem número conhecido, a página ainda abre", async () => {

@@ -69,7 +69,16 @@ import {
   isOperationalKnowledgeQuery,
   type KnowledgeVectorStore,
 } from "../knowledge/knowledge-vector-store.js";
-import { customerAreaUrl } from "../loyalty/customer-area-link.js";
+import {
+  customerAreaUrl,
+  referralInviteUrl,
+} from "../loyalty/customer-area-link.js";
+import {
+  inviteCodeIn,
+  referrerNameIn,
+  saidName,
+  speaksOfReferral,
+} from "../loyalty/referral-claim.js";
 import {
   OFFER_MAX_DAYS,
   OFFER_SLOTS_PER_DAY,
@@ -81,9 +90,11 @@ import {
 import {
   APPOINTMENT_HOLD_EXPIRED,
   type ConversationLoyalty,
+  type ConversationReferral,
   CUSTOMER_CHANGE_OUTSIDE_POLICY,
   type LoyaltyRewardOption,
   PRESENCE_CONFIRMATION_NOT_ENABLED,
+  type ReferralRegistration,
   type SchedulingAppointment,
   type SchedulingCustomerCandidate,
   type SchedulingCustomerDependent,
@@ -115,6 +126,8 @@ export interface ToolExecutionContext {
   bookingGrantId?: string | null;
   /** Cartao fidelidade de quem escreve (D-247); vazio esconde as tools dele. */
   loyalty?: ConversationLoyalty[];
+  /** Indicacao de quem escreve (D-249); nula em negocio que nao a ligou. */
+  referral?: ConversationReferral | null;
 }
 
 export type ToolBindingContext = Omit<
@@ -483,6 +496,15 @@ const useLoyaltyRewardSchema = z
       .string()
       .nullable()
       .describe("rewardId do cartao fidelidade; nulo quando ela desistiu."),
+  })
+  .strict();
+const registerReferralSchema = z
+  .object({
+    referredBy: z
+      .string()
+      .min(2)
+      .max(80)
+      .describe("Nome de quem indicou, como a cliente escreveu."),
   })
   .strict();
 const loyaltyParticipationSchema = z
@@ -986,25 +1008,35 @@ export class AssistantToolRegistry {
         },
       ),
     ];
+    if (usableRewards(context).length > 0) {
+      tools.push(
+        tool(
+          (args) =>
+            this.run(context, () => this.chooseLoyaltyReward(args, context)),
+          {
+            name: "use_loyalty_reward",
+            description:
+              "Guarda o premio do cartao fidelidade ou da indicacao que a cliente vai usar no horario que esta marcando. Chame antes de get_availability e de create_appointment action=prepare: o servico e o tempo do premio entram sozinhos nos dois. rewardId nulo desfaz a escolha. Nao serve para horario que ja esta marcado.",
+            schema: useLoyaltyRewardSchema,
+          },
+        ),
+      );
+    }
+    if (context.referral?.status === "ELIGIBLE") {
+      tools.push(
+        tool(
+          (args) =>
+            this.run(context, () => this.registerReferral(args, context)),
+          {
+            name: "register_referral",
+            description:
+              "Anota quem indicou esta cliente nova, pelo nome que ela escreveu. A profissional confere depois quem e. So quando a cliente disser que alguem a indicou.",
+            schema: registerReferralSchema,
+          },
+        ),
+      );
+    }
     if (context.loyalty?.length) {
-      if (
-        context.loyalty.some((card) =>
-          card.rewards.some((reward) => !reward.reservedFor),
-        )
-      ) {
-        tools.push(
-          tool(
-            (args) =>
-              this.run(context, () => this.chooseLoyaltyReward(args, context)),
-            {
-              name: "use_loyalty_reward",
-              description:
-                "Guarda o premio do cartao fidelidade que a cliente aceitou usar no horario que esta marcando. Chame antes de get_availability e de create_appointment action=prepare: o servico e o tempo do premio entram sozinhos nos dois. rewardId nulo desfaz a escolha. Nao serve para horario que ja esta marcado.",
-              schema: useLoyaltyRewardSchema,
-            },
-          ),
-        );
-      }
       tools.push(
         tool(
           (args) =>
@@ -1281,7 +1313,7 @@ export class AssistantToolRegistry {
         ...service,
         priceText:
           rewarded.reward?.serviceId === service.id
-            ? "de graça, prêmio do cartão fidelidade"
+            ? "de graça, prêmio dela"
             : priceText(service),
       })),
       totalDurationMinutes: serviceResult.totalDurationMinutes,
@@ -3021,6 +3053,100 @@ export class AssistantToolRegistry {
     );
   }
 
+  // --- Indique e ganhe (D-249) ----------------------------------------------
+
+  /**
+   * A indicacao de quem escreve. O convite e "a Maria me indicou" sao
+   * registrados aqui, antes do modelo: ele ja recebe a situacao pronta.
+   */
+  async referralOf(
+    context: Pick<
+      ToolExecutionContext,
+      "customerName" | "phone" | "requestId" | "tenantId" | "userId"
+    >,
+    text: string,
+  ): Promise<ConversationReferral | null> {
+    if (!this.scheduling.referralByPhone) return null;
+    const { phone } = context;
+    const caller = {
+      tenantId: context.tenantId,
+      userId: context.userId,
+      requestId: context.requestId,
+    };
+    const register = async (
+      claim: Pick<ReferralRegistration, "code" | "referredBy">,
+    ) =>
+      (
+        await this.scheduling.registerReferral?.(
+          { phone, name: context.customerName ?? null, ...claim },
+          caller,
+        )
+      )?.referral ?? null;
+    const code = inviteCodeIn(text);
+    if (code) return register({ code });
+    const referral = await this.scheduling.referralByPhone(phone, caller);
+    if (referral?.status !== "ELIGIBLE") return referral;
+    const referredBy = referrerNameIn(text);
+    return referredBy ? register({ referredBy }) : referral;
+  }
+
+  /** Convite de quem escreve, para mandar as amigas. */
+  async referralInviteUrl(
+    context: Pick<
+      ToolExecutionContext,
+      "referral" | "requestId" | "tenantId" | "userId"
+    >,
+  ): Promise<string | null> {
+    const inviterId = context.referral?.inviterId;
+    if (!inviterId || !this.scheduling.referralInviteCode) return null;
+    return referralInviteUrl(
+      await this.scheduling.referralInviteCode(inviterId, {
+        tenantId: context.tenantId,
+        userId: context.userId,
+        requestId: context.requestId,
+      }),
+    );
+  }
+
+  /** A trava e de codigo: so entra nome que ela escreveu, falando disso. */
+  private async registerReferral(
+    args: z.infer<typeof registerReferralSchema>,
+    context: ToolExecutionContext,
+  ) {
+    const recent = await this.prisma.message.findMany({
+      where: {
+        tenantId: context.tenantId,
+        conversationId: context.conversationId,
+        direction: "INBOUND",
+      },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { body: true },
+    });
+    const said = recent.map((message) => message.body).join("\n");
+    if (!speaksOfReferral(said) || !saidName(said, args.referredBy)) {
+      return {
+        ok: false as const,
+        code: "REFERRER_NOT_NAMED",
+        error:
+          "A cliente nao escreveu esse nome falando de indicacao. Nada foi registrado. Se ela disse que alguem indicou, pergunte quem foi.",
+      };
+    }
+    const result = await this.scheduling.registerReferral?.(
+      {
+        phone: context.phone,
+        name: context.customerName ?? null,
+        referredBy: args.referredBy,
+      },
+      schedulingContext(context),
+    );
+    return {
+      registered: result?.registered ?? false,
+      nextStep:
+        "Diga em uma frase que anotou e que a profissional vai conferir. Nao prometa o beneficio e nao diga se essa pessoa e cliente. Siga com o que ela pediu.",
+    };
+  }
+
   private async chooseLoyaltyReward(
     args: z.infer<typeof useLoyaltyRewardSchema>,
     context: ToolExecutionContext,
@@ -3035,9 +3161,10 @@ export class AssistantToolRegistry {
       await save(null);
       return { chosen: false };
     }
-    const reward = (await this.loyaltyOf(context))
-      .flatMap((card) => card.rewards)
-      .find((item) => item.id === args.rewardId && !item.reservedFor);
+    const reward = usableRewards({
+      loyalty: await this.loyaltyOf(context),
+      referral: context.referral,
+    }).find((item) => item.id === args.rewardId);
     if (!reward) return rewardUnavailable();
     await save({
       id: reward.id,
@@ -3068,7 +3195,8 @@ export class AssistantToolRegistry {
     context: ToolExecutionContext,
     date?: string,
   ) {
-    const reward = context.loyalty?.length
+    const reward =
+      context.loyalty?.length || context.referral
       ? this.chosenReward(
           await this.getConversationState(context.conversationId),
         )
@@ -3081,7 +3209,7 @@ export class AssistantToolRegistry {
         error: `O premio vale ate ${dayLabel(reward.expiresOn)}, antes desse dia. Diga isso e pergunte se ela prefere um dia ate la ou marcar sem o premio (use_loyalty_reward com rewardId nulo).`,
       };
     }
-    if (reward.kind === "DISCOUNT" || !reward.serviceId) {
+    if (reward.kind !== "SERVICE" || !reward.serviceId) {
       return { ...paid, reward };
     }
     const { serviceId } = reward;
@@ -3928,6 +4056,22 @@ export class AssistantToolRegistry {
     if (reason === "complaint_or_sensitive") return null;
     const reply = await this.latestInboundText(context);
     if (!reply) return null;
+    // Horario marcado com o premio, e o modelo chamava a profissional para
+    // decidir um "desconto" que ja estava dado (simulacao de 2026-12-29).
+    if (
+      reason === "discount" &&
+      !asksForDiscount(reply) &&
+      (await this.loyaltyOf(context)).some((card) =>
+        card.rewards.some((reward) => reward.reservedFor),
+      )
+    ) {
+      return {
+        ok: false as const,
+        code: "REWARD_ALREADY_RESERVED",
+        error:
+          "O premio dela ja esta reservado no horario marcado: nao ha nada para a profissional decidir. Nao fale de desconto nem de chamar alguem. Responda a cliente com o horario marcado.",
+      };
+    }
     // "parcela no cartão?" nao e pedido de desconto (2026-12-27).
     if (
       reason === "discount" &&
@@ -4437,8 +4581,20 @@ function rewardNotice(reward: ChosenReward) {
     effect:
       reward.kind === "SERVICE"
         ? "Sai de graca nesta visita; o tempo dele ja entrou no horario."
-        : `Desconto de ${reais(reward.amount ?? 0)} no valor desta visita, acertado no dia.`,
+        : reward.kind === "DISCOUNT"
+          ? `Desconto de ${reais(reward.amount ?? 0)} no valor desta visita, acertado no dia.`
+          : "Ela recebe na visita; nao muda o valor nem o tempo.",
   };
+}
+
+/** Premios que ainda podem ir para um horario, do cartao e da indicacao. */
+function usableRewards(
+  context: Pick<ToolExecutionContext, "loyalty" | "referral">,
+): LoyaltyRewardOption[] {
+  return [
+    ...(context.loyalty ?? []).flatMap((card) => card.rewards),
+    ...(context.referral?.reward ? [context.referral.reward] : []),
+  ].filter((reward) => !reward.reservedFor);
 }
 
 function rewardUnavailable() {

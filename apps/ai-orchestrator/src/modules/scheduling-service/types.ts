@@ -356,6 +356,8 @@ export interface ConversationLoyalty {
   customerId: string;
   customerName: string | null;
   participates: boolean;
+  /** `false` com o cartao desligado: ela so tem premio ou cartao antigo. */
+  cardEnabled?: boolean;
   card: {
     stamps: number;
     stampsRequired: number;
@@ -370,11 +372,32 @@ export interface ConversationLoyalty {
 export interface LoyaltyRewardOption {
   id: string;
   name: string;
-  kind: "DISCOUNT" | "SERVICE";
+  kind: "DISCOUNT" | "SERVICE" | "TEXT";
+  /** De cartao completo ou de indicacao (D-249). */
+  origin?: "CARD" | "REFERRAL";
   serviceId: string | null;
   amount: number | null;
   expiresOn: string;
   reservedFor: string | null;
+}
+
+/** Indicacao de quem escreve (D-249). Nunca traz quem indicou. */
+export interface ConversationReferral {
+  friendOffer: string | null;
+  friendKind: "DISCOUNT" | "SERVICE" | "STAMPS" | "TEXT" | null;
+  referrerOffer: string | null;
+  status: "CONFIRMED" | "ELIGIBLE" | "NONE" | "PENDING";
+  /** A cliente que pode mandar o convite as amigas. */
+  inviterId: string | null;
+  /** O beneficio de quem ainda nao e cliente. */
+  reward: LoyaltyRewardOption | null;
+}
+
+export interface ReferralRegistration {
+  phone: string;
+  name?: string | null;
+  code?: string;
+  referredBy?: string;
 }
 
 export interface ClaimedNotificationIntent {

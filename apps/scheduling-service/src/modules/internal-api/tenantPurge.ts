@@ -30,6 +30,10 @@ export const TENANT_PURGE_TABLES = [
   "LoyaltyEntry",
   "LoyaltyCard",
   "LoyaltyProgram",
+  // Indicacao (D-249): premio e selo apontam para ela, e ela para a cliente.
+  "Referral",
+  "ReferralInvite",
+  "ReferralProgram",
   // Filhos de Appointment (RESTRICT): o historico e os itens nunca somem por
   // efeito colateral, entao precisam sair antes do atendimento.
   "AppointmentEvent",
@@ -135,6 +139,9 @@ const TABLE_META: Record<TenantPurgeTable, TableMeta> = {
   LoyaltyEntry: { sql: Prisma.sql`"LoyaltyEntry"`, idColumn: "id" },
   LoyaltyCard: { sql: Prisma.sql`"LoyaltyCard"`, idColumn: "id" },
   LoyaltyProgram: { sql: Prisma.sql`"LoyaltyProgram"`, idColumn: "id" },
+  Referral: { sql: Prisma.sql`"Referral"`, idColumn: "id" },
+  ReferralInvite: { sql: Prisma.sql`"ReferralInvite"`, idColumn: "id" },
+  ReferralProgram: { sql: Prisma.sql`"ReferralProgram"`, idColumn: "tenantId" },
   AppointmentEvent: { sql: Prisma.sql`"AppointmentEvent"`, idColumn: "id" },
   AppointmentItem: { sql: Prisma.sql`"AppointmentItem"`, idColumn: "id" },
   AppointmentNotificationIntent: {

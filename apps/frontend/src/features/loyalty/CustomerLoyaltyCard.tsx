@@ -26,6 +26,7 @@ import {
 const ENTRY_LABELS = {
   MANUAL: "Correção",
   ON_TIME: "Voltou no prazo",
+  REFERRAL: "Indicação",
   VISIT: "Visita",
   WELCOME: "Já era cliente",
 } as const;
@@ -94,7 +95,7 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
       className="resume-history loyalty-profile"
     >
       <h2 className="resume-heading" id={headingId}>
-        Cartão fidelidade
+        {data.enabled || card ? "Cartão fidelidade" : "Prêmios"}
       </h2>
       {data.isDependent && (
         <p className="return-profile-meta">
@@ -150,16 +151,22 @@ export function CustomerLoyaltyCard({ customerId }: { customerId: string }) {
               </p>
             </div>
           ) : (
-            <p className="return-profile-copy">
-              O cartão começa na próxima visita. O selo aparece no dia seguinte.
-            </p>
+            data.enabled && (
+              <p className="return-profile-copy">
+                O cartão começa na próxima visita. O selo aparece no dia
+                seguinte.
+              </p>
+            )
           )}
           {rewards.length > 0 && (
             <ul className="loyalty-profile-rewards">
               {rewards.map((reward) => (
                 <li key={reward.id}>
                   <Icon name="gift" />
-                  <span>{reward.name}</span>
+                  <span>
+                    {reward.name}
+                    {reward.origin === "REFERRAL" && " (indicação)"}
+                  </span>
                   <span className={`loyalty-state is-${reward.state.toLowerCase()}`}>
                     {rewardDetail(reward)}
                   </span>

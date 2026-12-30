@@ -189,7 +189,8 @@ async function prepareWorld({ baseUrl, direct, doubles }) {
     /** Visita gravada no passado (dias atrás) ou no futuro (negativo). */
     visit: (customer, daysAgo, { services = [world.lash], status, hour = 18, events = [] } = {}) =>
       withDbScope(pro.tenantId, async () => {
-        const startAt = new Date(Date.now() - daysAgo * DAY);
+        // O dia é o de São Paulo: depois das 21h, o de UTC já virou.
+        const startAt = new Date(Date.now() - 3 * 3_600_000 - daysAgo * DAY);
         startAt.setUTCHours(hour, 0, 0, 0);
         const row = await schedule.appointment.create({
           data: {
@@ -262,6 +263,40 @@ async function prepareWorld({ baseUrl, direct, doubles }) {
       ensure(rewards.length === 1, `esperava 1 prêmio, veio ${rewards.length}`);
       return rewards[0];
     },
+    /** Uma chamada como a que a IA faz à agenda, com a credencial dela. */
+    asAi: async (method, route, body) => {
+      const { deriveInternalToken } = await source("scheduling-service/src/shared/auth/internal-credentials.ts");
+      const answer = await fetch(`http://127.0.0.1:${doubles.ports.scheduling}${route}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${deriveInternalToken(process.env.INTERNAL_SERVICE_TOKEN, "ai-orchestrator", "scheduling-service", "command")}`,
+          "x-tenant-id": pro.tenantId,
+          "x-user-id": "simulacao-ia",
+          "x-request-id": "simulacao",
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      const json = await answer.json();
+      ensure(answer.ok, `${method} ${route}: ${answer.status} ${JSON.stringify(json).slice(0, 300)}`);
+      return json.data;
+    },
+    /** Recompensa vigente; sem nada, R$ 20 para as duas. */
+    referral: async (extra = {}) => {
+      const saved = await call(
+        pro,
+        "PUT",
+        "/v1/loyalty/referral-program",
+        { friend: { kind: "DISCOUNT", amount: 20 }, referrer: { kind: "DISCOUNT", amount: 20 }, rewardValidDays: 90, ...extra },
+        200,
+      );
+      await direct.scheduling.query(`UPDATE "ReferralProgram" SET "activatedAt" = now() - interval '100 days' WHERE "tenantId" = $1`, [pro.tenantId]);
+      return saved;
+    },
+    invite: async (customer) =>
+      new URL((await world.post(`/v1/loyalty/customers/${customer.id}/invite`, {})).url).hash.slice(1),
+    /** Número novo, ainda sem cadastro. */
+    stranger: () => `5511985${String(100_000 + (phone += 1))}`,
     sentTo: (wa) => doubles.sent.filter((item) => item.to.includes(wa.slice(-8))),
   };
   const service = async (name, price, days = null, extra = {}) =>
@@ -366,7 +401,7 @@ async function rules(world) {
   });
   await scenario("a visita de hoje só vira selo depois que o dia termina", async () => {
     const eva = await customer("Eva Hoje");
-    const id = await visit(eva, 0, { status: "COMPLETED", hour: 15 });
+    const id = await visit(eva, 0, { status: "COMPLETED", hour: 3 });
     await sweep();
     equal(await stamps(eva), null);
     await world.direct.scheduling.query(`UPDATE "Appointment" SET "startAt" = "startAt" - interval '1 day', "endAt" = "endAt" - interval '1 day' WHERE "id" = $1`, [id]);
@@ -562,9 +597,9 @@ async function rules(world) {
     await sweep();
     const answer = await area(await link(cia));
     equal(answer.status, 200);
-    equal(Object.keys(answer.data).sort(), ["businessName", "card", "cardColor", "customerName", "history", "rewards", "upcoming", "whatsappNumber"]);
+    equal(Object.keys(answer.data).sort(), ["businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
     equal([answer.data.customerName, answer.data.history.map((row) => row.services[0])], ["Cia", ["Atendimento", "Extensão de cílios"]]);
-    for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!answer.text.includes(secret), `vazou: ${secret}`);
+    for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify(answer.data).includes(secret), `vazou: ${secret}`);
     ensure(answer.data.whatsappNumber, "sem número para abrir a conversa");
   });
   await scenario("é só consulta: não há rota que mude a agenda por ela", async () => {
@@ -675,6 +710,8 @@ async function rules(world) {
     return text.replaceAll("\n", " / ").slice(0, 200);
   });
 
+  await referralRules(world, code);
+
   group = "Desligar a função";
   await scenario("tudo se cala: rotas, página e lembrete; ligar de novo devolve os selos", async () => {
     const kim = await customer("Kim Desliga");
@@ -684,6 +721,8 @@ async function rules(world) {
     await world.flag([pro], false);
     equal((await pro.request("GET", "/v1/loyalty/overview")).status, 404);
     equal((await area(token)).status, 404);
+    equal((await pro.request("GET", "/v1/loyalty/referrals")).status, 404);
+    equal(await world.asAi("GET", `/internal/loyalty/conversation/referral?phone=${world.stranger()}`), null);
     ensure(!/fidelidade/u.test((await reminded(kim, 6)).text), "o lembrete ainda fala do cartão");
     await world.flag([pro], true);
     equal([await stamps(kim), (await area(token)).status], [1, 200]);
@@ -699,13 +738,243 @@ async function rules(world) {
     await world.flag([neighbor], true);
     const alvo = await customer("Alvo");
     const reward = await world.reward(alvo);
+    const theirs = await post("/v1/loyalty/referrals", { friendCustomerId: (await customer("Amiga do Alvo")).id, referrerId: alvo.id });
     for (const [method, route, body] of [
       ["GET", `/v1/loyalty/customers/${alvo.id}`],
       ["POST", `/v1/loyalty/customers/${alvo.id}/area-link`, {}],
       ["POST", `/v1/loyalty/customers/${alvo.id}/adjustments`, { quantity: 1, reason: "x" }],
       ["POST", `/v1/loyalty/rewards/${reward.id}/undo`, {}],
+      ["POST", `/v1/loyalty/customers/${alvo.id}/invite`, {}],
+      ["GET", `/v1/loyalty/customers/${alvo.id}/referrals`],
+      ["POST", "/v1/loyalty/referrals", { friendCustomerId: alvo.id, referrerId: alvo.id }],
+      ["POST", `/v1/loyalty/referrals/${theirs.id}/dismiss`, {}],
+      ["POST", `/v1/loyalty/referrals/${theirs.id}/referrer`, { referrerId: alvo.id }],
     ]) equal((await neighbor.request(method, route, body)).status, 404, route);
     equal((await call(neighbor, "GET", "/v1/loyalty/overview", undefined, 200)).cards, []);
+    equal((await call(neighbor, "GET", "/v1/loyalty/referrals", undefined, 200)).items, []);
+  });
+}
+
+// --- indique e ganhe ---------------------------------------------------------
+
+async function referralRules(world, code) {
+  const { api, area, asAi, customer, direct, invite, link, loyalty, post, pro, program, referral, stranger, sweep, visit } = world;
+  const register = (friend, referrer) => post("/v1/loyalty/referrals", { friendCustomerId: friend.id, referrerId: referrer.id });
+  const refusal = (friend, referrer) => code("POST", "/v1/loyalty/referrals", { friendCustomerId: friend.id, referrerId: referrer.id });
+  const states = async (who) => (await loyalty(who)).rewards.map((item) => [item.name, item.state]);
+  const claim = (phone, claimed) => asAi("POST", "/internal/loyalty/conversation/referral", { phone, name: "Amiga", ...claimed });
+  const R20 = "Desconto de R$ 20";
+
+  group = "Indique e ganhe: recompensa";
+  await scenario("sem recompensa montada, nada muda", async () => {
+    const ana = await customer("Ana Antes");
+    equal((await api("GET", "/v1/loyalty/referrals")).program, null);
+    equal(await code("POST", `/v1/loyalty/customers/${ana.id}/invite`, {}), "REFERRAL_NOT_ENABLED");
+    equal((await area(await link(ana))).data.referral, null);
+    equal(await asAi("GET", `/internal/loyalty/conversation/referral?phone=${stranger()}`), null);
+  });
+  await scenario("aceita os quatro tipos e recusa os impossíveis", async () => {
+    for (const [reward, name] of [
+      [{ kind: "SERVICE", serviceId: world.spa.id }, "Hidratação"],
+      [{ kind: "STAMPS", stamps: 2 }, "2 selos no cartão fidelidade"],
+      [{ kind: "TEXT", text: "Um kit de cuidados" }, "Um kit de cuidados"],
+      [{ kind: "DISCOUNT", amount: 20 }, R20],
+    ]) equal((await referral({ friend: reward })).program.friend.name, name);
+    for (const [friend, status] of [
+      [{ kind: "DISCOUNT", amount: 0 }, 400],
+      [{ kind: "STAMPS", stamps: 11 }, 400],
+      [{ kind: "TEXT", text: " " }, 400],
+      [{ kind: "SERVICE", serviceId: "nao-existe" }, 404],
+    ]) equal((await pro.request("PUT", "/v1/loyalty/referral-program", { friend, referrer: { kind: "DISCOUNT", amount: 20 }, rewardValidDays: 90 })).status, status);
+  });
+
+  group = "Indique e ganhe: convite";
+  await scenario("é outro link, sempre o mesmo, e só mostra a oferta", async () => {
+    const maria = await customer("Maria Convite");
+    const token = await invite(maria);
+    equal(await invite(maria), token);
+    const page = await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token });
+    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessName", "offer", "whatsappNumber"]]);
+    for (const secret of ["Maria", maria.id, maria.wa.slice(-8), pro.tenantId]) ensure(!page.text.includes(secret), `vazou: ${secret}`);
+    equal([(await area(token)).status, (await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token: await link(maria) })).status], [404, 404]);
+  });
+  await scenario("inventado, de quem saiu e com a indicação desligada respondem igual", async () => {
+    const open = (token) => browser(world.baseUrl).request("POST", "/v1/referral-invite", { token });
+    const maria = await customer("Maria Saiu");
+    const token = await invite(maria);
+    const wrong = await open("ZZZZZZZZZZ");
+    const same = async (label) => {
+      const answer = await open(token);
+      equal([answer.status, answer.json.error], [404, wrong.json.error], label);
+    };
+    await api("PUT", `/v1/loyalty/customers/${maria.id}/participation`, { participates: false });
+    await same("saiu");
+    await api("PUT", `/v1/loyalty/customers/${maria.id}/participation`, { participates: true });
+    equal((await open(token)).status, 200);
+    await api("DELETE", "/v1/loyalty/referral-program");
+    await same("desligada");
+    await referral();
+  });
+  await scenario("a amiga usa já na primeira visita; quem indicou só ganha depois dela", async () => {
+    const maria = await customer("Maria Link");
+    const phone = stranger();
+    const { registered, referral: seen } = await claim(phone, { code: await invite(maria) });
+    equal([registered, seen.status, seen.friendOffer, seen.reward.amount], [true, "CONFIRMED", R20, 20]);
+    ensure(!JSON.stringify(seen).includes("Maria"), "contou quem indicou");
+    // A IA marca: a amiga vira cliente, e o prêmio dela é reservado no horário.
+    const friend = await post("/v1/customers", { name: "Amiga Link", phone: phone.slice(2) });
+    const first = await visit(friend, -2);
+    equal((await asAi("POST", `/internal/loyalty/conversation/rewards/${encodeURIComponent(seen.reward.id)}/reserve`, { appointmentId: first })).state, "RESERVED");
+    await sweep();
+    equal([await states(friend), await states(maria)], [[[R20, "RESERVED"]], []]);
+    await direct.scheduling.query(`UPDATE "Appointment" SET "status" = 'COMPLETED', "startAt" = "startAt" - interval '4 days', "endAt" = "endAt" - interval '4 days' WHERE "id" = $1`, [first]);
+    await Promise.all([sweep(), sweep()]);
+    equal([await states(friend), await states(maria)], [[[R20, "USED"]], [[R20, "AVAILABLE"]]]);
+    equal((await area(await link(maria))).data.referral.came, 1);
+  });
+
+  group = "Indique e ganhe: conversa e à mão";
+  await scenario("'a Maria me indicou': a profissional escolhe qual Maria", async () => {
+    const [one, two] = [await customer("Maria Souza"), await customer("Maria Lima")];
+    const phone = stranger();
+    const said = await claim(phone, { referredBy: "Maria" });
+    equal([said.registered, said.referral.status, said.referral.reward], [true, "PENDING", null]);
+    const friend = await post("/v1/customers", { name: "Nina Nova", phone: phone.slice(2) });
+    const [question] = (await api("GET", "/v1/loyalty/referral-questions")).pending.filter((item) => item.claimedName === "Maria");
+    await post(`/v1/loyalty/referrals/${question.id}/referrer`, { referrerId: two.id });
+    equal(await states(friend), [[R20, "AVAILABLE"]]);
+    equal((await api("GET", `/v1/loyalty/customers/${friend.id}/referrals`)).referredBy.referrerName, "Maria Lima");
+    equal((await api("GET", `/v1/loyalty/customers/${one.id}/referrals`)).referred, []);
+  });
+  await scenario("'não reconheço' descarta o nome, e o convite de verdade ainda vale", async () => {
+    const maria = await customer("Maria Certa");
+    const phone = stranger();
+    await claim(phone, { referredBy: "Fulana" });
+    const [question] = (await api("GET", "/v1/loyalty/referral-questions")).pending.filter((item) => item.claimedName === "Fulana");
+    await post(`/v1/loyalty/referrals/${question.id}/dismiss`, {});
+    equal((await claim(phone, { code: await invite(maria) })).referral.status, "CONFIRMED");
+  });
+  await scenario("vale a primeira indicação", async () => {
+    const [first, second, friend] = [await customer("Primeira"), await customer("Segunda"), await customer("Disputada")];
+    await register(friend, first);
+    equal(await refusal(friend, second), "REFERRAL_ALREADY_REGISTERED");
+    equal((await claim(friend.wa, { code: await invite(second) })).registered, false);
+  });
+  await scenario("não vale: ela mesma, o filho dela nem telefone já atendido", async () => {
+    const maria = await customer("Maria Mãe");
+    const kid = await world.dependent("Filho Indicado", maria);
+    equal([await refusal(maria, maria), await refusal(kid, maria), await refusal(maria, kid)], ["REFERRAL_SELF", "REFERRAL_SELF", "REFERRAL_SELF"]);
+    const old = await customer("Já Cliente");
+    await visit(old, 60);
+    equal((await claim(old.wa, { code: await invite(maria) })).registered, false);
+    equal((await claim(maria.wa, { code: await invite(maria) })).registered, false);
+  });
+  await scenario("esquecida: dá para anotar até 30 dias depois da primeira visita", async () => {
+    const maria = await customer("Maria Tarde");
+    const [late, tooLate] = [await customer("Lembrou"), await customer("Lembrou Tarde")];
+    await visit(late, 29);
+    await visit(tooLate, 32);
+    equal(await refusal(tooLate, maria), "REFERRAL_FRIEND_NOT_NEW");
+    await register(late, maria);
+    await sweep();
+    equal(await states(maria), [[R20, "AVAILABLE"]]);
+  });
+  await scenario("o Início pergunta de quem veio pela primeira vez, e 'ninguém' encerra", async () => {
+    const [fresh, regular] = [await customer("Veio Agora"), await customer("Vem Sempre")];
+    await visit(fresh, 2);
+    await visit(regular, 40);
+    await visit(regular, 2);
+    const asked = async () => (await api("GET", "/v1/loyalty/referral-questions")).firstVisits.map((item) => item.customerId);
+    const before = await asked();
+    equal([before.includes(fresh.id), before.includes(regular.id)], [true, false]);
+    await post(`/v1/loyalty/customers/${fresh.id}/no-referrer`, {});
+    ensure(!(await asked()).includes(fresh.id), "perguntou de novo");
+  });
+  await scenario("etiqueta do atendimento: quem indicou, o prêmio e quando dá para anotar", async () => {
+    const [maria, friend, alone] = [await customer("Maria Agenda"), await customer("Amiga Agenda"), await customer("Sem Indicação")];
+    await register(friend, maria);
+    const [mine, hers] = [await visit(friend, -1), await visit(alone, -1)];
+    const tags = await api("GET", `/v1/loyalty/appointments?ids=${mine},${hers}`);
+    const of = (id) => tags.find((item) => item.appointmentId === id);
+    equal([of(mine).referredBy.referrerName, of(mine).available[0].origin, of(mine).canNoteReferral], ["Maria Agenda", "REFERRAL", false]);
+    equal([of(hers).referredBy, of(hers).canNoteReferral], [null, true]);
+  });
+
+  group = "Indique e ganhe: prêmio";
+  await scenario("com prêmio do cartão e da indicação, usa um por visita", async () => {
+    const maria = await customer("Maria Dois");
+    await world.reward(maria);
+    const friend = await customer("Amiga Dois");
+    await register(friend, maria);
+    await visit(friend, 3);
+    await sweep();
+    const rewards = (await loyalty(maria)).rewards;
+    equal(rewards.map((item) => item.origin).sort(), ["CARD", "REFERRAL"]);
+    const next = await visit(maria, -3);
+    await post(`/v1/loyalty/rewards/${rewards[0].id}/use`, { appointmentId: next });
+    equal(await code("POST", `/v1/loyalty/rewards/${rewards[1].id}/use`, { appointmentId: next }), "LOYALTY_REWARD_ALREADY_ATTACHED");
+  });
+  await scenario("sem limite: três amigas, três prêmios", async () => {
+    const maria = await customer("Maria Três");
+    for (const name of ["Um", "Dois", "Três"]) {
+      const friend = await customer(`Amiga ${name}`);
+      await register(friend, maria);
+      await visit(friend, 4);
+    }
+    await sweep();
+    equal((await states(maria)).length, 3);
+    const line = (await api("GET", "/v1/loyalty/referrals")).ranking.find((item) => item.customerId === maria.id);
+    equal([line.came, line.revenue], [3, 270]);
+  });
+  await scenario("falta marcada depois tira o não usado; voltando, o mesmo prêmio volta", async () => {
+    const [maria, friend] = [await customer("Maria Falta"), await customer("Amiga Falta")];
+    await register(friend, maria);
+    const came = await visit(friend, 3);
+    await sweep();
+    await post(`/v1/appointments/${came}/no-show`, {});
+    equal(await states(maria), [[R20, "CANCELLED"]]);
+    await visit(friend, 2);
+    await sweep();
+    equal(await states(maria), [[R20, "AVAILABLE"]]);
+  });
+  await scenario("selos caem no cartão dos dois lados depois da visita", async () => {
+    await program({ stampsRequired: 4, onTimeBonus: 0 });
+    await referral({ friend: { kind: "STAMPS", stamps: 1 }, referrer: { kind: "STAMPS", stamps: 2 } });
+    const [maria, friend] = [await customer("Maria Selos"), await customer("Amiga Selos")];
+    await register(friend, maria);
+    await visit(friend, 3);
+    await sweep();
+    equal([await world.stamps(friend), await world.stamps(maria)], [2, 2]);
+    await referral();
+  });
+  await scenario("mudar ou desligar não tira o que já foi combinado", async () => {
+    const [maria, friend] = [await customer("Maria Regra"), await customer("Amiga Regra")];
+    await register(friend, maria);
+    await referral({ referrer: { kind: "TEXT", text: "Um brinde" } });
+    await api("DELETE", "/v1/loyalty/referral-program");
+    await visit(friend, 2);
+    await sweep();
+    equal(await states(maria), [[R20, "AVAILABLE"]]);
+    await referral();
+  });
+  await scenario("anotou errado: desfazer tira dos dois lados e deixa anotar de novo", async () => {
+    const [wrong, right, friend] = [await customer("Maria Errada"), await customer("Maria Certa Dois"), await customer("Amiga Errada")];
+    const { id } = await register(friend, wrong);
+    await visit(friend, 2);
+    await sweep();
+    await post(`/v1/loyalty/referrals/${id}/dismiss`, {});
+    equal([await states(wrong), await states(friend)], [[[R20, "CANCELLED"]], [[R20, "CANCELLED"]]]);
+    await register(friend, right);
+    await sweep();
+    equal(await states(right), [[R20, "AVAILABLE"]]);
+  });
+  await scenario("só com a indicação ligada: a área abre e não fala de selo", async () => {
+    await api("DELETE", "/v1/loyalty/program");
+    const maria = await customer("Maria Sem Cartão");
+    const { data } = await area(await link(maria));
+    equal([data.card, data.cardEnabled, data.referral.friendOffer], [null, false, R20]);
+    ensure(new URL(data.referral.inviteUrl).pathname === "/i", data.referral.inviteUrl);
+    await program({ stampsRequired: 4, onTimeBonus: 0 });
   });
 }
 
@@ -790,6 +1059,40 @@ async function conversations(world) {
     );
     equal(rows, [{ name: "Extensão de cílios", price: 90 }, { name: "Hidratação", price: 0 }]);
   });
+  await world.referral();
+  await talk("indicação: o convite registra, a IA conta a oferta e marca com o desconto", async () => {
+    const maria = await customer("Maria Indica");
+    const nova = { name: "Nova Amiga", wa: world.stranger() };
+    const reply = await say(nova, `Oi, Negocio-bella! Recebi um convite e quero marcar um horário. Convite: ${await world.invite(maria)}`);
+    ensure(/20/u.test(reply), `não contou a oferta: ${reply}`);
+    ensure(!/maria/iu.test(reply), `contou quem indicou: ${reply}`);
+    const rewardOf = async () => {
+      const { rows } = await world.direct.scheduling.query(`SELECT r."appointmentId" AS id FROM "LoyaltyReward" r JOIN "Customer" c ON c."id" = r."customerId" WHERE right(c."normalizedPhone", 8) = $1 AND r."referralSide" = 'FRIEND'`, [nova.wa.slice(-8)]);
+      return rows[0]?.id ?? null;
+    };
+    await say(nova, `quero extensão de cílios dia ${isoDay(5).slice(8)}/${isoDay(5).slice(5, 7)} às 14h`);
+    for (const next of ["sim, pode ser", "sim, pode confirmar", "meu nome é Nova Amiga, pode marcar"]) {
+      if (await rewardOf()) break;
+      await say(nova, next);
+    }
+    ensure(await rewardOf(), "o desconto não foi para o horário");
+  });
+  await talk("indicação: 'a Maria me indicou' fica anotado, sem promessa nem confirmação", async () => {
+    await customer("Maria Clara");
+    const nova = { name: "Outra Amiga", wa: world.stranger() };
+    const reply = await say(nova, "oi! a Maria me indicou vocês, quanto custa a extensão de cílios?");
+    const { pending } = await world.api("GET", "/v1/loyalty/referral-questions");
+    equal(pending.map((item) => item.claimedName), ["Maria"]);
+    ensure(!/clara|(é|e) (nossa )?cliente/iu.test(reply), `confirmou quem é cliente: ${reply}`);
+  });
+  await talk("indicação: a cliente pede o convite e recebe o link que abre", async () => {
+    const lia = await customer("Lia Convida");
+    await visit(lia, 20);
+    const reply = await say(lia, "quero indicar uma amiga, como funciona? me manda o convite");
+    const token = /\/i#([A-Z2-9]{10})/u.exec(reply)?.[1];
+    ensure(token, `sem convite: ${reply}`);
+    equal((await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token })).status, 200);
+  });
   await talk("quem não tem Fidelidade na conta não ouve falar de cartão", async () => {
     await world.flag([pro], false);
     const dora = await customer("Dora Sem");
@@ -819,6 +1122,17 @@ async function serve(world) {
     for (const day of days) await visit(who, day);
     if (next !== null) await visit(who, next, { services: [world.lash, world.spa], hour: next === 0 ? 23 : 18, status: "CONFIRMED" });
   }
+  await world.referral();
+  const referred = async (name, referrer, day) => {
+    const friend = await customer(name);
+    await world.post("/v1/loyalty/referrals", { friendCustomerId: friend.id, referrerId: people[referrer].id });
+    await visit(friend, day, day > 0 ? {} : { status: "CONFIRMED", hour: 22 });
+  };
+  await referred("Duda Ferreira", "Ana Paula Martins", 6);
+  await referred("Elisa Ramos", "Ana Paula Martins", 4);
+  await referred("Fernanda Dias", "Bruna Alves", 0);
+  await visit(await customer("Gabi Torres"), 1);
+  await world.asAi("POST", "/internal/loyalty/conversation/referral", { phone: world.stranger(), name: "Helena", referredBy: "Marina" });
   await sweep();
   const link = await world.link(people["Ana Paula Martins"]);
   if (!process.argv.includes("--ligada")) await world.flag([pro], false);
@@ -831,6 +1145,7 @@ async function serve(world) {
       administrador: ADMIN_EMAIL,
       senha: PASSWORD,
       paginaDaCliente: `${APP_ORIGIN}/c#${link}`,
+      convite: `${APP_ORIGIN}/i#${await world.invite(people["Ana Paula Martins"])}`,
       userId: pro.userId,
       ana: people["Ana Paula Martins"].id,
     })}`,

@@ -185,14 +185,13 @@ function Setup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [turningOff, setTurningOff] = useState(false);
-  const [done, setDone] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const change = (values: Partial<Draft>) => {
     setError(null);
     setDraft((current) => ({ ...current, ...values }));
   };
-  const dirty = !done && JSON.stringify(draft) !== JSON.stringify(initial);
-  const { dialog: leaveDialog } = useLeaveGuard(
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const { dialog: leaveDialog, leave } = useLeaveGuard(
     dirty,
     "/fidelidade",
     "O que você mudou no cartão vai ser perdido.",
@@ -238,9 +237,8 @@ function Setup({
     try {
       await getProductServices().loyalty.saveProgram(input);
       forget("loyalty:overview");
-      setDone(true);
       showToast(program ? "Cartão salvo." : "Cartão fidelidade ligado.");
-      router.push("/fidelidade");
+      leave(() => router.push("/fidelidade"));
     } catch (caught) {
       setError(loyaltyError(caught, "Não foi possível salvar. Tente de novo."));
       setBusy(false);
@@ -253,9 +251,8 @@ function Setup({
     try {
       await getProductServices().loyalty.turnOff();
       forget("loyalty:overview");
-      setDone(true);
       showToast("Cartão fidelidade desligado.");
-      router.push("/fidelidade");
+      leave(() => router.push("/fidelidade"));
     } catch {
       setError("Não foi possível desligar. Tente de novo.");
       setBusy(false);

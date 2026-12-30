@@ -2823,7 +2823,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1153,
+        line: 1217,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
@@ -6593,7 +6593,8 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // +5 em 2026-12-29 (D-247): a seção do cartão e o link da área da cliente na IA; a
     // rotas da Fidelidade e a rota pública da área da cliente no BFF. +2 (D-248): as
     // funções por conta e o modelo gerado, no lugar da trava por e-mail.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(296);
+    // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(298);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12297,7 +12298,8 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // +5 em 2026-12-29 (D-247): a seção do cartão e o link da área da cliente na IA; a
     // rotas da Fidelidade e a rota pública da área da cliente no BFF. +2 (D-248): as
     // funções por conta e o modelo gerado, no lugar da trava por e-mail.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(296);
+    // +2 em 2026-12-29 (D-249): a seção e a leitura da indicação na IA.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(298);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

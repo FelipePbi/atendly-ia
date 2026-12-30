@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { localDateOf, upcomingDays } from "../../lib/business-calendar.js";
 import type { KnowledgeSearchResult } from "../knowledge/knowledge-vector-store.js";
 import type { CustomerMemoryPromptItem } from "../memory/customer-memory.js";
-import type { ConversationLoyalty } from "../scheduling-service/types.js";
+import type {
+  ConversationLoyalty,
+  ConversationReferral,
+} from "../scheduling-service/types.js";
 import {
   type AiConversationStyle,
   type AiTenantSettings,
@@ -31,6 +34,7 @@ import {
   STABLE_OWNER_QUESTION_SAMPLE,
 } from "./owner-question.js";
 import { buildPresencePrompt } from "./presence.js";
+import { buildReferralPrompt, STABLE_REFERRAL_SAMPLES } from "./referral.js";
 import { buildResponsePrompt } from "./response.js";
 import { buildSchedulingPrompt } from "./scheduling.js";
 import {
@@ -81,6 +85,8 @@ export interface BuildSystemPromptInput {
   chargeText?: string | null;
   /** Cartao fidelidade de quem escreve (D-247). Vazio: sem secao. */
   loyalty?: ConversationLoyalty[];
+  /** Indicacao de quem escreve (D-249). */
+  referral?: ConversationReferral | null;
   /** "Outras informações importantes" do negócio, na íntegra. */
   otherInfo?: string;
   /** Último agendamento que este contato fez pela IA: serviço e dia. */
@@ -201,8 +207,9 @@ const MAIN_RULES = [
  * v15 (D-234): jeito de conversar tirado de conversas reais: mensagens mais
  * curtas, valor so quando perguntam, proposta com Pode ser?, despedida curta.
  * v16 (D-247): secao do cartao fidelidade, so para quem tem.
+ * v17 (D-249): secao do indique e ganhe, so para negocio que o ligou.
  */
-const PROMPT_TEMPLATE_VERSION = "v16";
+const PROMPT_TEMPLATE_VERSION = "v17";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em
@@ -301,6 +308,7 @@ function buildStablePromptContent(style: AiConversationStyle): string {
     ...buildOwnerQuestionPrompt(STABLE_OWNER_QUESTION_SAMPLE),
     ...buildChargePrompt("stable-sample"),
     ...STABLE_LOYALTY_SAMPLES.flatMap((cards) => buildLoyaltyPrompt(cards)),
+    ...STABLE_REFERRAL_SAMPLES.flatMap((item) => buildReferralPrompt(item)),
     buildAiTonePromptSection({ aiEnabled: true, tone: style }),
     ...buildHandoffPrompt(),
     ...buildResponsePrompt(),
@@ -483,6 +491,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ...withBlankLine(buildOwnerQuestionPrompt(args.ownerQuestions ?? [])),
     ...withBlankLine(buildChargePrompt(args.chargeText)),
     ...withBlankLine(buildLoyaltyPrompt(args.loyalty ?? [])),
+    ...withBlankLine(buildReferralPrompt(args.referral ?? null)),
     buildAiTonePromptSection(aiSettings),
     "",
     ...buildHandoffPrompt(),

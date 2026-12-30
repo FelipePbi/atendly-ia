@@ -22,12 +22,14 @@ import type {
   ClaimNotificationIntentsInput,
   ConfirmAppointmentSeriesInput,
   ConversationLoyalty,
+  ConversationReferral,
   CreateSchedulingHoldInput,
   CustomerChangePolicy,
   FindAppointmentsForPhoneOptions,
   NotificationClaimResult,
   NotificationIntentSettlement,
   PreviewAppointmentSeriesInput,
+  ReferralRegistration,
   ReminderConfirmationSettings,
   RescheduleAppointmentInput,
   ScheduleAppointmentInput,
@@ -203,10 +205,31 @@ const notificationFactsSchema = z.object({
     .nullable()
     .optional(),
 });
+const loyaltyRewardOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(["DISCOUNT", "SERVICE", "TEXT"]),
+  origin: z.enum(["CARD", "REFERRAL"]).optional(),
+  serviceId: z.string().nullable(),
+  amount: z.number().nullable(),
+  expiresOn: z.string(),
+  reservedFor: z.string().nullable(),
+});
+const conversationReferralSchema = z
+  .object({
+    friendOffer: z.string().nullable(),
+    friendKind: z.enum(["DISCOUNT", "SERVICE", "STAMPS", "TEXT"]).nullable(),
+    referrerOffer: z.string().nullable(),
+    status: z.enum(["CONFIRMED", "ELIGIBLE", "NONE", "PENDING"]),
+    inviterId: z.string().nullable(),
+    reward: loyaltyRewardOptionSchema.nullable(),
+  })
+  .nullable();
 const conversationLoyaltySchema = z.object({
   customerId: z.string(),
   customerName: z.string().nullable(),
   participates: z.boolean(),
+  cardEnabled: z.boolean().optional(),
   card: z
     .object({
       stamps: z.number().int(),
@@ -217,17 +240,7 @@ const conversationLoyaltySchema = z.object({
       expiringSoon: z.boolean(),
     })
     .nullable(),
-  rewards: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      kind: z.enum(["DISCOUNT", "SERVICE"]),
-      serviceId: z.string().nullable(),
-      amount: z.number().nullable(),
-      expiresOn: z.string(),
-      reservedFor: z.string().nullable(),
-    }),
-  ),
+  rewards: z.array(loyaltyRewardOptionSchema),
 });
 const claimedNotificationIntentSchema = z.object({
   id: z.string(),
@@ -395,6 +408,19 @@ export interface SchedulingGateway {
     participates: boolean,
     context?: SchedulingRequestContext,
   ): Promise<void>;
+  /** Indicacao (D-249): a de quem escreve, o registro e o convite dela. */
+  referralByPhone?(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<ConversationReferral | null>;
+  registerReferral?(
+    input: ReferralRegistration,
+    context?: SchedulingRequestContext,
+  ): Promise<{ registered: boolean; referral: ConversationReferral | null }>;
+  referralInviteCode?(
+    customerId: string,
+    context?: SchedulingRequestContext,
+  ): Promise<string>;
   /** Codigo do link pessoal da area da cliente. */
   customerAreaCode?(
     customerId: string,
@@ -1047,6 +1073,44 @@ export class SchedulingClient implements SchedulingGateway {
       z.object({ participates: z.boolean() }),
       { method: "POST", context, body: { participates } },
     );
+  }
+
+  async referralByPhone(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<ConversationReferral | null> {
+    const query = new URLSearchParams({ phone });
+    return this.request(
+      `/internal/loyalty/conversation/referral?${query.toString()}`,
+      conversationReferralSchema,
+      { context },
+    );
+  }
+
+  async registerReferral(
+    input: ReferralRegistration,
+    context?: SchedulingRequestContext,
+  ): Promise<{ registered: boolean; referral: ConversationReferral | null }> {
+    return this.request(
+      "/internal/loyalty/conversation/referral",
+      z.object({
+        registered: z.boolean(),
+        referral: conversationReferralSchema,
+      }),
+      { method: "POST", context, body: { ...input } },
+    );
+  }
+
+  async referralInviteCode(
+    customerId: string,
+    context?: SchedulingRequestContext,
+  ): Promise<string> {
+    const { code } = await this.request(
+      `/internal/loyalty/conversation/customers/${encodeURIComponent(customerId)}/invite`,
+      z.object({ code: z.string().min(1) }),
+      { method: "POST", context, body: {} },
+    );
+    return code;
   }
 
   async customerAreaCode(

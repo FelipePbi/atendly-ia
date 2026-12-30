@@ -31,6 +31,13 @@ import {
   stampsExpireOn,
   visitsLeft,
 } from "./loyalty-rules.js";
+import { linkFriends } from "./referral-ledger.js";
+import { money } from "./referral-rules.js";
+import {
+  REFERRAL_REWARD_PREFIX,
+  type ReferralItem,
+  ReferralService,
+} from "./referral-service.js";
 
 /**
  * O que a profissional faz na Fidelidade (D-247): montar o cartão, acompanhar,
@@ -80,7 +87,9 @@ export interface RewardItem {
   id: string;
   customerId: string;
   customerName: string | null;
-  kind: "DISCOUNT" | "SERVICE";
+  kind: "DISCOUNT" | "SERVICE" | "TEXT";
+  /** Cartão completo, ou indicação (D-249). */
+  origin: "CARD" | "REFERRAL";
   serviceId: string | null;
   name: string;
   amount: number | null;
@@ -117,6 +126,9 @@ export interface AppointmentLoyalty {
   /** O que a cliente pode usar agora, do que vence primeiro ao último. */
   available: RewardItem[];
   completesCard: boolean;
+  /** Quem indicou, até a primeira visita dela (D-249). */
+  referredBy: ReferralItem | null;
+  canNoteReferral: boolean;
 }
 
 function programItem(row: ProgramRow) {
@@ -140,14 +152,6 @@ function programItem(row: ProgramRow) {
 }
 
 export type ProgramItem = ReturnType<typeof programItem>;
-
-function discountName(amount: number): string {
-  const value = new Intl.NumberFormat("pt-BR", {
-    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-  return `Desconto de R$ ${value}`;
-}
 
 export class LoyaltyService {
   constructor(
@@ -288,6 +292,8 @@ export class LoyaltyService {
   /** Cartão, prêmios e extrato de uma cliente (ou de quem ela depende). */
   async customer(customerId: string) {
     const customer = await this.requireCustomer(customerId);
+    // Cadastro novo de quem foi indicada pelo telefone já mostra o prêmio.
+    await linkFriends(this.prisma, this.tenantId, [customerId]);
     const holderId = await cardHolderId(
       this.prisma,
       this.tenantId,
@@ -327,7 +333,12 @@ export class LoyaltyService {
       rewards: rewards.map((row) => rewardItem(row, today, timeZone)),
       entries: entries.map((entry) => ({
         id: entry.id,
-        kind: entry.kind as "MANUAL" | "ON_TIME" | "VISIT" | "WELCOME",
+        kind: entry.kind as
+          | "MANUAL"
+          | "ON_TIME"
+          | "REFERRAL"
+          | "VISIT"
+          | "WELCOME",
         quantity: entry.quantity,
         date:
           entry.visitDate ??
@@ -468,7 +479,8 @@ export class LoyaltyService {
       await this.requireParticipating(transaction, holderId);
       const card = await openCardWithin(transaction, tenantId, holderId);
       if (!card) {
-        // Desligada a Fidelidade, o link só faz sentido com prêmio a usar.
+        // Desligado o cartão, o link só faz sentido com prêmio a usar ou com
+        // a indicação ligada.
         const today = instantToLocalDateTime(
           now,
           await tenantTimeZone(transaction, tenantId),
@@ -481,7 +493,10 @@ export class LoyaltyService {
             expiresOn: { gte: today },
           },
         });
-        if (rewards === 0) {
+        const inviting = await transaction.referralProgram.count({
+          where: { tenantId, enabled: true },
+        });
+        if (rewards === 0 && inviting === 0) {
           throw new AppError(
             "LOYALTY_NOT_ENABLED",
             "The loyalty program is not enabled.",
@@ -643,6 +658,15 @@ export class LoyaltyService {
     rewardId: string,
     appointmentId: string,
   ): Promise<RewardItem> {
+    if (rewardId.startsWith(REFERRAL_REWARD_PREFIX)) {
+      return this.reserveReward(
+        await new ReferralService(this.prisma, this.context).rewardFor(
+          rewardId,
+          appointmentId,
+        ),
+        appointmentId,
+      );
+    }
     const [reward, appointment, now] = await Promise.all([
       this.prisma.loyaltyReward.findFirst({
         where: { tenantId: this.tenantId, id: rewardId },
@@ -711,6 +735,11 @@ export class LoyaltyService {
       select: { id: true, customerId: true, startAt: true, status: true },
     });
     if (appointments.length === 0) return [];
+    // Antes dos prêmios: ligar a amiga à indicação pode liberar o dela.
+    const referrals = await new ReferralService(
+      this.prisma,
+      this.context,
+    ).appointments(appointments);
     const timeZone = await tenantTimeZone(this.prisma, this.tenantId);
     const now = await databaseNow(this.prisma);
     const today = instantToLocalDateTime(now, timeZone).date;
@@ -775,6 +804,9 @@ export class LoyaltyService {
                 )
                 .map((row) => rewardItem(row, today, timeZone)),
         completesCard: completing.has(appointment.id),
+        referredBy: referrals.get(appointment.id)?.referredBy ?? null,
+        canNoteReferral:
+          referrals.get(appointment.id)?.canNoteReferral ?? false,
       };
     });
   }
@@ -864,7 +896,7 @@ export class LoyaltyService {
       rewardServiceId: service?.id ?? null,
       rewardName:
         reward.kind === "DISCOUNT"
-          ? discountName(reward.amount)
+          ? `Desconto de ${money(reward.amount)}`
           : (service?.name ?? ""),
       rewardAmount:
         reward.kind === "DISCOUNT" ? new Prisma.Decimal(reward.amount) : null,
@@ -1017,6 +1049,7 @@ function rewardItem(
     customerId: row.customerId,
     customerName: row.customer.name,
     kind: row.kind as RewardItem["kind"],
+    origin: row.referralSide ? "REFERRAL" : "CARD",
     serviceId: row.serviceId,
     name: row.name,
     amount: row.amount?.toNumber() ?? null,

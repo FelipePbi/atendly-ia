@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { BffHttpError, type CustomerArea } from "@/data";
 import { StampCard } from "@/features/loyalty/StampCard";
+import { shareMessage } from "@/features/referral/referralCopy";
 import { Icon } from "@/shared/icons/Icon";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
+import { useHashCode } from "@/shared/runtime/useHashCode";
 
 import {
   bookMessage,
@@ -26,27 +28,13 @@ type State =
   | { status: "loading" }
   | { area: CustomerArea; status: "ready" };
 
-function subscribeToHash(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
-}
-
-/** O código depois do `#`; `null` no servidor, que não o recebe. */
-function useLinkCode(): string | null {
-  return useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
-}
-
 /**
  * Página da cliente (D-247), só de consulta. Tudo que mexe na agenda abre o
  * WhatsApp do negócio com a mensagem pronta: quem tiver o link não muda nada
  * por aqui.
  */
 export function CustomerAreaScreen() {
-  const code = useLinkCode();
+  const code = useHashCode();
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; state: State } | null>(
     null,
@@ -113,6 +101,8 @@ function Area({ area }: { area: CustomerArea }) {
   const { businessName, card, rewards, whatsappNumber } = area;
   const chat = (message: string) =>
     whatsappNumber ? whatsappUrl(whatsappNumber, message) : null;
+  // Só com a indicação ligada, a página não fala de cartão.
+  const hasCard = area.cardEnabled || card !== null;
   return (
     <main className="customer-area">
       <header>
@@ -120,8 +110,9 @@ function Area({ area }: { area: CustomerArea }) {
         <h1>{area.customerName ? `Oi, ${area.customerName}` : "Sua área"}</h1>
       </header>
 
+      {(hasCard || rewards.length > 0) && (
       <section aria-labelledby="area-card">
-        <h2 id="area-card">Cartão fidelidade</h2>
+        <h2 id="area-card">{hasCard ? "Cartão fidelidade" : "Seus prêmios"}</h2>
         {card ? (
           <>
             <StampCard
@@ -171,6 +162,7 @@ function Area({ area }: { area: CustomerArea }) {
           </ul>
         )}
       </section>
+      )}
 
       <section aria-labelledby="area-upcoming">
         <h2 id="area-upcoming">Próximos horários</h2>
@@ -214,6 +206,10 @@ function Area({ area }: { area: CustomerArea }) {
         )}
       </section>
 
+      {area.referral && (
+        <Invite businessName={businessName} referral={area.referral} />
+      )}
+
       {area.history.length > 0 && (
         <section aria-labelledby="area-history">
           <h2 id="area-history">Últimas visitas</h2>
@@ -235,7 +231,10 @@ function Area({ area }: { area: CustomerArea }) {
       <footer>
         {whatsappNumber && (
           <a
-            href={whatsappUrl(whatsappNumber, leaveMessage(businessName))}
+            href={whatsappUrl(
+              whatsappNumber,
+              leaveMessage(businessName, hasCard),
+            )}
             rel="noreferrer"
             target="_blank"
           >
@@ -245,6 +244,51 @@ function Area({ area }: { area: CustomerArea }) {
         <Link href="/politica-de-privacidade">Privacidade</Link>
       </footer>
     </main>
+  );
+}
+
+/** Convidar abre o WhatsApp dela, sem número: ela escolhe para quem mandar. */
+function Invite({
+  businessName,
+  referral,
+}: {
+  businessName: string;
+  referral: NonNullable<CustomerArea["referral"]>;
+}) {
+  const { came, friendOffer, inviteUrl, referrerOffer } = referral;
+  const message = shareMessage({ businessName, friendOffer, inviteUrl });
+  return (
+    <section aria-labelledby="area-referral">
+      <h2 id="area-referral">Indique uma amiga</h2>
+      <p className="customer-area-note">
+        {friendOffer === referrerOffer ? (
+          <>
+            Vocês duas ganham: <strong>{friendOffer}</strong>. Ela na primeira
+            visita, e você depois que ela vier.
+          </>
+        ) : (
+          <>
+            Ela ganha na primeira visita: <strong>{friendOffer}</strong>. Você
+            ganha depois que ela vier: <strong>{referrerOffer}</strong>.
+          </>
+        )}
+      </p>
+      <a
+        className="btn btn-secondary"
+        href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+        rel="noreferrer"
+        target="_blank"
+      >
+        Convidar pelo WhatsApp
+      </a>
+      <p className="customer-area-note">
+        {came === 0
+          ? "Vale para amigas que ainda não são clientes."
+          : came === 1
+            ? "1 amiga já veio pelo seu convite."
+            : `${came} amigas já vieram pelo seu convite.`}
+      </p>
+    </section>
   );
 }
 

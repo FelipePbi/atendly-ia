@@ -66,7 +66,11 @@ beforeEach(async () => {
       path: `${request.method} ${pathname}${search}`,
       tenant: request.headers.get("x-tenant-id"),
     });
-    const data = pathname.endsWith("/area-link")
+    const data = pathname.endsWith("/invite")
+      ? { code: "K7M2P9QX4T" }
+      : pathname.endsWith("/dismiss")
+      ? { dismissed: true }
+      : pathname.endsWith("/area-link")
       ? { code: "codigo-da-ana" }
       : pathname.endsWith("/appointments")
       ? []
@@ -109,6 +113,17 @@ describe("trava da função", () => {
       ["POST", "/v1/loyalty/rewards/r1/use"],
       ["POST", "/v1/loyalty/rewards/r1/undo"],
       ["GET", "/v1/loyalty/appointments?ids=a1"],
+      ["GET", "/v1/loyalty/referral-program"],
+      ["PUT", "/v1/loyalty/referral-program"],
+      ["DELETE", "/v1/loyalty/referral-program"],
+      ["GET", "/v1/loyalty/referrals"],
+      ["POST", "/v1/loyalty/referrals"],
+      ["GET", "/v1/loyalty/referral-questions"],
+      ["POST", "/v1/loyalty/referrals/r1/referrer"],
+      ["POST", "/v1/loyalty/referrals/r1/dismiss"],
+      ["GET", "/v1/loyalty/customers/c1/referrals"],
+      ["POST", "/v1/loyalty/customers/c1/no-referrer"],
+      ["POST", "/v1/loyalty/customers/c1/invite"],
     ] as const) {
       const response = await app.inject({ method, url, payload: undefined });
       expect([url, response.statusCode]).toEqual([url, 404]);
@@ -183,6 +198,37 @@ describe("rotas da profissional", () => {
         tenant: "tenant-session",
       },
     ]);
+  });
+
+  it("indicação: devolve o convite e recusa recompensa impossível", async () => {
+    env.FRONTEND_ORIGIN = "https://app.exemplo.com/";
+    const invite = await app.inject({
+      method: "POST",
+      url: "/v1/loyalty/customers/c1/invite",
+    });
+    expect(invite.json()).toMatchObject({
+      data: { url: "https://app.exemplo.com/i#K7M2P9QX4T" },
+    });
+    await app.inject({ method: "POST", url: "/v1/loyalty/referrals/r1/dismiss" });
+    expect(calls.map((call) => call.path)).toEqual([
+      "POST /internal/loyalty/customers/c1/invite",
+      "POST /internal/loyalty/referrals/r1/dismiss",
+    ]);
+    const good = { kind: "DISCOUNT", amount: 20 };
+    for (const friend of [
+      { kind: "DISCOUNT", amount: 0 },
+      { kind: "STAMPS", stamps: 11 },
+      { kind: "TEXT", text: "  " },
+      { kind: "PRODUCT", text: "Esmalte" },
+    ]) {
+      const response = await app.inject({
+        method: "PUT",
+        url: "/v1/loyalty/referral-program",
+        payload: { friend, referrer: good, rewardValidDays: 90 },
+      });
+      expect(response.statusCode).toBe(400);
+    }
+    expect(calls).toHaveLength(2);
   });
 
   it("etiquetas da agenda: até 100 atendimentos, sem repetir", async () => {

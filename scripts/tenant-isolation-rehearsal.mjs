@@ -745,6 +745,23 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     amount: 20,
     expiresOn: isoDay(90),
   });
+  const terms = {
+    friendReward: '{"kind":"TEXT","name":"Mimo-do-b","serviceId":null,"amount":null,"stamps":null}',
+    referrerReward: '{"kind":"TEXT","name":"Mimo-do-b","serviceId":null,"amount":null,"stamps":null}',
+    rewardValidDays: 90,
+  };
+  await insert("scheduling", "ReferralProgram", { ...terms, enabled: true });
+  await insert("scheduling", "ReferralInvite", {
+    customerId: customer.id,
+    code: "BBBBBBBBBB",
+  });
+  const referral = await insert("scheduling", "Referral", {
+    ...terms,
+    friendPhone: "5511900000099",
+    friendName: "Amiga-do-b",
+    source: "CONVERSATION",
+    status: "PENDING",
+  });
   const question = await insert("ai", "OwnerQuestion", {
     conversationId,
     channelId: await one("ai", "ChannelConnection"),
@@ -757,6 +774,7 @@ async function seedVictim(b, baseUrl, direct, doubles) {
     note: note.id,
     tag: tag.id,
     memory: memory.id,
+    referral,
     appointment: appointment.id ?? (await one("scheduling", "Appointment")),
     hold: hold.id ?? (await one("scheduling", "AppointmentHold")),
     charge: charge.id,
@@ -907,6 +925,7 @@ function victimId(route, parameter, ids) {
   if (parameter !== "id") return byParameter[parameter];
   const byPath = [
     ["/loyalty/rewards/", ids.reward],
+    ["/loyalty/referrals/", ids.referral],
     ["/appointments/", ids.appointment],
     ["/customers/", ids.customer],
     ["/services/", ids.service],
@@ -956,6 +975,7 @@ function validBody(key, ids) {
     },
     "PUT /v1/loyalty/customers/:id/participation": { participates: false },
     "POST /v1/loyalty/customers/:id/area-link": { rotate: true },
+    "POST /v1/loyalty/referrals/:id/referrer": { referrerId: ids.guardian },
     "POST /v1/loyalty/rewards/:id/use": { appointmentId: ids.appointment },
     "POST /v1/charges/:id/message": { text: "invadido" },
     "POST /v1/conversations/:id/messages": { text: "invadido" },
@@ -1198,6 +1218,12 @@ async function attackReferences(a, ids) {
       "POST",
       "/v1/customers/deactivate",
       { customerIds: [ids.customer] },
+    ],
+    [
+      "indicação com cliente do outro",
+      "POST",
+      "/v1/loyalty/referrals",
+      { friendCustomerId: ids.customer, referrerId: own.id },
     ],
     [
       "instrução para serviço do outro",

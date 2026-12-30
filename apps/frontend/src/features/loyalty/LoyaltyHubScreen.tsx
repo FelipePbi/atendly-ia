@@ -111,7 +111,7 @@ export function LoyaltyHubScreen() {
       <div className="return-hub">
         <HubHeader />
         <Intro />
-        <Shortcuts items={[RETURN_SHORTCUT]} />
+        <Shortcuts items={[REFERRAL_SHORTCUT, RETURN_SHORTCUT]} />
       </div>
     );
   }
@@ -138,6 +138,7 @@ export function LoyaltyHubScreen() {
             icon: "gift",
             title: "Cartão fidelidade",
           },
+          REFERRAL_SHORTCUT,
           RETURN_SHORTCUT,
         ]}
       />
@@ -157,8 +158,7 @@ function HubHeader() {
     <header className="return-hub-header">
       <h1>Fidelidade</h1>
       <p>
-        Selos e prêmios para a cliente voltar no prazo, e o retorno de quem
-        sumiu.
+        Selos, prêmios e indicações, e o retorno de quem sumiu.
       </p>
     </header>
   );
@@ -425,6 +425,13 @@ interface ShortcutItem {
   icon: IconName;
   title: string;
 }
+
+const REFERRAL_SHORTCUT: ShortcutItem = {
+  detail: "Quem traz uma amiga ganha, e a amiga também",
+  href: "/fidelidade/indicacoes",
+  icon: "users",
+  title: "Indique e ganhe",
+};
 
 const RETURN_SHORTCUT: ShortcutItem = {
   detail: "Chame quem está no prazo ou sumiu",

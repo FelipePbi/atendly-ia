@@ -15,11 +15,11 @@ export const FEATURES: Record<
   LOYALTY: {
     name: "Fidelidade",
     description:
-      "Cartão fidelidade e área da cliente. Indique e ganhe entra aqui quando ficar pronto.",
+      "Cartão fidelidade, indique e ganhe e área da cliente.",
     enabledText:
-      "Monte seu cartão fidelidade: suas clientes ganham selos por visita e acompanham tudo em uma página só delas.",
+      "Monte seu cartão fidelidade e premie quem indica uma amiga: suas clientes acompanham tudo em uma página só delas.",
     disabledText:
-      "O cartão fidelidade e a página das clientes saíram do ar. Selos e prêmios ficam guardados.",
+      "O cartão fidelidade, a indicação e a página das clientes saíram do ar. Selos e prêmios ficam guardados.",
   },
 };
 

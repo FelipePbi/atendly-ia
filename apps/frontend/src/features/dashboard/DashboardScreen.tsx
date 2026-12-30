@@ -54,6 +54,7 @@ import {
 import { unreadNotificationsLabel } from "@/features/notifications/notificationViews";
 import { OwnerQuestionCard } from "@/features/owner-questions/OwnerQuestionCard";
 import { useOwnerQuestions } from "@/features/owner-questions/useOwnerQuestions";
+import { ReferralQuestions } from "@/features/referral/ReferralQuestions";
 import { Icon, type IconName } from "@/shared/icons/Icon";
 import { useShellConfig } from "@/shared/layout/ShellConfig";
 import { GlideGroup } from "@/shared/motion/GlideGroup";
@@ -1551,6 +1552,7 @@ function RealDashboard({
           <>
             <CustomerNews onRead={status.refresh} />
             <DueCharges />
+            <ReferralQuestions />
             {checklistVisible && (
               <PostOnboardingChecklist items={checklistItems} />
             )}

@@ -16,7 +16,6 @@ import { databaseNow } from "../calendar/write-policy.js";
 import { oneVisitFromReward } from "../loyalty/loyalty-conversation.js";
 import {
   appointmentValueCents,
-  type RevenueAppointmentRow,
 } from "../revenue/revenue-report.js";
 import {
   type ReturnOutcome,
@@ -1185,7 +1184,7 @@ export class CustomerReturnService {
               priceType: item.priceTypeSnapshot,
               price: item.priceSnapshot,
             })),
-          } as unknown as RevenueAppointmentRow),
+          }),
         },
       ]),
     );

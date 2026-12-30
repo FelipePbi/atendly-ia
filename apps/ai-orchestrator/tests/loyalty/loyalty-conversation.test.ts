@@ -277,6 +277,21 @@ const prepare = {
 };
 
 describe("prêmio combinado no agendamento", () => {
+  // Marcava com o prêmio e chamava a profissional por "desconto" (simulação de
+  // 2026-12-29): a conversa parava sem nada para ela decidir.
+  it("com o prêmio já reservado, 'desconto' não chama a profissional", async () => {
+    const reserved = [
+      loyalty({ rewards: [{ ...spaReward, reservedFor: "2027-01-15" }] }),
+    ];
+    const handoff = { reason: "discount", summary: "Quer usar o prêmio" };
+    expect(
+      await harness({ cards: reserved, inbound: "sim, pode confirmar" }).call(
+        "request_human_handoff",
+        handoff,
+      ),
+    ).toMatchObject({ ok: false, error: { code: "REWARD_ALREADY_RESERVED" } });
+  });
+
   it("o serviço do prêmio entra de graça e com o tempo dele, do horário à reserva", async () => {
     const world = harness({});
     expect(
@@ -291,7 +306,7 @@ describe("prêmio combinado no agendamento", () => {
       ok: true,
       data: { totalDurationMinutes: 105, totalPrice: 90 },
     });
-    expect(JSON.stringify(offer)).toContain("de graça, prêmio do cartão");
+    expect(JSON.stringify(offer)).toContain("de graça, prêmio dela");
     expect(await world.call("create_appointment", prepare)).toMatchObject({
       ok: true,
       data: { pendingAction: { totalPrice: 90, serviceIds: ["lash", "spa"] } },
@@ -508,7 +523,7 @@ describe("linha do lembrete", () => {
     );
     // Em partes, a linha e o link saem num balão só.
     expect(
-      storedBodyParts(`Oi!\n\n${full}`, "BLOCKS" as never) as unknown[],
+      storedBodyParts(`Oi!\n\n${full}`, "BLOCKS") as unknown[],
     ).toHaveLength(2);
     expect(
       loyaltyLines(facts({ loyalty: line({ reserved: "Hidratação" }) }))[0],

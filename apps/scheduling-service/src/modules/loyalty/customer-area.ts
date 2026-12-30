@@ -5,6 +5,7 @@ import { databaseNow } from "../calendar/write-policy.js";
 import { AREA_CODE_PATTERN, customerAreaHash } from "./customer-area-code.js";
 import { familyIds, tenantTimeZone } from "./loyalty-ledger.js";
 import { LoyaltyService } from "./loyalty-service.js";
+import { areaReferral, discreetServices } from "./referral-service.js";
 
 /**
  * Área da cliente (D-247): a página que ela abre pelo link pessoal, só de
@@ -17,6 +18,8 @@ const AREA_UPCOMING_LIMIT = 10;
 /** Serviço marcado como discreto e atendimento avulso, sem o texto livre. */
 const HIDDEN_SERVICE = "Atendimento";
 const HIDDEN_REWARD = "Um atendimento grátis";
+/** Negócio que só tem a indicação não escolheu cor de cartão. */
+const DEFAULT_COLOR = "#0f5e63";
 
 export interface AreaVisit {
   date: string;
@@ -30,6 +33,8 @@ export interface CustomerArea {
   tenantId: string;
   customerName: string | null;
   cardColor: string;
+  /** `false` com o cartão desligado: a página não promete selo. */
+  cardEnabled: boolean;
   card: {
     stamps: number;
     stampsRequired: number;
@@ -44,6 +49,13 @@ export interface CustomerArea {
     /** Dia do horário em que o prêmio já está reservado. */
     reservedFor: string | null;
   }>;
+  /** Indique e ganhe (D-249): quantas amigas vieram, nunca quais. */
+  referral: {
+    friendOffer: string;
+    referrerOffer: string;
+    code: string;
+    came: number;
+  } | null;
   upcoming: AreaVisit[];
   history: AreaVisit[];
 }
@@ -78,31 +90,32 @@ async function areaOf(
   customerId: string,
   requestId: string,
 ): Promise<CustomerArea | null> {
-  const loyalty = await new LoyaltyService(prisma, {
+  const context = {
     tenantId,
     userId: "customer-area",
     requestId,
-    caller: "bff",
-  }).customer(customerId);
+    caller: "bff" as const,
+  };
+  const loyalty = await new LoyaltyService(prisma, context).customer(customerId);
   const rewards = loyalty.rewards.filter((reward) =>
     ["AVAILABLE", "RESERVED"].includes(reward.state),
   );
+  if (!loyalty.participates || loyalty.isDependent) return null;
+  const hidden = await discreetServices(prisma, tenantId);
+  const referral = await areaReferral(prisma, context, customerId, hidden);
   if (
-    !loyalty.participates ||
-    loyalty.isDependent ||
-    (!loyalty.enabled && !loyalty.card && rewards.length === 0)
+    !loyalty.enabled &&
+    !loyalty.card &&
+    rewards.length === 0 &&
+    !referral
   ) {
     return null;
   }
 
-  const [timeZone, now, family, discreet, card, current] = await Promise.all([
+  const [timeZone, now, family, card, current] = await Promise.all([
     tenantTimeZone(prisma, tenantId),
     databaseNow(prisma),
     familyIds(prisma, tenantId, customerId),
-    prisma.service.findMany({
-      where: { tenantId, discreet: true },
-      select: { id: true },
-    }),
     prisma.loyaltyCard.findFirst({
       where: { tenantId, customerId },
       orderBy: { openedAt: "desc" },
@@ -114,9 +127,7 @@ async function areaOf(
     }),
   ]);
   const program = card?.program ?? current;
-  if (!program) return null;
 
-  const hidden = new Set(discreet.map((service) => service.id));
   const rewardName = (serviceId: string | null, name: string) =>
     serviceId && hidden.has(serviceId) ? HIDDEN_REWARD : name;
   const visits = (
@@ -162,12 +173,16 @@ async function areaOf(
   return {
     tenantId,
     customerName: firstName(loyalty.holderName),
-    cardColor: program.cardColor,
+    cardColor: program?.cardColor ?? DEFAULT_COLOR,
+    cardEnabled: loyalty.enabled,
     card: loyalty.card && {
       stamps: loyalty.card.stamps,
       stampsRequired: loyalty.card.stampsRequired,
       visitsLeft: loyalty.card.visitsLeft,
-      rewardName: rewardName(program.rewardServiceId, loyalty.card.rewardName),
+      rewardName: rewardName(
+        program?.rewardServiceId ?? null,
+        loyalty.card.rewardName,
+      ),
       expiresOn: loyalty.card.expiresOn,
       expiringSoon: loyalty.card.expiringSoon,
     },
@@ -176,6 +191,7 @@ async function areaOf(
       expiresOn: reward.expiresOn,
       reservedFor: reward.appointmentDate,
     })),
+    referral,
     upcoming: upcoming.map(visit),
     history: history.map(visit),
   };

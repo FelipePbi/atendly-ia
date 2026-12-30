@@ -5,6 +5,7 @@ import {
   chargeSchema,
   customerAreaSchema,
   customerLoyaltySchema,
+  customerReferralsSchema,
   type LoyaltyAdjustmentInput,
   loyaltyOverviewSchema,
   type LoyaltyProgramInput,
@@ -13,6 +14,13 @@ import {
   loyaltyRewardSchema,
   loyaltyTurnedOffSchema,
   type LoyaltyUseRewardInput,
+  referralDismissedSchema,
+  type ReferralInput,
+  referralOverviewSchema,
+  type ReferralProgramInput,
+  referralProgramStateSchema,
+  referralQuestionsSchema,
+  referralSchema,
   type RevenueAppointmentKind,
   revenueAppointmentListSchema,
   type RevenuePeriod,
@@ -904,7 +912,21 @@ export type ReturnCandidateListInternal = z.output<
 /** O que a agenda sabe da área; o negócio e o número entram no BFF. */
 const schedulingCustomerAreaSchema = customerAreaSchema
   .omit({ businessName: true, whatsappNumber: true })
-  .extend({ tenantId: z.string().min(1) });
+  .extend({
+    tenantId: z.string().min(1),
+    referral: z
+      .object({
+        friendOffer: z.string(),
+        referrerOffer: z.string(),
+        code: z.string().min(1),
+        came: z.number().int().min(0),
+      })
+      .nullable(),
+  });
+const schedulingInviteSchema = z.object({
+  tenantId: z.string().min(1),
+  offer: z.string(),
+});
 
 const loyaltyCustomerPath = (id: string) =>
   `/internal/loyalty/customers/${encodeURIComponent(id)}`;
@@ -2163,18 +2185,30 @@ export class SchedulingClient {
    * que só abre esta leitura.
    */
   async customerArea(token: string, requestId: string) {
+    return this.publicPage(
+      "/internal/customer-area",
+      token,
+      requestId,
+      schedulingCustomerAreaSchema,
+    );
+  }
+
+  private async publicPage<TSchema extends z.ZodType>(
+    path: string,
+    token: string,
+    requestId: string,
+    schema: TSchema,
+  ): Promise<z.output<TSchema> | null> {
     try {
       const response = await this.http.request({
         method: "POST",
-        path: "/internal/customer-area",
+        path,
         use: "customer-area",
         requestId,
         body: { token },
-        schema: envelope(schedulingCustomerAreaSchema),
+        schema: envelope(schema),
       });
-      return (
-        response as { data: z.output<typeof schedulingCustomerAreaSchema> }
-      ).data;
+      return (response as { data: z.output<TSchema> }).data;
     } catch (error) {
       if (error instanceof AppError && error.statusCode === 404) return null;
       throw error;
@@ -2227,6 +2261,128 @@ export class SchedulingClient {
       "/internal/loyalty/appointments",
       z.array(appointmentLoyaltySchema),
       { ids: ids.join(",") },
+    );
+  }
+
+  // --- Indique e ganhe (D-249) ----------------------------------------------
+
+  async referralProgram(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/referral-program",
+      referralProgramStateSchema,
+    );
+  }
+
+  async saveReferralProgram(
+    context: InternalRequestContext,
+    input: ReferralProgramInput,
+  ) {
+    return this.mutate(
+      context,
+      "PUT",
+      "/internal/loyalty/referral-program",
+      input,
+      referralProgramStateSchema,
+    );
+  }
+
+  async turnOffReferrals(context: InternalRequestContext) {
+    return this.mutate(
+      context,
+      "DELETE",
+      "/internal/loyalty/referral-program",
+      undefined,
+      referralProgramStateSchema,
+    );
+  }
+
+  async referrals(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/referrals",
+      referralOverviewSchema,
+    );
+  }
+
+  async referralQuestions(context: InternalRequestContext) {
+    return this.get(
+      context,
+      "/internal/loyalty/referral-questions",
+      referralQuestionsSchema,
+    );
+  }
+
+  async registerReferral(context: InternalRequestContext, input: ReferralInput) {
+    return this.mutate(
+      context,
+      "POST",
+      "/internal/loyalty/referrals",
+      input,
+      referralSchema,
+    );
+  }
+
+  async resolveReferral(
+    context: InternalRequestContext,
+    id: string,
+    referrerId: string,
+  ) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
+      { referrerId },
+      referralSchema,
+    );
+  }
+
+  async dismissReferral(context: InternalRequestContext, id: string) {
+    return this.mutate(
+      context,
+      "POST",
+      `/internal/loyalty/referrals/${encodeURIComponent(id)}/dismiss`,
+      {},
+      referralDismissedSchema,
+    );
+  }
+
+  async customerReferrals(context: InternalRequestContext, id: string) {
+    return this.get(
+      context,
+      `${loyaltyCustomerPath(id)}/referrals`,
+      customerReferralsSchema,
+    );
+  }
+
+  async noReferrer(context: InternalRequestContext, id: string) {
+    return this.mutate(
+      context,
+      "POST",
+      `${loyaltyCustomerPath(id)}/no-referrer`,
+      {},
+      referralDismissedSchema,
+    );
+  }
+
+  async referralInviteCode(context: InternalRequestContext, id: string) {
+    const { code } = await this.mutate(
+      context,
+      "POST",
+      `${loyaltyCustomerPath(id)}/invite`,
+      {},
+      z.object({ code: z.string().min(1) }),
+    );
+    return code;
+  }
+
+  /** O convite aberto pela amiga; `null` se o código não abre nada. */
+  async referralInvite(token: string, requestId: string) {
+    return this.publicPage(
+      "/internal/customer-area/invite",
+      token,
+      requestId,
+      schedulingInviteSchema,
     );
   }
 

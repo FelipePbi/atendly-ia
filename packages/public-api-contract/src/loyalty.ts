@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { referralSchema } from "./referral.js";
+
 // --- Fidelidade (D-247) -------------------------------------------------------
 // Espelha `/v1/loyalty/*` em PUBLIC_API_V1.md. Só as contas com a função
 // `LOYALTY` enxergam estas rotas; para as outras elas não existem (D-248).
@@ -83,7 +85,9 @@ export const loyaltyRewardSchema = z.object({
   id: idSchema,
   customerId: idSchema,
   customerName: z.string().nullable(),
-  kind: rewardKindSchema,
+  /** `TEXT` só existe na indicação: um mimo escrito pela profissional. */
+  kind: z.enum(["DISCOUNT", "SERVICE", "TEXT"]),
+  origin: z.enum(["CARD", "REFERRAL"]),
   serviceId: z.string().nullable(),
   name: z.string(),
   amount: z.number().nullable(),
@@ -136,7 +140,7 @@ export const customerLoyaltySchema = z.object({
   entries: z.array(
     z.object({
       id: idSchema,
-      kind: z.enum(["MANUAL", "ON_TIME", "VISIT", "WELCOME"]),
+      kind: z.enum(["MANUAL", "ON_TIME", "REFERRAL", "VISIT", "WELCOME"]),
       quantity: z.number().int(),
       date: dateSchema,
       reason: z.string().nullable(),
@@ -176,6 +180,9 @@ export const appointmentLoyaltySchema = z.object({
   attached: loyaltyRewardSchema.nullable(),
   available: z.array(loyaltyRewardSchema),
   completesCard: z.boolean(),
+  /** Quem indicou, até a primeira visita dela (D-249). */
+  referredBy: referralSchema.nullable(),
+  canNoteReferral: z.boolean(),
 });
 
 export const loyaltyAreaLinkInputSchema = z
@@ -209,6 +216,8 @@ export const customerAreaSchema = z.object({
   whatsappNumber: z.string().nullable(),
   customerName: z.string().nullable(),
   cardColor: z.string(),
+  /** `false` com o cartão desligado: a página não promete selo. */
+  cardEnabled: z.boolean(),
   card: z
     .object({
       stamps: z.number().int().min(0),
@@ -226,6 +235,15 @@ export const customerAreaSchema = z.object({
       reservedFor: dateSchema.nullable(),
     }),
   ),
+  /** Indique e ganhe: quantas amigas vieram, nunca quais. */
+  referral: z
+    .object({
+      friendOffer: z.string(),
+      referrerOffer: z.string(),
+      inviteUrl: z.url(),
+      came: z.number().int().min(0),
+    })
+    .nullable(),
   upcoming: z.array(areaVisitSchema),
   history: z.array(areaVisitSchema),
 });

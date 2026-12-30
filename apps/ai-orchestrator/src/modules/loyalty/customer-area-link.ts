@@ -9,12 +9,30 @@ import { env } from "../../config/env.js";
  */
 export const AREA_LINK_MARK = "[link do cartao]";
 
+/** O convite da indicação (D-249) segue a mesma regra, com página própria. */
+export const INVITE_LINK_MARK = "[link de indicacao]";
+
 const MARK = /\[link do cart[aã]o\][.!]?/giu;
 const LINK = /https?:\/\/\S+?\/c#[\w-]{32}/gu;
+const INVITE_MARK = /\[link d[ea] indica[cç][aã]o\][.!]?/giu;
+const INVITE_LINK = /https?:\/\/\S+?\/i#[A-Z2-9]{10}/gu;
 
 export function customerAreaUrl(code: string): string | null {
   const origin = env.APP_PUBLIC_URL.trim().replace(/\/$/u, "");
   return origin ? `${origin}/c#${code}` : null;
+}
+
+export function referralInviteUrl(code: string): string | null {
+  const origin = env.APP_PUBLIC_URL.trim().replace(/\/$/u, "");
+  return origin ? `${origin}/i#${code}` : null;
+}
+
+export function hasInviteLinkMark(text: string): boolean {
+  return text.search(INVITE_MARK) >= 0;
+}
+
+export function withInviteLink(text: string, url: string): string {
+  return text.replace(INVITE_MARK, () => url);
 }
 
 export function hasAreaLinkMark(text: string): boolean {
@@ -27,5 +45,7 @@ export function withAreaLink(text: string, url: string): string {
 
 /** Histórico que volta ao modelo: o link enviado vira a marca de novo. */
 export function maskAreaLinks(text: string): string {
-  return text.replace(LINK, AREA_LINK_MARK);
+  return text
+    .replace(LINK, AREA_LINK_MARK)
+    .replace(INVITE_LINK, INVITE_LINK_MARK);
 }

@@ -13,6 +13,7 @@ import {
   stampsExpireOn,
   welcomeStamps,
 } from "./loyalty-rules.js";
+import { settleReferrals, voidReferralWithin } from "./referral-ledger.js";
 
 /**
  * Extrato de selos da Fidelidade (D-247): quem ganha, quando e o que desfaz.
@@ -396,6 +397,7 @@ export async function voidVisitWithin(
   reason: "APPOINTMENT_DELETED" | "NO_SHOW",
   now: Date,
 ): Promise<void> {
+  await voidReferralWithin(transaction, tenantId, appointmentId, now);
   const entries = await transaction.loyaltyEntry.findMany({
     where: { tenantId, appointmentId, voidedAt: null },
     select: {
@@ -426,7 +428,8 @@ export async function voidVisitWithin(
   );
 }
 
-async function reopenCardWithin(
+/** Cartão que perdeu selos: se saiu da meta, o prêmio não usado cai. */
+export async function reopenCardWithin(
   transaction: Transaction,
   tenantId: string,
   cardId: string,
@@ -574,6 +577,8 @@ export async function runLoyaltySweep(
       options.onError?.(error);
     }
   }
+  // Depois dos selos: o cartão que a visita abriu já existe.
+  await settleReferrals(prisma, options);
   return { stamped };
 }
 

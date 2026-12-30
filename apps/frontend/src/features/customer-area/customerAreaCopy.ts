@@ -69,8 +69,8 @@ export function changeMessage(
   return `${greeting(businessName)} Preciso ${action} ${whose} ${visitDay(visit.date)}, às ${visitTime(visit.time)}${services ? ` (${services})` : ""}.`;
 }
 
-export function leaveMessage(businessName: string): string {
-  return `${greeting(businessName)} Não quero mais participar do cartão fidelidade.`;
+export function leaveMessage(businessName: string, hasCard = true): string {
+  return `${greeting(businessName)} Não quero mais participar ${hasCard ? "do cartão fidelidade" : "da fidelidade"}.`;
 }
 
 export function whatsappUrl(number: string, message: string): string {

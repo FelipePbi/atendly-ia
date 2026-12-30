@@ -28,6 +28,8 @@ export interface ConversationLoyalty {
   customerName: string | null;
   /** `false` quando ela mesma pediu para sair. */
   participates: boolean;
+  /** `false` com o cartão desligado: ela só tem prêmio ou cartão antigo. */
+  cardEnabled: boolean;
   card: {
     stamps: number;
     stampsRequired: number;
@@ -39,7 +41,8 @@ export interface ConversationLoyalty {
   rewards: Array<{
     id: string;
     name: string;
-    kind: "DISCOUNT" | "SERVICE";
+    kind: "DISCOUNT" | "SERVICE" | "TEXT";
+    origin: "CARD" | "REFERRAL";
     serviceId: string | null;
     amount: number | null;
     expiresOn: string;
@@ -88,6 +91,7 @@ export async function loyaltyByPhone(
       customerId: id,
       customerName: loyalty.holderName,
       participates: loyalty.participates,
+      cardEnabled: loyalty.enabled,
       card:
         card && loyalty.participates
           ? {
@@ -105,6 +109,7 @@ export async function loyaltyByPhone(
               id: reward.id,
               name: reward.name,
               kind: reward.kind,
+              origin: reward.origin,
               serviceId: reward.serviceId,
               amount: reward.amount,
               expiresOn: reward.expiresOn,
@@ -336,12 +341,16 @@ async function usesLoyalty(
   prisma: PrismaClient,
   tenantId: string,
 ): Promise<boolean> {
-  const [program, withdrawn] = await Promise.all([
+  const [program, referral, withdrawn] = await Promise.all([
     prisma.loyaltyProgram.findFirst({
       where: { tenantId },
       select: { id: true },
     }),
+    prisma.referralProgram.findUnique({
+      where: { tenantId },
+      select: { tenantId: true },
+    }),
     loyaltyWithdrawn(prisma, tenantId),
   ]);
-  return program !== null && !withdrawn;
+  return (program !== null || referral !== null) && !withdrawn;
 }

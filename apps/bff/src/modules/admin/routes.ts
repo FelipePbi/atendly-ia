@@ -9,6 +9,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { isEmailConfigured, sendEmail } from "../../clients/email.js";
+import { env } from "../../config/env.js";
 import { withinSendQuota } from "../../lib/auth-throttle.js";
 import { AppError } from "../../lib/errors.js";
 import {
@@ -18,6 +19,11 @@ import {
   parseQuery,
 } from "../../lib/http.js";
 import { getPrisma } from "../../lib/prisma.js";
+import {
+  createSupportPassword,
+  discardSupportPasswords,
+  SUPPORT_SESSION_MINUTES,
+} from "../../lib/support-access.js";
 import { setFeature } from "../features/features.js";
 import { listActions } from "./actions.js";
 import { aiBalance } from "./balance.js";
@@ -70,6 +76,9 @@ const userListQuerySchema = periodQuerySchema.extend({
 const featureParamsSchema = z.object({ id: featureKeySchema });
 const suspendSchema = z.object({
   reason: z.string().trim().min(3).max(300),
+});
+const supportSchema = z.object({
+  reason: z.string().trim().max(300).optional(),
 });
 const balanceSchema = z.object({
   amountUsd: z.number().min(0).max(100_000),
@@ -242,6 +251,7 @@ export async function registerV1AdminRoutes(
         where: { userId: id, revokedAt: null },
         data: { revokedAt: now, revokedReason: "ACCOUNT_SUSPENDED" },
       }),
+      discardSupportPasswords(id),
     ]);
     await record(request, "user.suspended", {
       targetUserId: id,
@@ -264,12 +274,46 @@ export async function registerV1AdminRoutes(
   app.post("/v1/admin/users/:id/sign-out", admin, async (request) => {
     const { id } = parseParams(userParamsSchema, request.params);
     await tenantOf(id);
-    await getPrisma().userSession.updateMany({
-      where: { userId: id, revokedAt: null },
-      data: { revokedAt: new Date(), revokedReason: "ADMIN_SIGN_OUT" },
-    });
+    await getPrisma().$transaction([
+      getPrisma().userSession.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date(), revokedReason: "ADMIN_SIGN_OUT" },
+      }),
+      discardSupportPasswords(id),
+    ]);
     await record(request, "user.signed_out", { targetUserId: id });
     return dataResponse(request, { ok: true });
+  });
+
+  // Senha temporária para entrar no app como esta conta (D-259). Aparece só
+  // nesta resposta; o banco guarda o hash.
+  app.post("/v1/admin/users/:id/support-password", admin, async (request) => {
+    const { id } = parseParams(userParamsSchema, request.params);
+    const { reason } = parseBody(supportSchema, request.body);
+    const user = await getPrisma().user.findUnique({
+      where: { id },
+      select: { email: true, suspendedAt: true },
+    });
+    if (!user) throw new AppError("NOT_FOUND", "Account was not found.", 404);
+    if (user.suspendedAt) {
+      throw new AppError(
+        "ACCOUNT_SUSPENDED",
+        "This account is suspended.",
+        409,
+      );
+    }
+    const { password, expiresAt } = await createSupportPassword({
+      userId: id,
+      adminEmail: currentAdmin(request).email,
+      reason: reason || null,
+    });
+    return dataResponse(request, {
+      email: user.email,
+      password,
+      expiresAt: expiresAt.toISOString(),
+      sessionMinutes: SUPPORT_SESSION_MINUTES,
+      loginUrl: new URL("/login", env.FRONTEND_ORIGIN).toString(),
+    });
   });
 
   app.get("/v1/admin/features", admin, async (request) =>

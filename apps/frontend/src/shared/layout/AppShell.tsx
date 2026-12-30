@@ -216,12 +216,16 @@ function AppShellChrome({
   // ligado, para ninguém esquecer que as mensagens não estão saindo. Só com
   // leitura confirmada: `null` (IA sem resposta) não afirma nada.
   const sandboxOn = status.ai?.sandboxEnabled === true;
+  // Quem está na tela é a administração da Avenly, com senha temporária
+  // (D-259): o aviso não se oculta, para ninguém esquecer de quem é a conta.
+  const supportUntil = session?.supportAccess?.expiresAt;
   const statusLayerRef = useRef<HTMLDivElement>(null);
   useShellStatusHeight(
     frameRef,
     statusLayerRef,
     Boolean(
-      deletionDueAt ||
+      supportUntil ||
+        deletionDueAt ||
         connectionLost ||
         showWhatsappBanner ||
         showAiBanner ||
@@ -435,7 +439,8 @@ function AppShellChrome({
               flutuando por cima (2026-10-12), tapavam botões do topo das
               telas (bug de 2026-10-16). A altura da camada vai para
               `--shell-status-h`, que as telas de altura cheia descontam. */}
-          {(deletionDueAt ||
+          {(supportUntil ||
+            deletionDueAt ||
             connectionLost ||
             showWhatsappBanner ||
             showAiBanner ||
@@ -452,6 +457,14 @@ function AppShellChrome({
                     clientes
                   </span>
                 </Link>
+              )}
+              {supportUntil && (
+                <PersistentStatusBanner
+                  text={`Você está na conta de ${businessName} até ${supportTime(supportUntil)}. O que fizer aqui vale de verdade.`}
+                  title="Acesso de suporte da Avenly"
+                  actionLabel="Sair da conta"
+                  onAction={() => void logout()}
+                />
               )}
               {deletionDueAt && (
                 <PersistentStatusBanner
@@ -634,6 +647,14 @@ function useShellStatusHeight(
  * de estado da sidebar (`IaCard`), que são "IA desligada" / "IA em ativação"
  * / etc.
  */
+/** No relógio de quem dá o suporte, não no do negócio. */
+function supportTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function PersistentStatusBanner({
   onHide,
   text,

@@ -12,6 +12,7 @@ import {
   sessionTtlSeconds,
   touchSession,
 } from "./session.js";
+import { assertSupportMay } from "./support-access.js";
 
 export type AuthenticatedUser = {
   id: string;
@@ -249,6 +250,8 @@ export async function requireAuth(request: FastifyRequest): Promise<void> {
     assertAllowedOrigin(request);
     assertCsrfToken(request, session);
   }
+
+  assertSupportMay(request, session);
 
   void touchSession(session);
   request.user = {

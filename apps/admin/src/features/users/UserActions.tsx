@@ -8,7 +8,9 @@ import { formText } from "@/lib/form";
 import { plural } from "@/lib/format";
 import { Dialog } from "@/ui/Dialog";
 
-type Pending = "suspend" | "reactivate" | "sign-out";
+import { SupportPasswordDialog } from "./SupportPasswordDialog";
+
+type Pending = "suspend" | "reactivate" | "sign-out" | "support";
 
 export function UserActions({
   activeSessions,
@@ -29,6 +31,15 @@ export function UserActions({
   const suspended = user.status === "SUSPENDED";
   return (
     <div className="adm-actions">
+      {!suspended && (
+        <button
+          className="btn btn-primary"
+          onClick={() => setAsking("support")}
+          type="button"
+        >
+          Entrar como usuário
+        </button>
+      )}
       {suspended ? (
         <button
           className="btn btn-primary"
@@ -58,6 +69,15 @@ export function UserActions({
       <p className={done ? "adm-check is-good" : "sr-only"} role="status">
         {done}
       </p>
+      {asking === "support" && (
+        <SupportPasswordDialog
+          onClose={() => {
+            close();
+            onChanged();
+          }}
+          user={user}
+        />
+      )}
       {asking === "suspend" && <SuspendDialog onClose={close} user={user} />}
       {asking === "reactivate" && (
         <ConfirmDialog
@@ -166,7 +186,7 @@ function ConfirmDialog({
   );
 }
 
-function Buttons({
+export function Buttons({
   busy,
   confirm,
   danger = false,
@@ -199,7 +219,7 @@ function Buttons({
   );
 }
 
-function useAction(onClose: (message?: string) => void) {
+export function useAction(onClose: (message?: string) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run(action: () => Promise<unknown>, message: string) {

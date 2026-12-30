@@ -538,13 +538,14 @@ function ActivityRow({
   const time = zonedDateTimeParts(entry.occurredAt, timeZone).time;
   const sentence = activitySentence(entry);
   const ai = entry.actor === "AI";
+  const support = entry.action === "account.support_entered";
   return (
     <li className="activity-row">
       <span
         aria-hidden="true"
         className={clsx("activity-actor", ai ? "is-ai" : "is-user")}
       >
-        <Icon name={ai ? "spark" : "user"} />
+        <Icon name={ai ? "spark" : support ? "shield" : "user"} />
       </span>
       <div className="activity-row-body">
         <div className="activity-row-head">

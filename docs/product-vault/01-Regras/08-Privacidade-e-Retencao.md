@@ -102,6 +102,8 @@ Errar a senha muitas vezes faz a conta esperar alguns minutos, nunca a bloqueia 
 
 A [[00-Produto/06-Area-Administrativa|área administrativa]] lê só contagens: mensagens por hora, conversas, atendimentos, custo de IA e horas em que a pessoa abriu o app. Nunca texto de conversa, nome ou telefone de cliente. Essas contagens não seguem o prazo de retenção das conversas, porque não têm conteúdo; saem com o negócio na exclusão da conta.
 
+Para dar suporte, a administração pode entrar no app de uma conta com uma senha temporária, e aí vê o que a profissional vê, inclusive conversas e clientes. Cada entrada fica registrada nos dois lados ([[00-Produto/06-Area-Administrativa#Entrar como usuário]]).
+
 ## Exclusão de cliente
 
 A interface do MVP não oferece um fluxo self-service de exclusão de dados do cliente por solicitação. Esse tema deve ser tratado posteriormente em especificação jurídica/operacional apropriada.

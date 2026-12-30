@@ -5,6 +5,7 @@ import {
   type AdminFeatureChangeResult,
   type AdminPlatformWhatsapp,
   type AdminSession,
+  type AdminSupportPassword,
   type FeatureKey,
 } from "@avenly-ia/public-api-contract";
 import type { z } from "zod";
@@ -112,6 +113,9 @@ function messageFor(status: number, code: string): string {
   if (code === "CONFIGURATION_ERROR") {
     return "O envio de e-mail não está configurado neste ambiente.";
   }
+  if (code === "ACCOUNT_SUSPENDED") {
+    return "Este usuário está inativo. Reative antes de entrar.";
+  }
   if (status === 401) return "Sua sessão terminou. Entre de novo.";
   if (status === 404) return "Não encontramos isto. Pode ter sido apagado.";
   if (status === 429) {
@@ -165,6 +169,11 @@ export const suspendUser = (id: string, reason: string) =>
     params: { id },
     body: { reason },
   });
+export const createSupportPassword = (id: string, reason: string) =>
+  call("POST", "/v1/admin/users/:id/support-password", {
+    params: { id },
+    body: { reason: reason || undefined },
+  }) as Promise<AdminSupportPassword>;
 export const reactivateUser = (id: string) =>
   call("POST", "/v1/admin/users/:id/reactivate", { params: { id } });
 export const changeFeature = (

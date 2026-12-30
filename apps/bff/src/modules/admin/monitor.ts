@@ -9,6 +9,7 @@ import {
 
 import { isEmailConfigured, sendEmail } from "../../clients/email.js";
 import { env } from "../../config/env.js";
+import { adminEmails } from "../../lib/admin-emails.js";
 import {
   forgetExpiredAttempts,
   recentlyBlockedAccounts,
@@ -17,7 +18,6 @@ import { ALL_TENANTS, withDbScope } from "../../lib/db-scope.js";
 import { toErrorMessage } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { aiBalance } from "./balance.js";
-import { adminEmails } from "./session.js";
 import {
   type AiHealth,
   PlatformSources,

@@ -15,7 +15,7 @@ Aqui, **usuário** é quem tem conta na Avenly. **Cliente** continua sendo a pes
 
 ## O que ela nunca mostra
 
-Texto de conversa, nome ou telefone de cliente e valor faturado pelo negócio. São só contagens, custos e estado dos serviços. Do usuário aparecem nome, e-mail, nome do negócio e os quatro últimos dígitos do WhatsApp.
+Texto de conversa, nome ou telefone de cliente e valor faturado pelo negócio. São só contagens, custos e estado dos serviços. A exceção é [[#Entrar como usuário]], que abre o app da pessoa e deixa rastro. Do usuário aparecem nome, e-mail, nome do negócio e os quatro últimos dígitos do WhatsApp.
 
 ## Entrar
 
@@ -70,6 +70,21 @@ Pede um motivo, que fica no registro. A partir daí:
 Reativar devolve tudo como estava, inclusive a escolha de ter a IA ligada ou não. O que venceu enquanto estava inativo não é enviado depois. Se o serviço de IA não responder, nada muda e a tela pede para tentar de novo: a conta nunca fica parada pela metade.
 
 Encerrar as sessões é outra ação: a pessoa sai de todos os aparelhos e pode entrar de novo.
+
+## Entrar como usuário
+
+Para ver o que a pessoa vê, dar suporte ou corrigir algo na conta dela ([[../../migration/DECISIONS#D-259|D-259]]). No detalhe do usuário, "Entrar como usuário" gera uma senha temporária, usada na entrada normal do app com o e-mail da pessoa.
+
+- Vale 15 minutos, uma vez e só naquela conta. Gerar outra cancela a anterior; inativar o usuário ou encerrar as sessões também.
+- Aparece uma única vez. O motivo é opcional e só a administração vê.
+- Depois de entrar, o acesso dura uma hora. Um aviso fixo no app diz de quem é a conta e até quando, com "Sair da conta".
+- A senha da pessoa não muda, e ela continua no app dela.
+- O que for feito vale de verdade: uma mensagem enviada chega à cliente. Só ficam de fora trocar a senha, sair de todos os aparelhos e pedir ou cancelar a exclusão da conta.
+- Fica no Registro quem gerou e quem entrou. A pessoa vê em Configurações › Atividade que a Avenly entrou, sem o nome nem o motivo. O que o suporte mudar aparece lá como feito por ela.
+- Não conta como uso: a pessoa não vira "ativa" por causa do suporte.
+- Tirar o e-mail do administrador do servidor encerra na hora os acessos que ele abriu.
+
+Não existe uma senha única para todas as contas: quem a descobrisse abriria todas.
 
 ## Avisos
 

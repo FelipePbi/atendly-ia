@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 import { env } from "../../config/env.js";
+import { adminEmails } from "../../lib/admin-emails.js";
 import { countAttempt, safeEqual } from "../../lib/auth-throttle.js";
 import { openDbScope } from "../../lib/db-scope.js";
 import { AppError } from "../../lib/errors.js";
@@ -29,12 +30,6 @@ export interface AdminIdentity {
 /** Pela rota resolvida: o texto da URL pode vir codificado (`/v1/%61dmin/`). */
 export function isAdminRoute(request: FastifyRequest): boolean {
   return request.routeOptions.url?.startsWith("/v1/admin/") ?? false;
-}
-
-export function adminEmails(): string[] {
-  return env.ADMIN_EMAILS.split(",")
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean);
 }
 
 /** Sem administrador configurado, a área não existe. */

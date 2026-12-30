@@ -890,6 +890,8 @@ export function activitySentence(entry: ActivityEntry): string {
       return `${who} alterou o nome da conta`;
     case "account.password_changed":
       return `${who} trocou a senha`;
+    case "account.support_entered":
+      return "A Avenly entrou na sua conta para dar suporte";
     case "account.deletion_requested":
       return `${who} pediu a exclusão da conta`;
     case "account.deletion_cancelled":

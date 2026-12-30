@@ -544,6 +544,18 @@ export const ADMIN_CONDITIONS = {
 >;
 export type AdminConditionKey = keyof typeof ADMIN_CONDITIONS;
 
+/** Senha temporária para entrar numa conta (D-259). Só aparece uma vez. */
+export const adminSupportPasswordSchema = z.object({
+  email: z.string(),
+  password: z.string().min(1),
+  /** Até quando dá para entrar com ela. */
+  expiresAt: instant,
+  /** Quanto dura a sessão depois de entrar. */
+  sessionMinutes: z.number().int().positive(),
+  loginUrl: z.url(),
+});
+export type AdminSupportPassword = z.infer<typeof adminSupportPasswordSchema>;
+
 export const adminApiRoutes = [
   { method: "POST", pathPattern: "/v1/admin/auth/login", schema: adminSessionSchema },
   { method: "POST", pathPattern: "/v1/admin/auth/logout", schema: ok },
@@ -562,6 +574,7 @@ export const adminApiRoutes = [
   { method: "POST", pathPattern: "/v1/admin/users/:id/suspend", schema: ok },
   { method: "POST", pathPattern: "/v1/admin/users/:id/reactivate", schema: ok },
   { method: "POST", pathPattern: "/v1/admin/users/:id/sign-out", schema: ok },
+  { method: "POST", pathPattern: "/v1/admin/users/:id/support-password", schema: adminSupportPasswordSchema },
   { method: "GET", pathPattern: "/v1/admin/features", schema: adminFeatureListSchema },
   { method: "POST", pathPattern: "/v1/admin/features/:id", schema: adminFeatureChangeResultSchema },
   { method: "GET", pathPattern: "/v1/admin/actions", schema: adminActionListSchema },

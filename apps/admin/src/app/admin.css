@@ -876,6 +876,40 @@ html[data-theme="dark"] .adm-when-dark {
   font-size: 14px;
   line-height: 1.5;
 }
+/* Dados para copiar: rótulo em cima, valor e botão na mesma linha. */
+.adm-secret {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.adm-secret > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+.adm-secret dt {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
+}
+.adm-secret dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.adm-secret .adm-check {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+.adm-secret-hint {
+  color: var(--fg-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
 .adm-qr {
   display: grid;
   justify-items: center;

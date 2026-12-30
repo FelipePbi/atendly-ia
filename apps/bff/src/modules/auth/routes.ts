@@ -12,6 +12,7 @@ import { env } from "../../config/env.js";
 import { CURRENT_LEGAL_VERSIONS } from "../../config/legal-versions.js";
 import {
   clearSessionCookie,
+  currentSession,
   currentUser,
   establishSession,
   presentedCredential,
@@ -37,6 +38,7 @@ import {
   revokeAllUserSessions,
   revokeSession,
 } from "../../lib/session.js";
+import { redeemSupportPassword } from "../../lib/support-access.js";
 import {
   currentTenantContext,
   requireTenantContext,
@@ -197,7 +199,13 @@ export async function registerV1AuthRoutes(
         body.password,
         user?.passwordHash ?? (await decoyHash()),
       );
-      if (!user || !matches) {
+      // Senha temporária gerada na administração (D-259). Conta inativa não a
+      // gasta: a recusa vem abaixo, como para a dona.
+      const supportAdminEmail =
+        user && !matches && !user.suspendedAt
+          ? await redeemSupportPassword(user.id, body.password)
+          : null;
+      if (!user || (!matches && !supportAdminEmail)) {
         throw new AppError("UNAUTHORIZED", "Invalid credentials.", 401);
       }
       await attempt.succeeded();
@@ -209,11 +217,11 @@ export async function registerV1AuthRoutes(
           403,
         );
       }
-      rememberDevice(request, reply, user.id);
+      if (!supportAdminEmail) rememberDevice(request, reply, user.id);
       await establishSession(
         reply,
         { id: user.id, email: user.email },
-        await createUserSession(user.id),
+        await createUserSession(user.id, supportAdminEmail),
       );
       return dataResponse(request, { user: userDto(user) });
     },
@@ -245,6 +253,7 @@ export async function registerV1AuthRoutes(
     { preHandler: requireTenantContext },
     async (request) => {
       const sessionUser = currentUser(request);
+      const session = currentSession(request);
       const context = currentTenantContext(request);
       const [user, tenant] = await Promise.all([
         getPrisma().user.findUnique({ where: { id: sessionUser.id } }),
@@ -263,6 +272,9 @@ export async function registerV1AuthRoutes(
         onboardingCompleted: Boolean(
           tenant.businessProfile?.onboardingCompletedAt,
         ),
+        supportAccess: session.supportAdminEmail
+          ? { expiresAt: session.expiresAt.toISOString() }
+          : null,
       });
     },
   );

@@ -9229,3 +9229,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - O pedido enviado ao servidor não mudou.
 
 **Prova:** `novo-agendamento-enxuto.test.tsx` e `agendamento-estilos-revisao.test.ts`; medido no navegador em oito tamanhos, de 360 a 1920 px, sem vazamento, corte ou sobra sob o rodapé.
+
+## D-259 — A administração entra numa conta com senha temporária, nunca com senha mestra
+
+**Data:** 2026-12-30. **Pedido do usuário:** conseguir entrar em qualquer conta quando precisar, com uma senha gerada na administração.
+
+**Decisão.**
+
+- Uma senha por conta e por vez, com prazo de 15 minutos. Uma única senha para todas as contas foi descartada: vazada, abriria todas, e o registro não diria em qual conta alguém entrou.
+- Ela entra pelo login do app, sem tela nem rota nova de entrada. A sessão dura uma hora e fica marcada.
+- O suporte faz o que a dona faz, menos o que tomaria a conta dela: senha, sessões e exclusão.
+- A dona fica sabendo pela Atividade. O motivo é opcional e fica só com a administração.
+
+**Limite conhecido.** O que o suporte altera aparece na Atividade como feito pela dona. Separar exigiria um terceiro autor em todos os serviços.
+
+**Prova:** `support-access.integration.test.ts` (BFF), `support-password.test.tsx` (admin) e `acesso-de-suporte.test.tsx` (frontend); fluxo completo no navegador, em três tamanhos.

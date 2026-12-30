@@ -51,7 +51,7 @@ Leituras fora do negócio, de propósito: o vínculo do usuário com o negócio,
 
 ### Limites
 
-Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o RLS protege contra consulta esquecida, não contra invasão do processo. As tabelas só do usuário (`User`, `UserSession`, `AppearancePreference`, `LegalAcceptance`, `PasswordResetToken`, `UserActivityHour`) e as da administração não têm RLS.
+Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o RLS protege contra consulta esquecida, não contra invasão do processo. As tabelas só do usuário (`User`, `UserSession`, `AppearancePreference`, `LegalAcceptance`, `PasswordResetToken`, `SupportAccess`, `UserActivityHour`) e as da administração não têm RLS.
 
 ## Entrada e abuso
 
@@ -103,3 +103,13 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 - `apps/ai-orchestrator/tests/security/internal-route-guard.test.ts`: toda rota interna, em três formas de URL.
 
 As outras suítes de integração usam superusuário, que ignora RLS. Para rodá-las com o banco recusando, acrescente `?options=-c%20role%3D<papel>%20-c%20app.tenant_id%3D*` à URL.
+
+## Senha temporária de suporte (D-259)
+
+A administração entra numa conta pelo login normal, com uma senha gerada para ela (`lib/support-access.ts`).
+
+- 80 bits sorteados, e só o hash no banco. Vale 15 minutos e é gasta numa instrução só: de duas entradas simultâneas, uma passa.
+- As tentativas contam no mesmo limite do login, por IP e por conta.
+- A sessão fica marcada com o administrador (`UserSession.supportAdminEmail`), dura uma hora e cai na requisição seguinte se ele sair de `ADMIN_EMAILS`.
+- `assertSupportMay`, dentro de `requireAuth`, recusa com `403` as rotas que decidem de quem é a conta. Rota nova desse tipo entra em `OWNER_ONLY_ROUTES`.
+- Quem tomar a sessão de um administrador consegue entrar nas contas, uma a uma e com registro. É mais um motivo para o segundo fator na administração, que ainda não existe.

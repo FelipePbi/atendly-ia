@@ -93,6 +93,11 @@ export const sessionSchema = z.object({
   tenant: tenantSchema,
   businessProfile: businessProfileSchema.nullable(),
   onboardingCompleted: z.boolean(),
+  /** Sessão aberta pela administração com senha temporária (D-259). */
+  supportAccess: z
+    .object({ expiresAt: isoDateTimeSchema })
+    .nullable()
+    .optional(),
 });
 
 export const calendarIntegrationSchema = z.object({

@@ -1,7 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import { env } from "../config/env.js";
+import { adminEmails } from "./admin-emails.js";
 import { getPrisma } from "./prisma.js";
+import { SUPPORT_SESSION_MINUTES } from "./support-access.js";
 
 /**
  * Estado de sessão revogável no servidor.
@@ -31,6 +33,8 @@ export interface ActiveSession {
   email: string;
   csrfTokenHash: string;
   expiresAt: Date;
+  /** Quem da administração abriu a sessão (D-259); nulo na da própria pessoa. */
+  supportAdminEmail: string | null;
 }
 
 const CSRF_LABEL = "avenly:csrf:";
@@ -92,10 +96,14 @@ export function csrfTokenMatches(provided: string, expectedHash: string): boolea
 
 export async function createUserSession(
   userId: string,
+  supportAdminEmail: string | null = null,
 ): Promise<IssuedSession> {
-  const expiresAt = new Date(Date.now() + sessionTtlSeconds() * 1_000);
+  const seconds = supportAdminEmail
+    ? SUPPORT_SESSION_MINUTES * 60
+    : sessionTtlSeconds();
+  const expiresAt = new Date(Date.now() + seconds * 1_000);
   const session = await getPrisma().userSession.create({
-    data: { userId, csrfTokenHash: "", expiresAt },
+    data: { userId, csrfTokenHash: "", expiresAt, supportAdminEmail },
     select: { id: true },
   });
   const csrfToken = deriveCsrfToken(session.id);
@@ -118,6 +126,7 @@ export async function loadActiveSession(
       csrfTokenHash: true,
       expiresAt: true,
       revokedAt: true,
+      supportAdminEmail: true,
       user: { select: { email: true, suspendedAt: true } },
     },
   });
@@ -125,6 +134,13 @@ export async function loadActiveSession(
   if (!session) return null;
   if (session.revokedAt || session.user.suspendedAt) return null;
   if (session.expiresAt.getTime() <= Date.now()) return null;
+  // Quem saiu da administração perde na hora também as contas que abriu.
+  if (
+    session.supportAdminEmail &&
+    !adminEmails().includes(session.supportAdminEmail)
+  ) {
+    return null;
+  }
 
   return {
     id: session.id,
@@ -132,6 +148,7 @@ export async function loadActiveSession(
     email: session.user.email,
     csrfTokenHash: session.csrfTokenHash,
     expiresAt: session.expiresAt,
+    supportAdminEmail: session.supportAdminEmail,
   };
 }
 
@@ -167,12 +184,13 @@ const lastTouches = new Map<string, number>();
 /**
  * Registra que a pessoa usou o app (D-245), no máximo uma vez a cada cinco
  * minutos por sessão. Nunca atrasa nem derruba a requisição: quem chama não
- * espera, e a falha é descartada.
+ * espera, e a falha é descartada. Suporte não é uso da pessoa (D-259).
  */
 export async function touchSession(
-  session: Pick<ActiveSession, "id" | "userId">,
+  session: Pick<ActiveSession, "id" | "userId" | "supportAdminEmail">,
   now = new Date(),
 ): Promise<void> {
+  if (session.supportAdminEmail) return;
   if (now.getTime() - (lastTouches.get(session.id) ?? 0) < ACTIVITY_INTERVAL_MS)
     return;
   // Sessão encerrada nunca volta: esvaziar custa só uma gravação a mais.

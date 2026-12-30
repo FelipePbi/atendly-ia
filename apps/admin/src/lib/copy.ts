@@ -68,6 +68,8 @@ export const ACTION_NAMES: Record<string, string> = {
   "user.suspended": "Inativou o usuário",
   "user.reactivated": "Reativou o usuário",
   "user.signed_out": "Encerrou as sessões do usuário",
+  "user.support_password_created": "Gerou senha temporária do usuário",
+  "user.support_entered": "Entrou na conta do usuário",
   "ai.checked": "Testou a conexão com a OpenAI",
   "ai.balance_informed": "Informou o saldo da OpenAI",
   "feature.enabled": "Ligou uma função para o usuário",

@@ -71,6 +71,12 @@ Cada um ganhou teste de regressão.
 - **Telas**, em `apps/frontend/tests/logo-do-negocio.test.tsx`: envio, troca, retirada, erro, rede caída, imagem que não abre e o fundo da logo recortada.
 - **Navegador**, à mão em 2026-12-30: foto de 12 MP, foto deitada, dado de localização escondido, logo branca, logo comprida, rede lenta, teclado, tema escuro, 360 a 1366 de largura.
 
+## Visual (D-254)
+
+- `apps/frontend/tests/visual-do-cartao.test.tsx`: contraste de tinta, linha, título, botão e link em todos os modelos, metais e temas, também com cores difíceis (preto, branco, amarelo puro); cada opção tem o arquivo que pede; o estúdio pelo teclado e com rede caída.
+- `apps/bff/tests/business-logo.integration.test.ts`: visual e capa por negócio, e escolha fora da lista recusada.
+- **Navegador**, em 2026-12-30: 360, 390, 1280 e 1366 de largura, nome comprido, e 60 quadros por segundo rolando com o processador 4 vezes mais lento. Só no Chromium.
+
 ## Limites
 
 - O modelo local é menor que o de produção. As conversas provam o encadeamento e as travas, não o tom.

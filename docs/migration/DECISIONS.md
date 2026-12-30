@@ -9156,3 +9156,20 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 5. As obrigações dadas à profissional sobre prêmios já conquistados estão adequadas ao Código de Defesa do Consumidor?
 
 **Ao publicar:** ajustar `TERMS_EFFECTIVE_DATE` e `PRIVACY_POLICY_EFFECTIVE_DATE`, em `packages/legal-contract`, para o dia da publicação. Quem já tem conta aceitou a versão 0.1, e o app não pede novo aceite: é preciso avisar por fora.
+
+## D-254 — O cartão e a página da cliente são da marca da profissional
+
+**Data:** 2026-12-30. **Pedido do usuário**, com exemplos de cartões por profissão: menos cara de sistema, mais personalizável, e a página animada, com pelo menos três modelos.
+
+**Decisão.**
+
+- O cartão é montado em camadas que trocam sozinhas: fundo (13), moldura (10), ilustração (16), formato e desenho do selo (9 e 13), metal (5), duas cores, letra, textos e lugar da logo. Dezesseis modelos são pontos de partida.
+- A página tem quatro modelos com composição e movimento próprios, uma cor e uma foto de capa.
+- O contrato guarda só as escolhas (`LoyaltyAppearance`, no BFF, como a logo); o desenho mora no frontend. Escolha que sair da lista volta ao padrão, sem derrubar a página.
+- **Tinta e metal são calculados.** Qualquer cor que ela escolher continua legível: 4,5:1 no texto e 3:1 em linhas e títulos grandes.
+- Estas cores não seguem o claro e o escuro do app. Por isso as contas de cor ficam em `.ts`, e as folhas só leem variáveis.
+- As medidas usam a largura do cartão ou da página (`cqw`), então a miniatura e a prévia são o próprio desenho, menor.
+
+**Artes.** Ornamentos, ilustrações, texturas e fotos em `apps/frontend/public/loyalty/` foram geradas no Higgsfield em 2026-12-30 (Nano Banana 3 e Z Image), na conta do usuário. Os termos do serviço, lidos no mesmo dia (seção 4.4), não restringem o uso comercial, mas avisam que outra pessoa pode receber imagem parecida. Texturas e gravuras viraram máscaras: a imagem diz onde há luz, e o cartão pinta. As fotos dos modelos são neutras e recebem a cor da página. Somam 0,9 MB, e cada página carrega só as que usa.
+
+**Limite.** A Carteira do Google não aceita este desenho: lá o cartão terá logo, cor e uma imagem.

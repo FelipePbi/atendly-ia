@@ -48,7 +48,7 @@ Três passos, com o cartão aparecendo ao vivo:
 
 1. **Prêmio:** serviço do catálogo ou desconto em reais. Produto não entra, porque a Avenly não controla estoque.
 2. **Meta**, com o custo na tela.
-3. **Aparência:** nome, logo e cor. Sem logo, o cartão mostra as iniciais.
+3. **Aparência:** o estúdio do cartão ([[../../migration/DECISIONS#D-254|D-254]]). Escolher um dos 16 modelos já resolve; quem quiser troca uma parte por vez: cores, metal, fundo, moldura, ilustração, formato e desenho do selo, textos, letra e lugar da logo. "Surpreenda-me" mistura modelos.
 
 **Logo:** ela escolhe a imagem no celular ou no computador, e a Avenly ajusta o tamanho. Aparece no cartão, no topo da área da cliente e no convite, e vale na hora, também para os cartões abertos. Logo branca com fundo transparente ganha fundo escuro, para não sumir. Quem só tem o indique e ganhe envia a logo na tela da recompensa ([[../../migration/DECISIONS#D-252|D-252]]).
 
@@ -114,7 +114,7 @@ A cliente nunca carimba o próprio cartão, o que elimina a maior parte das frau
 
 ## 2. Área da cliente
 
-Uma página para cada cliente, aberta por um link só dela, com o nome e a cor do negócio. **É só consulta: nada na agenda muda por ali.** Existe quando a profissional liga o cartão ou a indicação. Na administração são duas funções separadas, e a área não tem uma só dela: com qualquer uma ela abre, sem nenhuma ela fecha sozinha, e volta no mesmo link.
+Uma página para cada cliente, aberta por um link só dela, com a cara do negócio: quatro modelos animados (Ateliê, Noturno, Jardim e Vibrante), qualquer cor e uma foto de capa, em Fidelidade > Visual. Sem foto, entra a do modelo. O convite da indicação usa o mesmo modelo e a mesma cor. **É só consulta: nada na agenda muda por ali.** Existe quando a profissional liga o cartão ou a indicação. Na administração são duas funções separadas, e a área não tem uma só dela: com qualquer uma ela abre, sem nenhuma ela fecha sozinha, e volta no mesmo link.
 
 ### O que ela vê
 
@@ -237,7 +237,7 @@ Ranking e totais ficam fora do Início, que responde "tem alguma coisa que eu pr
 
 **Apple Wallet**, decidido em 2026-12-29. O contrato da Apple exige que o cartão saia sob a marca de quem assina e proíbe assinar cartão de terceiro. Não está claro se uma plataforma pode emitir para vários negócios: a mesma pergunta, feita no fórum da Apple em dezembro de 2026, estava sem resposta. A Apple pode revogar o certificado a qualquer momento, e os cartões já salvos parariam de funcionar direito. Para retomar, o primeiro passo é uma resposta por escrito da Apple. Custo previsto: US$ 99 por ano.
 
-Também ficam fora: selo em dobro em dia fraco, QR Code no balcão, agendamento dentro da página, pontos, cashback, níveis, produto como prêmio, imagem de fundo e mais de um cartão por negócio.
+Também ficam fora: selo em dobro em dia fraco, QR Code no balcão, agendamento dentro da página, pontos, cashback, níveis, produto como prêmio, foto enviada como fundo do cartão e mais de um cartão por negócio.
 
 O recurso será do plano Pro quando os planos existirem.
 

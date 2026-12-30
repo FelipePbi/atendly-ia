@@ -1,6 +1,7 @@
 import { type BffHttpClient, routeSchema } from "../http/BffHttpClient";
 import type {
   AppointmentLoyalty,
+  BusinessLogo,
   CustomerArea,
   CustomerLoyalty,
   CustomerReferrals,
@@ -53,6 +54,32 @@ export class BffLoyaltyService {
         "DELETE",
         "/v1/loyalty/program",
       ),
+    });
+  }
+
+  /** Logo do negócio, pronta para o `src` da imagem. */
+  logo(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/logo",
+      schema: routeSchema<BusinessLogo>("GET", "/v1/loyalty/logo"),
+      signal,
+    });
+  }
+
+  saveLogo(logo: string) {
+    return this.http.request({
+      body: { logo },
+      method: "PUT",
+      path: "/v1/loyalty/logo",
+      schema: routeSchema<BusinessLogo>("PUT", "/v1/loyalty/logo"),
+    });
+  }
+
+  removeLogo() {
+    return this.http.request({
+      method: "DELETE",
+      path: "/v1/loyalty/logo",
+      schema: routeSchema<BusinessLogo>("DELETE", "/v1/loyalty/logo"),
     });
   }
 

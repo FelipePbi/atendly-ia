@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { BffHttpError, type CustomerArea } from "@/data";
+import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { StampCard } from "@/features/loyalty/StampCard";
 import { shareMessage } from "@/features/referral/referralCopy";
 import { Icon } from "@/shared/icons/Icon";
@@ -106,6 +107,7 @@ function Area({ area }: { area: CustomerArea }) {
   return (
     <main className="customer-area">
       <header>
+        <BusinessLogoImage logo={area.businessLogo} />
         {businessName && <p>{businessName}</p>}
         <h1>{area.customerName ? `Oi, ${area.customerName}` : "Sua área"}</h1>
       </header>
@@ -118,6 +120,7 @@ function Area({ area }: { area: CustomerArea }) {
             <StampCard
               businessName={businessName || "Cartão fidelidade"}
               color={area.cardColor}
+              logo={area.businessLogo}
               rewardName={card.rewardName}
               stamps={card.stamps}
               stampsRequired={card.stampsRequired}

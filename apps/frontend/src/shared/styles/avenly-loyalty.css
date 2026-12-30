@@ -181,6 +181,35 @@
   font-size: 13px;
   font-weight: 700;
 }
+/* Só limites: a caixa acompanha a imagem, e logo comprida continua legível. */
+.business-logo {
+  width: auto;
+  max-width: 132px;
+  height: auto;
+  max-height: 44px;
+  flex: none;
+  border-radius: 10px;
+}
+.customer-area header .business-logo,
+.referral-invite .business-logo {
+  max-width: 200px;
+  max-height: 64px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+}
+.logo-field {
+  display: grid;
+  gap: 8px;
+}
+.logo-field > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.logo-field .business-logo {
+  border: 1px solid var(--border);
+}
 .stamp-card-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 44px));

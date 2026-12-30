@@ -913,7 +913,7 @@ export type ReturnCandidateListInternal = z.output<
 
 /** O que a agenda sabe da área; o negócio e o número entram no BFF. */
 const schedulingCustomerAreaSchema = customerAreaSchema
-  .omit({ businessName: true, whatsappNumber: true })
+  .omit({ businessLogo: true, businessName: true, whatsappNumber: true })
   .extend({
     tenantId: z.string().min(1),
     referral: z

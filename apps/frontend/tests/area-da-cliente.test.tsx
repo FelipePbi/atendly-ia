@@ -18,6 +18,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 }));
 
 const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
+  businessLogo: null,
   businessName: "Studio Bella",
   card: {
     expiresOn: "2027-12-20",

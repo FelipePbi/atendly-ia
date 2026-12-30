@@ -29,6 +29,7 @@ import { Dialog } from "@/shared/ui/Dialog";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
+import { LogoField, useBusinessLogo } from "./BusinessLogo";
 import { useCardAccess } from "./loyaltyAccess";
 import {
   averageVisitValue,
@@ -186,6 +187,7 @@ function Setup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [turningOff, setTurningOff] = useState(false);
+  const businessLogo = useBusinessLogo();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const change = (values: Partial<Draft>) => {
     setError(null);
@@ -286,6 +288,7 @@ function Setup({
           <StampCard
             businessName={businessName}
             color={draft.cardColor}
+            logo={businessLogo.logo}
             rewardName={rewardName}
             stamps={Math.min(4, draft.stampsRequired - 1)}
             stampsRequired={draft.stampsRequired}
@@ -329,6 +332,7 @@ function Setup({
           )}
           {step === 2 && (
             <>
+              <LogoField state={businessLogo} />
               <ColorStep change={change} draft={draft} />
               <Adjustments change={change} draft={draft} services={services} />
             </>

@@ -39,6 +39,7 @@ import { contrastRatio } from "@/shared/serviceColor";
 import { expectNoA11yViolations } from "./support/a11y";
 
 const loyalty = {
+  logo: vi.fn(),
   adjust: vi.fn(),
   appointments: vi.fn(),
   areaLink: vi.fn(),
@@ -170,6 +171,7 @@ beforeEach(() => {
   for (const mock of [...Object.values(loyalty), ...Object.values(router)]) {
     mock.mockReset();
   }
+  loyalty.logo.mockResolvedValue({ logo: null });
   listServices.mockReset().mockResolvedValue({ items: SERVICES });
   getAppointment.mockReset();
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });

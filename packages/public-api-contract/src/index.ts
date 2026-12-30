@@ -1,6 +1,7 @@
 export * from "./admin.js";
 export * from "./customer-return.js";
 export * from "./features.js";
+export * from "./business-logo.js";
 export * from "./loyalty.js";
 export * from "./referral.js";
 export * from "./password-policy.js";

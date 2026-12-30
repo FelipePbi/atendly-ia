@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { businessLogoSchema } from "./business-logo.js";
 import {
   customerReturnStatusSchema,
   returnCampaignDetailSchema,
@@ -318,6 +319,9 @@ export const publicApiRoutes: readonly PublicApiRoute[] = [
   { method: "GET", pathPattern: "/v1/loyalty/appointments", schema: z.array(appointmentLoyaltySchema) },
 
   { method: "POST", pathPattern: "/v1/loyalty/stamps/:id/cancel", schema: customerLoyaltySchema },
+  { method: "GET", pathPattern: "/v1/loyalty/logo", schema: businessLogoSchema },
+  { method: "PUT", pathPattern: "/v1/loyalty/logo", schema: businessLogoSchema },
+  { method: "DELETE", pathPattern: "/v1/loyalty/logo", schema: businessLogoSchema },
   { method: "GET", pathPattern: "/v1/loyalty/measurement", schema: loyaltyMeasurementSchema },
 
   // referral (D-249)

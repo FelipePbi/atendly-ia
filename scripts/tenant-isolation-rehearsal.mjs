@@ -614,6 +614,14 @@ async function seedVictim(b, baseUrl, direct, doubles) {
   const {
     items: [service],
   } = await expectStatus(b.request("GET", "/v1/services"), 200, "services");
+  // Logo (D-252): JPEG mínimo, só com o cabeçalho que o BFF confere.
+  await expectStatus(
+    b.request("PUT", "/v1/loyalty/logo", {
+      logo: `data:image/jpeg;base64,${Buffer.from("ffd8ffc0000b080064006401011100ffd9", "hex").toString("base64")}`,
+    }),
+    200,
+    "seed logo",
+  );
   const customer = await post("/v1/customers", {
     name: "Cliente-do-b",
     phone: "11987650001",
@@ -1273,6 +1281,17 @@ async function attackReferences(a, ids) {
     accepted.join("\n         "),
   );
   check("e nenhuma por corpo malformado", !unproven.length, unproven);
+
+  // A logo não tem id na rota: só a sessão diz de quem ela é.
+  const logos = [
+    (await a.request("GET", "/v1/loyalty/logo")).text,
+    (await a.request("DELETE", "/v1/loyalty/logo")).text,
+  ];
+  check(
+    "a logo do outro negócio não é lida nem tirada",
+    logos.every((text) => text.includes('"logo":null')),
+    logos,
+  );
 
   // `tenantId` no corpo é ignorado: o registro nasce no negócio da sessão.
   const forged = await expectStatus(

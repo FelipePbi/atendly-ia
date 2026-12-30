@@ -11,6 +11,7 @@ vi.stubEnv("INTERNAL_SERVICE_TOKEN", ROOT);
 const owner = { suspendedAt: null as Date | null };
 let allowed: boolean;
 let phoneNumber: string | null;
+let logo: { image: Uint8Array } | null;
 const scopes: string[] = [];
 vi.mock("../src/lib/db-scope.js", async (original) => ({
   ...(await original<object>()),
@@ -26,6 +27,7 @@ vi.mock("../src/lib/prisma.js", () => ({
     businessProfile: {
       findUnique: async () => ({ businessName: "Studio Bella" }),
     },
+    businessLogo: { findUnique: async () => logo },
     whatsAppInstance: { findUnique: async () => ({ phoneNumber }) },
   }),
 }));
@@ -60,6 +62,7 @@ let calls: Array<{ auth: string | null; body: unknown; url: string }>;
 beforeEach(async () => {
   owner.suspendedAt = null;
   allowed = true;
+  logo = null;
   phoneNumber = "5551999998888:12@s.whatsapp.net";
   scopes.length = 0;
   calls = [];
@@ -109,6 +112,7 @@ describe("área da cliente", () => {
     // O número do negócio aparece; o id do negócio não.
     expect(response.json<{ data: unknown }>().data).toEqual({
       ...shown,
+      businessLogo: null,
       businessName: "Studio Bella",
       whatsappNumber: "5551999998888",
     });
@@ -155,6 +159,7 @@ describe("área da cliente", () => {
         payload: { token: "K7M2P9QX4T" },
       });
     expect((await invite()).json<{ data: unknown }>().data).toEqual({
+      businessLogo: null,
       businessName: "Studio Bella",
       whatsappNumber: "5551999998888",
       offer: "Desconto de R$ 20",
@@ -165,6 +170,23 @@ describe("área da cliente", () => {
     });
     allowed = false;
     expect((await invite()).statusCode).toBe(404);
+  });
+
+  // A logo vai dentro da resposta: não existe endereço de imagem para adivinhar.
+  it("a logo do negócio vai junto, na área e no convite", async () => {
+    logo = { image: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]) };
+    const businessLogo = "data:image/jpeg;base64,/9j/2Q==";
+    expect((await open()).json()).toMatchObject({ data: { businessLogo } });
+    upstream.body = {
+      data: { tenantId: "tenant-ana", offer: "Um mimo" },
+      requestId: "up",
+    };
+    const invite = await app.inject({
+      method: "POST",
+      url: "/v1/referral-invite",
+      payload: { token: "K7M2P9QX4T" },
+    });
+    expect(invite.json()).toMatchObject({ data: { businessLogo } });
   });
 
   it("sem número conhecido, a página ainda abre", async () => {

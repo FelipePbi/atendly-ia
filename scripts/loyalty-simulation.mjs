@@ -609,7 +609,7 @@ async function rules(world) {
     await sweep();
     const answer = await area(await link(cia));
     equal(answer.status, 200);
-    equal(Object.keys(answer.data).sort(), ["businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
+    equal(Object.keys(answer.data).sort(), ["businessLogo", "businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
     equal([answer.data.customerName, answer.data.history.map((row) => row.services[0])], ["Cia", ["Atendimento", "Extensão de cílios"]]);
     for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify({ ...answer.data, whatsappNumber: "" }).includes(secret), `vazou: ${secret}`);
     ensure(answer.data.whatsappNumber, "sem número para abrir a conversa");
@@ -812,7 +812,7 @@ async function referralRules(world, code) {
     const token = await invite(maria);
     equal(await invite(maria), token);
     const page = await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token });
-    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessName", "offer", "whatsappNumber"]]);
+    equal([page.status, page.data.offer, Object.keys(page.data).sort()], [200, R20, ["businessLogo", "businessName", "offer", "whatsappNumber"]]);
     for (const secret of ["Maria", maria.id, maria.wa.slice(-8), pro.tenantId]) ensure(!page.text.includes(secret), `vazou: ${secret}`);
     equal([(await area(token)).status, (await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token: await link(maria) })).status], [404, 404]);
   });
@@ -1028,6 +1028,17 @@ async function referralRules(world, code) {
     const { data } = await area(await link(maria));
     equal([data.card, data.cardEnabled, data.referral.friendOffer], [null, false, R20]);
     ensure(new URL(data.referral.inviteUrl).pathname === "/i", data.referral.inviteUrl);
+    // Logo (D-252): JPEG mínimo; vai na área e no convite, e some ao tirar.
+    const logo = `data:image/jpeg;base64,${Buffer.from("ffd8ffc0000b080064006401011100ffd9", "hex").toString("base64")}`;
+    const shown = async () => [
+      (await area(await link(maria))).data.businessLogo,
+      (await browser(world.baseUrl).request("POST", "/v1/referral-invite", { token: await world.invite(maria) })).data.businessLogo,
+    ];
+    equal(await shown(), [null, null]);
+    await api("PUT", "/v1/loyalty/logo", { logo });
+    equal(await shown(), [logo, logo]);
+    await api("DELETE", "/v1/loyalty/logo");
+    equal(await shown(), [null, null]);
     await program({ stampsRequired: 4, onTimeBonus: 0 });
   });
 }

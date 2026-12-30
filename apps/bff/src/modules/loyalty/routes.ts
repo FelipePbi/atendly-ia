@@ -1,4 +1,5 @@
 import {
+  businessLogoInputSchema,
   LOYALTY_APPOINTMENTS_MAX,
   loyaltyAdjustmentInputSchema,
   loyaltyAreaLinkInputSchema,
@@ -21,9 +22,13 @@ import {
   parseParams,
   parseQuery,
 } from "../../lib/http.js";
-import { requireTenantContext } from "../../lib/tenant-context.js";
+import {
+  currentTenantContext,
+  requireTenantContext,
+} from "../../lib/tenant-context.js";
 import { requireFeature } from "../features/features.js";
 import { internalContext } from "../tenant/context.js";
+import { readLogo, removeLogo, saveLogo } from "./business-logo.js";
 
 /**
  * Fidelidade (D-247). Os selos e prêmios moram na Agenda; aqui fica quem pode
@@ -89,6 +94,24 @@ export async function registerV1LoyaltyRoutes(
       await scheduling.turnOffLoyalty(internalContext(request)),
     ),
   );
+
+  // Logo do negócio (D-252): vale na hora para cartões, páginas e convites.
+  app.get("/v1/loyalty/logo", either, async (request) =>
+    dataResponse(request, {
+      logo: await readLogo(currentTenantContext(request).tenantId),
+    }),
+  );
+
+  app.put("/v1/loyalty/logo", either, async (request) => {
+    const { logo } = parseBody(businessLogoInputSchema, request.body);
+    await saveLogo(currentTenantContext(request).tenantId, logo);
+    return dataResponse(request, { logo });
+  });
+
+  app.delete("/v1/loyalty/logo", either, async (request) => {
+    await removeLogo(currentTenantContext(request).tenantId);
+    return dataResponse(request, { logo: null });
+  });
 
   app.get("/v1/loyalty/overview", either, async (request) =>
     dataResponse(

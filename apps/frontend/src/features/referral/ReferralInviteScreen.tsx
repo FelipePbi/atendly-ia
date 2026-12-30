@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { BffHttpError, type ReferralInvitePage } from "@/data";
 import { whatsappUrl } from "@/features/customer-area/customerAreaCopy";
+import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useHashCode } from "@/shared/runtime/useHashCode";
 
@@ -53,10 +54,11 @@ export function ReferralInviteScreen() {
         : { status: "loading" };
 
   if (state.status === "ready" && code) {
-    const { businessName, offer, whatsappNumber } = state.invite;
+    const { businessLogo, businessName, offer, whatsappNumber } = state.invite;
     return (
       <main className="customer-area is-message referral-invite">
         <div>
+          <BusinessLogoImage logo={businessLogo} />
           {businessName && <p>{businessName}</p>}
           <h1>Você ganhou um convite</h1>
           <p className="referral-invite-offer">

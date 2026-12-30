@@ -25,6 +25,7 @@ import { claimSessionMemory } from "@/shared/runtime/sessionMemory";
 import { expectNoA11yViolations } from "./support/a11y";
 
 const loyalty = {
+  logo: vi.fn(),
   appointments: vi.fn(),
   changeReferrer: vi.fn(),
   customerReferrals: vi.fn(),
@@ -161,6 +162,7 @@ beforeEach(() => {
   for (const mock of [...Object.values(loyalty), ...Object.values(router)]) {
     mock.mockReset();
   }
+  loyalty.logo.mockResolvedValue({ logo: null });
   listFeatures.mockResolvedValue({ enabled: ["REFERRAL"] });
   listCustomers.mockReset().mockResolvedValue({
     items: [{ id: "c-maria", name: "Maria Silva", phone: "5511987650001" }],

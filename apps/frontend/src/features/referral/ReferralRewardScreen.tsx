@@ -14,6 +14,7 @@ import {
   type ReferralRewardInput,
   type Service,
 } from "@/data";
+import { LogoField, useBusinessLogo } from "@/features/loyalty/BusinessLogo";
 import { useCardAccess, useReferralAccess } from "@/features/loyalty/loyaltyAccess";
 import { Icon } from "@/shared/icons/Icon";
 import { PushedBar } from "@/shared/layout/PushedBar";
@@ -190,6 +191,7 @@ function RewardForm({ loaded }: { loaded: Loaded }) {
     "O que você mudou na recompensa vai ser perdido.",
   );
   const daysId = useId();
+  const businessLogo = useBusinessLogo();
   const on = program?.enabled ?? false;
   const change = (values: Partial<Draft>) => {
     setError(null);
@@ -300,6 +302,7 @@ function RewardForm({ loaded }: { loaded: Loaded }) {
           ganha depois que ela vier. É um prêmio por visita, contando o do
           cartão.
         </p>
+        <LogoField state={businessLogo} />
         {on && dirty && (
           <p className="return-settings-help">
             Quem já foi indicada fica com a recompensa antiga.

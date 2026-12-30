@@ -11,6 +11,7 @@ import { dataResponse } from "../../lib/http.js";
 import { phoneFromWhatsappJid } from "../../lib/phone.js";
 import { getPrisma } from "../../lib/prisma.js";
 import { anyFeatureEnabled } from "../features/features.js";
+import { readLogo } from "../loyalty/business-logo.js";
 import { referralInviteUrl } from "../loyalty/routes.js";
 
 /** Um link inválido não diz se não existe, foi trocado ou perdeu a validade. */
@@ -76,13 +77,13 @@ export async function registerV1CustomerAreaRoutes(
   );
 }
 
-/** Nome e número do negócio; `null` se a conta não pode mostrar a área. */
+/** Nome, logo e número do negócio; `null` se a conta não pode mostrar a área. */
 async function businessOf(
   tenantId: string,
   anyOf: readonly FeatureKey[] = ["LOYALTY", "REFERRAL"],
 ) {
   const prisma = getPrisma();
-  const [allowed, owner, profile, instance] = await Promise.all([
+  const [allowed, owner, profile, instance, businessLogo] = await Promise.all([
     anyFeatureEnabled(tenantId, anyOf),
     prisma.tenantMember.findFirst({
       where: { tenantId, role: "OWNER" },
@@ -96,10 +97,12 @@ async function businessOf(
       where: { tenantId },
       select: { phoneNumber: true },
     }),
+    readLogo(tenantId),
   ]);
   if (!allowed || !owner || owner.user.suspendedAt) return null;
   return {
     businessName: profile?.businessName ?? "",
+    businessLogo,
     whatsappNumber: instance?.phoneNumber
       ? phoneFromWhatsappJid(instance.phoneNumber) || null
       : null,

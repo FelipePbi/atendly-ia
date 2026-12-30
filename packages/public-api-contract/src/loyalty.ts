@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { businessLogoImageSchema } from "./business-logo.js";
 import { referralSchema } from "./referral.js";
 
 // --- Fidelidade (D-247) -------------------------------------------------------
@@ -257,6 +258,7 @@ const areaVisitSchema = z.object({
 
 export const customerAreaSchema = z.object({
   businessName: z.string(),
+  businessLogo: businessLogoImageSchema.nullable(),
   /** Número do negócio, para os botões que abrem a conversa. */
   whatsappNumber: z.string().nullable(),
   customerName: z.string().nullable(),

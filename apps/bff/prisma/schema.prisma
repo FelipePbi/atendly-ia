@@ -133,6 +133,17 @@ model Tenant {
   agendaViewPreference   AgendaViewPreference?
   activityLogs           ActivityLog[]
   features               TenantFeature[]
+  logo                   BusinessLogo?
+}
+
+/// Logo do negocio (D-252): JPEG pequeno, ja reduzido pelo app. Fica no banco,
+/// com o mesmo isolamento e backup do resto, e sai com a conta.
+model BusinessLogo {
+  tenantId  String   @id
+  image     Bytes
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 /// Funcao liberada por conta, pela area administrativa (D-248). Sem linha, a

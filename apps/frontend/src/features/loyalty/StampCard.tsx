@@ -3,13 +3,15 @@ import type { CSSProperties } from "react";
 
 import { Icon } from "@/shared/icons/Icon";
 
+import { BusinessLogoImage } from "./BusinessLogo";
 import { businessInitials, cardInk } from "./loyaltyCopy";
 
-/** O cartão como a cliente vê: nome, iniciais e cor do negócio, e os selos. */
+/** O cartão como a cliente vê: nome, logo ou iniciais, cor e os selos. */
 export function StampCard({
   businessName,
   className,
   color,
+  logo,
   rewardName,
   stamps,
   stampsRequired,
@@ -17,6 +19,7 @@ export function StampCard({
   businessName: string;
   className?: string;
   color: string;
+  logo?: string | null;
   rewardName: string;
   stamps: number;
   stampsRequired: number;
@@ -32,9 +35,11 @@ export function StampCard({
       }
     >
       <div className="stamp-card-head">
-        <span aria-hidden="true" className="stamp-card-mark">
-          {businessInitials(businessName)}
-        </span>
+        <BusinessLogoImage logo={logo}>
+          <span aria-hidden="true" className="stamp-card-mark">
+            {businessInitials(businessName)}
+          </span>
+        </BusinessLogoImage>
         <strong>{businessName}</strong>
       </div>
       <div

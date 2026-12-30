@@ -75,7 +75,7 @@ Quem executar SQL livre com a conexão do serviço pode mudar `app.tenant_id`: o
 
 ## Área da cliente (D-247)
 
-`POST /v1/customer-area` é a única rota pública com dado de cliente. `POST /v1/referral-invite`, do convite (D-249), também é pública, mas só mostra o nome do negócio, o número dele e a oferta: de quem é o convite não sai em lugar nenhum. Quem prova o acesso é o código do link pessoal, não uma sessão.
+`POST /v1/customer-area` é a única rota pública com dado de cliente. `POST /v1/referral-invite`, do convite (D-249), também é pública, mas só mostra o nome do negócio, o número dele e a oferta: de quem é o convite só sai o código falado, que leva o primeiro nome e já vai na mensagem que ela mesma manda (D-262). O código do convite fica no caminho (`/i/<código>`), para o WhatsApp montar a prévia, e por isso aparece em registro de acesso. Quem prova o acesso é o código do link pessoal, não uma sessão.
 
 - **O link é `/c#<código>`.** O navegador não manda o que vem depois do `#` a servidor nenhum: o código não fica em registro de acesso nem em `Referer`. A página o envia no corpo da chamada.
 - **O código não é guardado.** Ele é o HMAC (192 bits) do negócio, da cliente e da versão com `INTERNAL_SERVICE_TOKEN`; o banco tem só o hash. Trocar o link sobe a versão. **Trocar `INTERNAL_SERVICE_TOKEN` derruba todos os links**: cada um volta a existir, com outro código, quando a profissional o abrir de novo no perfil.

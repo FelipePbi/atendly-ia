@@ -9082,7 +9082,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - **Quem registra é o código, não o modelo.** O convite (`Convite: XXXXXXXXXX`) e "a Maria me indicou" são lidos antes de a IA responder. A ferramenta `register_referral` cobre as outras formas de dizer, e só aceita nome que a cliente escreveu.
 - **Código pessoal para o boca a boca** (pedido do usuário no mesmo dia): primeiro nome e quatro números, único no negócio, sem abrir página nenhuma. É outro valor, e não o do link, porque é curto e pode ser adivinhado; o pior caso é uma cliente nova ganhar o benefício sem ter sido indicada. A IA pergunta o código quando ouve só um nome, e a pergunta é garantida pelo código do sistema, não pelo modelo.
 - **A IA não sabe quem indicou.** A agenda não manda o nome, e a resposta não confirma que alguém é cliente.
-- **Convite em página própria** (`/i#<código>`), com a oferta e um botão. O código fica legível no banco porque só abre a oferta e precisa ser o mesmo toda vez.
+- **Convite em página própria** (`/i#<código>`, trocado por `/i/<código>` na D-262), com a oferta e um botão. O código fica legível no banco porque só abre a oferta e precisa ser o mesmo toda vez.
 - **Quem indicou recebe quando a primeira visita da amiga termina**, na mesma varredura dos selos. Falta marcada depois desfaz; o mesmo prêmio volta se ela vier de novo.
 - **"Qual Maria?" e "alguém indicou?" ficam no Início**, até a resposta. A segunda só para quem veio pela primeira vez na última semana.
 
@@ -9255,12 +9255,46 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - A página manda tudo desde a abertura a cada aviso, e o servidor junta. Aviso perdido ou repetido não muda a conta. Trinta minutos sem aviso separam um acesso do outro.
 - A sessão aberta no navegador diz se quem olha é a própria profissional, e essa olhada não conta.
 - A tela diz "tocou em", nunca "marcou": o botão só abre a conversa.
-- O fim da página avisa a cliente, e a Política de Privacidade passa à versão 0.3, em revisão. Os Termos não mudam.
+- A Política de Privacidade passa à versão 0.3, em revisão. Os Termos não mudam. O aviso no fim da página saiu no mesmo dia, a pedido do usuário: fica a Política, com o link ali.
 - O registro é apagado depois de 12 meses, na varredura da Fidelidade.
 - Não vai para a IA nem dispara mensagem.
 
 **Limite.** A página não pede senha: o acesso é de quem tem o link. A profissional sem sessão naquele navegador conta como cliente.
 
-**Pergunta a mais para a revisão jurídica (D-253):** o interesse legítimo do negócio basta para esse registro, com o aviso na página e na Política?
+**Pergunta a mais para a revisão jurídica (D-253):** o interesse legítimo do negócio basta para esse registro, só com o aviso na Política?
 
 **Prova:** `customer-area.integration.test.ts` (Scheduling), `customer-area.test.ts` (BFF), `area-da-cliente.test.tsx` e `fidelidade.test.tsx` (frontend) e dois cenários em `scripts/loyalty-simulation.mjs`; fluxo completo no navegador, dos dois lados.
+
+## D-261 — O cartão é sob medida, e a área da cliente fica à vista
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- O nome do negócio aparece uma vez na página, no topo, na letra do modelo. No cartão vira marca d'água, opcional.
+- Contador e prêmio usam a letra e o metal do cartão, e cada um pode ser ocultado.
+- Imagem própria no lugar da ilustração: PNG de até 300 KB e 640 pixels, para guardar o fundo transparente. O aparelho corta a sobra vazia em volta, e o BFF confere de novo.
+- Cada parte tem tamanho, de 50% a 180%, e lado. `cardLayout.ts` sabe quanto cada moldura ocupa e limita o que passaria: a escolha é dela, encostar na moldura não é opção.
+- As regras do cartão viram a quarta etapa. Estavam em "Ajustes", fechado no fim da Aparência, e ninguém achava.
+- A Fidelidade começa pela área da cliente, com a miniatura.
+
+**Compatibilidade.** Visual salvo antes não tem os campos novos e abre no normal. Voltar a uma versão anterior a esta mostra o visual padrão para quem salvou depois dela; os dados ficam.
+
+**Prova:** `visual-do-cartao.test.tsx`; no navegador, 16 modelos, 160 combinações sorteadas em 360 e 390 px e 120 nomes em cinco larguras, sem nada encostando.
+
+## D-262 — O convite tem prévia no WhatsApp e um código só
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Contexto.** Todo convite chegava com o mesmo cartão genérico. O código ficava depois do `#`, que não chega a servidor nenhum, nem ao do WhatsApp. E a mensagem da amiga levava o código do link, diferente do que a cliente vê: parecia que a indicação tinha se perdido. Não tinha, os dois são da mesma pessoa.
+
+**Decisão.**
+
+- O link passa a ser `/i/<código>`. O antigo continua abrindo.
+- O servidor do app lê a oferta no BFF e monta título, texto e imagem (`/i/<código>/previa.jpg`, 1200 x 630, JPEG de menos de 300 KB). O IP de quem pede é repassado, para o limite de tentativas continuar sendo dele.
+- A mensagem da amiga leva o código falado, `MARIA4821`.
+- A imagem e o nome no topo do convite são escolha da profissional, e valem também na prévia.
+
+**Segurança.** O código do convite passa a ficar em registro de acesso. Ele abre só a oferta. O código falado leva o primeiro nome de quem convidou, e já ia escrito na mensagem dela. O link pessoal, `/c#`, não mudou.
+
+**Prova:** `convite-previa.test.ts`, `indique-e-ganhe.test.tsx`, `referral.integration.test.ts` e a simulação.

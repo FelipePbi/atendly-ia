@@ -151,6 +151,24 @@ O botão abre o WhatsApp do negócio com a mensagem pronta, para a cliente só e
 - Quem tiver o link consegue ver a página. Por isso ela não mostra nada além do que está acima.
 - O link de indicação é **outro** e não mostra nada da cliente.
 
+### Nome do negócio
+
+Aparece **uma vez**, no topo, grande, na letra e na cor do modelo. A capa começa depois dele, então nome comprido nunca encosta na imagem. Nenhum outro texto da página o repete.
+
+### Cartão sob medida
+
+Em Fidelidade > Visual, ou direto pelo destaque "Área da cliente" no começo da Fidelidade ([[../../migration/DECISIONS#D-261|D-261]]):
+
+- **Imagem dela** (a logo, por exemplo) no lugar da ilustração, com tamanho e lado, e a opção de pintar com o metal do cartão;
+- **tamanho** de cada parte, de 50% a 180%, e o **lado** da imagem e dos textos;
+- **mostrar ou não** o nome do negócio (em marca d'água), o contador e o prêmio.
+
+O que não couber para de crescer ou quebra em linhas: nada encosta na moldura.
+
+### Convite
+
+Na aba "Convite": imagem do modelo, foto de capa, logo, imagem do cartão ou outra foto, e o nome no topo, que pode ser ocultado. As regras ficam no pé, em letra miúda.
+
 ### Quem abriu a página
 
 A profissional sabe, de cada cliente, quando ela abriu a própria página, até onde rolou e em quais botões tocou ([[../../migration/DECISIONS#D-260|D-260]]).
@@ -161,7 +179,7 @@ A profissional sabe, de cada cliente, quando ela abriu a própria página, até 
 - Recarregar, ou voltar em até 30 minutos, é o mesmo acesso.
 - A olhada da própria profissional não conta, desde que a Avenly esteja aberta naquele navegador.
 - A página não pede senha. O acesso é de quem tem o link, que quase sempre é a cliente, mas pode não ser.
-- O fim da página avisa a cliente de que o negócio vê isso. Não se guarda localização, aparelho nem IP, e o registro some depois de 12 meses.
+- A cliente é informada pela Política de Privacidade, com o link no fim da página. Não se guarda localização, aparelho nem IP, e o registro some depois de 12 meses.
 - A IA não recebe essa informação, e nenhuma mensagem sai por causa dela.
 
 ## 3. Indique e ganhe
@@ -183,7 +201,7 @@ Cada cliente tem um código só dela, o primeiro nome e quatro números: `MARIA4
 
 ### Quatro jeitos de registrar
 
-1. **Link:** a amiga abre uma página com a oferta e um botão, que leva ao WhatsApp do negócio com o convite escrito na mensagem. A cliente encontra o convite na área dela ou pede à IA; a profissional copia no perfil.
+1. **Link:** a amiga abre uma página com a oferta e um botão, que leva ao WhatsApp do negócio com o código de quem indicou escrito na mensagem, o mesmo que a cliente vê na área dela. No WhatsApp, o link mostra uma prévia com o nome do negócio, a oferta, a imagem e as cores da página ([[../../migration/DECISIONS#D-262|D-262]]). A cliente encontra o convite na área dela ou pede à IA; a profissional copia no perfil.
 2. **Código na conversa:** a amiga diz `MARIA4821`, "maria 4821" ou, depois de dizer o nome, só "4821". O benefício entra na hora, sem a profissional conferir. Código que não existe: a IA avisa e aceita o nome.
 3. **Só o nome:** a amiga escreve "a Maria me indicou". **A IA pergunta se ela tem o código.** Se não tiver, anota o nome e pergunta à profissional qual Maria foi. Não lista nomes nem confirma para a amiga que alguém é cliente, e a conversa segue sem esperar a resposta.
 4. **Na mão:** a profissional anota, pelo código ou buscando a cliente, no Início, no perfil ou no atendimento da amiga.

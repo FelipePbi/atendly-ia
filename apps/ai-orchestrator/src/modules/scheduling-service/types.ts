@@ -391,6 +391,18 @@ export interface ConversationReferral {
   inviterId: string | null;
   /** O beneficio de quem ainda nao e cliente. */
   reward: LoyaltyRewardOption | null;
+  /**
+   * O que aconteceu nesta mensagem, posto pela IA e nao pela agenda:
+   * `CONFIRMED` (convite ou codigo valeu), `CLAIMED` (so disse o nome),
+   * `UNNAMED` (veio por alguem, sem dizer quem) ou `CODE_NOT_FOUND`.
+   */
+  now?: "CLAIMED" | "CODE_NOT_FOUND" | "CONFIRMED" | "UNNAMED";
+}
+
+/** O link do convite e o codigo para dizer em voz alta (`MARIA4821`). */
+export interface ReferralInviteCodes {
+  code: string;
+  shareCode: string;
 }
 
 export interface ReferralRegistration {

@@ -40,18 +40,29 @@ function friendLines(referral: ConversationReferral): string[] {
       ];
     case "PENDING":
       return [
-        `- Ela disse quem indicou, e o nome ja esta anotado. Falta a profissional conferir; depois disso ela ganha: ${friendOffer}.`,
-        "- Se voce ainda nao falou disso, diga em uma frase que anotou a indicacao e que a profissional vai conferir. Nao prometa o beneficio, nao diga se a pessoa citada e cliente e nao chame ask_owner por isso.",
+        ...codeNotFound(referral),
+        `- Ela disse quem indicou, e o nome ja esta anotado. Falta confirmar; depois disso ela ganha: ${friendOffer}.`,
+        "- Se voce ainda nao perguntou, pergunte uma vez se ela tem o codigo de quem indicou, um nome com quatro numeros, como MARIA1234. Com o codigo o beneficio entra na hora. Se ela nao tiver, diga que a profissional vai conferir pelo nome e siga; nao insista.",
+        "- Nao prometa o beneficio, nao diga se a pessoa citada e cliente e nao chame ask_owner por isso.",
         "- O agendamento segue normalmente, sem esperar essa resposta.",
       ];
     case "ELIGIBLE":
       return [
+        ...codeNotFound(referral),
         `- Cliente nova que vem por indicacao ganha: ${friendOffer}. Nao ofereca isso nem pergunte se alguem indicou.`,
-        "- Se ela disser que alguem indicou e der o nome, chame register_referral com o nome que ela escreveu. Se ela nao der o nome, pergunte uma vez quem foi.",
+        "- Se ela disser que alguem indicou, pergunte uma vez se ela tem o codigo de quem indicou, um nome com quatro numeros, como MARIA1234; o sistema reconhece o codigo sozinho. Se ela nao tiver, pergunte so o nome e chame register_referral com o nome que ela escreveu.",
       ];
     default:
       return [];
   }
+}
+
+function codeNotFound({ now }: ConversationReferral): string[] {
+  return now === "CODE_NOT_FOUND"
+    ? [
+        "- O codigo que ela mandou agora nao foi encontrado. Diga isso em uma frase, peca para ela conferir com quem indicou e diga que, sem o codigo, basta o nome.",
+      ]
+    : [];
 }
 
 function inviterLines(
@@ -62,7 +73,7 @@ function inviterLines(
   return referral.inviterId
     ? [
         `- Ela pode convidar amigas: a amiga nova ganha ${friendOffer}, e ela ganha ${referrerOffer} depois que a amiga vier pela primeira vez.`,
-        `- So fale disso se ela perguntar ou quiser indicar alguem. Para mandar o convite, escreva ${INVITE_LINK_MARK} no lugar do link, exatamente assim; o sistema troca pelo convite dela. Nunca escreva outro endereco.`,
+        `- So fale disso se ela perguntar ou quiser indicar alguem. Para mandar o convite, ou se ela perguntar o codigo dela, escreva ${INVITE_LINK_MARK}, exatamente assim; o sistema troca pelo link e pelo codigo dela. Nunca escreva outro endereco nem invente codigo.`,
         "- Nao diga se uma amiga ja veio nem quem ela e. Se ela disser que falta um premio de indicacao, chame ask_owner.",
       ]
     : [
@@ -79,6 +90,7 @@ export const STABLE_REFERRAL_SAMPLES: ConversationReferral[] = (
   friendKind: "DISCOUNT",
   referrerOffer: "stable-sample",
   inviterId: status === "NONE" ? "stable-sample" : null,
+  ...(status === "ELIGIBLE" ? { now: "CODE_NOT_FOUND" as const } : {}),
   reward:
     status === "CONFIRMED"
       ? {

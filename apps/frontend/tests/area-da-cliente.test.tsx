@@ -70,6 +70,7 @@ describe("indique uma amiga (D-249)", () => {
     friendOffer: "Desconto de R$ 20",
     inviteUrl: "https://app.exemplo.com/i#K7M2P9QX4T",
     referrerOffer: "Desconto de R$ 20",
+    shareCode: "ANA4821",
   };
 
   test("mostra a oferta e quantas vieram, e o convite não leva o link dela", async () => {
@@ -84,6 +85,9 @@ describe("indique uma amiga (D-249)", () => {
     const message = new URL(href ?? "").searchParams.get("text");
     expect(message).toContain("https://app.exemplo.com/i#K7M2P9QX4T");
     expect(message).not.toContain("codigo-da-ana");
+    // Boca a boca: o código aparece na tela e vai junto na mensagem.
+    expect(screen.getByText("ANA4821")).toBeVisible();
+    expect(message).toContain("diga o código ANA4821");
     await expectNoA11yViolations(container);
   });
 

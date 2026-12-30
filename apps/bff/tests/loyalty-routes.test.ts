@@ -67,7 +67,7 @@ beforeEach(async () => {
       tenant: request.headers.get("x-tenant-id"),
     });
     const data = pathname.endsWith("/invite")
-      ? { code: "K7M2P9QX4T" }
+      ? { code: "K7M2P9QX4T", shareCode: "ANA4821" }
       : pathname.endsWith("/dismiss")
       ? { dismissed: true }
       : pathname.endsWith("/area-link")
@@ -207,7 +207,10 @@ describe("rotas da profissional", () => {
       url: "/v1/loyalty/customers/c1/invite",
     });
     expect(invite.json()).toMatchObject({
-      data: { url: "https://app.exemplo.com/i#K7M2P9QX4T" },
+      data: {
+        url: "https://app.exemplo.com/i#K7M2P9QX4T",
+        shareCode: "ANA4821",
+      },
     });
     await app.inject({ method: "POST", url: "/v1/loyalty/referrals/r1/dismiss" });
     expect(calls.map((call) => call.path)).toEqual([

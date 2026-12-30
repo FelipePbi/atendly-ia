@@ -49,7 +49,7 @@ import {
   withAreaLink,
   withInviteLink,
 } from "../loyalty/customer-area-link.js";
-import { inviteCodeIn, mentionsOffer } from "../loyalty/referral-claim.js";
+import { mentionsOffer, speaksOfCode } from "../loyalty/referral-claim.js";
 import {
   markTranscribedAudioTurn,
   mediaHistoryContent,
@@ -3415,7 +3415,9 @@ export class AssistantService {
     session: AssistantGraphSession,
     text: string,
   ): Promise<string> {
-    const linkOrNull = async (read: () => Promise<string | null> | undefined) => {
+    const linkOrNull = async <T>(
+      read: () => Promise<T | null> | undefined,
+    ): Promise<T | null> => {
       try {
         return (await read()) ?? null;
       } catch (error) {
@@ -3428,7 +3430,7 @@ export class AssistantService {
     };
     if (hasInviteLinkMark(text)) {
       const invite = await linkOrNull(() =>
-        this.tools.referralInviteUrl?.(session),
+        this.tools.referralInvite?.(session),
       );
       if (!invite) {
         return "Não consegui abrir o seu convite agora. Tento de novo daqui a pouco?";
@@ -3983,7 +3985,8 @@ function incompleteBusinessContextDecision(): AiDecision {
 }
 
 /**
- * Quem chega pelo convite sai da primeira resposta sabendo o que ganha. O
+ * Quem chega pelo convite ou diz um codigo que vale sai da resposta sabendo o
+ * que ganha, e quem so diz o nome ouve a pergunta do codigo. O
  * modelo local contava a oferta em duas de tres vezes (simulacao de
  * 2026-12-29), e e ela que convence a amiga a marcar.
  */
@@ -3993,24 +3996,44 @@ function withInviteOffer(
   reply: string,
 ): string {
   const { referral } = session;
-  if (
-    decision.action === "handoff_human" ||
-    referral?.status !== "CONFIRMED" ||
-    !referral.friendOffer ||
-    !inviteCodeIn(latestCustomerText(session)) ||
-    mentionsOffer(reply, referral.friendOffer)
-  ) {
+  if (decision.action === "handoff_human" || !referral?.now) return reply;
+  // A pergunta que move a conversa continua por ultimo.
+  const before = (sentence: string) => {
+    const parts = reply.split("\n\n");
+    parts.splice(Math.max(0, parts.length - 1), 0, sentence);
+    return parts.join("\n\n");
+  };
+  if (referral.now === "CLAIMED") {
+    return speaksOfCode(reply)
+      ? reply
+      : before(
+          "Você tem o código de quem te indicou? Com ele, o benefício já entra. Se não tiver, tudo bem: o nome já está anotado.",
+        );
+  }
+  if (referral.now === "UNNAMED") {
+    return speaksOfCode(reply)
+      ? reply
+      : before(
+          "Você tem o código de quem te indicou? Se não tiver, me diz só o nome.",
+        );
+  }
+  if (referral.now === "CODE_NOT_FOUND") {
+    return speaksOfCode(reply)
+      ? reply
+      : before(
+          "Não encontrei esse código. Confere com quem te indicou? Se preferir, me diz só o nome dela.",
+        );
+  }
+  if (!referral.friendOffer || mentionsOffer(reply, referral.friendOffer)) {
     return reply;
   }
   const when =
     referral.friendKind === "STAMPS"
       ? "depois da primeira visita"
       : "já na primeira visita";
-  const offer = `Pelo convite, você ganha ${when}: ${referral.friendOffer}.`;
-  // A pergunta que move a conversa continua por ultimo.
-  const parts = reply.split("\n\n");
-  parts.splice(Math.max(0, parts.length - 1), 0, offer);
-  return parts.join("\n\n");
+  return before(
+    `Pela indicação, você ganha ${when}: ${referral.friendOffer}.`,
+  );
 }
 
 /** Pediu para sair do cartao, participa dele e nada foi registrado no turno. */

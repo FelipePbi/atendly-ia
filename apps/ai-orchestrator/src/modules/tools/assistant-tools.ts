@@ -77,6 +77,9 @@ import {
   inviteCodeIn,
   referrerNameIn,
   saidName,
+  saysReferred,
+  shareCodesIn,
+  speaksOfCode,
   speaksOfReferral,
 } from "../loyalty/referral-claim.js";
 import {
@@ -1030,7 +1033,7 @@ export class AssistantToolRegistry {
           {
             name: "register_referral",
             description:
-              "Anota quem indicou esta cliente nova, pelo nome que ela escreveu. A profissional confere depois quem e. So quando a cliente disser que alguem a indicou.",
+              "Anota quem indicou esta cliente nova, pelo nome que ela escreveu, quando ela nao tem o codigo. A profissional confere depois quem e. So quando a cliente disser que alguem a indicou.",
             schema: registerReferralSchema,
           },
         ),
@@ -3082,30 +3085,54 @@ export class AssistantToolRegistry {
           caller,
         )
       )?.referral ?? null;
-    const code = inviteCodeIn(text);
-    if (code) return register({ code });
-    const referral = await this.scheduling.referralByPhone(phone, caller);
-    if (referral?.status !== "ELIGIBLE") return referral;
-    const referredBy = referrerNameIn(text);
-    return referredBy ? register({ referredBy }) : referral;
+    const invite = inviteCodeIn(text);
+    if (invite) {
+      const found = await register({ code: invite });
+      return found?.status === "CONFIRMED"
+        ? { ...found, now: "CONFIRMED" }
+        : found;
+    }
+    let referral = await this.scheduling.referralByPhone(phone, caller);
+    if (!referral) return null;
+    const open = () =>
+      referral?.status === "ELIGIBLE" || referral?.status === "PENDING";
+    if (!open()) return referral;
+    // O nome antes do codigo: "a Maria me indicou, 4821" precisa dos dois.
+    const referredBy =
+      referral.status === "ELIGIBLE" ? referrerNameIn(text) : null;
+    if (referredBy) referral = (await register({ referredBy })) ?? referral;
+    for (const code of shareCodesIn(text)) {
+      const found = await register({ code });
+      if (found?.status === "CONFIRMED") return { ...found, now: "CONFIRMED" };
+    }
+    if (speaksOfCode(text) && shareCodesIn(text).length > 0) {
+      return { ...referral, now: "CODE_NOT_FOUND" };
+    }
+    if (referredBy && open()) return { ...referral, now: "CLAIMED" };
+    return referral.status === "ELIGIBLE" && saysReferred(text)
+      ? { ...referral, now: "UNNAMED" }
+      : referral;
   }
 
-  /** Convite de quem escreve, para mandar as amigas. */
-  async referralInviteUrl(
+  /** Convite de quem escreve, para mandar as amigas: o link e o codigo. */
+  async referralInvite(
     context: Pick<
       ToolExecutionContext,
       "referral" | "requestId" | "tenantId" | "userId"
     >,
-  ): Promise<string | null> {
+  ): Promise<{ url: string; shareCode: string } | null> {
     const inviterId = context.referral?.inviterId;
-    if (!inviterId || !this.scheduling.referralInviteCode) return null;
-    return referralInviteUrl(
-      await this.scheduling.referralInviteCode(inviterId, {
+    if (!inviterId || !this.scheduling.referralInviteCodes) return null;
+    const { code, shareCode } = await this.scheduling.referralInviteCodes(
+      inviterId,
+      {
         tenantId: context.tenantId,
         userId: context.userId,
         requestId: context.requestId,
-      }),
+      },
     );
+    const url = referralInviteUrl(code);
+    return url ? { url, shareCode } : null;
   }
 
   /** A trava e de codigo: so entra nome que ela escreveu, falando disso. */
@@ -3143,7 +3170,7 @@ export class AssistantToolRegistry {
     return {
       registered: result?.registered ?? false,
       nextStep:
-        "Diga em uma frase que anotou e que a profissional vai conferir. Nao prometa o beneficio e nao diga se essa pessoa e cliente. Siga com o que ela pediu.",
+        "Diga em uma frase que anotou e pergunte se ela tem o codigo de quem indicou: com ele o beneficio entra na hora; sem ele, a profissional confere. Nao prometa o beneficio e nao diga se essa pessoa e cliente. Siga com o que ela pediu.",
     };
   }
 

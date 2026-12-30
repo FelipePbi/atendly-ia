@@ -215,13 +215,13 @@ export async function registerV1LoyaltyRoutes(
 
   app.post("/v1/loyalty/referrals/:id/referrer", guarded, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
-    const { referrerId } = parseBody(referralReferrerInputSchema, request.body);
+    const choice = parseBody(referralReferrerInputSchema, request.body);
     return dataResponse(
       request,
       await scheduling.resolveReferral(
         internalContext(request),
         id,
-        referrerId,
+        choice,
       ),
     );
   });
@@ -256,10 +256,13 @@ export async function registerV1LoyaltyRoutes(
 
   app.post("/v1/loyalty/customers/:id/invite", guarded, async (request) => {
     const { id } = parseParams(paramsSchema, request.params);
-    const code = await scheduling.referralInviteCode(
+    const { code, shareCode } = await scheduling.referralInviteCodes(
       internalContext(request),
       id,
     );
-    return dataResponse(request, { url: referralInviteUrl(code) });
+    return dataResponse(request, {
+      url: referralInviteUrl(code),
+      shareCode,
+    });
   });
 }

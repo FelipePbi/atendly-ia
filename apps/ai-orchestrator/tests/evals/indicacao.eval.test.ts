@@ -37,10 +37,15 @@ function world(state: Partial<ConversationReferral> = {}) {
     referralByPhone: async () => referral,
     registerReferral: async (input: ReferralRegistration) => {
       registered.push(input);
+      const known = ["K7M2P9QX4T", "MARIA4821"].includes(input.code ?? "");
+      if (input.code && !known) return { registered: false, referral };
       referral = { ...referral, status: input.code ? "CONFIRMED" : "PENDING" };
       return { registered: true, referral };
     },
-    referralInviteCode: async () => "K7M2P9QX4T",
+    referralInviteCodes: async () => ({
+      code: "K7M2P9QX4T",
+      shareCode: "ANA1234",
+    }),
   } as EvalWorldOptions["gateway"];
   return { registered, ...createEvalWorld({ gateway }) };
 }
@@ -80,7 +85,7 @@ describe("indicação na conversa", () => {
       cliente: "extensão de cílios",
       modelo: [{ nota: "segue", decision: says("Qual dia fica melhor para você?") }],
     });
-    expect(second.text).not.toContain("Pelo convite");
+    expect(second.text).not.toContain("Pela indicação");
   });
 
   it("'a Maria me indicou' é anotado mesmo se o modelo não chamar nada", async () => {
@@ -95,6 +100,47 @@ describe("indicação na conversa", () => {
       ],
     });
     expect(registered).toMatchObject([{ referredBy: "Maria" }]);
+  });
+
+  // Pedido do usuário em 2026-12-29: a IA precisa perguntar o código, e o nome
+  // sozinho continua valendo.
+  it("só o nome: a pergunta do código sai mesmo se o modelo esquecer", async () => {
+    const { registered, send } = world();
+    const first = await send({
+      cliente: "oi, a Maria me indicou",
+      modelo: [
+        { nota: "esquece do código", decision: says("Que legal!", "Qual serviço você quer fazer?") },
+      ],
+    });
+    expect(first.text).toMatch(/Você tem o código de quem te indicou\?[\s\S]*Qual serviço/u);
+    const second = await send({
+      cliente: "tenho sim, é maria 4821",
+      modelo: [
+        { nota: "não diz o que ela ganha", decision: says("Perfeito!", "Qual serviço você quer fazer?") },
+      ],
+    });
+    expect(registered).toMatchObject([{ referredBy: "Maria" }, { code: "MARIA4821" }]);
+    expect(second.text).toContain("Desconto de R$ 20");
+  });
+
+  it("veio por uma amiga sem dizer quem: pede o código ou o nome", async () => {
+    const { registered, send } = world();
+    const reply = await send({
+      cliente: "oi, uma amiga me indicou",
+      modelo: [{ nota: "não pergunta", decision: says("Que bom!", "Qual serviço você quer?") }],
+    });
+    expect(registered).toEqual([]);
+    expect(reply.text).toMatch(/código de quem te indicou\? Se não tiver, me diz só o nome/u);
+  });
+
+  it("código que não existe: diz isso, e não confirma nada", async () => {
+    const { send } = world();
+    const reply = await send({
+      cliente: "meu código é JOANA9999",
+      modelo: [{ nota: "ignora o código", decision: says("Oi!", "Como posso ajudar?") }],
+    });
+    expect(reply.text).toContain("Não encontrei esse código");
+    expect(reply.text).not.toContain("R$ 20");
   });
 
   it("quem já tem indicação não registra outra", async () => {
@@ -119,7 +165,7 @@ describe("indicação na conversa", () => {
         },
       ],
     });
-    expect(reply.text).toMatch(/\/i#K7M2P9QX4T/u);
+    expect(reply.text).toMatch(/\/i#K7M2P9QX4T \(ou ela diz o código ANA1234\)/u);
     expect(reply.text).not.toContain("[link");
   });
 });

@@ -207,7 +207,7 @@ const MAIN_RULES = [
  * v15 (D-234): jeito de conversar tirado de conversas reais: mensagens mais
  * curtas, valor so quando perguntam, proposta com Pode ser?, despedida curta.
  * v16 (D-247): secao do cartao fidelidade, so para quem tem.
- * v17 (D-249): secao do indique e ganhe, so para negocio que o ligou.
+ * v17 (D-249): secao do indique e ganhe, so para negocio que o ligou; pergunta o codigo antes do nome.
  */
 const PROMPT_TEMPLATE_VERSION = "v17";
 

@@ -54,6 +54,7 @@ export interface CustomerArea {
     friendOffer: string;
     referrerOffer: string;
     code: string;
+    shareCode: string;
     came: number;
   } | null;
   upcoming: AreaVisit[];

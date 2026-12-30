@@ -28,10 +28,12 @@ import {
 } from "./referral-ledger.js";
 import {
   ASK_REFERRAL_DAYS,
+  foldCode,
   INVITE_CODE_PATTERN,
   LATE_REFERRAL_DAYS,
   money,
   newInviteCode,
+  newShareCode,
   offerText,
   readTerms,
   stampsName,
@@ -80,6 +82,17 @@ export interface ReferralItem {
   cameOn: string | null;
   /** Quanto ela já deixou, só no que está concluído. */
   revenue: number;
+}
+
+/** Quem indicou: escolhida na lista ou pelo código que a amiga trouxe. */
+export type ReferrerChoice =
+  | { referrerId: string }
+  | { referrerCode: string };
+
+/** O link do convite e o código para dizer em voz alta. */
+export interface InviteCodes {
+  code: string;
+  shareCode: string;
 }
 
 export interface ConversationReferral {
@@ -177,8 +190,8 @@ export class ReferralService {
 
   // --- Convite --------------------------------------------------------------
 
-  /** O mesmo código toda vez, da responsável quando ela depende de alguém. */
-  async inviteCode(customerId: string): Promise<string> {
+  /** Os mesmos códigos toda vez, da responsável quando ela depende de alguém. */
+  async inviteCodes(customerId: string): Promise<InviteCodes> {
     const { tenantId } = this;
     await this.requireCustomer(this.prisma, customerId);
     return this.locked(async (transaction) => {
@@ -192,12 +205,28 @@ export class ReferralService {
           409,
         );
       }
+      const where = {
+        tenantId_customerId: { tenantId, customerId: holderId },
+      };
       const invite = await transaction.referralInvite.upsert({
-        where: { tenantId_customerId: { tenantId, customerId: holderId } },
+        where,
         create: { tenantId, customerId: holderId, code: newInviteCode() },
         update: {},
       });
-      return invite.code;
+      const { code } = invite;
+      if (invite.shareCode) return { code, shareCode: invite.shareCode };
+      // A trava do negócio está tomada: quem não existe agora não aparece
+      // antes de gravar.
+      let shareCode = newShareCode(holder.name);
+      while (
+        (await transaction.referralInvite.count({
+          where: { tenantId, shareCode },
+        })) > 0
+      ) {
+        shareCode = newShareCode(holder.name);
+      }
+      await transaction.referralInvite.update({ where, data: { shareCode } });
+      return { code, shareCode };
     });
   }
 
@@ -469,10 +498,9 @@ export class ReferralService {
   }
 
   /** À mão: a profissional diz quem indicou. */
-  async register(input: {
-    friendCustomerId: string;
-    referrerId: string;
-  }): Promise<ReferralItem> {
+  async register(
+    input: { friendCustomerId: string } & ReferrerChoice,
+  ): Promise<ReferralItem> {
     const { tenantId } = this;
     const timeZone = await tenantTimeZone(this.prisma, tenantId);
     return this.locked(async (transaction, now) => {
@@ -480,7 +508,7 @@ export class ReferralService {
         transaction,
         input.friendCustomerId,
       );
-      await this.requireCustomer(transaction, input.referrerId);
+      const referrerId = await this.referrerFrom(transaction, input);
       const program = await this.requireProgram(transaction);
       const existing = await this.referralOf(transaction, friend);
       if (existing && ["CONFIRMED", "COMPLETED"].includes(existing.status)) {
@@ -493,7 +521,7 @@ export class ReferralService {
       if (!(await this.isNew(transaction, friend, now))) {
         throw notNew();
       }
-      await this.requireReferrer(transaction, input.referrerId, {
+      await this.requireReferrer(transaction, referrerId, {
         customerId: friend.id,
         phone: friend.normalizedPhone,
       });
@@ -517,12 +545,15 @@ export class ReferralService {
               ...termsData(program),
             },
           });
-      return this.confirmWithin(transaction, row, input.referrerId, now, timeZone);
+      return this.confirmWithin(transaction, row, referrerId, now, timeZone);
     });
   }
 
   /** A amiga disse um nome; a profissional escolhe qual cliente é. */
-  async resolve(referralId: string, referrerId: string): Promise<ReferralItem> {
+  async resolve(
+    referralId: string,
+    choice: ReferrerChoice,
+  ): Promise<ReferralItem> {
     const { tenantId } = this;
     // Ela pode ter virado cliente depois da conversa: o benefício sai já.
     await linkFriends(this.prisma, tenantId);
@@ -542,6 +573,7 @@ export class ReferralService {
         row.friendPhone,
       );
       if (seen && seen < lateLimit(now)) throw notNew();
+      const referrerId = await this.referrerFrom(transaction, choice);
       await this.requireReferrer(transaction, referrerId, {
         customerId: row.friendCustomerId,
         phone: row.friendPhone,
@@ -675,8 +707,8 @@ export class ReferralService {
   }
 
   /**
-   * Chegou pelo convite, ou disse um nome. O convite já diz quem indicou; o
-   * nome fica para a profissional escolher. Quem não pode ser indicada não
+   * Chegou pelo convite, disse o código ou só um nome. Convite e código já
+   * dizem quem indicou; o nome fica para a profissional escolher. Quem não pode ser indicada não
    * muda nada, e a resposta não conta o motivo.
    */
   async fromConversation(input: {
@@ -702,13 +734,7 @@ export class ReferralService {
       }
       if (await this.firstVisitAt(transaction, null, phone)) return false;
       const invite = input.code
-        ? await transaction.referralInvite.findFirst({
-            where: {
-              tenantId,
-              code: input.code,
-              customer: { loyaltyOptOutAt: null },
-            },
-          })
+        ? await this.inviteBy(transaction, input.code, existing?.claimedName)
         : null;
       if (invite) {
         if (await this.sameFamily(transaction, invite.customerId, { customerId: null, phone })) {
@@ -719,7 +745,7 @@ export class ReferralService {
       }
       const data = {
         ...(input.referredBy ? { claimedName: input.referredBy } : {}),
-        source: invite ? "LINK" : "CONVERSATION",
+        source: invite && invite.code === input.code ? "LINK" : "CONVERSATION",
         status: "PENDING",
         ...termsData(program),
       };
@@ -850,6 +876,46 @@ export class ReferralService {
       details: { referrer: confirmed.referrer?.name ?? null },
     });
     return referralItem(confirmed, timeZone, new Map());
+  }
+
+  private async referrerFrom(
+    transaction: Transaction,
+    choice: ReferrerChoice,
+  ): Promise<string> {
+    if ("referrerId" in choice) {
+      return (await this.requireCustomer(transaction, choice.referrerId)).id;
+    }
+    const invite = await this.inviteBy(transaction, choice.referrerCode);
+    if (!invite) {
+      throw new AppError(
+        "REFERRAL_CODE_NOT_FOUND",
+        "This referral code was not found.",
+        404,
+      );
+    }
+    return invite.customerId;
+  }
+
+  /**
+   * De quem é o código, do link ou falado. Só os quatro números valem quando
+   * ela já tinha dito o nome: "a Maria me indicou", e depois "4821".
+   */
+  private inviteBy(
+    transaction: Transaction,
+    said: string,
+    claimedName?: string | null,
+  ) {
+    const code = foldCode(said);
+    const shareCode = /^\d{4}$/u.test(code)
+      ? foldCode(claimedName?.trim().split(/\s+/u)[0] ?? "").slice(0, 10) + code
+      : code;
+    return transaction.referralInvite.findFirst({
+      where: {
+        tenantId: this.tenantId,
+        OR: [{ code }, { shareCode }],
+        customer: { loyaltyOptOutAt: null },
+      },
+    });
   }
 
   private async termsOf(
@@ -1246,7 +1312,7 @@ export async function areaReferral(
   return {
     friendOffer: offerText(readTerms(program.friendReward), hidden),
     referrerOffer: offerText(readTerms(program.referrerReward), hidden),
-    code: await new ReferralService(prisma, context).inviteCode(customerId),
+    ...(await new ReferralService(prisma, context).inviteCodes(customerId)),
     came: await prisma.referral.count({
       where: { tenantId, referrerId: customerId, status: "COMPLETED" },
     }),

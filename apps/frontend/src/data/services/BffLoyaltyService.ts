@@ -13,11 +13,13 @@ import type {
   LoyaltyUseRewardInput,
   Referral,
   ReferralInput,
+  ReferralInviteLink,
   ReferralInvitePage,
   ReferralOverview,
   ReferralProgramInput,
   ReferralProgramState,
   ReferralQuestions,
+  ReferrerChoice,
 } from "../mappers/publicApiSchemas";
 
 /** Fidelidade (D-247): cartão, selos e prêmios. */
@@ -214,9 +216,9 @@ export class BffLoyaltyService {
   }
 
   /** Qual cliente é a pessoa que a amiga citou. */
-  resolveReferral(id: string, referrerId: string) {
+  resolveReferral(id: string, choice: ReferrerChoice) {
     return this.http.request({
-      body: { referrerId },
+      body: choice,
       method: "POST",
       path: `/v1/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
       schema: routeSchema<Referral>(
@@ -260,11 +262,12 @@ export class BffLoyaltyService {
     });
   }
 
+  /** O link do convite e o código para dizer em voz alta. */
   referralInvite(id: string) {
     return this.http.request({
       method: "POST",
       path: `/v1/loyalty/customers/${encodeURIComponent(id)}/invite`,
-      schema: routeSchema<{ url: string }>(
+      schema: routeSchema<ReferralInviteLink>(
         "POST",
         "/v1/loyalty/customers/:id/invite",
       ),

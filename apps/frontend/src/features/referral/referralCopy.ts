@@ -26,9 +26,10 @@ export function shareMessage(input: {
   businessName: string;
   friendOffer: string;
   inviteUrl: string;
+  shareCode: string;
 }): string {
   const where = input.businessName ? ` no ${input.businessName}` : "";
-  return `Você ganhou um convite${where}! Na primeira visita: ${input.friendOffer}. É só abrir: ${input.inviteUrl}`;
+  return `Você ganhou um convite${where}! Na primeira visita: ${input.friendOffer}. É só abrir: ${input.inviteUrl} Ou diga o código ${input.shareCode} quando for marcar.`;
 }
 
 /** Mensagem pronta da amiga. A IA reconhece o convite pelo código do fim. */
@@ -45,6 +46,8 @@ export function referralError(caught: unknown, fallback: string): string {
   switch (loyaltyErrorCode(caught)) {
     case "REFERRAL_ALREADY_REGISTERED":
       return "Essa pessoa já tem uma indicação registrada. Vale a primeira.";
+    case "REFERRAL_CODE_NOT_FOUND":
+      return "Não encontrei esse código. Confira os números ou busque pelo nome.";
     case "REFERRAL_FRIEND_NOT_NEW":
       return "Ela já era cliente. Só dá para anotar até 30 dias depois da primeira visita.";
     case "REFERRAL_SELF":

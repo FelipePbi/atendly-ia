@@ -255,8 +255,22 @@ function Invite({
   businessName: string;
   referral: NonNullable<CustomerArea["referral"]>;
 }) {
-  const { came, friendOffer, inviteUrl, referrerOffer } = referral;
-  const message = shareMessage({ businessName, friendOffer, inviteUrl });
+  const { came, friendOffer, inviteUrl, referrerOffer, shareCode } = referral;
+  const message = shareMessage({
+    businessName,
+    friendOffer,
+    inviteUrl,
+    shareCode,
+  });
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(shareCode);
+      setCopied(true);
+    } catch {
+      // Sem permissão para copiar, o código continua na tela para ela digitar.
+    }
+  }
   return (
     <section aria-labelledby="area-referral">
       <h2 id="area-referral">Indique uma amiga</h2>
@@ -272,6 +286,17 @@ function Invite({
             ganha depois que ela vier: <strong>{referrerOffer}</strong>.
           </>
         )}
+      </p>
+      <div className="referral-code">
+        <span>Seu código</span>
+        <strong>{shareCode}</strong>
+        <button onClick={() => void copy()} type="button">
+          {copied ? "Copiado" : "Copiar código"}
+        </button>
+      </div>
+      <p className="customer-area-note">
+        Sua amiga diz esse código na conversa
+        {businessName ? ` com ${businessName}` : ""}, ou abre o convite.
       </p>
       <a
         className="btn btn-secondary"

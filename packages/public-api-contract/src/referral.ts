@@ -134,14 +134,24 @@ export const customerReferralsSchema = z.object({
   referred: z.array(referralSchema),
 });
 
-export const referralInputSchema = z
-  .object({ friendCustomerId: idSchema, referrerId: idSchema })
-  .strict();
-export const referralReferrerInputSchema = z
-  .object({ referrerId: idSchema })
-  .strict();
+/** Quem indicou: a cliente escolhida ou o código que a amiga trouxe. */
+const referrerCodeSchema = z.string().trim().min(4).max(40);
+export const referralInputSchema = z.union([
+  z.object({ friendCustomerId: idSchema, referrerId: idSchema }).strict(),
+  z
+    .object({ friendCustomerId: idSchema, referrerCode: referrerCodeSchema })
+    .strict(),
+]);
+export const referralReferrerInputSchema = z.union([
+  z.object({ referrerId: idSchema }).strict(),
+  z.object({ referrerCode: referrerCodeSchema }).strict(),
+]);
 export const referralDismissedSchema = z.object({ dismissed: z.literal(true) });
-export const referralInviteLinkSchema = z.object({ url: z.url() });
+export const referralInviteLinkSchema = z.object({
+  url: z.url(),
+  /** Para dizer em voz alta: `MARIA4821`. */
+  shareCode: z.string(),
+});
 
 /** Página pública do convite: só a oferta e para onde ir. */
 export const referralInvitePageSchema = z.object({
@@ -159,4 +169,6 @@ export type ReferralQuestions = z.output<typeof referralQuestionsSchema>;
 export type ReferralOverview = z.output<typeof referralOverviewSchema>;
 export type CustomerReferrals = z.output<typeof customerReferralsSchema>;
 export type ReferralInput = z.output<typeof referralInputSchema>;
+export type ReferrerChoice = z.output<typeof referralReferrerInputSchema>;
+export type ReferralInviteLink = z.output<typeof referralInviteLinkSchema>;
 export type ReferralInvitePage = z.output<typeof referralInvitePageSchema>;

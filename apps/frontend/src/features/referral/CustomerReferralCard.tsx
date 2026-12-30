@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 
-import type { CustomerReferrals } from "@/data";
+import type {
+  CustomerReferrals,
+  ReferralInput,
+  ReferralInviteLink,
+} from "@/data";
 import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
 import { dayMonth } from "@/features/loyalty/loyaltyCopy";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -71,11 +75,8 @@ export function CustomerReferralCard({ customerId }: { customerId: string }) {
     }
   }
 
-  const register = async (friendCustomerId: string, referrerId: string) => {
-    await getProductServices().loyalty.registerReferral({
-      friendCustomerId,
-      referrerId,
-    });
+  const register = async (input: ReferralInput) => {
+    await getProductServices().loyalty.registerReferral(input);
     setOpen(null);
     showToast("Indicação anotada.");
     refresh();
@@ -187,15 +188,25 @@ export function CustomerReferralCard({ customerId }: { customerId: string }) {
         <PickPersonDialog
           hint="Vale para quem ainda não veio ou veio pela primeira vez há até 30 dias."
           onClose={() => setOpen(null)}
-          onPick={(friend) => register(friend.id, customerId)}
+          onPick={async (choice) => {
+            // Aqui se escolhe a amiga, sempre da lista: ela não tem código.
+            if (!("referrerId" in choice)) return;
+            await register({
+              friendCustomerId: choice.referrerId,
+              referrerId: customerId,
+            });
+          }}
           title="Quem ela indicou?"
         />
       )}
       {open === "referrer" && (
         <PickPersonDialog
           onClose={() => setOpen(null)}
-          onPick={(referrer) => register(customerId, referrer.id)}
+          onPick={(choice) =>
+            register({ friendCustomerId: customerId, ...choice })
+          }
           title="Quem indicou ela?"
+          withCode
         />
       )}
       {open !== null && typeof open === "object" && (
@@ -241,7 +252,7 @@ function InviteDialog({
   customerId: string;
   onClose: () => void;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [invite, setInvite] = useState<ReferralInviteLink | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -249,7 +260,7 @@ function InviteDialog({
     getProductServices()
       .loyalty.referralInvite(customerId)
       .then((link) => {
-        if (current) setUrl(link.url);
+        if (current) setInvite(link);
       })
       .catch((caught: unknown) => {
         if (current)
@@ -267,7 +278,7 @@ function InviteDialog({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(url ?? "");
+      await navigator.clipboard.writeText(invite?.url ?? "");
       showToast("Convite copiado.");
     } catch {
       setError("Não foi possível copiar. Selecione o link e copie.");
@@ -278,21 +289,27 @@ function InviteDialog({
     <Dialog onClose={onClose} open title="Convite dela">
       <div className="charge-form">
         <p>
-          Para ela mandar às amigas. Mostra só a oferta e o seu WhatsApp, sem
-          dizer de quem é.
+          Para ela mandar às amigas. O link mostra só a oferta e o seu WhatsApp.
+          Quem não abrir o link pode dizer o código na conversa ou a você.
         </p>
-        {url && (
+        {invite && (
+          <p className="referral-code">
+            <span>Código dela</span>
+            <strong>{invite.shareCode}</strong>
+          </p>
+        )}
+        {invite && (
           <label className="field">
             <span className="label">Link</span>
             <input
               className="input"
               onFocus={(event) => event.target.select()}
               readOnly
-              value={url}
+              value={invite.url}
             />
           </label>
         )}
-        {!url && !error && <p role="status">Abrindo o convite...</p>}
+        {!invite && !error && <p role="status">Abrindo o convite...</p>}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -302,7 +319,7 @@ function InviteDialog({
           <Button onClick={onClose} type="button" variant="secondary">
             Fechar
           </Button>
-          <Button disabled={!url} onClick={() => void copy()} type="button">
+          <Button disabled={!invite} onClick={() => void copy()} type="button">
             Copiar convite
           </Button>
         </div>

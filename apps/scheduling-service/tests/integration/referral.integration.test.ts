@@ -70,7 +70,8 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
     status = daysAgo > 0 ? "COMPLETED" : "CONFIRMED",
     serviceIds = [lash],
   ): Promise<string> {
-    const startAt = new Date(Date.now() - daysAgo * DAY);
+    // O dia é o de São Paulo: depois das 21h, o de UTC já virou.
+    const startAt = new Date(Date.now() - 3 * 3_600_000 - daysAgo * DAY);
     startAt.setUTCHours(18, 0, 0, 0);
     const row = await prisma.appointment.create({
       data: {
@@ -93,6 +94,8 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
     });
     return row.id;
   }
+  const inviteOf = async (customerId: string) =>
+    (await referrals.inviteCodes(customerId)).code;
   const sweep = () =>
     runLoyaltySweep(prisma, {
       onError: (error) => {
@@ -145,8 +148,8 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
   });
 
   it("pelo link: a amiga usa já na primeira visita, e quem indicou ganha depois dela", async () => {
-    const invite = await referrals.inviteCode(maria);
-    expect(await referrals.inviteCode(maria)).toBe(invite);
+    const invite = await inviteOf(maria);
+    expect(await inviteOf(maria)).toBe(invite);
     const { registered, referral } = await talk.fromConversation({
       phone: "+55 11 98765-0002",
       name: "Ana",
@@ -207,13 +210,13 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
     expect(await rewards(ana)).toEqual([]);
     const [question] = (await referrals.questions()).pending;
     expect(question).toMatchObject({ friendName: "Ana", claimedName: "Maria" });
-    await referrals.resolve(question.id, maria);
+    await referrals.resolve(question.id, { referrerId: maria });
     expect(await rewards(ana)).toEqual([["Desconto de R$ 20", "AVAILABLE"]]);
     // Vale a primeira: o segundo nome e um convite de outra não mudam nada.
     const bia = await customer("Bia", "5511987650003");
     for (const input of [
       { referredBy: "Bia" },
-      { code: await referrals.inviteCode(bia) },
+      { code: await inviteOf(bia) },
     ]) {
       expect(
         (await talk.fromConversation({ phone: "5511987650002", ...input })).registered,
@@ -228,10 +231,51 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
     await talk.fromConversation({ phone: "5511987650002", referredBy: "Maria" });
     const ana = await customer("Ana", "5511987650002");
     const [question] = (await referrals.questions()).pending;
-    await referrals.resolve(question.id, maria);
+    await referrals.resolve(question.id, { referrerId: maria });
     expect(await rewards(ana)).toEqual([["Desconto de R$ 20", "AVAILABLE"]]);
     // E o prêmio aparece uma vez só para a conversa.
     expect((await talk.byPhone("5511987650002"))?.reward).toBeNull();
+  });
+
+  it("código falado: libera na hora, do jeito que ela escrever", async () => {
+    const { shareCode } = await referrals.inviteCodes(maria);
+    expect(shareCode).toMatch(/^MARIA\d{4}$/u);
+    expect((await referrals.inviteCodes(maria)).shareCode).toBe(shareCode);
+    const digits = shareCode.slice(-4);
+    const said = async (phone: string, code: string) =>
+      (await talk.fromConversation({ phone, code })).referral?.status;
+    expect(await said("5511987650011", shareCode)).toBe("CONFIRMED");
+    expect(await said("5511987650012", `maria ${digits}`)).toBe("CONFIRMED");
+    // Só os números valem depois que ela disse o nome.
+    expect(await said("5511987650013", digits)).toBe("ELIGIBLE");
+    await talk.fromConversation({ phone: "5511987650013", referredBy: "Maria" });
+    expect(await said("5511987650013", digits)).toBe("CONFIRMED");
+    // Código errado não registra nem apaga o nome que ela já disse.
+    await talk.fromConversation({ phone: "5511987650014", referredBy: "Maria" });
+    const wrong = digits === "1000" ? "1001" : "1000";
+    expect(await said("5511987650014", `MARIA${wrong}`)).toBe("PENDING");
+  });
+
+  it("a profissional anota pelo código, e o errado é recusado", async () => {
+    const [ana, bia] = [await customer("Ana"), await customer("Bia")];
+    const { shareCode } = await referrals.inviteCodes(maria);
+    expect(
+      await referrals.register({ friendCustomerId: ana, referrerCode: shareCode.toLowerCase() }),
+    ).toMatchObject({ referrerId: maria, status: "CONFIRMED" });
+    expect(
+      await code(referrals.register({ friendCustomerId: bia, referrerCode: "NINGUEM1234" })),
+    ).toBe("REFERRAL_CODE_NOT_FOUND");
+    const acento = await customer("Conceição Silva");
+    expect((await referrals.inviteCodes(acento)).shareCode).toMatch(/^CONCEICAO\d{4}$/u);
+    const semNome = await prisma.customer.create({ data: { tenantId } });
+    expect((await referrals.inviteCodes(semNome.id)).shareCode).toMatch(/^AMIGA\d{4}$/u);
+    // O código de um negócio não vale no outro.
+    const foreign = new ReferralService(prisma, context("bff", other));
+    await foreign.saveProgram(discount);
+    const theirs = await prisma.customer.create({ data: { tenantId: other, name: "Zoe" } });
+    expect(
+      await code(foreign.register({ friendCustomerId: theirs.id, referrerCode: shareCode })),
+    ).toBe("REFERRAL_CODE_NOT_FOUND");
   });
 
   it("à mão: vale até 30 dias depois da primeira visita", async () => {
@@ -271,7 +315,7 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
         "REFERRAL_SELF",
       );
     }
-    const invite = await referrals.inviteCode(maria);
+    const invite = await inviteOf(maria);
     expect(
       (await talk.fromConversation({ phone: "5511987650001", code: invite })).registered,
     ).toBe(false);
@@ -419,7 +463,7 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
       ...discount,
       friend: { kind: "SERVICE", serviceId: spa },
     });
-    const invite = await referrals.inviteCode(maria);
+    const invite = await inviteOf(maria);
     expect(await readReferralInvite(prisma, invite)).toEqual({
       tenantId,
       offer: "Hidratação grátis",
@@ -459,11 +503,11 @@ describe.skipIf(!connectionString)("indique e ganhe", () => {
   it("outro negócio não vê nem mexe, e a IA não alcança as rotas da profissional", async () => {
     const ana = await customer("Ana");
     const { id } = await referrals.register({ friendCustomerId: ana, referrerId: maria });
-    const invite = await referrals.inviteCode(maria);
+    const invite = await inviteOf(maria);
     const foreign = new ReferralService(prisma, context("bff", other));
     await foreign.saveProgram(discount);
     expect(await code(foreign.dismiss(id))).toBe("REFERRAL_NOT_FOUND");
-    expect(await code(foreign.inviteCode(maria))).toBe("CUSTOMER_NOT_FOUND");
+    expect(await code(foreign.inviteCodes(maria))).toBe("CUSTOMER_NOT_FOUND");
     expect(
       (
         await new ReferralService(prisma, context("ai-orchestrator", other)).fromConversation({

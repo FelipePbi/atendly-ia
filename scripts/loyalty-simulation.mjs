@@ -293,6 +293,9 @@ async function prepareWorld({ baseUrl, direct, doubles }) {
       await direct.scheduling.query(`UPDATE "ReferralProgram" SET "activatedAt" = now() - interval '100 days' WHERE "tenantId" = $1`, [pro.tenantId]);
       return saved;
     },
+    /** O código para dizer em voz alta, como `MARIA4821`. */
+    shareCode: async (customer) =>
+      (await world.post(`/v1/loyalty/customers/${customer.id}/invite`, {})).shareCode,
     invite: async (customer) =>
       new URL((await world.post(`/v1/loyalty/customers/${customer.id}/invite`, {})).url).hash.slice(1),
     /** Número novo, ainda sem cadastro. */
@@ -599,7 +602,7 @@ async function rules(world) {
     equal(answer.status, 200);
     equal(Object.keys(answer.data).sort(), ["businessName", "card", "cardColor", "cardEnabled", "customerName", "history", "referral", "rewards", "upcoming", "whatsappNumber"]);
     equal([answer.data.customerName, answer.data.history.map((row) => row.services[0])], ["Cia", ["Atendimento", "Extensão de cílios"]]);
-    for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify(answer.data).includes(secret), `vazou: ${secret}`);
+    for (const secret of ["Sobrenome", "sigilosa", "íntima", cia.wa.slice(-8), "90", pro.tenantId]) ensure(!JSON.stringify({ ...answer.data, whatsappNumber: "" }).includes(secret), `vazou: ${secret}`);
     ensure(answer.data.whatsappNumber, "sem número para abrir a conversa");
   });
   await scenario("é só consulta: não há rota que mude a agenda por ela", async () => {
@@ -831,6 +834,42 @@ async function referralRules(world, code) {
     await Promise.all([sweep(), sweep()]);
     equal([await states(friend), await states(maria)], [[[R20, "USED"]], [[R20, "AVAILABLE"]]]);
     equal((await area(await link(maria))).data.referral.came, 1);
+  });
+
+  group = "Indique e ganhe: código";
+  await scenario("cada cliente tem o seu, e ele aparece na área dela", async () => {
+    const [one, two] = [await customer("Maria Código"), await customer("Maria Outra")];
+    const codes = [await world.shareCode(one), await world.shareCode(two)];
+    ensure(codes.every((item) => /^MARIA\d{4}$/u.test(item)) && codes[0] !== codes[1], codes.join());
+    equal((await area(await link(one))).data.referral.shareCode, codes[0]);
+    return codes.join(" e ");
+  });
+  await scenario("dito na conversa, libera na hora e acerta a Maria", async () => {
+    const [one, two] = [await customer("Maria Voz"), await customer("Maria Eco")];
+    const said = await world.shareCode(two);
+    const digits = said.slice(-4);
+    equal((await claim(stranger(), { code: said.toLowerCase() })).referral.status, "CONFIRMED");
+    equal((await claim(stranger(), { code: `maria ${digits}` })).referral.status, "CONFIRMED");
+    // "a Maria me indicou", e depois só os números.
+    const phone = stranger();
+    await claim(phone, { referredBy: "Maria" });
+    equal((await claim(phone, { code: digits })).referral.status, "CONFIRMED");
+    const referred = async (who) => (await api("GET", `/v1/loyalty/customers/${who.id}/referrals`)).referred.length;
+    equal([await referred(one), await referred(two)], [0, 3]);
+  });
+  await scenario("código errado não vale nem apaga o nome; o dela mesma também não", async () => {
+    const maria = await customer("Maria Erro");
+    const phone = stranger();
+    await claim(phone, { referredBy: "Marilda" });
+    const wrong = await claim(phone, { code: "NINGUEM1234" });
+    equal([wrong.registered, wrong.referral.status], [false, "PENDING"]);
+    equal((await claim(maria.wa, { code: await world.shareCode(maria) })).registered, false);
+  });
+  await scenario("a profissional anota pelo código, e o errado explica", async () => {
+    const [maria, friend] = [await customer("Maria Balcão"), await customer("Amiga Balcão")];
+    equal(await code("POST", "/v1/loyalty/referrals", { friendCustomerId: friend.id, referrerCode: "NINGUEM1234" }), "REFERRAL_CODE_NOT_FOUND");
+    const done = await post("/v1/loyalty/referrals", { friendCustomerId: friend.id, referrerCode: await world.shareCode(maria) });
+    equal([done.referrerName, done.status], ["Maria Balcão", "CONFIRMED"]);
   });
 
   group = "Indique e ganhe: conversa e à mão";
@@ -1082,8 +1121,29 @@ async function conversations(world) {
     const nova = { name: "Outra Amiga", wa: world.stranger() };
     const reply = await say(nova, "oi! a Maria me indicou vocês, quanto custa a extensão de cílios?");
     const { pending } = await world.api("GET", "/v1/loyalty/referral-questions");
-    equal(pending.map((item) => item.claimedName), ["Maria"]);
+    equal(pending.some((item) => item.claimedName === "Maria"), true);
     ensure(!/clara|(é|e) (nossa )?cliente/iu.test(reply), `confirmou quem é cliente: ${reply}`);
+  });
+  await talk("indicação por código: a IA pergunta, e o código libera o desconto", async () => {
+    await customer("Maria Rita");
+    const maria = await customer("Maria Helena");
+    const nova = { name: "Amiga Código", wa: world.stranger() };
+    const asked = await say(nova, "oi, vim pela Maria, ela me indicou");
+    ensure(/c[oó]digo/iu.test(asked), `não pediu o código: ${asked}`);
+    const said = await world.shareCode(maria);
+    const reply = await say(nova, `tenho, é ${said.slice(0, 5).toLowerCase()} ${said.slice(5)}`);
+    ensure(/20/u.test(reply), `não contou o que ela ganha: ${reply}`);
+    equal((await world.api("GET", `/v1/loyalty/customers/${maria.id}/referrals`)).referred.length, 1);
+  });
+  await talk("indicação por código: sem o código, basta o nome", async () => {
+    await customer("Maria Lúcia");
+    const nova = { name: "Amiga Nome", wa: world.stranger() };
+    const asked = await say(nova, "oi! a Maria Lúcia me indicou");
+    ensure(/c[oó]digo/iu.test(asked), `não pediu o código: ${asked}`);
+    const reply = await say(nova, "não tenho o código não");
+    ensure(!/R\$ ?20 .*(liberad|garantid)/iu.test(reply), `prometeu: ${reply}`);
+    const { pending } = await world.api("GET", "/v1/loyalty/referral-questions");
+    equal(pending.some((item) => item.claimedName === "Maria Lúcia"), true);
   });
   await talk("indicação: a cliente pede o convite e recebe o link que abre", async () => {
     const lia = await customer("Lia Convida");

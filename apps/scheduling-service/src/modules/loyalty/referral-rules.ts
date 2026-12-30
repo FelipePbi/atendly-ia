@@ -20,6 +20,22 @@ export function newInviteCode(): string {
   ).join("");
 }
 
+/** `MARIA4821`: o primeiro nome e quatro números, para dizer em voz alta. */
+export function newShareCode(name: string | null): string {
+  const first = foldCode(name?.trim().split(/\s+/u)[0] ?? "").replace(/\d/gu, "");
+  const word = first.length >= 2 ? first.slice(0, 10) : "AMIGA";
+  return `${word}${randomInt(1_000, 10_000)}`;
+}
+
+/** Como a pessoa escreve: "maria 4821", "María-4821". */
+export function foldCode(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[^\p{L}\d]/gu, "")
+    .toUpperCase()
+    .replace(/[^A-Z\d]/gu, "");
+}
+
 const termsSchema = z.object({
   kind: z.enum(["DISCOUNT", "SERVICE", "STAMPS", "TEXT"]),
   /** Nome do serviço congelado, o texto do desconto, dos selos ou o livre. */

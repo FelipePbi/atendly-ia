@@ -21,6 +21,7 @@ import {
   referralProgramStateSchema,
   referralQuestionsSchema,
   referralSchema,
+  type ReferrerChoice,
   type RevenueAppointmentKind,
   revenueAppointmentListSchema,
   type RevenuePeriod,
@@ -919,6 +920,7 @@ const schedulingCustomerAreaSchema = customerAreaSchema
         friendOffer: z.string(),
         referrerOffer: z.string(),
         code: z.string().min(1),
+        shareCode: z.string().min(1),
         came: z.number().int().min(0),
       })
       .nullable(),
@@ -2326,13 +2328,13 @@ export class SchedulingClient {
   async resolveReferral(
     context: InternalRequestContext,
     id: string,
-    referrerId: string,
+    choice: ReferrerChoice,
   ) {
     return this.mutate(
       context,
       "POST",
       `/internal/loyalty/referrals/${encodeURIComponent(id)}/referrer`,
-      { referrerId },
+      choice,
       referralSchema,
     );
   }
@@ -2365,15 +2367,14 @@ export class SchedulingClient {
     );
   }
 
-  async referralInviteCode(context: InternalRequestContext, id: string) {
-    const { code } = await this.mutate(
+  async referralInviteCodes(context: InternalRequestContext, id: string) {
+    return this.mutate(
       context,
       "POST",
       `${loyaltyCustomerPath(id)}/invite`,
       {},
-      z.object({ code: z.string().min(1) }),
+      z.object({ code: z.string().min(1), shareCode: z.string().min(1) }),
     );
-    return code;
   }
 
   /** O convite aberto pela amiga; `null` se o código não abre nada. */

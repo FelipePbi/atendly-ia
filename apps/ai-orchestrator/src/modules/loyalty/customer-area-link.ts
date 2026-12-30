@@ -31,8 +31,15 @@ export function hasInviteLinkMark(text: string): boolean {
   return text.search(INVITE_MARK) >= 0;
 }
 
-export function withInviteLink(text: string, url: string): string {
-  return text.replace(INVITE_MARK, () => url);
+/** O link e, junto, o codigo: a amiga pode abrir um ou dizer o outro. */
+export function withInviteLink(
+  text: string,
+  invite: { url: string; shareCode: string },
+): string {
+  return text.replace(
+    INVITE_MARK,
+    () => `${invite.url} (ou ela diz o código ${invite.shareCode})`,
+  );
 }
 
 export function hasAreaLinkMark(text: string): boolean {

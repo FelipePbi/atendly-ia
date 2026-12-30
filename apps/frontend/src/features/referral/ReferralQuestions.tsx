@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import type { ReferralQuestions as Questions } from "@/data";
+import type { ReferralQuestions as Questions, ReferrerChoice } from "@/data";
 import { useLoyaltyAccess } from "@/features/loyalty/loyaltyAccess";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
 import { useLiveRefresh } from "@/shared/runtime/useLiveRefresh";
@@ -20,7 +20,7 @@ interface Question {
   hint?: string;
   answer: string;
   dismiss: string;
-  register: (referrerId: string) => Promise<unknown>;
+  register: (choice: ReferrerChoice) => Promise<unknown>;
   discard: () => Promise<unknown>;
 }
 
@@ -41,8 +41,8 @@ function questionsFrom(data: Questions): Question[] {
           : undefined,
         answer: "Escolher",
         dismiss: "Não reconheço",
-        register: (referrerId: string) =>
-          loyalty.resolveReferral(item.id, referrerId),
+        register: (choice: ReferrerChoice) =>
+          loyalty.resolveReferral(item.id, choice),
         discard: () => loyalty.dismissReferral(item.id),
       };
     }),
@@ -54,10 +54,10 @@ function questionsFrom(data: Questions): Question[] {
         text: `${friend} veio pela primeira vez. Alguém indicou?`,
         answer: "Anotar quem",
         dismiss: "Ninguém",
-        register: (referrerId: string) =>
+        register: (choice: ReferrerChoice) =>
           loyalty.registerReferral({
             friendCustomerId: item.customerId,
-            referrerId,
+            ...choice,
           }),
         discard: () => loyalty.noReferrer(item.customerId),
       };
@@ -157,13 +157,14 @@ export function ReferralQuestions({ onChanged }: { onChanged?: () => void }) {
         <PickPersonDialog
           hint={picking.hint}
           onClose={() => setPicking(null)}
-          onPick={async (customer) => {
-            await picking.register(customer.id);
+          onPick={async (choice) => {
+            await picking.register(choice);
             setPicking(null);
             showToast("Indicação anotada.");
             answered();
           }}
           title={`Quem indicou ${picking.friend}?`}
+          withCode
         />
       )}
     </section>

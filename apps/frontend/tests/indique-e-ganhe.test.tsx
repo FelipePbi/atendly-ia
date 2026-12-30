@@ -161,7 +161,7 @@ beforeEach(() => {
     mock.mockReset();
   }
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
-  listCustomers.mockResolvedValue({
+  listCustomers.mockReset().mockResolvedValue({
     items: [{ id: "c-maria", name: "Maria Silva", phone: "5511987650001" }],
   });
   loyalty.program.mockResolvedValue({ openCards: 0, program: null });
@@ -260,8 +260,30 @@ describe("perguntas do Início", () => {
     await expectNoA11yViolations(container);
     await userEvent.click(screen.getByRole("button", { name: "Escolher: Ana" }));
     await pickMaria();
-    expect(loyalty.resolveReferral).toHaveBeenCalledWith("ref-9", "c-maria");
+    expect(loyalty.resolveReferral).toHaveBeenCalledWith("ref-9", {
+      referrerId: "c-maria",
+    });
     await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  test("com o código, anota sem buscar; código errado explica", async () => {
+    loyalty.referralQuestions.mockResolvedValue(questions);
+    loyalty.registerReferral.mockRejectedValueOnce(refused("REFERRAL_CODE_NOT_FOUND"));
+    render(<ReferralQuestions />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Anotar quem: Bia Castro" }),
+    );
+    const field = screen.getByLabelText(/Código de quem indicou/u);
+    await userEvent.type(field, "maria 4821");
+    const save = screen.getByRole("button", { name: "Anotar indicação" });
+    await userEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não encontrei esse código");
+    await userEvent.click(save);
+    expect(loyalty.registerReferral).toHaveBeenLastCalledWith({
+      friendCustomerId: "c-bia",
+      referrerCode: "maria 4821",
+    });
+    expect(listCustomers).not.toHaveBeenCalled();
   });
 
   test("primeira visita: 'Ninguém' responde sem abrir nada", async () => {
@@ -334,6 +356,7 @@ describe("perfil e atendimento", () => {
   test("mostra quem ela indicou e copia o convite", async () => {
     loyalty.customerReferrals.mockResolvedValue(referrals());
     loyalty.referralInvite.mockResolvedValue({
+      shareCode: "MARIA4821",
       url: "https://app.exemplo.com/i#K7M2P9QX4T",
     });
     const { container } = render(<CustomerReferralCard customerId="c-maria" />);
@@ -343,6 +366,7 @@ describe("perfil e atendimento", () => {
     expect(await screen.findByLabelText("Link")).toHaveValue(
       "https://app.exemplo.com/i#K7M2P9QX4T",
     );
+    expect(screen.getByText("MARIA4821")).toBeVisible();
   });
 
   test("desfazer pede confirmação", async () => {

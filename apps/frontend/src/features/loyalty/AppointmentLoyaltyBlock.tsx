@@ -141,16 +141,17 @@ export function AppointmentLoyaltyBlock({
       {noting && customer?.id && (
         <PickPersonDialog
           onClose={() => setNoting(false)}
-          onPick={async (referrer) => {
+          onPick={async (choice) => {
             await getProductServices().loyalty.registerReferral({
               friendCustomerId: customer.id,
-              referrerId: referrer.id,
+              ...choice,
             });
             setNoting(false);
             showToast("Indicação anotada.");
             refresh();
           }}
           title={`Quem indicou ${customer.name ?? "esta cliente"}?`}
+          withCode
         />
       )}
       {using && (

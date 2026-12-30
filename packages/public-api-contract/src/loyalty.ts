@@ -241,6 +241,8 @@ export const customerAreaSchema = z.object({
       friendOffer: z.string(),
       referrerOffer: z.string(),
       inviteUrl: z.url(),
+      /** O código dela, para a amiga dizer na conversa. */
+      shareCode: z.string(),
       came: z.number().int().min(0),
     })
     .nullable(),

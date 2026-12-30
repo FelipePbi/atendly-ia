@@ -29,6 +29,7 @@ import type {
   NotificationClaimResult,
   NotificationIntentSettlement,
   PreviewAppointmentSeriesInput,
+  ReferralInviteCodes,
   ReferralRegistration,
   ReminderConfirmationSettings,
   RescheduleAppointmentInput,
@@ -417,10 +418,10 @@ export interface SchedulingGateway {
     input: ReferralRegistration,
     context?: SchedulingRequestContext,
   ): Promise<{ registered: boolean; referral: ConversationReferral | null }>;
-  referralInviteCode?(
+  referralInviteCodes?(
     customerId: string,
     context?: SchedulingRequestContext,
-  ): Promise<string>;
+  ): Promise<ReferralInviteCodes>;
   /** Codigo do link pessoal da area da cliente. */
   customerAreaCode?(
     customerId: string,
@@ -1101,16 +1102,15 @@ export class SchedulingClient implements SchedulingGateway {
     );
   }
 
-  async referralInviteCode(
+  async referralInviteCodes(
     customerId: string,
     context?: SchedulingRequestContext,
-  ): Promise<string> {
-    const { code } = await this.request(
+  ): Promise<ReferralInviteCodes> {
+    return this.request(
       `/internal/loyalty/conversation/customers/${encodeURIComponent(customerId)}/invite`,
-      z.object({ code: z.string().min(1) }),
+      z.object({ code: z.string().min(1), shareCode: z.string().min(1) }),
       { method: "POST", context, body: {} },
     );
-    return code;
   }
 
   async customerAreaCode(

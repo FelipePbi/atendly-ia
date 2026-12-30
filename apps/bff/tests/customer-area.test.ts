@@ -124,7 +124,12 @@ describe("área da cliente", () => {
 
   // O convite é outro link: quem o recebe não pode chegar à área dela (D-249).
   it("mostra a indicação com o link do convite, e o convite só mostra a oferta", async () => {
-    const referral = { friendOffer: "Desconto de R$ 20", referrerOffer: "Um mimo", came: 2 };
+    const referral = {
+      friendOffer: "Desconto de R$ 20",
+      referrerOffer: "Um mimo",
+      came: 2,
+      shareCode: "ANA4821",
+    };
     upstream.body = {
       data: { ...area, referral: { ...referral, code: "K7M2P9QX4T" } },
       requestId: "up",

@@ -43,6 +43,7 @@ export async function registerV1CustomerAreaRoutes(
           friendOffer: referral.friendOffer,
           referrerOffer: referral.referrerOffer,
           inviteUrl: referralInviteUrl(referral.code),
+          shareCode: referral.shareCode,
           came: referral.came,
         },
       });

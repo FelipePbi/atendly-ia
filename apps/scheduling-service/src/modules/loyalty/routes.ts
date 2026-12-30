@@ -95,10 +95,17 @@ const referralProgramBodySchema = z
     rewardValidDays: z.number().int().min(7).max(365),
   })
   .strict();
-const referralBodySchema = z
-  .object({ friendCustomerId: idSchema, referrerId: idSchema })
-  .strict();
-const resolveBodySchema = z.object({ referrerId: idSchema }).strict();
+const referrerCodeSchema = z.string().trim().min(4).max(40);
+const referralBodySchema = z.union([
+  z.object({ friendCustomerId: idSchema, referrerId: idSchema }).strict(),
+  z
+    .object({ friendCustomerId: idSchema, referrerCode: referrerCodeSchema })
+    .strict(),
+]);
+const resolveBodySchema = z.union([
+  z.object({ referrerId: idSchema }).strict(),
+  z.object({ referrerCode: referrerCodeSchema }).strict(),
+]);
 const conversationReferralBodySchema = z
   .object({
     phone: z.string().trim().min(6).max(40),
@@ -236,10 +243,10 @@ export async function registerLoyaltyRoutes(
     "/internal/loyalty/referrals/:id/referrer",
     internalOnly,
     async (request) => {
-      const { referrerId } = parse(resolveBodySchema, request.body);
+      const choice = parse(resolveBodySchema, request.body);
       return data(
         request,
-        await referrals(request).resolve(id(request), referrerId),
+        await referrals(request).resolve(id(request), choice),
       );
     },
   );
@@ -273,7 +280,7 @@ export async function registerLoyaltyRoutes(
     "/internal/loyalty/customers/:id/invite",
     internalOnly,
     async (request) =>
-      data(request, { code: await referrals(request).inviteCode(id(request)) }),
+      data(request, await referrals(request).inviteCodes(id(request))),
   );
 
   // --- Conversa (IA) --------------------------------------------------------
@@ -356,9 +363,10 @@ export async function registerLoyaltyRoutes(
     "/internal/loyalty/conversation/customers/:id/invite",
     internalOnly,
     async (request) =>
-      data(request, {
-        code: await conversationReferral(request).inviteCode(id(request)),
-      }),
+      data(
+        request,
+        await conversationReferral(request).inviteCodes(id(request)),
+      ),
   );
 
   app.post(

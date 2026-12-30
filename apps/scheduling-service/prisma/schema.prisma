@@ -1688,11 +1688,14 @@ model ReferralInvite {
   tenantId   String
   customerId String
   code       String   @unique
+  /// Codigo para dizer em voz alta: nome e quatro numeros (`MARIA4821`).
+  shareCode  String?
   createdAt  DateTime @default(now())
 
   customer Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade, map: "ReferralInvite_customer_fkey")
 
   @@unique([tenantId, customerId])
+  @@unique([tenantId, shareCode])
 }
 
 model Referral {

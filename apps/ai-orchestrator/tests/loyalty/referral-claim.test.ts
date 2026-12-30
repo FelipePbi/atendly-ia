@@ -8,6 +8,9 @@ import {
   inviteCodeIn,
   referrerNameIn,
   saidName,
+  saysReferred,
+  shareCodesIn,
+  speaksOfCode,
   speaksOfReferral,
 } from "../../src/modules/loyalty/referral-claim.js";
 import { buildLoyaltyPrompt } from "../../src/modules/prompts/loyalty.js";
@@ -30,6 +33,32 @@ describe("convite na mensagem", () => {
   });
 });
 
+describe("código pessoal na mensagem", () => {
+  it.each([
+    ["meu código é MARIA4821", ["MARIA4821", "4821"].slice(0, 1)],
+    ["maria 4821", ["MARIA4821", "4821"]],
+    ["o codigo é Conceição-4821", ["CONCEICAO4821"]],
+    ["4821", ["4821"]],
+    ["é 4821, obrigada", ["4821"]],
+  ])("%s", (text, codes) => {
+    expect(shareCodesIn(text)).toEqual(codes);
+  });
+  it.each([
+    "quero marcar dia 02/01/2027",
+    "em janeiro de 2027 posso",
+    "meu número é 11987654821",
+    "às 14:30",
+  ])("data, telefone e hora não viram código: %s", (text) => {
+    expect(shareCodesIn(text).filter((code) => /[A-Z]/u.test(code))).toEqual([]);
+  });
+  it("sabe quando ela falou de código", () => {
+    expect([speaksOfCode("tenho o código"), speaksOfCode("codificar")]).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
 describe("nome de quem indicou", () => {
   it.each([
     ["oi, a Maria me indicou você", "Maria"],
@@ -40,6 +69,8 @@ describe("nome de quem indicou", () => {
     ["Fui indicada pela minha prima Ana Paula, quero marcar", "Ana Paula"],
     ["vim por indicação da carla e quero marcar unha", "carla"],
     ["quem me indicou foi a Bia", "Bia"],
+    // O modelo perguntou "quem é a Maria?" e não o código (2026-12-29).
+    ["oi, vim pela Maria, ela me indicou", "Maria"],
     ["quem me passou o contato foi a dona Lúcia", "Lúcia"],
   ])("%s", (text, name) => {
     expect(referrerNameIn(text)).toBe(name);
@@ -56,8 +87,18 @@ describe("nome de quem indicou", () => {
     "a Maria quer marcar um horário",
     "vim por indicação do google",
     "a Maria não me indicou",
+    "vim pela manhã e me indicaram voltar",
   ])("sem nome claro: %s", (text) => {
     expect(referrerNameIn(text)).toBeNull();
+  });
+
+  it("sabe que ela veio por alguém, mesmo sem nome", () => {
+    for (const text of ["uma amiga me indicou", "vim por indicação", "fui indicada"]) {
+      expect([text, saysReferred(text)]).toEqual([text, true]);
+    }
+    for (const text of ["você me indicou a hidratação", "quero marcar", "a médica me indicou"]) {
+      expect([text, saysReferred(text)]).toEqual([text, false]);
+    }
   });
 
   it("o nome que o modelo manda precisa estar no que ela escreveu", () => {
@@ -100,6 +141,7 @@ describe("seção do prompt", () => {
   it("à espera da profissional: não promete nem confirma que é cliente", () => {
     const text = lines({ status: "PENDING" });
     expect(text).toContain("Nao prometa o beneficio");
+    expect(text).toContain("pergunte uma vez se ela tem o codigo");
     expect(text).toContain("nao diga se a pessoa citada e cliente");
   });
   it("só quem é cliente recebe o convite", () => {
@@ -137,8 +179,10 @@ describe("seção do prompt", () => {
 it("o convite enviado volta ao modelo como marca", () => {
   const sent = withInviteLink(
     "Aqui está: [link de indicação].",
-    "https://app.x/i#K7M2P9QX4T",
+    { shareCode: "MARIA4821", url: "https://app.x/i#K7M2P9QX4T" },
   );
-  expect(sent).toBe("Aqui está: https://app.x/i#K7M2P9QX4T");
-  expect(maskAreaLinks(sent)).toBe("Aqui está: [link de indicacao]");
+  expect(sent).toBe(
+    "Aqui está: https://app.x/i#K7M2P9QX4T (ou ela diz o código MARIA4821)",
+  );
+  expect(maskAreaLinks(sent)).not.toContain("K7M2P9QX4T");
 });

@@ -11,6 +11,30 @@ export function inviteCodeIn(text: string): string | null {
   return INVITE.exec(text)?.[1].toUpperCase() ?? null;
 }
 
+/** Palavra seguida de quatro números que é data ou endereço, não código. */
+const NOT_A_CODE =
+  /^(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|ano|de|em|dia|as|rua|avenida|av|numero|casa|apto|ap|cep|sala|reais|rs|codigo|cupom|convite|e|o|meu|dela|dele)$/u;
+
+/**
+ * Códigos pessoais que a mensagem pode trazer: "MARIA4821", "maria 4821" ou só
+ * "4821". Quem decide se existe é a agenda; aqui basta não perder nenhum.
+ */
+export function shareCodesIn(text: string): string[] {
+  const said = fold(text);
+  const named = [...said.matchAll(/\b([a-z]{2,10})[\s-]?(\d{4})(?!\d)/gu)]
+    .filter(([, word]) => !NOT_A_CODE.test(word))
+    .map(([, word, digits]) => `${word}${digits}`.toUpperCase());
+  const alone = [...said.matchAll(/(?<![\d\p{L}/:.,-])\d{4}(?![\d\p{L}/:-])/gu)].map(
+    ([digits]) => digits,
+  );
+  return [...new Set([...named, ...alone])].slice(0, 3);
+}
+
+/** Falou em código: se nenhum existir, ela precisa saber que não valeu. */
+export function speaksOfCode(text: string): boolean {
+  return /\b(codigo|cupom|cod)\b/u.test(fold(text));
+}
+
 const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
 
@@ -22,7 +46,7 @@ const NOT_A_NAME = new Set(
     "voce voces vc vcs ela ele elas eles alguem ninguem nao sim gente pessoal povo " +
     "amiga amigo amigas amigos colega vizinha vizinho prima primo irma irmao mae pai tia tio cunhada cunhado sogra filha filho avo esposa marido namorada namorado cliente conhecida conhecido " +
     "dona seu medica medico doutora doutor dra dr dermatologista professora professor profissional manicure cabeleireira " +
-    "google instagram insta facebook tiktok internet site youtube anuncio indicacao salao studio estudio clinica me te lhe eu"
+    "manha noite curiosidade rua google instagram insta facebook tiktok internet site youtube anuncio indicacao indicou indicaram recomendou recomendaram salao studio estudio clinica me te lhe eu"
   ).split(" "),
 );
 
@@ -32,9 +56,13 @@ const BEFORE = new RegExp(`${WORDS}\\s+(?:que\\s+|quem\\s+)?me\\s+${VERB}`, "iu"
 const AFTER = [
   /\b(?:indicad[ao]|recomendad[ao])\s+(?:pel[ao]|por|d[aeo])\s+(.{2,60})/iu,
   /\b(?:por|pela|vim|cheguei|sou)\b.{0,20}\bindica[cç][aã]o\s+(?:d[aeo]|pel[ao])\s+(.{2,60})/iu,
+  // "vim pela Maria, ela me indicou": só vale se a frase fala de indicação.
+  /\b(?:vim|cheguei)\s+(?:pel[ao]|por|atrav[eé]s\s+d[aeo])\s+(?=.*\b(?:indic|recomend))(.{2,60})/iu,
   /\bquem\s+(?:me\s+)?(?:indicou|recomendou|passou\s+(?:o\s+|seu\s+)*(?:contato|n[uú]mero))\s+(?:foi|e|é)\s+(.{2,60})/iu,
 ];
 
+const BEFORE_NAME =
+  /^(a|o|uma?|minha|meu|sua|dona|seu|amig[ao]|colega|vizinh[ao]|prim[ao]|irma|irmao|mae|pai|ti[ao]|cunhad[ao]|sogra|filh[ao]|cliente|conhecid[ao])$/u;
 const isName = (word: string) => !NOT_A_NAME.has(fold(word));
 const isCapital = (word: string) => /^\p{Lu}/u.test(word);
 
@@ -44,8 +72,9 @@ export function referrerNameIn(text: string): string | null {
     const said = pattern.exec(text)?.[1];
     if (!said) continue;
     const words = (/^[\p{L}\s'-]+/u.exec(said)?.[0] ?? "").trim().split(/\s+/u);
-    while (words.length > 0 && !isName(words[0])) words.shift();
-    if (words.length === 0) continue;
+    // Só o que apresenta o nome: "minha amiga Ana", nunca "manhã e voltar".
+    while (words.length > 0 && BEFORE_NAME.test(fold(words[0]))) words.shift();
+    if (words.length === 0 || !isName(words[0])) continue;
     return fullName(words);
   }
   const words = BEFORE.exec(text)?.[1].trim().split(/\s+/u) ?? [];
@@ -77,6 +106,17 @@ export function mentionsOffer(reply: string, offer: string): boolean {
   return (
     numbers.every((number) => new RegExp(`\\b${number}\\b`, "u").test(said)) &&
     (!word || said.includes(word))
+  );
+}
+
+/** Disse que veio por alguém, com nome ou sem: é hora de pedir o código. */
+export function saysReferred(text: string): boolean {
+  const said = fold(text);
+  return (
+    referrerNameIn(text) !== null ||
+    /\bme indicaram\b|\b(fui|sou) (indicad|recomendad)|\b(por|pela) (uma )?indicacao\b|\b(amig[ao]s?|colega|prim[ao]|irma|irmao|cunhad[ao]|vizinh[ao]|ti[ao]|mae|sogra|conhecid[ao]|cliente)( \S+){0,3} me (indicou|recomendou)\b/u.test(
+      said,
+    )
   );
 }
 

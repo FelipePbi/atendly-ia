@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { BffHttpError, type CustomerArea } from "@/data";
+import { BffHttpError, type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 import { LoyaltySetupScreen } from "@/features/loyalty/LoyaltySetupScreen";
 import { logoBackground,LogoError } from "@/features/loyalty/prepareLogo";
@@ -21,6 +21,7 @@ const OLD = "data:image/jpeg;base64,b2xk";
 const NEW = "data:image/jpeg;base64,bm92YQ==";
 
 const loyalty = {
+  appearance: vi.fn(),
   customerArea: vi.fn(),
   logo: vi.fn(),
   program: vi.fn(),
@@ -71,7 +72,12 @@ const program = {
   stampsRequired: 10,
 };
 const image = (container: HTMLElement) =>
-  container.querySelector(".stamp-card img")?.getAttribute("src") ?? null;
+  container
+    .querySelector(".loyalty-setup-preview .stamp-card img, .customer-area .stamp-card img")
+    ?.getAttribute("src") ?? null;
+/** Sem logo, a ilustração escolhida ocupa o lugar. */
+const drawing = (container: HTMLElement) =>
+  container.querySelector(".loyalty-setup-preview .lcard-emblem");
 const pick = (name = "logo.png", type = "image/png") =>
   fireEvent.change(screen.getByLabelText("Arquivo da logo"), {
     target: { files: [new File(["x"], name, { type })] },
@@ -80,6 +86,7 @@ const pick = (name = "logo.png", type = "image/png") =>
 async function openAppearance() {
   const view = render(<LoyaltySetupScreen />);
   await userEvent.click(await screen.findByRole("button", { name: "3. Aparência" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Logo" }));
   return view;
 }
 
@@ -88,6 +95,7 @@ beforeEach(async () => {
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY", "REFERRAL"] });
   await refreshFeatures();
   loyalty.logo.mockResolvedValue({ logo: null });
+  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, cover: null });
   loyalty.program.mockResolvedValue({ openCards: 0, program });
   loyalty.referralProgram.mockResolvedValue({ program: null });
   loyalty.saveLogo.mockImplementation(async (logo: string) => ({ logo }));
@@ -103,23 +111,23 @@ describe("a profissional", () => {
   test("escolhe a imagem e o cartão muda na hora, sem precisar salvar", async () => {
     const { container } = await openAppearance();
     expect(image(container)).toBeNull();
-    expect(screen.getByText("SB")).toBeVisible();
+    expect(drawing(container)).toBeInTheDocument();
     pick();
     await screen.findByRole("button", { name: "Trocar logo" });
     expect(loyalty.saveLogo).toHaveBeenCalledExactlyOnceWith(NEW);
     expect(image(container)).toBe(NEW);
-    expect(screen.queryByText("SB")).toBeNull();
+    expect(drawing(container)).toBeNull();
     await expectNoA11yViolations(container);
   });
 
-  test("troca e tira; o cartão volta às iniciais", async () => {
+  test("troca e tira; a ilustração volta ao cartão", async () => {
     loyalty.logo.mockResolvedValue({ logo: OLD });
     const { container } = await openAppearance();
     await waitFor(() => expect(image(container)).toBe(OLD));
     pick();
     await waitFor(() => expect(image(container)).toBe(NEW));
     await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
-    expect(await screen.findByText("SB")).toBeVisible();
+    await waitFor(() => expect(drawing(container)).toBeInTheDocument());
     expect(loyalty.removeLogo).toHaveBeenCalledOnce();
   });
 
@@ -178,6 +186,7 @@ describe("a profissional", () => {
 
 describe("a cliente", () => {
   const area: CustomerArea = {
+    appearance: { ...DEFAULT_APPEARANCE, cover: null },
     businessLogo: OLD,
     businessName: "Studio Bella",
     card: {
@@ -202,7 +211,7 @@ describe("a cliente", () => {
     loyalty.customerArea.mockResolvedValue(area);
     const { container } = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
-    expect(container.querySelector("header img")).toHaveAttribute("src", OLD);
+    expect(container.querySelector("header .business-logo")).toHaveAttribute("src", OLD);
     expect(image(container)).toBe(OLD);
     await expectNoA11yViolations(container);
     cleanup();
@@ -211,18 +220,19 @@ describe("a cliente", () => {
       businessLogo: OLD,
       businessName: "Studio Bella",
       offer: "Desconto de R$ 20",
+      page: DEFAULT_APPEARANCE.page,
       whatsappNumber: null,
     });
     const invite = render(<ReferralInviteScreen />).container;
     await screen.findByRole("heading", { name: "Você ganhou um convite" });
-    expect(invite.querySelector("img")).toHaveAttribute("src", OLD);
+    expect(invite.querySelector(".business-logo")).toHaveAttribute("src", OLD);
   });
 
-  test("imagem que não abre dá lugar às iniciais, sem ícone quebrado", () => {
+  test("imagem que não abre some, sem ícone quebrado", () => {
     const { container } = render(
       <StampCard
         businessName="Studio Bella"
-        color="#993556"
+        design={DEFAULT_APPEARANCE.card}
         logo={OLD}
         rewardName="Hidratação"
         stamps={1}
@@ -231,7 +241,7 @@ describe("a cliente", () => {
     );
     fireEvent.error(container.querySelector("img")!);
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.getByText("SB")).toBeVisible();
+    expect(container.querySelector(".lcard-title")).toBeInTheDocument();
   });
 });
 

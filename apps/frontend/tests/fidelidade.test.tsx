@@ -13,6 +13,7 @@ import {
   type Appointment,
   BffHttpError,
   type CustomerLoyalty,
+  DEFAULT_APPEARANCE,
   type LoyaltyCard,
   type LoyaltyOverview,
   type LoyaltyReward,
@@ -21,8 +22,6 @@ import { AppointmentLoyaltyBlock } from "@/features/loyalty/AppointmentLoyaltyBl
 import { CustomerLoyaltyCard } from "@/features/loyalty/CustomerLoyaltyCard";
 import {
   appointmentTag,
-  CARD_COLORS,
-  cardInk,
   costLines,
   hoursLabel,
 } from "@/features/loyalty/loyaltyCopy";
@@ -34,11 +33,12 @@ import {
   withLoyalty,
 } from "@/shared/layout/navigation";
 import { claimSessionMemory } from "@/shared/runtime/sessionMemory";
-import { contrastRatio } from "@/shared/serviceColor";
 
 import { expectNoA11yViolations } from "./support/a11y";
 
 const loyalty = {
+  appearance: vi.fn(),
+  saveAppearance: vi.fn(),
   logo: vi.fn(),
   adjust: vi.fn(),
   appointments: vi.fn(),
@@ -117,7 +117,7 @@ function reward(extra: Partial<LoyaltyReward> = {}): LoyaltyReward {
 
 const program = {
   activatedAt: "2026-12-30T12:00:00.000Z",
-  cardColor: CARD_COLORS[0].hex,
+  cardColor: DEFAULT_APPEARANCE.card.base,
   eligibleServiceIds: [],
   expiryNoticeDays: 30,
   id: "program-1",
@@ -172,6 +172,7 @@ beforeEach(() => {
     mock.mockReset();
   }
   loyalty.logo.mockResolvedValue({ logo: null });
+  loyalty.appearance.mockResolvedValue({ ...DEFAULT_APPEARANCE, cover: null });
   listServices.mockReset().mockResolvedValue({ items: SERVICES });
   getAppointment.mockReset();
   listFeatures.mockResolvedValue({ enabled: ["LOYALTY"] });
@@ -218,14 +219,6 @@ describe("textos e contas", () => {
         visitValue: 90,
       }).map((line) => line.percent),
     ).toEqual([null, null]);
-  });
-
-  test("toda cor de cartão tem texto legível por cima", () => {
-    for (const color of CARD_COLORS) {
-      expect(contrastRatio(color.hex, cardInk(color.hex))).toBeGreaterThanOrEqual(
-        4.5,
-      );
-    }
   });
 
   test("etiqueta do atendimento: prêmio vem antes de completar", () => {
@@ -454,12 +447,13 @@ describe("montagem do cartão", () => {
     await user.click(screen.getByRole("button", { name: "Um selo a menos" }));
     expect(screen.getByRole("img", { name: "4 de 9 selos" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("radio", { name: CARD_COLORS[1].label }));
+    await user.click(screen.getByRole("radio", { name: "Vinho" }));
     await expectNoA11yViolations(container);
     await user.click(screen.getByRole("button", { name: "Ligar cartão" }));
     await waitFor(() =>
       expect(loyalty.saveProgram).toHaveBeenCalledWith({
-        cardColor: CARD_COLORS[1].hex,
+        // A cor do modelo escolhido vai junto na regra.
+        cardColor: "#4a0d20",
         eligibleServiceIds: [],
         expiryNoticeDays: 30,
         onTimeBonus: 1,

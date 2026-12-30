@@ -1,0 +1,473 @@
+/*
+ * Cartão fidelidade (D-254). As cores vêm das variáveis do próprio cartão, e
+ * não do tema do app: ele é da marca da profissional. Medidas em `cqw`, a
+ * largura do cartão, para a miniatura ser o cartão inteiro menor.
+ */
+.stamp-card {
+  container-type: inline-size;
+  width: 100%;
+  perspective: 900px;
+}
+.lcard {
+  position: relative;
+  min-height: 63cqw;
+  display: flex;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 5.2cqw;
+  background: linear-gradient(
+    150deg,
+    var(--card-glow),
+    var(--card-base) 38%,
+    var(--card-base) 62%,
+    var(--card-deep)
+  );
+  box-shadow:
+    0 0.6cqw 1.2cqw rgb(var(--at-shadow-rgb) / 0.14),
+    0 3cqw 7cqw rgb(var(--at-shadow-rgb) / 0.2);
+  color: var(--card-ink);
+}
+.lcard-defs {
+  position: absolute;
+}
+.lcard-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+}
+.lcard-texture {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: cover;
+  mask-size: cover;
+}
+.lcard-texture.is-low { background: var(--card-low); opacity: 0.72; }
+.lcard-texture.is-high { background: var(--card-high); opacity: 0.66; }
+.lcard-texture.is-tint { background: var(--card-tint); opacity: 0.9; }
+.lcard-texture.is-cloud { background: var(--card-tint); opacity: 0.55; }
+.lcard-texture.is-shade { background: var(--card-low); opacity: 0.6; }
+.lcard-texture.is-metal { background: var(--card-metal); }
+.lcard-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: radial-gradient(
+    ellipse 62% 60% at 50% 52%,
+    color-mix(in srgb, var(--card-base) 78%, transparent) 30%,
+    transparent
+  );
+}
+
+/* Tintas dos desenhos */
+.card-fill-base { fill: var(--card-base); }
+.card-fill-deep { fill: var(--card-deep); }
+.card-fill-foil { fill: var(--card-foil); }
+.card-fill-glow { fill: var(--card-glow); }
+.card-fill-ink { fill: var(--card-ink); }
+.card-fill-shine { fill: var(--card-shine); }
+.card-fill-tint { fill: var(--card-tint); }
+.card-stroke,
+.card-stroke-tint {
+  fill: none;
+  stroke: var(--card-foil);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.card-stroke-tint {
+  stroke: var(--card-tint);
+}
+.card-stroke-base {
+  fill: none;
+  stroke: var(--card-base);
+  stroke-linecap: round;
+}
+.card-edge {
+  stroke: var(--card-foil);
+  stroke-linejoin: round;
+}
+.card-blur {
+  filter: blur(22px);
+}
+
+/* Molduras */
+.lcard-frame {
+  position: absolute;
+  inset: 3cqw;
+  z-index: -1;
+  border-radius: 3cqw;
+  pointer-events: none;
+}
+.lcard[data-frame="line"] .lcard-frame {
+  border: 0.35cqw solid var(--card-line);
+  outline: 0.18cqw solid var(--card-line);
+  outline-offset: -1.5cqw;
+}
+.lcard[data-frame="filigree"] .lcard-frame,
+.lcard[data-frame="deco"] .lcard-frame {
+  inset: 3.6cqw 26cqw;
+  border-block: 0.35cqw solid var(--card-line);
+  border-radius: 0;
+}
+.lcard[data-frame="filigree"] .lcard-frame::before,
+.lcard[data-frame="deco"] .lcard-frame::before {
+  content: "";
+  position: absolute;
+  inset: 21.6cqw -22.8cqw;
+  border-inline: 0.35cqw solid var(--card-line);
+}
+.lcard[data-frame="pearls"] .lcard-frame {
+  border: 1.1cqw dotted var(--card-line);
+}
+.lcard[data-frame="arch"] .lcard-frame {
+  inset: 3cqw 5cqw 3cqw;
+  border: 0.4cqw solid var(--card-line);
+  border-radius: 50% 50% 2cqw 2cqw / 42% 42% 2cqw 2cqw;
+  outline: 0.2cqw solid var(--card-line);
+  outline-offset: -1.6cqw;
+}
+.lcard[data-frame="scallop"] {
+  --notch: 1.85cqw;
+  border-radius: 0;
+  -webkit-mask:
+    radial-gradient(
+        circle closest-side,
+        transparent 62%,
+        var(--card-ink) 66%
+      )
+      calc(var(--notch) * -1) calc(var(--notch) * -1) /
+      calc(var(--notch) * 2) calc(var(--notch) * 2) round,
+    linear-gradient(var(--card-ink) 0 0) center /
+      calc(100% - var(--notch) * 2) calc(100% - var(--notch) * 2) no-repeat;
+  mask:
+    radial-gradient(
+        circle closest-side,
+        transparent 62%,
+        var(--card-ink) 66%
+      )
+      calc(var(--notch) * -1) calc(var(--notch) * -1) /
+      calc(var(--notch) * 2) calc(var(--notch) * 2) round,
+    linear-gradient(var(--card-ink) 0 0) center /
+      calc(100% - var(--notch) * 2) calc(100% - var(--notch) * 2) no-repeat;
+}
+.lcard[data-frame="scallop"] .lcard-frame {
+  inset: 4.4cqw;
+  border: 0.3cqw solid var(--card-line);
+  border-radius: 0.8cqw;
+}
+.lcard-corner {
+  position: absolute;
+  z-index: -1;
+  width: 27cqw;
+  height: 27cqw;
+  background: var(--card-metal);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.lcard-corner.is-tl { top: 1.2cqw; left: 1.2cqw; }
+.lcard-corner.is-tr { top: 1.2cqw; right: 1.2cqw; transform: scaleX(-1); }
+.lcard-corner.is-bl { bottom: 1.2cqw; left: 1.2cqw; transform: scaleY(-1); }
+.lcard-corner.is-br { right: 1.2cqw; bottom: 1.2cqw; transform: scale(-1); }
+/* Ramos e flores em dois cantos opostos: nos quatro, apertam o texto. */
+.lcard[data-frame="botanical"] .lcard-corner,
+.lcard[data-frame="floral"] .lcard-corner {
+  width: 31cqw;
+  height: 31cqw;
+}
+.lcard[data-frame="botanical"] :is(.is-tl, .is-br),
+.lcard[data-frame="floral"] :is(.is-tr, .is-bl) {
+  display: none;
+}
+.lcard[data-frame="botanical"] .is-tr { top: 0.6cqw; right: 0.6cqw; }
+.lcard[data-frame="botanical"] .is-bl { bottom: 0.6cqw; left: 0.6cqw; }
+.lcard[data-frame="floral"] .is-tl { top: 0.6cqw; left: 0.6cqw; }
+.lcard[data-frame="floral"] .is-br { right: 0.6cqw; bottom: 0.6cqw; }
+
+/* Conteúdo */
+.lcard-body {
+  width: 100%;
+  padding: 4.4cqw 7cqw 4.6cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+  box-sizing: border-box;
+  text-align: center;
+}
+.lcard-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lcard-emblem {
+  width: 24cqw;
+  height: 13.6cqw;
+  background: var(--card-metal);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+.lcard-title {
+  max-width: 78cqw;
+  margin-top: 0.8cqw;
+  background: var(--card-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-display);
+  font-size: 6.6cqw;
+  font-weight: 500;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.lcard-name {
+  max-width: 78cqw;
+  margin-top: 0.5cqw;
+  font-size: 3.1cqw;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.lcard[data-lettering="capitals"] .lcard-title {
+  font-size: 5.7cqw;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.lcard[data-lettering="capitals"] .lcard-name {
+  font-size: 2.7cqw;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lcard[data-lettering="modern"] .lcard-title {
+  font-family: var(--font-body);
+  font-size: 5.8cqw;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.lcard-logo .business-logo {
+  display: block;
+  max-width: 34cqw;
+  max-height: 12.5cqw;
+  margin: 0;
+  border-radius: 2.4cqw;
+}
+.lcard:is([data-logo="left"], [data-logo="right"]) .lcard-logo {
+  position: absolute;
+  top: 6.4cqw;
+  left: 6.4cqw;
+}
+.lcard[data-logo="right"] .lcard-logo {
+  right: 6.4cqw;
+  left: auto;
+}
+.lcard:is([data-logo="left"], [data-logo="right"]) .lcard-logo .business-logo {
+  max-width: 17cqw;
+  max-height: 11cqw;
+}
+.lcard:is([data-logo="left"], [data-logo="right"]) :is(.lcard-title, .lcard-name) {
+  max-width: 66cqw;
+}
+.lcard-stamps {
+  width: min(82cqw, calc(var(--stamp-columns) * 14.6cqw));
+  display: grid;
+  grid-template-columns: repeat(var(--stamp-columns), minmax(0, 1fr));
+  justify-items: center;
+  gap: 1.5cqw 1.4cqw;
+}
+.lcard[data-rows="1"] .lcard-stamps {
+  margin-block: 1cqw;
+}
+.stamp {
+  position: relative;
+  width: 100%;
+  max-width: 11.6cqw;
+  aspect-ratio: 1;
+}
+.lcard[data-rows="1"] .stamp {
+  max-width: 13.4cqw;
+}
+.stamp-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.stamp-shape {
+  fill: color-mix(in srgb, var(--card-base) 55%, transparent);
+  stroke: var(--card-line);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.stamp-bead {
+  fill: var(--card-line);
+}
+.stamp-mark {
+  fill: var(--card-line);
+}
+.stamp-line {
+  fill: none;
+  stroke: var(--card-line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stamp-hole {
+  fill: var(--card-base);
+}
+.stamp-hole-line {
+  fill: none;
+  stroke: var(--card-base);
+}
+.stamp-text {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+.stamp:not(.is-on) .stamp-mark {
+  opacity: 0.72;
+}
+.stamp.is-on .stamp-shape {
+  fill: var(--card-foil);
+  stroke: var(--card-shine);
+  stroke-width: 0.6;
+}
+.stamp-rim {
+  fill: none;
+  stroke: var(--card-base);
+  stroke-width: 0.9;
+  opacity: 0.45;
+}
+.stamp.is-on :is(.stamp-mark) {
+  fill: var(--card-base);
+}
+.stamp.is-on .stamp-line {
+  stroke: var(--card-base);
+}
+.stamp.is-on .stamp-hole {
+  fill: var(--card-shine);
+}
+.stamp.is-on .stamp-hole-line {
+  stroke: var(--card-shine);
+}
+.lcard-reward {
+  max-width: 80cqw;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 1.6cqw;
+  font-size: 3cqw;
+  line-height: 1.3;
+}
+.lcard-reward span {
+  opacity: 0.86;
+}
+.lcard-reward strong {
+  font-family: var(--font-display);
+  font-size: 4.1cqw;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Luz: segue o dedo ou o mouse, e passa sozinha de vez em quando. */
+.lcard-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--light-x, 50%) var(--light-y, 0%),
+    color-mix(in srgb, var(--card-shine) 46%, transparent),
+    transparent 46%
+  );
+  opacity: 0;
+  mix-blend-mode: soft-light;
+  transition: opacity 420ms ease;
+}
+.stamp-card[data-touched] .lcard-light {
+  opacity: 1;
+}
+.is-animated .lcard {
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+.is-animated[data-touched] .lcard {
+  transition-duration: 90ms;
+}
+.is-animated .lcard::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 44%,
+    color-mix(in srgb, var(--card-shine) 42%, transparent) 50%,
+    transparent 56%
+  );
+  mix-blend-mode: soft-light;
+  transform: translateX(-70%);
+  animation: card-gleam 7s 1.6s ease-in-out infinite;
+}
+@keyframes card-gleam {
+  0%, 62% { transform: translateX(-70%); }
+  100% { transform: translateX(70%); }
+}
+.is-animated .stamp.is-on .stamp-art {
+  animation: stamp-press 520ms calc(500ms + var(--stamp-order) * 110ms)
+    cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.is-animated .stamp.is-on::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0.5cqw solid var(--card-line);
+  border-radius: 50%;
+  opacity: 0;
+  animation: stamp-ripple 620ms calc(660ms + var(--stamp-order) * 110ms)
+    ease-out;
+}
+@keyframes stamp-press {
+  0% { opacity: 0; transform: scale(2.3) rotate(-18deg); }
+  55% { opacity: 1; transform: scale(0.88) rotate(3deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes stamp-ripple {
+  0% { opacity: 0.8; transform: scale(0.7); }
+  100% { opacity: 0; transform: scale(1.7); }
+}
+.is-animated .card-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-twinkle 3.4s ease-in-out infinite;
+}
+.is-animated .card-twinkle:nth-of-type(2n) {
+  animation-delay: 1.3s;
+}
+@keyframes card-twinkle {
+  50% { opacity: 0.35; transform: scale(0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-animated .lcard,
+  .is-animated .lcard::after,
+  .is-animated .stamp.is-on .stamp-art,
+  .is-animated .stamp.is-on::after,
+  .is-animated .card-twinkle {
+    animation: none;
+    transform: none;
+    transition: none;
+  }
+  .is-animated .lcard::after {
+    display: none;
+  }
+}

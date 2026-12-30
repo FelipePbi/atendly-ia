@@ -114,6 +114,9 @@ export function LoyaltyHubScreen() {
 
   const { cards, program, rewards } = overview;
   const others = [
+    cardOn
+      ? APPEARANCE_SHORTCUT
+      : { ...APPEARANCE_SHORTCUT, detail: "Página da cliente e foto de capa" },
     ...(referralOn ? [REFERRAL_SHORTCUT] : []),
     RETURN_SHORTCUT,
   ];
@@ -454,6 +457,12 @@ const REFERRAL_SHORTCUT: ShortcutItem = {
   title: "Indique e ganhe",
 };
 
+const APPEARANCE_SHORTCUT: ShortcutItem = {
+  detail: "Cartão, página da cliente e foto de capa",
+  href: "/fidelidade/aparencia",
+  icon: "palette",
+  title: "Visual",
+};
 const RETURN_SHORTCUT: ShortcutItem = {
   detail: "Chame quem está no prazo ou sumiu",
   href: "/retorno",

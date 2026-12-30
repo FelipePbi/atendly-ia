@@ -7,7 +7,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { BffHttpError, type CustomerArea } from "@/data";
+import { BffHttpError, type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 
 import { expectNoA11yViolations } from "./support/a11y";
@@ -18,6 +18,7 @@ vi.mock("@/shared/runtime/ProductRuntime", () => ({
 }));
 
 const area = (extra: Partial<CustomerArea> = {}): CustomerArea => ({
+  appearance: { ...DEFAULT_APPEARANCE, cover: null },
   businessLogo: null,
   businessName: "Studio Bella",
   card: {

@@ -84,31 +84,82 @@ export function useBusinessLogo(): BusinessLogoState {
   };
 }
 
-/**
- * Enviar, trocar ou tirar a logo (D-252). Grava na hora, fora do "Salvar" da
- * tela: ela é do negócio, e não da regra de um cartão.
- */
+/** Enviar, trocar ou tirar a logo (D-252). */
 export function LogoField({ state }: { state: BusinessLogoState }) {
   const { failed, logo, ready, retry, setLogo } = state;
+  return (
+    <ImageField
+      failed={failed}
+      help="Aparece no cartão, na página da cliente e no convite. Vale na hora, sem precisar salvar."
+      image={logo}
+      name="Logo"
+      onRemove={async () => {
+        await getProductServices().loyalty.removeLogo();
+        setLogo(null);
+      }}
+      onRetry={retry}
+      onSend={async (file) => {
+        const saved = await getProductServices().loyalty.saveLogo(
+          await prepareLogo(file),
+        );
+        setLogo(saved.logo);
+      }}
+      ready={ready}
+    >
+      <BusinessLogoImage logo={logo} />
+    </ImageField>
+  );
+}
+
+/**
+ * Uma imagem do negócio. Grava na hora, fora do "Salvar" da tela: ela é do
+ * negócio, e não da regra de um cartão.
+ */
+export function ImageField({
+  children,
+  failed = false,
+  help,
+  image,
+  name,
+  onRemove,
+  onRetry,
+  onSend,
+  ready = true,
+}: {
+  children: ReactNode;
+  failed?: boolean;
+  help: string;
+  image: string | null;
+  /** "Logo", "Foto de capa". */
+  name: string;
+  onRemove: () => Promise<void>;
+  onRetry?: () => void;
+  onSend: (file: File) => Promise<void>;
+  ready?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"remove" | "send" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lower = name.toLocaleLowerCase("pt-BR");
 
   async function run(
     kind: "remove" | "send",
-    work: () => Promise<{ logo: string | null }>,
+    work: () => Promise<void>,
     message: string,
   ) {
     setBusy(kind);
     setError(null);
     try {
-      setLogo((await work()).logo);
+      await work();
       showToast(message);
     } catch (caught) {
       setError(
         caught instanceof LogoError
           ? caught.message
-          : loyaltyError(caught, "Não foi possível salvar a logo. Tente de novo."),
+          : loyaltyError(
+              caught,
+              `Não foi possível salvar a ${lower}. Tente de novo.`,
+            ),
       );
     } finally {
       setBusy(null);
@@ -122,20 +173,19 @@ export function LogoField({ state }: { state: BusinessLogoState }) {
     if (!file) return;
     void run(
       "send",
-      async () =>
-        getProductServices().loyalty.saveLogo(await prepareLogo(file)),
-      logo ? "Logo trocada." : "Logo salva.",
+      () => onSend(file),
+      image ? `${name} trocada.` : `${name} salva.`,
     );
   }
 
   return (
-    <div aria-label="Logo" className="logo-field" role="group">
-      <span className="label">Logo</span>
+    <div aria-label={name} className="logo-field" role="group">
+      <span className="label">{name}</span>
       <div>
-        <BusinessLogoImage logo={logo} />
-        {failed ? (
-          <Button onClick={retry} type="button" variant="secondary">
-            Carregar a logo de novo
+        {children}
+        {failed && onRetry ? (
+          <Button onClick={onRetry} type="button" variant="secondary">
+            Carregar a {lower} de novo
           </Button>
         ) : (
           <Button
@@ -145,20 +195,14 @@ export function LogoField({ state }: { state: BusinessLogoState }) {
             type="button"
             variant="secondary"
           >
-            {logo ? "Trocar logo" : "Escolher imagem"}
+            {image ? `Trocar ${lower}` : "Escolher imagem"}
           </Button>
         )}
-        {logo && (
+        {image && (
           <Button
             disabled={busy === "send"}
             loading={busy === "remove"}
-            onClick={() =>
-              void run(
-                "remove",
-                () => getProductServices().loyalty.removeLogo(),
-                "Logo retirada.",
-              )
-            }
+            onClick={() => void run("remove", onRemove, `${name} retirada.`)}
             type="button"
             variant="tertiary"
           >
@@ -168,7 +212,7 @@ export function LogoField({ state }: { state: BusinessLogoState }) {
       </div>
       <input
         accept="image/*"
-        aria-label="Arquivo da logo"
+        aria-label={`Arquivo da ${lower}`}
         hidden
         onChange={choose}
         ref={input}
@@ -179,10 +223,7 @@ export function LogoField({ state }: { state: BusinessLogoState }) {
           {error}
         </p>
       )}
-      <p className="return-settings-help">
-        Aparece no cartão, na página da cliente e no convite. Vale na hora, sem
-        precisar salvar.
-      </p>
+      <p className="return-settings-help">{help}</p>
     </div>
   );
 }

@@ -143,7 +143,7 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 /** Escurece mantendo o tom, em passos de 4%, até passar do contraste pedido. */
-function darkenUntil(hex: string, against: string, ratio: number): HexColor {
+export function darkenUntil(hex: string, against: string, ratio: number): HexColor {
   const hsv = rgbToHsv(hexToRgb(hex));
   let current = hex.toLowerCase() as HexColor;
   while (contrastRatio(current, against) < ratio && hsv.v > 0) {
@@ -168,7 +168,7 @@ export function legibleSwatch(hex: string): HexColor {
 }
 
 /** Clareia mantendo o tom: primeiro o brilho, depois a saturação. */
-function lightenUntil(hex: string, against: string, ratio: number): HexColor {
+export function lightenUntil(hex: string, against: string, ratio: number): HexColor {
   const hsv = rgbToHsv(hexToRgb(hex));
   let current = hex.toLowerCase() as HexColor;
   while (

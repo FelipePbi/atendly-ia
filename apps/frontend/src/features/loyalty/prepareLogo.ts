@@ -1,8 +1,8 @@
-import { BUSINESS_LOGO_MAX_BYTES } from "@/data";
+import { AREA_COVER_MAX_BYTES, BUSINESS_LOGO_MAX_BYTES } from "@/data";
 
-/** Dobro do maior tamanho em que ela aparece, para tela de alta densidade. */
-const TARGET_SIDE = 400;
-const SMALLEST_SIDE = 96;
+/** `side` é o dobro do maior tamanho em que aparece, para tela de alta densidade. */
+const LOGO = { bytes: BUSINESS_LOGO_MAX_BYTES, side: 400, smallest: 96 };
+const COVER = { bytes: AREA_COVER_MAX_BYTES, side: 1_200, smallest: 480 };
 const LARGEST_FILE = 20 * 1024 * 1024;
 
 /** Mensagem pronta para a tela. */
@@ -14,7 +14,10 @@ export class LogoError extends Error {}
  * tirada. Fundo transparente ganha branco, ou escuro quando a logo é clara: sem
  * isso, a logo branca sumiria.
  */
-export async function prepareLogo(file: File): Promise<string> {
+async function prepare(
+  file: File,
+  { bytes, side, smallest }: typeof LOGO,
+): Promise<string> {
   if (!file.type.startsWith("image/")) {
     throw new LogoError("Escolha uma imagem, como JPG ou PNG.");
   }
@@ -31,14 +34,14 @@ export async function prepareLogo(file: File): Promise<string> {
       );
     });
     const { naturalHeight, naturalWidth } = image;
-    if (Math.max(naturalHeight, naturalWidth) < SMALLEST_SIDE) {
+    if (Math.max(naturalHeight, naturalWidth) < smallest) {
       throw new LogoError(
-        `Esta imagem é pequena demais e ficaria borrada. Escolha uma com pelo menos ${SMALLEST_SIDE} pixels.`,
+        `Esta imagem é pequena demais e ficaria borrada. Escolha uma com pelo menos ${smallest} pixels.`,
       );
     }
     const scale = Math.min(
       1,
-      TARGET_SIDE / Math.max(naturalHeight, naturalWidth),
+      side / Math.max(naturalHeight, naturalWidth),
     );
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(naturalWidth * scale));
@@ -51,15 +54,19 @@ export async function prepareLogo(file: File): Promise<string> {
     context.globalCompositeOperation = "destination-over";
     context.fillStyle = logoBackground(data);
     context.fillRect(0, 0, canvas.width, canvas.height);
-    for (const quality of [0.92, 0.8, 0.6]) {
+    for (const quality of [0.92, 0.8, 0.6, 0.45]) {
       const logo = canvas.toDataURL("image/jpeg", quality);
-      if (logo.length * 0.75 <= BUSINESS_LOGO_MAX_BYTES) return logo;
+      if (logo.length * 0.75 <= bytes) return logo;
     }
     throw new LogoError("Não foi possível reduzir esta imagem. Escolha outra.");
   } finally {
     URL.revokeObjectURL(url);
   }
 }
+
+export const prepareLogo = (file: File) => prepare(file, LOGO);
+/** Foto de capa da página da cliente (D-254). */
+export const prepareCover = (file: File) => prepare(file, COVER);
 
 /** Fundo para os pontos RGBA da imagem: escuro só para logo clara recortada. */
 export function logoBackground(pixels: ArrayLike<number>): string {

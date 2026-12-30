@@ -1,11 +1,14 @@
 import { type BffHttpClient, routeSchema } from "../http/BffHttpClient";
 import type {
   AppointmentLoyalty,
+  AreaCover,
   BusinessLogo,
   CustomerArea,
   CustomerLoyalty,
   CustomerReferrals,
   LoyaltyAdjustmentInput,
+  LoyaltyAppearance,
+  LoyaltyAppearanceInput,
   LoyaltyMeasurement,
   LoyaltyOverview,
   LoyaltyProgram,
@@ -80,6 +83,41 @@ export class BffLoyaltyService {
       method: "DELETE",
       path: "/v1/loyalty/logo",
       schema: routeSchema<BusinessLogo>("DELETE", "/v1/loyalty/logo"),
+    });
+  }
+
+  /** Visual do cartão e da página da cliente (D-254). */
+  appearance(signal?: AbortSignal) {
+    return this.http.request({
+      path: "/v1/loyalty/appearance",
+      schema: routeSchema<LoyaltyAppearance>("GET", "/v1/loyalty/appearance"),
+      signal,
+    });
+  }
+
+  saveAppearance(input: LoyaltyAppearanceInput) {
+    return this.http.request({
+      body: input,
+      method: "PUT",
+      path: "/v1/loyalty/appearance",
+      schema: routeSchema<LoyaltyAppearance>("PUT", "/v1/loyalty/appearance"),
+    });
+  }
+
+  saveCover(cover: string) {
+    return this.http.request({
+      body: { cover },
+      method: "PUT",
+      path: "/v1/loyalty/cover",
+      schema: routeSchema<AreaCover>("PUT", "/v1/loyalty/cover"),
+    });
+  }
+
+  removeCover() {
+    return this.http.request({
+      method: "DELETE",
+      path: "/v1/loyalty/cover",
+      schema: routeSchema<AreaCover>("DELETE", "/v1/loyalty/cover"),
     });
   }
 

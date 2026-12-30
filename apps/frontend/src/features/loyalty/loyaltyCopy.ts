@@ -5,18 +5,6 @@ import {
   type LoyaltyReward,
   type Service,
 } from "@/data";
-import { CARD_SWATCH_HEX, readableInk } from "@/features/agenda/weekBarLabel";
-import { SERVICE_COLOR_OPTIONS } from "@/shared/serviceColor";
-
-/** As seis cores do produto, já no tom que aceita texto branco por cima. */
-export const CARD_COLORS = SERVICE_COLOR_OPTIONS.map((option) => ({
-  hex: CARD_SWATCH_HEX[option.value],
-  label: option.label,
-}));
-
-export function cardInk(color: string): string {
-  return readableInk([color]);
-}
 
 /** "Studio Bella" → "SB". */
 export function businessInitials(name: string): string {

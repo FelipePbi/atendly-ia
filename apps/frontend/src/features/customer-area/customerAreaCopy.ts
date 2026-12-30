@@ -22,6 +22,25 @@ export function visitDay(date: string): string {
   return `${weekday}, ${formatDate(date, { day: "2-digit", month: "2-digit" })}`;
 }
 
+/** "15", grande, no bloco do dia. */
+export function dayNumber(date: string): string {
+  return date.slice(8, 10);
+}
+
+/** "jan". */
+export function monthShort(date: string): string {
+  return formatDate(date, { month: "short" }).replace(".", "");
+}
+
+/** "hoje", "amanhã", "em 5 dias", contando pelo dia do aparelho dela. */
+export function untilLabel(date: string, now = new Date()): string {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((Date.parse(`${date}T00:00:00Z`) - today) / 86_400_000);
+  if (days <= 0) return "hoje";
+  if (days === 1) return "amanhã";
+  return `em ${days} dias`;
+}
+
 /** "17h30", "17h". */
 export function visitTime(time: string): string {
   const [hour, minute] = time.split(":");

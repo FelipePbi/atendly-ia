@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { BffHttpError, type ReferralInvitePage } from "@/data";
+import { areaStyle } from "@/features/customer-area/areaPalette";
+import { AreaCover, AreaScene } from "@/features/customer-area/AreaScene";
 import { whatsappUrl } from "@/features/customer-area/customerAreaCopy";
 import { BusinessLogoImage } from "@/features/loyalty/BusinessLogo";
 import { getProductServices } from "@/shared/runtime/ProductRuntime";
@@ -54,10 +56,16 @@ export function ReferralInviteScreen() {
         : { status: "loading" };
 
   if (state.status === "ready" && code) {
-    const { businessLogo, businessName, offer, whatsappNumber } = state.invite;
+    const { businessLogo, businessName, offer, page, whatsappNumber } = state.invite;
     return (
-      <main className="customer-area is-message referral-invite">
+      <main
+        className="customer-area is-message referral-invite"
+        data-theme-area={page.theme}
+        style={areaStyle(page)}
+      >
+        <AreaScene theme={page.theme} />
         <div>
+          <AreaCover cover={null} theme={page.theme} />
           <BusinessLogoImage logo={businessLogo} />
           {businessName && <p>{businessName}</p>}
           <h1>Você ganhou um convite</h1>
@@ -68,7 +76,7 @@ export function ReferralInviteScreen() {
           {whatsappNumber ? (
             <>
               <a
-                className="btn btn-primary"
+                className="area-btn"
                 href={whatsappUrl(
                   whatsappNumber,
                   invitedMessage(businessName, code),
@@ -110,7 +118,7 @@ export function ReferralInviteScreen() {
           <h1>Não foi possível abrir</h1>
           <p>Confira sua internet e tente de novo.</p>
           <button
-            className="btn btn-primary"
+            className="area-btn"
             onClick={() => setAttempt((value) => value + 1)}
             type="button"
           >

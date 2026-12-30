@@ -465,6 +465,7 @@ describe("página do convite", () => {
     loyalty.referralInvitePage.mockResolvedValue({
       businessName: "Studio Bella",
       offer: "Desconto de R$ 20",
+      page: { color: "#1c5a50", theme: "garden" },
       whatsappNumber: "5551999998888",
     });
     const { container } = render(<ReferralInviteScreen />);

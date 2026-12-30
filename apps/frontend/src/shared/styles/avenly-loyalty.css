@@ -148,39 +148,6 @@
   font-weight: 500;
 }
 
-/* --- O cartão ------------------------------------------------------------
-   A cor é a que a profissional escolheu, igual no claro e no escuro. */
-.stamp-card {
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  border-radius: 18px;
-  background: var(--card-color);
-  color: var(--card-ink);
-}
-.stamp-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-}
-.stamp-card-head strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.stamp-card-mark {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--card-ink);
-  color: var(--card-color);
-  font-size: 13px;
-  font-weight: 700;
-}
 /* Só limites: a caixa acompanha a imagem, e logo comprida continua legível. */
 .business-logo {
   width: auto;
@@ -189,13 +156,6 @@
   max-height: 44px;
   flex: none;
   border-radius: 10px;
-}
-.customer-area header .business-logo,
-.referral-invite .business-logo {
-  max-width: 200px;
-  max-height: 64px;
-  margin-bottom: 8px;
-  border-radius: 14px;
 }
 .logo-field {
   display: grid;
@@ -209,46 +169,6 @@
 }
 .logo-field .business-logo {
   border: 1px solid var(--border);
-}
-.stamp-card-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 44px));
-  justify-content: space-between;
-  gap: 10px;
-}
-.stamp {
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 1.5px dashed currentcolor;
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 600;
-}
-.stamp .icon {
-  width: 55%;
-  height: 55%;
-}
-.stamp.is-on {
-  border: 0;
-  background: var(--card-ink);
-  color: var(--card-color);
-}
-.stamp.is-on .icon {
-  stroke-width: 3;
-}
-.stamp-card-reward {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
-}
-.stamp-card-reward strong {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
 }
 
 /* --- Montagem ------------------------------------------------------------ */
@@ -272,10 +192,8 @@
   gap: 8px;
 }
 .loyalty-setup-preview .stamp-card {
-  width: 100%;
-  max-width: 360px;
+  max-width: 420px;
   margin: 0 auto;
-  box-sizing: border-box;
 }
 .loyalty-steps {
   margin: 0;
@@ -318,8 +236,7 @@
   gap: 8px;
   border: 0;
 }
-.loyalty-options legend,
-.loyalty-colors legend {
+.loyalty-options legend {
   padding: 0;
 }
 .loyalty-options legend {
@@ -389,48 +306,6 @@
   border-top: 0;
   color: var(--muted);
   font-size: 12px;
-}
-.loyalty-colors {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.loyalty-colors > div {
-  margin-top: 8px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.loyalty-colors label {
-  position: relative;
-  min-height: 72px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-.loyalty-color {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--at-color-on-primary);
-}
-.loyalty-color .icon {
-  width: 20px;
-  height: 20px;
-  stroke-width: 3;
-}
-.loyalty-colors input:checked + .loyalty-color,
-.loyalty-colors input:focus-visible + .loyalty-color {
-  outline: 2px solid var(--at-color-primary);
-  outline-offset: 3px;
-}
-.loyalty-color-name {
-  color: var(--fg-soft);
-  font-size: 13px;
 }
 .loyalty-adjust summary {
   min-height: 44px;
@@ -765,30 +640,6 @@
 .referral-code button:focus-visible {
   outline: var(--at-focus-ring-width) solid var(--at-focus-ring-color);
   outline-offset: 2px;
-}
-.referral-invite-offer {
-  width: 100%;
-  padding: 20px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  box-sizing: border-box;
-  border-radius: 16px;
-  background: var(--at-color-primary-tint);
-}
-.customer-area .referral-invite-offer strong {
-  color: var(--at-color-primary-ink);
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.referral-invite a:not(.btn) {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  color: var(--fg-soft);
-  font-size: 14px;
 }
 
 @media (min-width: 900px) {

@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
+  type CardDesign,
   LOYALTY_DEFAULTS,
   LOYALTY_STAMPS_MAX,
   LOYALTY_STAMPS_MIN,
+  type LoyaltyAppearance,
   type LoyaltyProgramInput,
   type LoyaltyProgramState,
   type Service,
@@ -29,11 +31,11 @@ import { Dialog } from "@/shared/ui/Dialog";
 import { StatePanel } from "@/shared/ui/States";
 import { showToast } from "@/shared/ui/toastBus";
 
-import { LogoField, useBusinessLogo } from "./BusinessLogo";
+import { useBusinessLogo } from "./BusinessLogo";
+import { CardDesigner } from "./design/CardDesigner";
 import { useCardAccess } from "./loyaltyAccess";
 import {
   averageVisitValue,
-  CARD_COLORS,
   costLines,
   loyaltyError,
   plural,
@@ -43,7 +45,8 @@ import { StampCard } from "./StampCard";
 const STEPS = ["Prêmio", "Meta", "Aparência"] as const;
 const DEFAULT_DISCOUNT_CENTS = 2_000;
 
-interface Draft extends Omit<LoyaltyProgramInput, "reward"> {
+interface Draft extends Omit<LoyaltyProgramInput, "cardColor" | "reward"> {
+  design: CardDesign;
   discountCents: number | null;
   rewardKind: "DISCOUNT" | "SERVICE";
   rewardServiceId: string | null;
@@ -52,10 +55,11 @@ interface Draft extends Omit<LoyaltyProgramInput, "reward"> {
 function draftFrom(
   program: LoyaltyProgramState["program"],
   services: readonly Service[],
+  design: CardDesign,
 ): Draft {
   if (program) {
     return {
-      cardColor: program.cardColor,
+      design,
       discountCents:
         program.reward.kind === "DISCOUNT" && program.reward.amount
           ? Math.round(program.reward.amount * 100)
@@ -72,7 +76,7 @@ function draftFrom(
   }
   return {
     ...LOYALTY_DEFAULTS,
-    cardColor: CARD_COLORS[0].hex,
+    design,
     discountCents: DEFAULT_DISCOUNT_CENTS,
     eligibleServiceIds: [],
     // Quem tem um serviço só não tem outro para dar de prêmio.
@@ -82,7 +86,9 @@ function draftFrom(
 }
 
 function toInput(draft: Draft): LoyaltyProgramInput | null {
-  const { discountCents, rewardKind, rewardServiceId, ...rest } = draft;
+  const { design, discountCents, rewardKind, rewardServiceId, ...rules } =
+    draft;
+  const rest = { ...rules, cardColor: design.base };
   if (rewardKind === "SERVICE") {
     return rewardServiceId
       ? { ...rest, reward: { kind: "SERVICE", serviceId: rewardServiceId } }
@@ -102,6 +108,7 @@ export function LoyaltySetupScreen() {
   const access = useCardAccess();
   const [state, setState] = useState<LoyaltyProgramState | null>(null);
   const [services, setServices] = useState<Service[]>([]);
+  const [appearance, setAppearance] = useState<LoyaltyAppearance | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
 
@@ -117,9 +124,11 @@ export function LoyaltySetupScreen() {
     Promise.all([
       product.loyalty.program(controller.signal),
       product.serviceCatalog.list(controller.signal),
+      product.loyalty.appearance(controller.signal),
     ])
-      .then(([program, catalog]) => {
+      .then(([program, catalog, look]) => {
         if (controller.signal.aborted) return;
+        setAppearance(look);
         setServices(catalog.items.filter((service) => service.active));
         setState(program);
         setFailed(false);
@@ -139,7 +148,8 @@ export function LoyaltySetupScreen() {
   });
   const showLoader = useDeferredLoading(!state && !failed);
 
-  if (state) return <Setup services={services} state={state} />;
+  if (state && appearance)
+    return <Setup appearance={appearance} services={services} state={state} />;
   return (
     <div aria-busy={!failed} className="return-page">
       <PushedBar
@@ -169,9 +179,11 @@ export function LoyaltySetupScreen() {
 }
 
 function Setup({
+  appearance,
   services,
   state,
 }: {
+  appearance: LoyaltyAppearance;
   services: Service[];
   state: LoyaltyProgramState;
 }) {
@@ -179,8 +191,8 @@ function Setup({
   const { session } = useProductRuntime();
   const { openCards, program } = state;
   const initial = useMemo(
-    () => draftFrom(program, services),
-    [program, services],
+    () => draftFrom(program, services, appearance.card),
+    [appearance.card, program, services],
   );
   const [draft, setDraft] = useState(initial);
   const [step, setStep] = useState(0);
@@ -235,10 +247,19 @@ function Setup({
       setStep(0);
       return;
     }
+    if (!draft.design.title.trim()) {
+      setError("Escreva o título do cartão, em Textos.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await getProductServices().loyalty.saveProgram(input);
+      const { loyalty } = getProductServices();
+      await loyalty.saveAppearance({
+        card: draft.design,
+        page: appearance.page,
+      });
+      await loyalty.saveProgram(input);
       forget("loyalty:overview");
       showToast(program ? "Cartão salvo." : "Cartão fidelidade ligado.");
       leave(() => router.push("/fidelidade"));
@@ -282,12 +303,13 @@ function Setup({
         swipeBack={!dirty}
         title="Cartão fidelidade"
       />
-      <div className="loyalty-setup">
+      <div className={clsx("loyalty-setup", step === 2 && "is-look")}>
         <div className="loyalty-setup-preview">
           <p className="return-eyebrow">Como a cliente vê</p>
           <StampCard
+            animated
             businessName={businessName}
-            color={draft.cardColor}
+            design={draft.design}
             logo={businessLogo.logo}
             rewardName={rewardName}
             stamps={Math.min(4, draft.stampsRequired - 1)}
@@ -332,8 +354,15 @@ function Setup({
           )}
           {step === 2 && (
             <>
-              <LogoField state={businessLogo} />
-              <ColorStep change={change} draft={draft} />
+              <CardDesigner
+                businessName={businessName}
+                design={draft.design}
+                logo={businessLogo}
+                onChange={(values) =>
+                  change({ design: { ...draft.design, ...values } })
+                }
+                rewardName={rewardName}
+              />
               <Adjustments change={change} draft={draft} services={services} />
             </>
           )}
@@ -583,36 +612,6 @@ function GoalStep({
           : `Conta com visitas de ${visitValue.toLocaleString("pt-BR", { currency: "BRL", style: "currency" })}, a média dos seus serviços de preço fixo.`}
       </p>
     </>
-  );
-}
-
-function ColorStep({ change, draft }: StepProps) {
-  const name = useId();
-  return (
-    <fieldset className="loyalty-colors">
-      <legend className="label">Cor do cartão</legend>
-      <div>
-        {CARD_COLORS.map((color) => (
-          <label key={color.hex}>
-            <input
-              checked={draft.cardColor === color.hex}
-              className="sr-only"
-              name={name}
-              onChange={() => change({ cardColor: color.hex })}
-              type="radio"
-            />
-            <span
-              aria-hidden="true"
-              className="loyalty-color"
-              style={{ background: color.hex }}
-            >
-              {draft.cardColor === color.hex && <Icon name="check" />}
-            </span>
-            <span className="loyalty-color-name">{color.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 

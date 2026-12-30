@@ -2085,7 +2085,10 @@ export class AssistantService {
     const startDate =
       dateSaid(customer, this.localToday(session)) ??
       (wantsSoonest(customer) ? this.localToday(session) : null);
-    if (!serviceId || !startDate) return null;
+    // "Fiz dia 20/12, quero de novo": o dia que passou não é para consultar.
+    if (!serviceId || !startDate || startDate < this.localToday(session)) {
+      return null;
+    }
     const preferredTime = timeSaid(customer);
     const period = periodSaid(customer);
     return {

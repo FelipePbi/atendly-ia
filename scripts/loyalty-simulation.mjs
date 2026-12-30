@@ -1331,6 +1331,16 @@ async function conversations(world) {
     console.log(`         cliente: ${text}${used.map((item) => `\n           . ${item}`).join("")}\n         IA: ${reply}`);
     return reply;
   };
+  /** Dias marcados para este número, no fuso do estúdio. */
+  const bookedDays = async (who) =>
+    (
+      await world.direct.scheduling.query(
+        `SELECT to_char(a."startAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD HH24:MI') AS day
+           FROM "Appointment" a JOIN "Customer" c ON c."id" = a."customerId"
+          WHERE right(c."normalizedPhone", 8) = $1 AND a."status" = 'CONFIRMED' ORDER BY 1`,
+        [who.wa.slice(-8)],
+      )
+    ).rows.map((row) => row.day);
   group = "Conversa com a IA";
   const only = process.argv.find((item) => item.startsWith("--so="))?.slice(5);
   const talk = (name, work) => (!only || name.includes(only) ? scenario(name, work) : undefined);
@@ -1364,6 +1374,7 @@ async function conversations(world) {
       await say(cris, next);
     }
     equal((await loyalty(cris)).rewards[0].state, "RESERVED");
+    equal(await bookedDays(cris), [`${isoDay(4)} 10:00`], "dia marcado");
     const { rows } = await world.direct.scheduling.query(
       `SELECT i."serviceNameSnapshot" AS name, i."priceSnapshot"::int AS price FROM "AppointmentItem" i JOIN "Appointment" a ON a."id" = i."appointmentId" WHERE a."customerId" = $1 AND a."status" = 'CONFIRMED' ORDER BY 1`,
       [cris.id],
@@ -1387,6 +1398,7 @@ async function conversations(world) {
       await say(nova, next);
     }
     ensure(await rewardOf(), "o desconto não foi para o horário");
+    equal(await bookedDays(nova), [`${isoDay(5)} 14:00`], "dia marcado");
   });
   await talk("indicação: 'a Maria me indicou' fica anotado, sem promessa nem confirmação", async () => {
     await customer("Maria Clara");

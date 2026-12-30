@@ -61,8 +61,11 @@ import {
   swapsChoice,
   timeSaid,
   wantsSoonest,
+  weekdayBesideDate,
   weekdaySaid,
   weeklyHoursText,
+  writesYear,
+  writtenDate,
 } from "../assistant/reply-review.js";
 import { resolveFocusServiceIds } from "../graph/graph-runtime.js";
 import {
@@ -622,7 +625,7 @@ export class AssistantToolRegistry {
 
     try {
       const result: unknown = await selected.invoke(
-        this.withPlausibleYear(call.args, context),
+        await this.withPlausibleYear(call.args, context),
       );
       return isStructuredToolResult(result)
         ? result
@@ -646,14 +649,15 @@ export class AssistantToolRegistry {
 
   /**
    * O modelo local consultou "2025-01-20" para o dia 20 pedido em janeiro de
-   * 2027, e a cliente ouviu que o dia ja tinha passado (2026-12-27). Data com
-   * mais de dois meses de atraso e ano errado: vale a proxima vez que esse dia
-   * acontece.
+   * 2027, e a cliente ouviu que o dia ja tinha passado (2026-12-27). Dois dias
+   * depois, "02/01" dito em dezembro virou "2026-01-02": o ano era o corrente, e
+   * passava. Data com mais de dois meses de atraso: vale a proxima vez que esse
+   * dia acontece, a menos que a cliente tenha escrito o ano.
    */
-  private withPlausibleYear(
+  private async withPlausibleYear(
     args: Record<string, unknown>,
     context: ToolBindingContext,
-  ): Record<string, unknown> {
+  ): Promise<Record<string, unknown>> {
     const today = localDateOf(
       this.now().toISOString(),
       context.businessContext.timezone,
@@ -664,8 +668,8 @@ export class AssistantToolRegistry {
       if (
         typeof value !== "string" ||
         !/^\d{4}-\d{2}-\d{2}$/u.test(value) ||
-        value.slice(0, 4) >= today.slice(0, 4) ||
-        value >= addDays(today, -60)
+        value >= addDays(today, -60) ||
+        writesYear((await this.latestInboundText(context)) ?? "")
       ) {
         continue;
       }
@@ -720,7 +724,7 @@ export class AssistantToolRegistry {
 
     try {
       const result: unknown = await selected.invoke(
-        this.withPlausibleYear(call.args, context),
+        await this.withPlausibleYear(call.args, context),
       );
       return isStructuredToolResult(result)
         ? result
@@ -1423,6 +1427,10 @@ export class AssistantToolRegistry {
     }
     if (!wantsChange || weekday === null) return null;
     const pending = await this.getPendingAction(context.conversationId);
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
     let from = pending?.type === "schedule" ? pending.date : null;
     if (!from) {
       const appointments = await this.scheduling.findFutureAppointmentsForPhone(
@@ -1437,30 +1445,27 @@ export class AssistantToolRegistry {
         appointments.length === 1
           ? (appointments[0]?.date ?? null)
           : appointments.length === 0
-            ? this.lastDateOffered(recent)
+            ? this.lastDateOffered(recent, today)
             : null;
     }
     if (!from) return null;
     const near = addDays(from, weekday - weekdayIndexOf(from));
-    const today = localDateOf(
-      this.now().toISOString(),
-      context.businessContext.timezone,
-    );
     return near >= today ? near : null;
   }
 
   /** O dia mais recente que a IA citou, em AAAA-MM-DD, ou nulo. */
   private lastDateOffered(
     recent: ReadonlyArray<{ body: string; direction: string }>,
+    today: string,
   ): string | null {
     for (const message of recent) {
       if (message.direction !== "OUTBOUND") continue;
       const said = message.body.match(/\b(\d{2})\/(\d{2})\b/u);
       if (!said) continue;
       const [, day, month] = said;
-      const now = this.now().toISOString();
-      const passed = `${month}-${day}` < now.slice(5, 10);
-      return `${Number(now.slice(0, 4)) + (passed ? 1 : 0)}-${month}-${day}`;
+      // No fuso do negocio: as 22h do dia 31, em UTC, ja e o ano seguinte.
+      const passed = `${month}-${day}` < today.slice(5);
+      return `${Number(today.slice(0, 4)) + (passed ? 1 : 0)}-${month}-${day}`;
     }
     return null;
   }
@@ -1475,13 +1480,24 @@ export class AssistantToolRegistry {
     days: number | undefined,
     context: ToolExecutionContext,
   ): Promise<string | null> {
-    if (!startDate || days !== 1) return null;
+    if (!startDate) return null;
     const reply = await this.latestInboundText(context);
     if (!reply) return null;
     const today = localDateOf(
       this.now().toISOString(),
       context.businessContext.timezone,
     );
+    const written = writtenDate(reply, today);
+    // "Fiz dia 20/12, quero amanhã": o dia que passou não é o pedido.
+    const wanted = written !== null && written >= today ? written : null;
+    // Dia que já passou nunca é o que ela pediu, em consulta nenhuma do turno.
+    if (wanted && startDate < today) return wanted;
+    if (days !== 1) {
+      const covered =
+        !wanted ||
+        (startDate <= wanted && wanted < addDays(startDate, days ?? 1));
+      return covered || (await this.consultedThisTurn(context)) ? null : wanted;
+    }
     // "Não essa quinta, a outra": vale em toda consulta do turno. Depois de ver
     // o dia certo, livre, o modelo foi para a semana seguinte (G11).
     const skippedTo = dateAfterSkipping(reply, today);
@@ -1489,7 +1505,13 @@ export class AssistantToolRegistry {
     const asked =
       (await this.changeTarget(context)) ??
       (wantsSoonest(reply) ? today : dateSaid(reply, today));
-    if (!asked || asked === startDate) return null;
+    if (!asked || asked < today || asked === startDate) return null;
+    return (await this.consultedThisTurn(context)) ? null : asked;
+  }
+
+  private async consultedThisTurn(
+    context: ToolExecutionContext,
+  ): Promise<boolean> {
     const consulted = await this.prisma.aiToolCall?.findFirst({
       where: {
         tenantId: context.tenantId,
@@ -1499,7 +1521,7 @@ export class AssistantToolRegistry {
       },
       select: { id: true },
     });
-    return consulted ? null : asked;
+    return Boolean(consulted);
   }
 
   /** "vcs abrem domingo?" sem servico: o que da para responder e o dia. */
@@ -1537,12 +1559,22 @@ export class AssistantToolRegistry {
     days: number | undefined,
     context: ToolExecutionContext,
   ) {
-    if (!startDate || days !== 1) return {};
+    if (!startDate) return {};
     const reply = await this.latestInboundText(context);
     const today = localDateOf(
       this.now().toISOString(),
       context.businessContext.timezone,
     );
+    const written = reply ? writtenDate(reply, today) : null;
+    if (written && (written < startDate || written >= addDays(startDate, days ?? 1))) {
+      return {
+        warning:
+          written < today
+            ? `A cliente falou de ${dayLabel(written)}, que ja passou. Se era esse o dia que ela queria, diga que ja passou antes de oferecer outro.`
+            : `Voce consultou ${dayLabel(startDate)}, mas a cliente pediu ${dayLabel(written)}. Se for oferecer outro dia, diga antes que ${dayLabel(written)} nao tem horario; nunca troque o dia sem avisar.`,
+      };
+    }
+    if (written || days !== 1) return {};
     if (reply && wantsSoonest(reply) && startDate > today) {
       return {
         warning: `A cliente quer o mais cedo possivel. Consulte primeiro hoje, ${dayLabel(today)}, antes de oferecer outro dia.`,
@@ -2023,7 +2055,7 @@ export class AssistantToolRegistry {
    * nulo quando nao da para ler.
    */
   private async latestInboundText(
-    context: ToolExecutionContext,
+    context: Pick<ToolExecutionContext, "conversationId" | "tenantId">,
   ): Promise<string | null> {
     try {
       if (typeof this.prisma.message?.findMany === "function") {
@@ -2326,9 +2358,11 @@ export class AssistantToolRegistry {
     const wanted = timeSaid(choice?.reply ?? "");
     const wantedDay = weekdaySaid(choice?.reply ?? "");
     const wantedDate = dayOfMonthSaid(choice?.reply ?? "");
+    const wantedFull = writtenDate(choice?.reply ?? "", today);
     const choseAnother =
       (wanted !== null && wanted !== pending.startTime) ||
       (wantedDay !== null && wantedDay !== weekdayIndexOf(pending.date)) ||
+      (wantedFull !== null && wantedFull !== pending.date) ||
       (wantedDate !== null && wantedDate !== Number(pending.date.slice(8)));
     if (
       choice &&
@@ -2518,6 +2552,29 @@ export class AssistantToolRegistry {
       };
     }
     const said = weekdaySaid(reply);
+    const today = localDateOf(
+      this.now().toISOString(),
+      context.businessContext.timezone,
+    );
+    const written = writtenDate(reply, today);
+    if (written && written >= today) {
+      // "sexta 02/01", e 02/01 e sabado: marcar qualquer um seria adivinhar.
+      const beside = weekdayBesideDate(reply);
+      if (beside !== null && beside !== weekdayIndexOf(written)) {
+        return {
+          ok: false as const,
+          code: "DATE_CONFLICT",
+          error: `O dia da semana e a data que a cliente disse nao batem: ${dayLabel(written)} e o que a data diz. Nao prepare nada ainda; diga isso e pergunte se ela quer ${dayLabel(written)} ou ${dayLabel(this.nextDateOn(beside, context))}.`,
+        };
+      }
+      if (date !== written) {
+        return {
+          ok: false as const,
+          code: "DATE_MISMATCH",
+          error: `A cliente pediu ${dayLabel(written)}, e ${date} e outro dia. Consulte get_availability em ${written} e so entao prepare. Se esse dia estiver cheio, diga isso e ofereca outro, sem preparar.`,
+        };
+      }
+    }
     // "me passa pra sexta", sobre um horario proposto para o dia 28, e a sexta
     // daquela semana, nao a desta (2026-12-27).
     const pending = await this.getPendingAction(context.conversationId);
@@ -2527,10 +2584,6 @@ export class AssistantToolRegistry {
       asksToReschedule(reply)
     ) {
       const near = addDays(pending.date, said - weekdayIndexOf(pending.date));
-      const today = localDateOf(
-        this.now().toISOString(),
-        context.businessContext.timezone,
-      );
       if (near >= today && near !== date) {
         return {
           ok: false as const,
@@ -2546,7 +2599,7 @@ export class AssistantToolRegistry {
         error: `A cliente pediu outro dia: ${date} e ${dayLabel(date)}, e o dia que ela disse e ${dayLabel(this.nextDateOn(said, context))}. Consulte get_availability nessa data e so entao prepare.`,
       };
     }
-    const dayOfMonth = dayOfMonthSaid(reply);
+    const dayOfMonth = written ? null : dayOfMonthSaid(reply);
     if (dayOfMonth !== null && dayOfMonth !== Number(date.slice(8))) {
       return {
         ok: false as const,
@@ -2554,10 +2607,7 @@ export class AssistantToolRegistry {
         error: `A cliente disse dia ${dayOfMonth}, e ${date} e ${dayLabel(date)}. Consulte get_availability no dia ${dayOfMonth} (veja o calendario) e so entao prepare.`,
       };
     }
-    const skippedTo = dateAfterSkipping(
-      reply,
-      localDateOf(this.now().toISOString(), context.businessContext.timezone),
-    );
+    const skippedTo = dateAfterSkipping(reply, today);
     if (skippedTo && skippedTo !== date) {
       return {
         ok: false as const,

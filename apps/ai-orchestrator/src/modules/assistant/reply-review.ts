@@ -359,15 +359,20 @@ export function inventedQuality(
   );
 }
 
+/** "Sábado não", "antes do dia 20": o dia escrito não é o que ela quer. */
+const EXCLUDES_DAY = /\b(nao|menos|exceto|antes d|depois d)/u;
+/** "1/2 perna" é o serviço, não o dia primeiro de fevereiro. */
+const FRACTION = /(?<!\d)\d\/\d(?= ?(?:pernas?|horas?|bracos?|costas|virilha)\b)/gu;
+
 /** O único dia do mês que a cliente escreveu ("dia 22", "22/01"), ou nulo. */
 export function dayOfMonthSaid(reply: string): number | null {
-  const text = fold(reply);
-  if (/\b(nao|menos|exceto|antes d|depois d)/u.test(text)) return null;
+  const text = fold(reply).replace(FRACTION, " ");
+  if (EXCLUDES_DAY.test(text)) return null;
   const days = new Set<number>();
   for (const match of text.matchAll(
-    /\bdia (\d{1,2})\b|(?<!\d)(\d{1,2})\/\d{1,2}(?!\d)/gu,
+    /\bdia (\d{1,2})\b|(?<!\d)(\d{1,2})\/\d{1,2}(?!\d)|(?<!\d)(\d{1,2}) de (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/gu,
   )) {
-    days.add(Number(match[1] ?? match[2]));
+    days.add(Number(match[1] ?? match[2] ?? match[3]));
   }
   const [day] = days;
   return days.size === 1 && day >= 1 && day <= 31 ? day : null;
@@ -388,6 +393,75 @@ const MONTHS = [
   "dezembro",
 ];
 
+/** Até aqui, um dia sem ano é o que acabou de passar, e não o do ano que vem. */
+const JUST_PASSED_DAYS = 60;
+
+/**
+ * A data com dia e mês que a cliente escreveu ("02/01", "2 de janeiro",
+ * "15/06/2027"), em AAAA-MM-DD, ou nulo na dúvida. Sem ano, vale a próxima vez
+ * que o dia acontece: "02/01" em dezembro é janeiro do ano que vem. O que passou
+ * há pouco volta como passado, para a IA dizer isso em vez de marcar para daqui
+ * a um ano.
+ */
+export function writtenDate(reply: string, today: string): string | null {
+  const text = fold(reply).replace(FRACTION, " ");
+  if (EXCLUDES_DAY.test(text)) return null;
+  const found = new Set<string>();
+  const add = (day: number, month: number, year?: string) => {
+    const date = resolveDate(day, month, year, today);
+    found.add(date ?? "invalida");
+  };
+  for (const [, day, month, year] of text.matchAll(
+    /(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d/])/gu,
+  )) {
+    add(Number(day), Number(month), year);
+  }
+  for (const [, day, name, year] of text.matchAll(
+    new RegExp(
+      `(?<!\\d)(\\d{1,2}) de (${MONTHS.join("|")})(?: de (\\d{4}))?\\b`,
+      "gu",
+    ),
+  )) {
+    add(Number(day), MONTHS.indexOf(name) + 1, year);
+  }
+  const [date] = found;
+  return found.size === 1 && date !== "invalida" ? date : null;
+}
+
+/** "02/01/2026": com o ano escrito, não há o que adivinhar. */
+export function writesYear(reply: string): boolean {
+  return /\d\/\d{1,2}\/\d{2}(\d{2})?(?!\d)|\bde 20\d{2}\b/u.test(fold(reply));
+}
+
+function resolveDate(
+  day: number,
+  month: number,
+  year: string | undefined,
+  today: string,
+): string | null {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const valid = (full: number) => {
+    const date = `${full}-${pad(month)}-${pad(day)}`;
+    const parsed = new Date(`${date}T12:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === date
+      ? date
+      : null;
+  };
+  if (year) return valid(Number(year.length === 2 ? `20${year}` : year));
+  const oldest = new Date(
+    Date.parse(`${today}T12:00:00Z`) - JUST_PASSED_DAYS * 86_400_000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  // Até quatro anos à frente, por causa de 29/02.
+  for (let ahead = -1; ahead <= 4; ahead += 1) {
+    const date = valid(Number(today.slice(0, 4)) + ahead);
+    if (date && date >= oldest) return date;
+  }
+  return null;
+}
+
 /** "não essa quinta, a outra": o dia da semana, contado da próxima vez. */
 function weekdayAfterNext(text: string): number | null {
   const [, name] =
@@ -404,8 +478,14 @@ export function dateSaid(reply: string, today: string): string | null {
     new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000)
       .toISOString()
       .slice(0, 10);
+  const written = writtenDate(reply, today);
+  if (written) return written;
   const day = dayOfMonthSaid(reply);
   if (day !== null) {
+    // Mês que não existe ("45/99"): não é data.
+    if (/(?<!\d)\d{1,2}\/\d{1,2}(?!\d)/u.test(text.replace(FRACTION, " "))) {
+      return null;
+    }
     // "dezembro, dia 23" virava 23 de janeiro (2026-12-27).
     const month = MONTHS.findIndex((name) =>
       new RegExp(`\\b${name}\\b`, "u").test(text),
@@ -592,6 +672,15 @@ export function weekdaySaid(reply: string): number | null {
     new RegExp(`\\b${name}\\b`, "u").test(text) ? index : -1,
   ).filter((index) => index >= 0);
   return said.length === 1 ? said[0] : null;
+}
+
+/** O dia da semana escrito ao lado de uma data ("sexta 02/01"). */
+export function weekdayBesideDate(reply: string): number | null {
+  return weekdaySaid(
+    fold(reply)
+      .replace(/\b(?:dia )?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?/gu, " ")
+      .replace(/\b(?:dia )?\d{1,2} de [a-z]+/gu, " "),
+  );
 }
 
 /** Quer atendimento para ela e mais alguém ("eu e minha filha juntas"). */

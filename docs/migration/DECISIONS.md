@@ -9173,3 +9173,13 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Artes.** Ornamentos, ilustrações, texturas e fotos em `apps/frontend/public/loyalty/` foram geradas no Higgsfield em 2026-12-30 (Nano Banana 3 e Z Image), na conta do usuário. Os termos do serviço, lidos no mesmo dia (seção 4.4), não restringem o uso comercial, mas avisam que outra pessoa pode receber imagem parecida. Texturas e gravuras viraram máscaras: a imagem diz onde há luz, e o cartão pinta. As fotos dos modelos são neutras e recebem a cor da página. Somam 0,9 MB, e cada página carrega só as que usa.
 
 **Limite.** A Carteira do Google não aceita este desenho: lá o cartão terá logo, cor e uma imagem.
+
+## D-255 — Duas letras novas para o cartão: Fina e Cursiva
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+- **Fina** é a Cormorant Garamond e **Cursiva** é a Pinyon Script, baixadas do Google Fonts com a licença SIL OFL 1.1 ao lado do arquivo, em `apps/frontend/public/fonts/`. Ficam no próprio app: a página da cliente não pede nada ao Google.
+- Somam 75 KB, e o navegador só baixa a letra que o cartão da tela usa.
+- A cursiva tem traço fino, então o metal dela segue o contraste de texto pequeno, 4,5:1, e não o de título.
+- São só do cartão. O app continua com Literata e Hanken Grotesk.
+- Seis modelos passaram a usá-las: Jardim rosé, Lilás e Buquê com a Cursiva; Maré, Meia-noite e Marfim com a Fina.

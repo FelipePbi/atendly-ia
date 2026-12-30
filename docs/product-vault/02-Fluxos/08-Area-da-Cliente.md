@@ -48,7 +48,7 @@ Três passos, com o cartão aparecendo ao vivo:
 
 1. **Prêmio:** serviço do catálogo ou desconto em reais. Produto não entra, porque a Avenly não controla estoque.
 2. **Meta**, com o custo na tela.
-3. **Aparência:** o estúdio do cartão ([[../../migration/DECISIONS#D-254|D-254]]). Escolher um dos 16 modelos já resolve; quem quiser troca uma parte por vez: cores, metal, fundo, moldura, ilustração, formato e desenho do selo, textos, letra e lugar da logo. "Surpreenda-me" mistura modelos.
+3. **Aparência:** o estúdio do cartão ([[../../migration/DECISIONS#D-254|D-254]]). Escolher um dos 16 modelos já resolve; quem quiser troca uma parte por vez: cores, metal, fundo, moldura, ilustração, formato e desenho do selo, textos, letra (Clássica, Maiúsculas, Moderna, Fina ou Cursiva) e lugar da logo. "Surpreenda-me" mistura modelos.
 
 **Logo:** ela escolhe a imagem no celular ou no computador, e a Avenly ajusta o tamanho. Aparece no cartão, no topo da área da cliente e no convite, e vale na hora, também para os cartões abertos. Logo branca com fundo transparente ganha fundo escuro, para não sumir. Quem só tem o indique e ganhe envia a logo na tela da recompensa ([[../../migration/DECISIONS#D-252|D-252]]).
 

@@ -680,7 +680,7 @@ describe("abertura", () => {
     const { unmount } = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
     const { paper } = areaColors({ color: "#c07a86", theme: "nocturne" });
-    expect(meta.content).toBe(paper);
+    await waitFor(() => expect(meta.content).toBe(paper));
     // O Safari novo lê o fundo, e não a marca.
     expect(document.body.style.backgroundColor).not.toBe("");
     expect(document.documentElement.style.backgroundColor).toBe(
@@ -695,17 +695,22 @@ describe("abertura", () => {
     customerArea.mockResolvedValue(themed("vivid", "#2f5fae"));
     render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
-    expect(meta.content).toBe(areaColors({ color: "#2f5fae", theme: "vivid" }).accent);
+    // O título entra na tela um instante antes de a borda ser pintada: conferir
+    // sem esperar falhou ao acaso no CI (2026-12-30).
+    const { accent } = areaColors({ color: "#2f5fae", theme: "vivid" });
+    await waitFor(() => expect(meta.content).toBe(accent));
   });
 
   test("na segunda visita o loading já nasce na cor dela, sem guardar quem é", async () => {
     customerArea.mockResolvedValue(themed("nocturne"));
     const first = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
+    await waitFor(() =>
+      expect(Object.values({ ...localStorage })).toEqual([
+        JSON.stringify({ color: "#c07a86", theme: "nocturne" }),
+      ]),
+    );
     first.unmount();
-    expect(Object.values({ ...localStorage })).toEqual([
-      JSON.stringify({ color: "#c07a86", theme: "nocturne" }),
-    ]);
     customerArea.mockReturnValue(new Promise(() => undefined));
     const { container } = render(<CustomerAreaScreen />);
     expect(

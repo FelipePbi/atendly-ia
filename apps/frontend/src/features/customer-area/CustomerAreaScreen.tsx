@@ -8,13 +8,15 @@ import { useHashCode } from "@/shared/runtime/useHashCode";
 
 import { rememberedLook, rememberLook, useBrowserColor } from "./areaLook";
 import { AreaOpening } from "./AreaOpening";
-import { areaColors } from "./areaPalette";
+import { areaColors, areaStyle } from "./areaPalette";
 import { AreaSettings } from "./AreaSettings";
 import { CustomerAreaView } from "./CustomerAreaView";
 import { useCustomerPhoto } from "./CustomerPhoto";
 import { CustomerRecap } from "./CustomerRecap";
+import { SkyButton } from "./SkyButton";
 import { noteAreaAction, useAreaVisits } from "./useAreaVisits";
 import { useOpening } from "./useOpening";
+import { useSky } from "./useSky";
 
 const RECAP_SEEN = "avenly.recap-seen";
 
@@ -85,16 +87,26 @@ export function CustomerAreaScreen() {
     state.status === "ready"
       ? (chosen ?? state.area.appearance.page)
       : null;
+  const locked =
+    state.status === "ready" && !state.area.appearance.customerLook;
   // Lida depois de montar: o servidor não sabe qual foi a última cor.
-  const [last, setLast] = useState<AreaDesign | null>(null);
+  const [last, setLast] = useState<ReturnType<typeof rememberedLook>>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- só existe no navegador.
     setLast(rememberedLook());
   }, []);
   useEffect(() => {
-    if (design) rememberLook(design);
-  }, [design]);
-  const look = trying ?? design ?? last;
+    if (design) rememberLook(design, locked);
+  }, [design, locked]);
+  // Com o visual travado pela profissional, a cliente escolhe só dia ou noite.
+  const hasSky =
+    state.status === "ready"
+      ? !state.area.appearance.customerLook
+      : last?.sky === true;
+  const base = trying ?? design ?? last;
+  const sky = useSky(hasSky ? (base?.theme ?? null) : null);
+  const night = hasSky ? sky.night : undefined;
+  const look = base && { color: base.color, night, theme: base.theme };
   const waiting = state.status === "loading" || ready;
   const edge = look && areaColors(look).paper;
   useBrowserColor(waiting ? look : null, phase !== "loading");
@@ -149,6 +161,7 @@ export function CustomerAreaScreen() {
               }}
               // As cenas de cada modelo se montam do zero.
               key={(trying ?? design)?.theme}
+              night={night}
               onRecap={() => setRecapOpen(true)}
               photo={photo}
             />
@@ -159,6 +172,11 @@ export function CustomerAreaScreen() {
                 page={design ?? state.area.appearance.page}
                 recap={recap}
               />
+            )}
+            {hasSky && look && (
+              <div style={areaStyle(look)}>
+                <SkyButton night={sky.night} onToggle={sky.toggle} />
+              </div>
             )}
             <AreaSettings
               allowLook={state.area.appearance.customerLook}
@@ -174,6 +192,7 @@ export function CustomerAreaScreen() {
                 setTrying(null);
               }}
               page={design ?? state.area.appearance.page}
+              night={night}
               photo={
                 state.area.appearance.heroPhoto === "customer" ? photo : null
               }

@@ -35,6 +35,7 @@ const same = (left: AreaDesign, right: AreaDesign) =>
 export function AreaSettings({
   allowLook,
   businessPage,
+  night,
   onPreview,
   onSave,
   page,
@@ -44,6 +45,8 @@ export function AreaSettings({
   allowLook: boolean;
   /** O que a profissional definiu. */
   businessPage: AreaDesign;
+  /** Dia ou noite, quando a página tem os dois (D-271). */
+  night?: boolean;
   onPreview: (page: AreaDesign | null) => void;
   /** `null` volta ao da profissional. */
   onSave: (page: AreaDesign | null) => Promise<void>;
@@ -54,7 +57,7 @@ export function AreaSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shown = draft ?? page;
-  const style = useMemo(() => areaStyle(shown), [shown]);
+  const style = useMemo(() => areaStyle({ ...shown, night }), [night, shown]);
 
   function change(values: Partial<AreaDesign>) {
     const next = { ...shown, ...values };
@@ -87,7 +90,7 @@ export function AreaSettings({
     <>
       <button
         aria-label="Personalizar esta página"
-        className="area-gear"
+        className={allowLook ? "area-gear" : "area-gear is-beside"}
         onClick={() => {
           setError(null);
           setDraft(page);

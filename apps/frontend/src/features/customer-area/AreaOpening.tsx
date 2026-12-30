@@ -1,9 +1,8 @@
 import type { CSSProperties } from "react";
 
-import type { AreaDesign } from "@/data";
 import { sparkle } from "@/features/loyalty/design/shapes";
 
-import { areaStyle } from "./areaPalette";
+import { type AreaLook, areaStyle } from "./areaPalette";
 import type { OpeningPhase } from "./useOpening";
 
 const STAMPS = [0, 1, 2, 3, 4];
@@ -23,7 +22,7 @@ export function AreaOpening({
   kind: "card" | "gift";
   label: string;
   /** Cores da página, assim que se sabem. */
-  look: AreaDesign | null;
+  look: AreaLook | null;
   phase: OpeningPhase;
 }) {
   if (phase === "done") return null;

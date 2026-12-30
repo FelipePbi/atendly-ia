@@ -61,9 +61,37 @@ const softOn = (ink: string, paper: string, amount: number) => {
   return soft;
 };
 
-export function areaColors({ color, theme }: AreaDesign): AreaColors {
+/** O visual e, se a página tiver dia e noite, qual dos dois (D-271). */
+export type AreaLook = AreaDesign & { night?: boolean };
+
+export function areaColors({
+  color,
+  night,
+  theme: model,
+}: AreaLook): AreaColors {
   const { s } = rgbToHsv(hexToRgb(color));
   const tone = Math.min(1, s + 0.15);
+  // De noite, todo modelo usa os tons do Noturno; ele, de dia, os do Jardim.
+  const theme =
+    night === undefined
+      ? model
+      : !night && model === "nocturne"
+        ? "garden"
+        : night && model !== "vivid"
+          ? "nocturne"
+          : model;
+  if (night && model === "vivid") {
+    // O topo é da cor forte dela, também de noite: só o resto escurece.
+    const dark = areaColors({ color, theme: "nocturne" });
+    const accent = lightenUntil(color, dark.paper, 3.2);
+    return {
+      ...dark,
+      accent,
+      buddy: counterpoint(color, 0.02),
+      line: dark.ink,
+      onAccent: readableInk([accent]),
+    };
+  }
   switch (theme) {
     case "nocturne": {
       const paper = shift(color, { s: Math.min(0.72, tone), v: 0.11 });
@@ -137,7 +165,7 @@ export function areaColors({ color, theme }: AreaDesign): AreaColors {
   }
 }
 
-export function areaStyle(design: AreaDesign): CSSProperties {
+export function areaStyle(design: AreaLook): CSSProperties {
   return Object.fromEntries(
     Object.entries(areaColors(design)).map(([name, value]) => [
       `--area-${name.toLowerCase()}`,
@@ -168,4 +196,13 @@ export const AREA_COLORS: ReadonlyArray<{ hex: string; label: string }> = [
   { hex: "#4b3a9c", label: "Violeta" },
   { hex: "#2f5fae", label: "Azul" },
   { hex: "#2c2723", label: "Grafite" },
+];
+
+/** Cores prontas da retrospectiva (D-267). O Ateliê dá fundo cheio com texto claro; o Vibrante deixa o rosa claro. */
+export const RECAP_PRESETS: { design: AreaDesign; label: string }[] = [
+  { design: { color: "#f2a3bb", theme: "vivid" }, label: "Rosa" },
+  { design: { color: "#1c5a50", theme: "atelier" }, label: "Verde" },
+  { design: { color: "#8a5bb0", theme: "atelier" }, label: "Lilás" },
+  { design: { color: "#a8803a", theme: "atelier" }, label: "Dourado" },
+  { design: { color: "#2c2723", theme: "atelier" }, label: "Escuro" },
 ];

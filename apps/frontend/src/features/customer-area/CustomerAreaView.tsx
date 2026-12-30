@@ -44,11 +44,14 @@ type Visit = CustomerArea["upcoming"][number];
  */
 export function CustomerAreaView({
   area,
+  night,
   onRecap,
   photo,
   preview = false,
 }: {
   area: CustomerArea;
+  /** Dia ou noite, quando a página tem os dois (D-271). */
+  night?: boolean;
   /** Abre a retrospectiva (D-267); a prévia do estúdio não a tem. */
   onRecap?: () => void;
   /** A foto da cliente, quando a profissional a deixa no topo (D-263). */
@@ -59,7 +62,7 @@ export function CustomerAreaView({
   const { appearance, businessName, card, rewards, whatsappNumber } = area;
   const { color, theme } = appearance.page;
   const root = useAreaMotion();
-  const style = useMemo(() => areaStyle({ color, theme }), [color, theme]);
+  const style = useMemo(() => areaStyle({ color, night, theme }), [color, night, theme]);
   const chat = (message: string) =>
     whatsappNumber ? whatsappUrl(whatsappNumber, message) : null;
   // Só com a indicação ligada, a página não fala de cartão.
@@ -69,6 +72,7 @@ export function CustomerAreaView({
   return (
     <Root
       className="customer-area"
+      data-sky={night === undefined ? undefined : night ? "night" : "day"}
       data-theme-area={theme}
       ref={root as never}
       style={style}

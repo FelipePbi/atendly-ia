@@ -129,9 +129,14 @@ describe("leitura em qualquer cor", () => {
     }
   });
 
-  test.each(AREA_THEMES)("página %s", (theme) => {
+  // `undefined` é o modelo como a profissional vê; os outros, dia e noite (D-271).
+  test.each(
+    AREA_THEMES.flatMap((theme) =>
+      [undefined, false, true].map((night) => ({ night, theme })),
+    ),
+  )("página $theme, noite: $night", ({ night, theme }) => {
     for (const color of [...AREA_COLORS.map(({ hex }) => hex), ...HARD]) {
-      const area = areaColors({ color, theme });
+      const area = areaColors({ color, night, theme });
       expect(contrastRatio(area.ink, area.paper), `tinta ${color}`).toBeGreaterThanOrEqual(7);
       expect(contrastRatio(area.soft, area.paper), `apoio ${color}`).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(area.onAccent, area.accent), `botão ${color}`).toBeGreaterThanOrEqual(4.5);

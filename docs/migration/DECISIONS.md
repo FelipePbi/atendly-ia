@@ -9426,3 +9426,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - Fica junto do visual, sem mudança no banco.
 
 **Prova:** `customer-area.test.ts` (BFF), `visual-do-cartao.test.tsx` e `area-da-cliente.test.tsx` (frontend).
+
+## D-271 — Dia e noite na página da cliente
+
+**Data:** 2026-12-30. **Pedido do usuário**, com a ideia do automático também dele.
+
+**Decisão.**
+
+- Só com o visual travado pela profissional (D-270). No lugar da engrenagem há um sol ou uma lua, e o toque troca a versão.
+- Sem escolha, segue o relógio do aparelho: clara das 6h às 18h, escura no resto. O toque vale até ela trocar de novo; voltar ao que o relógio diz devolve o automático.
+- O modelo e a cor continuam os da profissional: cada modelo ganhou a versão que faltava. O Noturno já é a escura que ela escolheu, então não clareia sozinho, só com o toque.
+- A escolha fica no aparelho, como conforto de leitura. O presente, a retrospectiva e o cartão não mudam.
+
+**Alternativa rejeitada:** seguir o modo escuro do celular, porque muita gente o deixa ligado o dia todo e a página ficaria quase sempre escura, longe do que a profissional escolheu.
+
+**Prova:** `area-da-cliente.test.tsx`; os quatro modelos vistos no motor do Safari.

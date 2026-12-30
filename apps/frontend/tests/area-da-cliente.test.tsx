@@ -811,6 +811,83 @@ describe("personalizar a página", () => {
     expect(panel.getAllByText(/foto/iu)[0]).toBeVisible();
   });
 
+  // Travada, ela ainda escolhe claro ou escuro (D-271, 2026-12-30).
+  describe("dia e noite", () => {
+    const at = (hour: number, theme: "atelier" | "nocturne" = "atelier") => {
+      vi.setSystemTime(new Date(2027, 0, 5, hour));
+      customerArea.mockResolvedValue(
+        area({
+          appearance: {
+            ...DEFAULT_APPEARANCE,
+            art: null,
+            cover: null,
+            customerLook: false,
+            invitePhoto: null,
+            page: { color: "#1c5a50", theme },
+          },
+        }),
+      );
+      return render(<CustomerAreaScreen />);
+    };
+    const sky = () => document.querySelector("[data-sky]")?.getAttribute("data-sky");
+    const button = (version: "clara" | "escura") =>
+      screen.findByRole("button", { name: `Mudar para a versão ${version}` });
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      localStorage.clear();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("sem escolha, segue o relógio do aparelho", async () => {
+      for (const [hour, expected] of [
+        [5, "night"],
+        [6, "day"],
+        [17, "day"],
+        [18, "night"],
+      ] as const) {
+        at(hour);
+        await button(expected === "day" ? "escura" : "clara");
+        expect(sky()).toBe(expected);
+        cleanup();
+      }
+    });
+
+    test("o toque vale até ela trocar, e voltar ao que o relógio diz devolve o automático", async () => {
+      const { container } = at(10);
+      await userEvent.click(await button("escura"));
+      expect(sky()).toBe("night");
+      const { paper } = areaColors({ color: "#1c5a50", night: true, theme: "atelier" });
+      await waitFor(() =>
+        expect(container.querySelector(".area-edge")).toHaveStyle({ backgroundColor: paper }),
+      );
+      await expectNoA11yViolations(container);
+      cleanup();
+      at(11);
+      await userEvent.click(await button("clara"));
+      expect(sky()).toBe("day");
+      cleanup();
+      at(20);
+      await button("clara");
+      expect(sky()).toBe("night");
+    });
+
+    test("o Noturno que a profissional escolheu continua escuro de dia", async () => {
+      at(12, "nocturne");
+      await userEvent.click(await button("clara"));
+      expect(sky()).toBe("day");
+    });
+
+    test("liberada para personalizar, não há sol nem lua", async () => {
+      customerArea.mockResolvedValue(area());
+      render(<CustomerAreaScreen />);
+      await screen.findByRole("button", { name: "Personalizar esta página" });
+      expect(screen.queryByRole("button", { name: /^Mudar para a versão/u })).toBeNull();
+      expect(sky()).toBeUndefined();
+    });
+  });
+
   test("fechar sem salvar desfaz o que ela experimentou", async () => {
     render(<CustomerAreaScreen />);
     const panel = await open();

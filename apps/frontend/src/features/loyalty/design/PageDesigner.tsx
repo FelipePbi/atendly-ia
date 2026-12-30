@@ -132,7 +132,7 @@ export function PageDesigner({
       <p className="return-settings-help" id="studio-customer-look">
         {customerLook
           ? "Este visual é o ponto de partida. Quem não mudar nada acompanha você."
-          : "Todas as clientes veem este visual, também quem já tinha mudado o dela."}
+          : "Todas as clientes veem este visual, também quem já tinha mudado o dela. Cada uma só escolhe entre claro e escuro; sem escolher, a página é clara de dia e escura de noite."}
       </p>
       <div aria-label="Foto do topo" className="studio-align is-pair" role="group">
         <span className="label">Foto do topo</span>

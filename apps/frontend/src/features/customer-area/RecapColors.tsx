@@ -2,7 +2,7 @@ import { type CSSProperties, useId, useState } from "react";
 
 import type { AreaDesign } from "@/data";
 
-import { areaColors } from "./areaPalette";
+import { areaColors, RECAP_PRESETS } from "./areaPalette";
 
 /**
  * As cores da retrospectiva (D-267). Poucas e prontas, e valem só aqui e na
@@ -10,14 +10,6 @@ import { areaColors } from "./areaPalette";
  * profissional deixar a cliente personalizar a página.
  */
 const KEY = "avenly.recap-color";
-/** O Ateliê dá fundo cheio com texto claro; o Vibrante deixa o rosa claro. */
-const PRESETS: RecapColor[] = [
-  { design: { color: "#f2a3bb", theme: "vivid" }, label: "Rosa" },
-  { design: { color: "#1c5a50", theme: "atelier" }, label: "Verde" },
-  { design: { color: "#8a5bb0", theme: "atelier" }, label: "Lilás" },
-  { design: { color: "#a8803a", theme: "atelier" }, label: "Dourado" },
-  { design: { color: "#2c2723", theme: "atelier" }, label: "Escuro" },
-];
 
 export interface RecapColor {
   design: AreaDesign;
@@ -29,7 +21,7 @@ export function recapColors(page: AreaDesign): RecapColor[] {
   const { accent } = areaColors(page);
   return [
     { design: page, label: "Cor da página" },
-    ...PRESETS.filter(({ design }) => areaColors(design).accent !== accent),
+    ...RECAP_PRESETS.filter(({ design }) => areaColors(design).accent !== accent),
   ];
 }
 

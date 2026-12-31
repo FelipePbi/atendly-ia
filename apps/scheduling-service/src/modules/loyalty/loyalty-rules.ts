@@ -7,8 +7,6 @@ import { addDays } from "../../shared/date-time/calendar-date-time.js";
 
 /** "No prazo" vai até uma semana depois da data esperada. */
 export const ON_TIME_TOLERANCE_DAYS = 7;
-/** Selos iniciais: um por visita anterior, no máximo dois. */
-export const WELCOME_STAMPS_MAX = 2;
 /** Sem visita por 12 meses, o cartão aberto vence. */
 export const STAMPS_VALID_MONTHS = 12;
 
@@ -54,14 +52,6 @@ export function returnedOnTime(input: {
     if (!last || !interval) return false;
     return input.promised <= addDays(last, interval + ON_TIME_TOLERANCE_DAYS);
   });
-}
-
-/** Selos iniciais, sem nunca completar o cartão sozinhos. */
-export function welcomeStamps(
-  previousVisits: number,
-  stampsRequired: number,
-): number {
-  return Math.min(previousVisits, WELCOME_STAMPS_MAX, stampsRequired - 1);
 }
 
 /** Quantas visitas faltam, voltando sempre no prazo. */

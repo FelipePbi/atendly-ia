@@ -25,7 +25,7 @@ O servidor precisa rodar em UTC, como a imagem de produção (`-c timezone=UTC`)
 | --- | --- |
 | Função por conta | sem ela nada existe; ligar para uma não liga para a vizinha; aviso só para quem mudou; desligar cala rotas, página, lembrete e IA; ligar de novo devolve os selos; registro e autor na administração |
 | Montagem | tela vazia; regra impossível e serviço de outra conta recusados; salvar igual não cria versão |
-| Selos | visita e volta no prazo; 7 dias sim, 8 não; adiamento pela profissional e pela cliente; duas no mesmo dia; mãe e filho; visita de hoje; cancelada, falta e falta marcada depois; serviço que não conta; selos iniciais; varreduras simultâneas; correção à mão; vencimento em 12 meses |
+| Selos | visita e volta no prazo; 7 dias sim, 8 não; adiamento pela profissional e pela cliente; duas no mesmo dia; mãe e filho; visita de hoje; cancelada, falta e falta marcada depois; serviço que não conta; selo inicial; varreduras simultâneas; correção à mão; vencimento em 12 meses |
 | Prêmio | completar e recomeçar; serviço de graça fora do faturamento, e desfazer; um por visita; só com serviço pago; dois usos ao mesmo tempo; de outra cliente; vencido; cancelar devolve; falta depois; desconto |
 | Mudança de regra | cartão aberto na regra antiga; desligar o programa; tirar e trazer de volta; previsão do mês |
 | Área da cliente | lista fechada, sem preço, telefone, nota nem serviço discreto; só consulta; link trocado, inventado, de quem saiu, de conta sem a função e suspensa respondem igual; responsável e dependente; limite por IP |

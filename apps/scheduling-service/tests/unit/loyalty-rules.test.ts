@@ -6,7 +6,6 @@ import {
   rewardState,
   stampsExpireOn,
   visitsLeft,
-  welcomeStamps,
 } from "../../src/modules/loyalty/loyalty-rules.js";
 
 /** Regras puras da Fidelidade (D-247), sem banco. */
@@ -79,13 +78,6 @@ describe("data que vale para o prazo", () => {
 });
 
 describe("selos e validade", () => {
-  it("selos iniciais: até dois, e nunca completam o cartão", () => {
-    expect([0, 1, 2, 9].map((visits) => welcomeStamps(visits, 10))).toEqual([
-      0, 1, 2, 2,
-    ]);
-    expect(welcomeStamps(9, 3)).toBe(2);
-  });
-
   it("visitas que faltam, voltando no prazo", () => {
     expect(visitsLeft(0, 10, 1)).toBe(5);
     expect(visitsLeft(8, 10, 1)).toBe(1);

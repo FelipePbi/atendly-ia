@@ -31,7 +31,7 @@ As mensagens que chamam a cliente de volta continuam em [[02-Fluxos/06-Retorno-d
 - **Mais 1 por voltar no prazo.** Conta quem vem até 7 dias depois da data esperada, inclusive antes. Se foi a profissional que adiou, vale a data original. Serviço sem prazo cadastrado não dá o extra ([[01-Regras/02-Agenda-e-Agendamentos#Recorrência por serviço]]).
 - A mesma pessoa atendida duas vezes no mesmo dia ganha 1 selo.
 - **Cartão família:** quem tem responsável confirmado soma no cartão da responsável. Mãe e filho no mesmo dia dão 2 selos, e o prêmio serve para qualquer um dos dois ([[01-Regras/04-Clientes-e-Memoria#Relações entre clientes]]).
-- **Selos iniciais**, só no primeiro cartão e só para quem já era cliente: 1 visita anterior dá 1 selo, 2 ou mais dão 2. Cliente nova começa do zero.
+- **Selo inicial:** quem já era cliente começa o primeiro cartão com 1 selo, por mais visitas que tenha, para ele não abrir vazio. Cliente nova começa do zero ([[../../migration/DECISIONS#D-280|D-280]]). Para quem tinha cartão de papel, a profissional acrescenta à mão.
 - Não há valor mínimo: o valor final é opcional na Avenly, e a regra falharia sem ninguém perceber.
 - Selos vencem depois de 12 meses sem visita, prazo igual para todas.
 
@@ -68,8 +68,6 @@ O resto já vem preenchido em "Ajustes", que ela abre se quiser:
 | --- | --- | --- |
 | 6 selos | 3 visitas, 22% de desconto | 6 visitas, 11% |
 | 10 selos | 5 visitas, 13% | 10 visitas, 7% |
-
-No primeiro cartão, os selos iniciais adiantam o prêmio: com meta 10, a pontual fecha em 4 visitas, e o custo sobe para 17%. A tela mostra isso também.
 
 ### Prêmio
 
@@ -297,7 +295,7 @@ A Política de Privacidade e os Termos já têm texto sobre fidelidade, indicaç
 
 A pesquisa, cada pergunta respondida e o que mudou no caminho estão em [[04-Referencia/04-Refinamento-da-Fidelidade]]. Em resumo, plano inicial do usuário (Customer Hub) e observação de três produtos em 2026-12-29:
 
-- **Voltei:** cartão no navegador; a profissional lê o QR Code ou a cliente encosta o celular numa tag. De lá vêm a montagem rápida com cartão ao vivo e os selos iniciais.
+- **Voltei:** cartão no navegador; a profissional lê o QR Code ou a cliente encosta o celular numa tag. De lá vêm a montagem rápida com cartão ao vivo e o selo inicial.
 - **Torna:** cartão na Apple Wallet e na Google Wallet; a equipe lê o QR Code. De lá vem a ideia do cartão na carteira, sem aplicativo.
 - **Booksy:** selo automático por atendimento, dentro do aplicativo deles.
 

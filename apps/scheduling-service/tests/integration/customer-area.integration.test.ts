@@ -200,7 +200,7 @@ describe.skipIf(!connectionString)("área da cliente", () => {
       tenantId,
       customerName: "Ana",
       cardColor: "#993556",
-      // Já era cliente: um selo inicial pela visita anterior.
+      // Já era cliente: um selo inicial (D-280).
       card: { stamps: 1, stampsRequired: 10, rewardName: "Cílios" },
       upcoming: [{ time: "15:00", services: ["Cílios"], person: null }],
       history: [{ time: "15:00", services: ["Cílios"], person: null }],

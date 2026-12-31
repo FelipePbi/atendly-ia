@@ -203,7 +203,6 @@ describe("textos e contas", () => {
     expect(lines.map((line) => [line.visits, line.percent])).toEqual([
       [3, 22],
       [6, 11],
-      [2, 33],
     ]);
     expect(
       costLines({
@@ -215,7 +214,6 @@ describe("textos e contas", () => {
     ).toEqual([
       [5, 13],
       [10, 7],
-      [4, 17],
     ]);
   });
 
@@ -227,7 +225,7 @@ describe("textos e contas", () => {
         stampsRequired: 10,
         visitValue: 90,
       }).map((line) => line.percent),
-    ).toEqual([null, null]);
+    ).toEqual([null]);
   });
 
   test("etiqueta do atendimento: prêmio vem antes de completar", () => {

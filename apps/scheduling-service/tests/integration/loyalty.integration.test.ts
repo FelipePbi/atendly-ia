@@ -210,12 +210,13 @@ describe.skipIf(!connectionString)("fidelidade", () => {
       expect(await stamps()).toBe(ended === today ? null : 1);
     });
 
-    it("histórico importado não enche o cartão: vira até dois selos iniciais", async () => {
+    // 31/12/2026 (D-280): eram 2, e as clientes estranhavam.
+    it("quem já era cliente começa com 1 selo, por mais visitas que tenha", async () => {
       for (const daysAgo of [300, 270, 240, 230]) await visit(daysAgo);
       await enable({ stampsRequired: 10 }, 100);
       await visit(40);
       await sweep();
-      expect(await stamps()).toBe(2 + 1);
+      expect(await stamps()).toBe(1 + 1);
       const { entries } = await service.customer(ana);
       expect(entries.map((entry) => entry.kind).sort()).toEqual([
         "VISIT",

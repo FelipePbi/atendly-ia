@@ -36,7 +36,7 @@ A administração libera a Fidelidade por conta (D-248). Sem ela, as rotas respo
 
 Um laço no Scheduling, no molde do `AutoCompleteLoop`, procura atendimentos concluídos cujo dia já terminou no fuso do negócio e que ainda não têm selo. O estado já está no banco, então uma falha se resolve na varredura seguinte. Chaves únicas impedem duplicidade: uma por atendimento e tipo de selo, e uma visita por pessoa atendida por dia. Não precisa de fila nem de tabela de eventos.
 
-O laço só considera atendimento **iniciado depois que o programa foi ligado**. Sem isso, uma importação com milhares de atendimentos antigos encheria os cartões de uma vez. O passado entra só pelos selos iniciais, no máximo 2.
+O laço só considera atendimento **iniciado depois que o programa foi ligado**. Sem isso, uma importação com milhares de atendimentos antigos encheria os cartões de uma vez. O passado entra só pelo selo inicial, 1 por cliente (D-280).
 
 A falta desfaz os selos dentro da mesma transação de `markNoShowWithin`. Excluir o atendimento também desfaz. Se isso tirar um cartão da meta, o prêmio não usado é cancelado; o já usado fica.
 

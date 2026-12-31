@@ -101,9 +101,6 @@ export function hoursLabel(minutes: number): string {
   return `${hours}h${String(rest).padStart(2, "0")}`;
 }
 
-/** Selos iniciais de quem já era cliente, no primeiro cartão. */
-const WELCOME_STAMPS = 2;
-
 export interface CostLine {
   label: string;
   visits: number;
@@ -112,7 +109,7 @@ export interface CostLine {
 }
 
 /**
- * O custo do prêmio nas três situações que mudam a conta. O selo por voltar no
+ * O custo do prêmio para quem volta no prazo e para quem atrasa. O selo por voltar no
  * prazo dobra a velocidade de quem é pontual: sem ele à vista, uma meta de 6
  * parece custar 11% e custa 22%.
  */
@@ -136,13 +133,6 @@ export function costLines(input: {
     ...(input.onTimeBonus > 0
       ? [line("Sempre atrasa", input.stampsRequired)]
       : []),
-    line(
-      "Já era cliente, no primeiro cartão",
-      Math.max(
-        1,
-        Math.ceil((input.stampsRequired - WELCOME_STAMPS) / pace),
-      ),
-    ),
   ];
 }
 

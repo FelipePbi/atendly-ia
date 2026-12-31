@@ -9538,8 +9538,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 **Causa.** O sandbox foi desligado e gravado. Por cima dele valia `AI_REPLY_ONLY_PHONES`, a lista de números de teste do servidor, que calava a IA para todos os outros. A tela da profissional não mostrava essa lista, só a administração.
 
-**Decisão.** Revê a D-199 no ponto em que as duas travas se somavam. O `docker-compose.prod.yml` não passa mais a lista para a IA, então ela não vale em produção, mesmo que alguém a preencha no Coolify. O interruptor da tela passa a ser o único controle, por negócio, e vale no envio seguinte, sem reiniciar. A lista continua no código para o teste local com WhatsApp real.
+**Decisão.** Revê a D-199 no ponto em que as duas travas se somavam. A lista deixa de existir: saiu do código, do `docker-compose.prod.yml` e da administração, a pedido do usuário. O interruptor da tela é o único controle, por negócio, e vale no envio seguinte, sem reiniciar. Para testar com WhatsApp real na máquina local, use o sandbox com números liberados ou `WHATSAPP_OUTBOUND_DISABLED`.
 
 **Consequência.** Mensagem recebida enquanto a lista calava a IA não é respondida depois: a cliente precisa escrever de novo, ou a profissional responde.
 
 **Prova:** `reply-allow-list.test.ts`.
+
+## D-280 — Um selo inicial, e não dois
+
+**Data:** 2026-12-31. **Pedido do usuário:** as clientes abriam a página pela primeira vez já com 2 selos. Zerar deixava o cartão sem a animação do carimbo, então fica 1.
+
+**Decisão.** Revê a D-247 num ponto: quem já era cliente começa o primeiro cartão com 1 selo, por mais visitas anteriores que tenha. Cliente nova começa do zero. Para reconhecer um cartão de papel, a profissional acrescenta à mão, com motivo. A conta do custo do prêmio, na montagem, perde a linha "Já era cliente, no primeiro cartão": com 1 selo, ela quase sempre repete a de quem volta no prazo.
+
+Os cartões que já estavam abertos em produção foram acertados para 1 selo inicial.
+
+**Prova:** `loyalty.integration.test.ts`, `customer-area.integration.test.ts` e `fidelidade.test.tsx`.

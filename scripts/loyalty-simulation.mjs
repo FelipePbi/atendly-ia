@@ -439,14 +439,14 @@ async function rules(world) {
     equal(await stamps(nina), 1);
     await program();
   });
-  await scenario("quem já era cliente começa com até 2; cliente nova, do zero", async () => {
+  await scenario("quem já era cliente começa com 1 selo", async () => {
     await program({}, 30);
     const [old, once] = [await customer("Cliente Antiga"), await customer("Cliente Recente")];
     for (const day of [300, 200, 100]) await visit(old, day);
     await visit(once, 100);
     for (const who of [old, once]) await visit(who, 3);
     await sweep();
-    equal([await stamps(old), await stamps(once)], [3, 2]);
+    equal([await stamps(old), await stamps(once)], [2, 2]);
     await program();
   });
   await scenario("duas varreduras ao mesmo tempo não duplicam selo", async () => {

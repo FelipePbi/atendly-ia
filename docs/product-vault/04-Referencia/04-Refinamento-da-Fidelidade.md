@@ -66,7 +66,7 @@ Todas aceitas pelo usuário.
 ### Selos e prêmio
 
 7. **Qual meta?** 10. Com o selo extra, meta 6 acabaria em 3 visitas e o prêmio custaria 22%.
-8. **Selos iniciais?** Até 2, só no primeiro cartão e só para quem já era cliente.
+8. **Selos iniciais?** Até 2, só no primeiro cartão e só para quem já era cliente. (Desde 31/12/2026, 1 só: D-280.)
 9. **O que é "no prazo"?** Até 7 dias depois da data esperada, ou antes. Adiamento pela profissional não tira o selo.
 10. **Visita com prêmio dá selo?** Sim, se teve serviço pago.
 11. **Quando se decide usar o prêmio?** No agendamento, para reservar o tempo.

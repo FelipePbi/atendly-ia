@@ -11,7 +11,6 @@ import {
   returnedOnTime,
   rewardState,
   stampsExpireOn,
-  welcomeStamps,
 } from "./loyalty-rules.js";
 import { settleReferrals, voidReferralWithin } from "./referral-ledger.js";
 
@@ -131,9 +130,9 @@ export async function stampsOf(
 }
 
 /**
- * Cartão aberto da cliente. Sem um, nasce pela regra vigente; no primeiro da
- * vida dela, as visitas anteriores à Fidelidade viram os selos iniciais.
- * Desligada a Fidelidade, nenhum cartão novo nasce.
+ * Cartão aberto da cliente. Sem um, nasce pela regra vigente. No primeiro da
+ * vida dela, quem já era cliente começa com 1 selo, para o cartão não abrir
+ * vazio; cliente nova, do zero (D-280). Desligada a Fidelidade, nenhum nasce.
  */
 export async function openCardWithin(
   transaction: Transaction,
@@ -158,21 +157,21 @@ export async function openCardWithin(
     data: { tenantId, customerId: holderId, programId: program.id },
     include,
   });
-  if (first) {
-    const previous = await transaction.appointment.count({
+  const earlier =
+    first &&
+    (await transaction.appointment.findFirst({
       where: {
         tenantId,
         customerId: { in: await familyIds(transaction, tenantId, holderId) },
         status: "COMPLETED",
         startAt: { lt: program.activatedAt },
       },
+      select: { id: true },
+    }));
+  if (earlier) {
+    await transaction.loyaltyEntry.create({
+      data: { tenantId, cardId: card.id, kind: "WELCOME", quantity: 1 },
     });
-    const quantity = welcomeStamps(previous, program.stampsRequired);
-    if (quantity > 0) {
-      await transaction.loyaltyEntry.create({
-        data: { tenantId, cardId: card.id, kind: "WELCOME", quantity },
-      });
-    }
   }
   return card;
 }

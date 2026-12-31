@@ -266,7 +266,7 @@ describe("fundo da logo recortada", () => {
 
   // D-273 (2026-12-30): a logo dourada em PNG ganhava uma caixa branca no cartão.
   test("recortada continua sem fundo; a muito clara e a inteira, não", () => {
-    const gold = [176, 128, 40, 255];
+    const gold: [number, number, number, number] = [176, 128, 40, 255];
     expect(staysCutOut(pixels(gold, HOLE))).toBe(true);
     expect(staysCutOut(pixels(gold, gold))).toBe(false);
     expect(staysCutOut(pixels([250, 250, 250, 255], HOLE))).toBe(false);

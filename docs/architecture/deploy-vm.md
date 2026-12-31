@@ -134,7 +134,6 @@ dele. `SERVICE_FQDN_*` e `SERVICE_URL_*` são geradas pelo próprio Coolify.
 | E-mail | `RESEND_API_KEY`, `EMAIL_FROM` | preenchidas; seção "E-mail" |
 | Documentos legais | `AVENLY_*` (razão social, CNPJ, endereço, e-mails, encarregado, fornecedores, retenção, foro) | preenchidas; Termos e Privacidade sem marcadores e indexáveis (`AVENLY_LEGAL_REVIEW_APPROVED` e `AVENLY_LEGAL_INDEXABLE` em `true`) |
 | Número oficial | `PLATFORM_WHATSAPP_INSTANCE_ID`, `PLATFORM_WHATSAPP_CREDENTIAL`, `PLATFORM_WHATSAPP_NUMBER` | preenchidas, com o número final 9817; se a sessão cair, reconecte pelo QR (seção "Número oficial da plataforma") |
-| Filtro da IA | `AI_REPLY_ONLY_PHONES` | o número do dono e o número oficial, sem o qual o teste real não recebe resposta e a IA não liga; esvaziar para liberar a IA a todos |
 | Ajustes com padrão no código | `KNOWLEDGE_SEARCH_MIN_SCORE` (0,3), `CALENDAR_WRITE_MAX_ATTEMPTS` (8), `PLATFORM_WHATSAPP_CHECK_*`, `POSTAL_CODE_LOOKUP_ENABLED` | não precisam ser preenchidas; se `KNOWLEDGE_SEARCH_MIN_SCORE=0.65` estiver no ambiente, apague |
 | Minha Agenda | `MINHA_AGENDA_OAUTH_CLIENT_CREDENTIAL` | preenchida |
 
@@ -366,7 +365,7 @@ O roteiro, com o que conferir antes e depois, está em [`publicacao-fidelidade.m
 
 ## Pendências
 
-- **Antes de atender clientes de verdade:** esvaziar `AI_REPLY_ONLY_PHONES` e publicar, e desligar o modo sandbox do negócio em Configurações › IA. São duas travas; confira antes a fila de lembretes, que passa a sair.
+- **Antes de atender clientes de verdade:** desligar o modo sandbox do negócio em Configurações › IA. É a única trava ([D-279](../migration/DECISIONS.md)); confira antes a fila de lembretes, que passa a sair.
 - Monitor de fora da VM: o vigia interno não avisa se o BFF ou a VM caírem.
 - Modelo reserva da OpenAI: se o crédito acabar, a IA para. O saldo baixo agora gera alerta.
 - Uma segunda cópia do backup fora da Oracle (por exemplo, R2 da Cloudflare),

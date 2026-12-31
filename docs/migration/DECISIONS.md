@@ -9531,3 +9531,15 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Decisão.** Revê a D-267 num ponto. Quem pede a retrospectiva e não teve 3 visitas no ano ouve a regra e recebe o link da própria página. Se o número é de mais de uma pessoa, vai o da primeira cadastrada que é titular. Número sem cadastro, quem saiu da fidelidade e quem só tem responsável ouvem só a regra, porque não há página para abrir. O texto continua pronto, por código, sem chamar o modelo.
 
 **Prova:** `retrospectiva.eval.test.ts` (IA) e `customer-recap.integration.test.ts` (Scheduling).
+
+## D-279 — Na produção, só o sandbox da tela limita a quem a IA responde
+
+**Data:** 2026-12-31. **Defeito relatado pelo usuário:** com o sandbox desligado na tela, a IA não respondia às clientes.
+
+**Causa.** O sandbox foi desligado e gravado. Por cima dele valia `AI_REPLY_ONLY_PHONES`, a lista de números de teste do servidor, que calava a IA para todos os outros. A tela da profissional não mostrava essa lista, só a administração.
+
+**Decisão.** Revê a D-199 no ponto em que as duas travas se somavam. O `docker-compose.prod.yml` não passa mais a lista para a IA, então ela não vale em produção, mesmo que alguém a preencha no Coolify. O interruptor da tela passa a ser o único controle, por negócio, e vale no envio seguinte, sem reiniciar. A lista continua no código para o teste local com WhatsApp real.
+
+**Consequência.** Mensagem recebida enquanto a lista calava a IA não é respondida depois: a cliente precisa escrever de novo, ou a profissional responde.
+
+**Prova:** `reply-allow-list.test.ts`.

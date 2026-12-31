@@ -56,7 +56,7 @@ Antes da conta do teste, porque é a primeira vez com o modelo de produção, o 
 
 ## Ligar para a conta do teste
 
-1. **Liberar a IA.** Hoje `AI_REPLY_ONLY_PHONES` limita as respostas ao número do dono e ao oficial. Com isso, as clientes dela não recebem nada da IA, e o teste não acontece. Esvaziar vale para **todas** as contas: confira antes quem tem a IA ligada e a fila de lembretes, e só então publique de novo.
+1. **Conferir a fila de lembretes e as conversas pendentes.** A lista `AI_REPLY_ONLY_PHONES` saiu da produção em 31/12/2026 (D-279): a IA responde assim que o sandbox é desligado.
 2. Desligar o modo sandbox da conta dela, em Configurações › IA.
 3. Ligar as duas funções na conta dela. Ela recebe o aviso no app.
 4. Ela monta o cartão. **O dia em que liga é o começo dos 4 meses.**

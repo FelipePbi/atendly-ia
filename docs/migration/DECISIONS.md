@@ -9448,7 +9448,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 
 **Decisão.**
 
-- Sete fotos geradas no Higgsfield, sem cliente de verdade, em `public/recap` (270 KB ao todo; cada tela baixa a sua). A cor da retrospectiva entra por cima delas. As de cílios e sobrancelha só aparecem se a cliente fez isso (`recapArt.ts`).
+- (Revista pela D-277 em cílios e sobrancelha.) Sete fotos geradas no Higgsfield, sem cliente de verdade, em `public/recap` (270 KB ao todo; cada tela baixa a sua). A cor da retrospectiva entra por cima delas. As de cílios e sobrancelha só aparecem se a cliente fez isso (`recapArt.ts`).
 - Uma tela nova, de agradecimento, e uma frase curta em cada uma. A última pede para postar no Instagram.
 - O story é um filme de uns 12 segundos desenhado em canvas (`storyFilm.ts`). O mesmo desenho serve à prévia, ao vídeo e à imagem, que é o último quadro.
 - O vídeo é H.264 em MP4, codificado pelo navegador (WebCodecs) e embrulhado por código próprio (`mp4.ts`), sem dependência nova. Nada vai para a Avenly.
@@ -9508,3 +9508,18 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Decisão.** Um timer na VM, de hora em hora, mantém a versão no ar e a anterior, e até 6 GB de cache. Fica uma anterior, e não só a que está no ar, porque sem ela voltar atrás exigiria construir de novo com o app quebrado. Na dúvida, não apaga: detalhes em [`deploy-vm.md`](../architecture/deploy-vm.md#limpeza-do-disco).
 
 **Prova:** ensaio com um Docker falso nos sete casos de trava, `--dry-run` na VM e a primeira limpeza real, de 80% para 49% do disco.
+
+## D-277 — A retrospectiva usa fotos reais de cílios e sobrancelha
+
+**Data:** 2026-12-31. **Pedido do usuário:** trocar as fotos padrão pelas do site da Camili Krauser, reais e mais nítidas.
+
+**Decisão.** Revê a D-272.
+
+- Cinco closes de olhar do site dela (`lashes`, `gaze`, `brow`, `macro`, `before-after`), só para quem fez cílios ou sobrancelha. As outras clientes seguem com flores, seda e brilho.
+- **Nenhum rosto.** A cliente posta o story como dela: "Meu 2026" sobre o rosto de outra cliente seria errado, e a foto padrão aparece em todos os negócios.
+- A pele fica na cor dela: a cor da página entra bem de leve. A altura da foto acompanha a largura, para não ser ampliada nem cortar o olho.
+- O brilho que cai não passa mais por cima do rosto no story, e na retrospectiva só caem brilhos, sem ponto nem pétala, que pareciam mancha na pele.
+
+**Limite.** As fotos são de um negócio e valem para todos. Antes de abrir a Fidelidade a outras profissionais de cílios, é preciso fotos próprias de cada uma, ou o aval da Camili.
+
+**Prova:** `retrospectiva.test.tsx` e as seis telas vistas no Chromium em 405x720.

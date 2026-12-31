@@ -27,7 +27,7 @@ import {
 import { useOwnPhotos } from "./ownPhotos";
 import { PhotoFramer } from "./PhotoFramer";
 import {
-  isOwn,
+  isNatural,
   type OwnSlot,
   recapArt,
   type RecapScene,
@@ -465,7 +465,7 @@ function Big({ children }: { children: string }) {
 function Stage({ eyes, scene, src }: { eyes: boolean; scene: RecapScene; src: string }) {
   return (
     <span aria-hidden="true" className="recap-stage" data-scene={scene}>
-      <span className="recap-photo" data-own={isOwn(src)}>
+      <span className="recap-photo" data-natural={isNatural(src)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- já no tamanho certo, e é fundo. */}
         <img alt="" decoding="async" src={src} />
       </span>

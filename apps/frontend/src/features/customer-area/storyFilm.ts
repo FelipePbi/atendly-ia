@@ -2,7 +2,7 @@ import type { AreaDesign } from "@/data";
 import { petal, seeded, sparkle } from "@/features/loyalty/design/shapes";
 
 import { areaColors } from "./areaPalette";
-import { isOwn, type RecapArt } from "./recapArt";
+import { isNatural, type RecapArt } from "./recapArt";
 import type { StoryContent } from "./recapCopy";
 
 /**
@@ -81,15 +81,19 @@ export async function storyFilm(
   const back = dark ? colors.paper : colors.accent;
   const front = dark ? colors.ink : colors.onAccent;
   const strong = dark ? colors.accent : front;
-  const hero = tinted(photos[0], back, 1180, "bottom", isOwn(art.story.open));
+  const hero = tinted(photos[0], back, 1180, "bottom", isNatural(art.story.open));
   const closing = tinted(
     photos[1],
     back,
     1000,
     "bottom",
-    isOwn(art.story.close),
+    isNatural(art.story.close),
   );
-  const numbers = photos.slice(2).map((photo) => tinted(photo, back, 860));
+  const numbers = photos
+    .slice(2)
+    .map((photo, index) =>
+      tinted(photo, back, 860, undefined, isNatural(art.story.numbers[index])),
+    );
   const { brand, footer, phrase, rows, title } = content;
   const duration = OPENING + rows.length * EACH + ENDING;
 
@@ -121,7 +125,9 @@ export async function storyFilm(
     photoAt(context, hero, 0, 0, 1.28 - 0.2 * outCubic(at / OPENING));
     context.restore();
     if (art.eyes) lashes(context, 540, 560, 420, 1, strong, 1 - open * 5);
-    dust(context, at, front, strong, clamp((at - 0.6) / 0.8));
+    below(context, 860, () =>
+      dust(context, at, front, strong, clamp((at - 0.6) / 0.8)),
+    );
     pen.rise(title[0], SIDE, 1120, 210, (at - 0.75) / 0.7, { color: front, face: "script" });
     pen.digits(title[1], SIDE, 1400, 330, at - 1, strong);
     pen.rise(phrase, SIDE, 1500, 46, (at - 1.6) / 0.6, { color: front, face: "text", weight: 500 });
@@ -188,7 +194,7 @@ export async function storyFilm(
     context.fillRect(0, 0, STORY_WIDTH, STORY_HEIGHT);
     disc(context, 1000, 1500, 520, colors.buddy, 0.2);
     photoAt(context, closing, 0, 0, 1.12 - 0.08 * outCubic(at / ENDING));
-    dust(context, at + 7, front, strong, 0.9);
+    below(context, 720, () => dust(context, at + 7, front, strong, 0.9));
 
     if (brand)
       pen.rise(brand, SIDE, TOP + 30, 44, (at - 0.4) / 0.5, {
@@ -284,7 +290,7 @@ function tinted(
   color: string,
   height: number,
   fade?: "bottom",
-  /** A pele e os cílios dela continuam da cor que são. */
+  /** A pele e os cílios continuam da cor que são. */
   natural = false,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
@@ -424,6 +430,16 @@ function dust(
     }
     context.restore();
   }
+}
+
+/** O brilho fica fora da foto: em cima do rosto parece mancha ou piercing. */
+function below(context: CanvasRenderingContext2D, top: number, draw: () => void) {
+  context.save();
+  context.beginPath();
+  context.rect(0, top, STORY_WIDTH, STORY_HEIGHT - top);
+  context.clip();
+  draw();
+  context.restore();
 }
 
 /** Estouro de brilhos quando o número chega. */

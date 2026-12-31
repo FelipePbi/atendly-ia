@@ -297,9 +297,19 @@
 }
 .recap-photo::before { mix-blend-mode: color; opacity: 0.4; }
 .recap-photo::after { mix-blend-mode: soft-light; opacity: 0.4; }
-/* A foto dela: a cor da página só de leve, para a pele continuar a dela. */
-.recap-photo[data-own="true"]::before { opacity: 0.1; }
-.recap-photo[data-own="true"]::after { opacity: 0.16; }
+/* Pele de verdade: a cor da página só de leve. A altura acompanha a largura,
+   para a foto não ser ampliada e o olhar aparecer inteiro (D-277). */
+.recap-photo[data-natural="true"] {
+  bottom: auto;
+  height: min(74%, 118vw);
+  -webkit-mask-image: linear-gradient(var(--area-ink) 62%, transparent 98%);
+  mask-image: linear-gradient(var(--area-ink) 62%, transparent 98%);
+}
+.recap-photo[data-natural="true"]::before { opacity: 0.08; }
+.recap-photo[data-natural="true"]::after { opacity: 0.1; }
+/* Ponto e pétala em cima da pele parecem mancha: aqui só cai brilho. */
+.recap-photo[data-natural="true"] ~ i { color: var(--area-accent); }
+.recap-photo[data-natural="true"] ~ i:not([data-kind="glint"]) { display: none; }
 .recap-photo img {
   width: 100%;
   height: 100%;
@@ -334,6 +344,8 @@
   mask: none;
   animation-name: recap-up;
 }
+/* Antes e depois: os dois olhos aparecem. */
+[data-scene="since"] .recap-photo[data-natural="true"] img { object-position: 50% 100%; transform-origin: 50% 100%; }
 [data-scene="end"] .recap-photo { inset: 0; -webkit-mask: none; mask: none; max-width: none; }
 [data-scene="end"] .recap-photo::before { opacity: 0.55; }
 [data-scene="end"] .recap-photo img { opacity: 0.62; }
@@ -406,9 +418,9 @@
   stroke-linecap: round;
   stroke-width: 2.6;
 }
-[data-scene="visits"] .recap-lashes { left: 22px; top: 23%; width: 72px; }
+[data-scene="visits"] .recap-lashes { left: 22px; top: 104px; width: 72px; }
 [data-scene="since"] .recap-lashes { right: 22px; left: auto; top: 104px; width: 60px; }
-[data-scene="favorite"] .recap-photo { bottom: 42%; }
+[data-scene="favorite"] .recap-photo { bottom: 42%; max-height: 58%; }
 .recap-lashes path {
   stroke-dasharray: 1;
   animation: recap-draw 700ms 700ms ease-out backwards;

@@ -4,6 +4,8 @@
  * da profissional. A imagem é pública, então o que entra nela é uma lista
  * fechada: nem link pessoal, nem serviço sem ela marcar.
  */
+import { existsSync } from "node:fs";
+
 import {
   cleanup,
   fireEvent,
@@ -19,7 +21,7 @@ import { type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 import { mp4 } from "@/features/customer-area/mp4";
 import { ownerKey } from "@/features/customer-area/ownPhotos";
-import { recapArt } from "@/features/customer-area/recapArt";
+import { isNatural, recapArt } from "@/features/customer-area/recapArt";
 import { recapColors } from "@/features/customer-area/RecapColors";
 import {
   announcementStory,
@@ -323,7 +325,26 @@ test("fotos de cílios e sobrancelha só para quem fez isso", () => {
   expect(seen(null, ["Extensão de cílios"]).eyes).toBe(true);
   const nails = seen("Esmaltação em gel", ["Manicure"]);
   expect(nails.eyes).toBe(false);
-  expect(JSON.stringify(nails)).not.toMatch(/lashes|brow|tools|portrait/u);
+  expect(JSON.stringify(nails)).not.toMatch(/lashes|brow|gaze|macro|before/u);
+});
+
+// 31/12/2026 (D-277): trabalhos reais, com a pele na cor dela, sem repetir foto
+// de uma tela para a outra.
+test("cílios e sobrancelha usam fotos reais, cada tela com a sua", () => {
+  for (const favoriteService of ["Design + Henna", "Volume russo"]) {
+    const { scenes, story } = recapArt({
+      history: [],
+      recap: { ...recap, favoriteService },
+      upcoming: [],
+    });
+    const { end, ...looks } = scenes;
+    expect(new Set(Object.values(looks)).size).toBe(5);
+    for (const source of [...Object.values(looks), story.open, story.close, ...story.numbers])
+      expect(isNatural(source), source).toBe(true);
+    expect(isNatural(end)).toBe(false);
+    for (const source of Object.values(scenes))
+      expect(existsSync(`public${source}`), source).toBe(true);
+  }
 });
 
 test("o arquivo MP4 fecha as contas do índice", async () => {

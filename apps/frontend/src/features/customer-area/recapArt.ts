@@ -1,9 +1,10 @@
 import type { CustomerArea } from "@/data";
 
 /**
- * As fotos da retrospectiva (D-272). As de cílios e sobrancelha só entram para
- * quem fez isso: numa manicure, o olho seria o serviço de outra. As outras
- * clientes veem flores, seda e brilho. Nenhuma é de cliente de verdade.
+ * As fotos da retrospectiva (D-272, D-277). As de cílios e sobrancelha são
+ * trabalhos reais do site da Camili Krauser, e só entram para quem fez isso:
+ * numa manicure, o olho seria o serviço de outra. As outras clientes veem
+ * flores, seda e brilho. Nunca um rosto: a cliente posta o story como dela.
  */
 export type RecapScene =
   | "end"
@@ -35,8 +36,10 @@ export const SLOT_OF: Partial<Record<RecapScene, OwnSlot>> = {
   thanks: "me",
 };
 
-/** Foto dela: leva a cor da página bem mais de leve. */
-export const isOwn = (source: string) => source.startsWith("data:");
+const REAL = ["before-after", "brow", "gaze", "lashes", "macro"].map(photo);
+/** Pele de verdade: leva a cor da página bem mais de leve. */
+export const isNatural = (source: string) =>
+  source.startsWith("data:") || REAL.includes(source);
 
 export function recapArt(
   area: Pick<CustomerArea, "history" | "recap" | "upcoming">,
@@ -68,20 +71,24 @@ function stockArt(
     ...[...area.history, ...area.upcoming].flatMap((visit) => visit.services),
   ].join(" ");
   if (!LOOKS.test(done)) return PLAIN_ART;
+  // O serviço preferido escolhe a foto dele; a outra agradece no fim.
+  const [best, other] = BROWS.test(favorite)
+    ? [photo("brow"), photo("macro")]
+    : [photo("macro"), photo("brow")];
   return {
     eyes: true,
     scenes: {
       start: photo("lashes"),
-      visits: photo("tools"),
-      favorite: photo(BROWS.test(favorite) ? "brow" : "lashes"),
-      since: photo("flowers"),
-      thanks: photo("portrait"),
+      visits: photo("gaze"),
+      favorite: best,
+      since: photo("before-after"),
+      thanks: other,
       end: photo("glow"),
     },
     story: {
       open: photo("lashes"),
-      numbers: [photo("brow"), photo("tools"), photo("flowers")],
-      close: photo("portrait"),
+      numbers: [photo("gaze"), best, other],
+      close: photo("lashes"),
     },
   };
 }

@@ -681,3 +681,39 @@ describe("convite", () => {
     expect(screen.queryByRole("button", { name: "Presente" })).toBeNull();
   });
 });
+
+// 30/12/2026: no iPhone, uma ponta do fundo aparecia fora da curva em cada
+// quina. O Safari corta o que se mexe pelo retângulo do cartão, então o fundo e
+// o brilho ficam dentro de um recorte parado, que corta pela curva.
+describe("quinas do cartão no iPhone", () => {
+  const css = readFileSync("src/shared/styles/avenly-card.css", "utf8").replace(/\r/g, "");
+  const card = (backdrop: (typeof CARD_BACKDROPS)[number]) =>
+    render(
+      <StampCard
+        animated
+        businessName="Studio Bella"
+        design={{ ...DEFAULT_APPEARANCE.card, backdrop }}
+        rewardName="Design"
+        stamps={2}
+        stampsRequired={10}
+      />,
+    ).container;
+
+  test("todo fundo que se mexe fica dentro do recorte", () => {
+    for (const backdrop of CARD_BACKDROPS) {
+      const container = card(backdrop);
+      const moving = container.querySelectorAll(".lcard-texture, .lcard-backdrop");
+      for (const layer of moving)
+        expect(layer.parentElement, backdrop).toHaveClass("lcard-ground");
+      expect(container.querySelector(".lcard > .lcard-gleam")).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  test("o recorte segue a curva e não se mexe", () => {
+    const rule = /\.lcard-ground,\n\.lcard-gleam \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("\n  clip-path: inset(0 round var(--card-radius));");
+    expect(rule).not.toMatch(/transform|animation/);
+    expect(css).not.toMatch(/\.lcard::after/);
+  });
+});

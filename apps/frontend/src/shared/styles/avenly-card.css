@@ -14,7 +14,8 @@
   display: flex;
   overflow: hidden;
   isolation: isolate;
-  border-radius: 5.2cqw;
+  --card-radius: 5.2cqw;
+  border-radius: var(--card-radius);
   background: linear-gradient(
     150deg,
     var(--card-glow),
@@ -30,26 +31,36 @@
 .lcard-defs {
   position: absolute;
 }
+/*
+ * O fundo e o brilho se mexem. O Safari do iPhone corta o que se mexe pelo
+ * retângulo do cartão, e não pela curva: sobrava uma ponta em cada quina
+ * (30/12/2026). Este recorte fica parado e corta pela curva.
+ */
+.lcard-ground,
+.lcard-gleam {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-clip-path: inset(0 round var(--card-radius));
+  clip-path: inset(0 round var(--card-radius));
+}
+.lcard-ground {
+  z-index: -3;
+}
 .lcard-backdrop {
   position: absolute;
   inset: 0;
-  z-index: -3;
   width: 100%;
   height: 100%;
 }
 .lcard-texture {
   position: absolute;
   inset: 0;
-  z-index: -3;
   -webkit-mask-position: center;
   mask-position: center;
   -webkit-mask-size: cover;
   mask-size: cover;
-}
-/* O Safari do iPhone, com o cartão girando, não corta o fundo pela borda dele. */
-.lcard-backdrop,
-.lcard-texture {
-  border-radius: inherit;
 }
 .lcard-texture.is-low { background: var(--card-low); opacity: 0.72; }
 .lcard-texture.is-high { background: var(--card-high); opacity: 0.66; }
@@ -137,7 +148,7 @@
 }
 .lcard[data-frame="scallop"] {
   --notch: 1.85cqw;
-  border-radius: 0;
+  --card-radius: 0px;
   -webkit-mask:
     radial-gradient(
         circle closest-side,
@@ -557,7 +568,10 @@
 .is-animated[data-touched] .lcard {
   transition-duration: 90ms;
 }
-.is-animated .lcard::after {
+.lcard-gleam {
+  mix-blend-mode: soft-light;
+}
+.lcard-gleam::before {
   content: "";
   position: absolute;
   inset: -40% -60%;
@@ -568,7 +582,6 @@
     color-mix(in srgb, var(--card-shine) 42%, transparent) 50%,
     transparent 56%
   );
-  mix-blend-mode: soft-light;
   transform: translateX(-70%);
   animation: card-gleam 7s 1.6s ease-in-out infinite;
 }
@@ -656,6 +669,8 @@
   overflow: hidden;
   padding: 0.7cqw;
   border-radius: inherit;
+  -webkit-clip-path: inset(0 round var(--card-radius));
+  clip-path: inset(0 round var(--card-radius));
   pointer-events: none;
   -webkit-mask:
     linear-gradient(var(--card-ink) 0 0) content-box exclude,
@@ -750,6 +765,7 @@
 @media (prefers-reduced-motion: reduce) {
   .card-aura,
   .card-beam,
+  .lcard-gleam,
   .card-dust {
     display: none;
   }
@@ -757,15 +773,11 @@
   .is-animated .lcard-backdrop,
   .is-animated :is(.lcard-emblem, .lcard-corner, .lcard-own.is-tinted)::before,
   .is-animated .lcard,
-  .is-animated .lcard::after,
   .is-animated .stamp.is-on .stamp-art,
   .is-animated .stamp.is-on::after,
   .is-animated .card-twinkle {
     animation: none;
     transform: none;
     transition: none;
-  }
-  .is-animated .lcard::after {
-    display: none;
   }
 }

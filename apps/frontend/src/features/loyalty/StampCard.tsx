@@ -163,7 +163,9 @@ export function StampCard({
         style={layout.style}
       >
         <FoilGradient foil={colors.foil} id={foilId} />
-        <CardBackdrop kind={design.backdrop} />
+        <span aria-hidden="true" className="lcard-ground">
+          <CardBackdrop kind={design.backdrop} />
+        </span>
         <span aria-hidden="true" className="lcard-veil" />
         <CardFrame kind={design.frame} />
         {showName && businessName && (
@@ -260,6 +262,7 @@ export function StampCard({
           )}
         </div>
         <span aria-hidden="true" className="lcard-light" />
+        {animated && <span aria-hidden="true" className="lcard-gleam" />}
         {animated && <span aria-hidden="true" className="card-beam" />}
       </div>
       {animated && (

@@ -15,7 +15,6 @@ import {
   returnDestinationDigits,
   type ReturnProviderFactory,
 } from "../customer-return/ReturnDeliveryService.js";
-import { replyAllowedForPhone } from "../graph/message-graph.js";
 import {
   dispatchMessage,
   storedBodyParts,
@@ -43,8 +42,6 @@ export type ChargeMessageOutcome =
   | "SENT"
   /** Retida pelo modo sandbox do negocio (D-199). */
   | "HELD"
-  /** O numero esta fora da lista que pode receber (`AI_REPLY_ONLY_PHONES`). */
-  | "NOT_ALLOWED"
   | "FAILED";
 
 export interface SendChargeMessageInput {
@@ -70,7 +67,6 @@ export class ChargeMessageService {
       logger?: DiagnosticLogger;
       outbox?: Pick<OutboxStore, "markSent" | "markUndelivered">;
       providerFactory?: ReturnProviderFactory;
-      replyAllowList?: string;
       sleep?: (ms: number) => Promise<void>;
     } = {},
   ) {}
@@ -86,9 +82,6 @@ export class ChargeMessageService {
         statusCode: 409,
         code: "CHARGE_INVALID_PHONE",
       });
-    }
-    if (!replyAllowedForPhone(phone, this.deps.replyAllowList)) {
-      return { conversationId: null, outcome: "NOT_ALLOWED" };
     }
 
     const connection = await this.prisma.channelConnection.findUnique({

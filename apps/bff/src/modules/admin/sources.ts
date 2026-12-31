@@ -95,7 +95,6 @@ const aiHealthSchema = z.object({
       reminders: z.boolean(),
       customerReturn: z.boolean(),
     }),
-    replyOnlyPhones: n,
     ai: z.object({
       model: z.string(),
       transcriptionModel: z.string(),

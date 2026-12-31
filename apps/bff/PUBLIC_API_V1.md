@@ -1133,7 +1133,7 @@ Resposta:
 
 `PATCH` recusa com `400 VALIDATION_ERROR`, sem chamar a IA e sem gravar nada, número que não é brasileiro válido (`details.index` aponta qual), mais de 20 números ou campo desconhecido. Repetidos (inclusive com e sem o 9º dígito) ficam uma vez só. Negócio ainda sem configuração na IA: o BFF projeta a configuração e repete uma vez. Falha da IA ao ler ou gravar é `UPSTREAM_ERROR`, nunca sucesso. Ligar, desligar e mudar a lista entram no registro de atividade (`settings.ai_sandbox_enabled`, `settings.ai_sandbox_disabled`, `settings.ai_sandbox_updated`), com o campo `exceptionPhones` antes e depois: os números mascarados (`+55 11 •••••-5678`, só o DDD e os quatro últimos dígitos, separados por vírgula; `null` sem nenhum), nunca o telefone inteiro (D-200). Registros anteriores trazem só `exceptionCount`.
 
-Na saída suprimida, o id de transporte é `sandbox-<correlationId>` e o `rawPayload` guardado leva `avenlySandbox: { suppressed: true, reason, suppressedAt }`, com `reason` `no_exceptions`, `not_exception` ou `recipient_phone_unknown` (conversa por LID cujo telefone não aparece em nenhuma mensagem recebida). Conversa por LID é comparada pelo telefone que o WhatsApp mandou junto (`SenderAlt`/`RecipientAlt`), como na entrada; sem ele, não é exceção. As travas globais do ambiente (`WHATSAPP_OUTBOUND_DISABLED`, `AI_REPLY_ONLY_PHONES`) continuam valendo por cima. O teste real de ativação (número da plataforma ↔ número do negócio) não fala com cliente e não passa pelo sandbox.
+Na saída suprimida, o id de transporte é `sandbox-<correlationId>` e o `rawPayload` guardado leva `avenlySandbox: { suppressed: true, reason, suppressedAt }`, com `reason` `no_exceptions`, `not_exception` ou `recipient_phone_unknown` (conversa por LID cujo telefone não aparece em nenhuma mensagem recebida). Conversa por LID é comparada pelo telefone que o WhatsApp mandou junto (`SenderAlt`/`RecipientAlt`), como na entrada; sem ele, não é exceção. A trava global do ambiente (`WHATSAPP_OUTBOUND_DISABLED`) continua valendo por cima. O teste real de ativação (número da plataforma ↔ número do negócio) não fala com cliente e não passa pelo sandbox.
 
 ## Registro de atividade do negócio (D-176)
 
@@ -1245,7 +1245,7 @@ Todas sob `requireTenantContext`, no negócio da sessão. A dívida mora no Sche
 | `PATCH /v1/charges/:id` | `amount`, `dueDate` e `note` |
 | `POST /v1/charges/:id/payments` | `{ amount }`: baixa; ao completar o valor, `status` vira `PAID` |
 | `POST /v1/charges/:id/cancel` | tira da lista |
-| `POST /v1/charges/:id/message` | `{ text }`: manda para a cliente e responde `{ outcome, conversationId, charge }`. `outcome`: `SENT`, `HELD` (sandbox), `NOT_ALLOWED` (número fora da lista de teste) ou `FAILED`. Só `SENT` soma em `remindCount` |
+| `POST /v1/charges/:id/message` | `{ text }`: manda para a cliente e responde `{ outcome, conversationId, charge }`. `outcome`: `SENT`, `HELD` (sandbox) ou `FAILED`. Só `SENT` soma em `remindCount` |
 
 Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CHARGE_CHANGED`, `CHARGE_PAYMENT_ABOVE_REMAINING`, `CHARGE_AMOUNT_BELOW_PAID`, `CHARGE_APPOINTMENT_NOT_ATTENDED`, `CHARGE_INVALID_PHONE` e `CHANNEL_NOT_CONNECTED`.
 

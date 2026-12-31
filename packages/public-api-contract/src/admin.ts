@@ -272,8 +272,6 @@ export const adminHealthSchema = z.object({
       lastOkAt: instant.nullable(),
       lastErrorAt: instant.nullable(),
       lastErrorCode: z.string().nullable(),
-      /** Zero: a IA responde a todos. */
-      replyOnlyPhones: count,
     })
     .nullable(),
   incidents: z.array(adminIncidentSchema),

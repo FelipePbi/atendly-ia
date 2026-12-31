@@ -16,7 +16,6 @@ function harness(
     channelStatus?: string;
     fail?: boolean;
     loggedIn?: boolean;
-    replyAllowList?: string;
     sandbox?: boolean;
   } = {},
 ) {
@@ -85,7 +84,6 @@ function harness(
       sendText: async (input: { text: string; to: string }) =>
         (await args.sandbox?.intercept(input)) ?? sendText(input),
     })) as never,
-    replyAllowList: options.replyAllowList ?? "",
     sleep: async () => undefined,
   });
   const send = (sequence = 0, phone = "(11) 99999-0000") =>
@@ -135,15 +133,6 @@ describe("envio da cobrança", () => {
     options.sandbox = false;
     expect((await world.send()).outcome).toBe("SENT");
     expect(world.sendText).toHaveBeenCalledTimes(1);
-  });
-
-  it("número fora da lista de teste não recebe nem ganha conversa", async () => {
-    const world = harness({ replyAllowList: "5511888880000" });
-    expect(await world.send()).toEqual({
-      conversationId: null,
-      outcome: "NOT_ALLOWED",
-    });
-    expect(world.messages).toEqual([]);
   });
 
   it("WhatsApp fora recusa sem gravar nada", async () => {

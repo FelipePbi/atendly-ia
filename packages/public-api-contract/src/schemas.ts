@@ -2236,8 +2236,8 @@ export const chargeListSchema = z.object({
 export type ChargeList = z.infer<typeof chargeListSchema>;
 
 export const chargeMessageResultSchema = z.object({
-  /** `HELD`: retida pelo modo sandbox. `NOT_ALLOWED`: número fora da lista de teste. */
-  outcome: z.enum(["FAILED", "HELD", "NOT_ALLOWED", "SENT"]),
+  /** `HELD`: retida pelo modo sandbox. */
+  outcome: z.enum(["FAILED", "HELD", "SENT"]),
   conversationId: z.string().nullable(),
   charge: chargeSchema,
 });

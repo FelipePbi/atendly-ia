@@ -204,7 +204,7 @@ const ownerQuestionInternalSchema = z.object({
 });
 const chargeMessageInternalSchema = z.object({
   conversationId: z.string().nullable(),
-  outcome: z.enum(["FAILED", "HELD", "NOT_ALLOWED", "SENT"]),
+  outcome: z.enum(["FAILED", "HELD", "SENT"]),
 });
 const ownerAnswerInternalSchema = z.object({
   conversationId: z.string(),

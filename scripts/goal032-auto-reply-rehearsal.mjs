@@ -551,7 +551,6 @@ export function rehearsalEnvironment({
     // com a configuração que ele já aceita.
     // Vazia de propósito: a lista do .env local faria todo contato do ensaio
     // cair em `ignored_contact`.
-    AI_REPLY_ONLY_PHONES: "",
     AI_DEBOUNCE_MIN_SECONDS: "1",
     AI_DEBOUNCE_MAX_SECONDS: "1",
     AI_DEBOUNCE_MAX_WAIT_SECONDS: "1",

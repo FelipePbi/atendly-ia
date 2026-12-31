@@ -132,11 +132,6 @@ const envSchema = z.object({
   AI_AMBIGUOUS_WAIT_SECONDS: intEnv(120),
   AI_AMBIGUOUS_MAX_WAIT_SECONDS: intEnv(300),
   AI_BUFFER_BETWEEN_SERVICES_MINUTES: intEnv(0),
-  // Validacao local com o WhatsApp real: lista de numeros (so digitos, com
-  // DDI, separados por virgula) que a IA pode responder. Os demais contatos
-  // seguem gravados na inbox, mas a IA nao responde, como contato ignorado.
-  // Vazio (producao): sem filtro.
-  AI_REPLY_ONLY_PHONES: stringEnv(""),
   // Trava de transporte para teste local com o WhatsApp real: ligada, nenhuma
   // mensagem sai pelo Evolution (IA, profissional, lembrete, teste de
   // ativacao). A tentativa fica gravada como FAILED com motivo. Sempre

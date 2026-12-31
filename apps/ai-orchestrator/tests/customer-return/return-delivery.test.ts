@@ -88,7 +88,6 @@ interface HarnessOptions {
   sandbox?: { enabled: boolean; exceptionPhones: string[] };
   existingConversations?: string[];
   seedMessages?: StoredMessage[];
-  replyAllowList?: string;
   /** O que o provedor diz da sessao do WhatsApp; ausente, nao e perguntado. */
   loggedIn?: boolean | null;
   /** Como as mensagens saem (D-208). Nesta suite, uma so, salvo pedido. */
@@ -268,7 +267,6 @@ function harness(options: HarnessOptions = {}) {
         ? {}
         : { isLoggedIn: async () => options.loggedIn ?? null }),
     }),
-    replyAllowList: options.replyAllowList ?? "",
     progress: {
       readPartsSent: async (id) =>
         messages.find((m) => m.id === id)?.deliveryPartsSent ?? 0,
@@ -368,11 +366,10 @@ describe("entrega da mensagem de retorno", () => {
     expect((await online.service.deliver(target())).outcome).toBe("SENT");
   });
 
-  it("contato ignorado, conversa pessoal e número fora da lista local: pula com motivo", async () => {
+  it("contato ignorado e conversa pessoal: pula com motivo", async () => {
     const cases: Array<[HarnessOptions, string]> = [
       [{ ignored: true }, "CONTACT_IGNORED"],
       [{ category: "PERSONAL" }, "PERSONAL_CONTACT"],
-      [{ replyAllowList: "5511000000000" }, "NOT_ALLOWED_LOCALLY"],
     ];
     for (const [options, reason] of cases) {
       const world = harness(options);

@@ -116,7 +116,7 @@ describe("mensagem de cobrança", () => {
     });
   });
 
-  it.each(["HELD", "NOT_ALLOWED", "FAILED"])("%s não conta como lembrada", async (value) => {
+  it.each(["HELD", "FAILED"])("%s não conta como lembrada", async (value) => {
     outcome = value;
     expect((await send()).json()).toMatchObject({
       data: { outcome: value, charge: { remindCount: 2 } },

@@ -1958,19 +1958,19 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           },
           {
             // D-244: a cobrança que a profissional viu e mandou.
-            at: "modules/charges/ChargeMessageService.ts:214",
+            at: "modules/charges/ChargeMessageService.ts:207",
             callerFunction: "remind",
             category: "person_typed_text",
             origin: undefined,
           },
           {
-            at: "modules/customer-return/ReturnDeliveryService.ts:336",
+            at: "modules/customer-return/ReturnDeliveryService.ts:326",
             callerFunction: "resolveOutcome",
             category: "composed_by_composeReturnText",
             origin: undefined,
           },
           {
-            at: "modules/graph/message-graph.ts:1380",
+            at: "modules/graph/message-graph.ts:1377",
             callerFunction: "sendResponse",
             category: "assistant_decision_text",
             origin: undefined,
@@ -2019,11 +2019,11 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/charges/ChargeMessageService.ts:20",
+          at: "modules/charges/ChargeMessageService.ts:19",
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/customer-return/ReturnDeliveryService.ts:18",
+          at: "modules/customer-return/ReturnDeliveryService.ts:17",
           reason: "type_or_string_reference",
         },
         {
@@ -2825,7 +2825,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // Área administrativa (D-245): a chamada mínima que prova chave e
         // crédito, e a sessão do número oficial (estado, QR e abertura).
         file: "ai-orchestrator/src/modules/platform/platform-health.ts",
-        line: 123,
+        line: 119,
         category: "env_var_OPENAI_BASE_URL",
       },
       {

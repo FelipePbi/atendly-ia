@@ -102,7 +102,7 @@ export async function healthReport(
       { key: "accountPurge", enabled: env.ACCOUNT_PURGE_ENABLED },
       { key: "monitor", enabled: env.ADMIN_MONITOR_ENABLED },
     ],
-    ai: ai ? { ...ai.ai, replyOnlyPhones: ai.replyOnlyPhones } : null,
+    ai: ai?.ai ?? null,
     incidents: incidents.map((incident) => ({
       id: incident.id,
       key: incident.key,

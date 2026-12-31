@@ -56,10 +56,6 @@ export async function platformHealth(prisma: PrismaClient) {
       reminders: env.NOTIFICATION_DELIVERY_ENABLED,
       customerReturn: env.RETURN_DELIVERY_ENABLED,
     },
-    /** Quantos numeros a lista de teste permite; zero e "responde a todos". */
-    replyOnlyPhones: env.AI_REPLY_ONLY_PHONES.split(",").filter((phone) =>
-      phone.trim(),
-    ).length,
     ai: {
       model: env.AI_MODEL_PROVIDER === "ollama" ? env.OLLAMA_MODEL : env.OPENAI_MODEL,
       transcriptionModel: env.OPENAI_TRANSCRIPTION_MODEL,

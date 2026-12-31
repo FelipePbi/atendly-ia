@@ -12,7 +12,6 @@ import {
   resolveChannelConversation,
   resolveContactKeyForPhone,
 } from "../channel/conversation-resolution.js";
-import { replyAllowedForPhone } from "../graph/message-graph.js";
 import {
   composedMessageLayout,
   dispatchMessage,
@@ -46,8 +45,7 @@ import type {
  *   conduzir a resposta e pior do que mensagem nenhuma. O vinculo continua
  *   `ACTIVE` quando o WhatsApp cai, entao a sessao e perguntada ao provedor
  *   antes de gravar a saida (revisao de 2026-12-25);
- * - numero fora da lista de validacao local (`AI_REPLY_ONLY_PHONES`),
- *   contato ignorado ou conversa pessoal: **pulada**, com motivo;
+ * - contato ignorado ou conversa pessoal: **pulada**, com motivo;
  * - lembrete unico depois de a cliente ja ter respondido: **pulado**;
  * - o resto sai pelo provedor do negocio, com o sandbox do negocio (D-199) e
  *   o telefone da agenda resolvido para a conversa que ja existe (9o
@@ -94,8 +92,6 @@ export interface ReturnDeliveryDeps {
   sleep?: (ms: number) => Promise<void>;
   providerFactory?: ReturnProviderFactory;
   logger?: DiagnosticLogger;
-  /** Lista de validacao local; so o teste troca. */
-  replyAllowList?: string;
 }
 
 export interface ReturnDeliveryOutcome {
@@ -139,7 +135,6 @@ export class ReturnDeliveryService {
   private readonly sleep?: (ms: number) => Promise<void>;
   private readonly providerFactory: ReturnProviderFactory;
   private readonly logger: DiagnosticLogger;
-  private readonly replyAllowList?: string;
 
   constructor(deps: ReturnDeliveryDeps) {
     this.prisma = deps.prisma;
@@ -154,7 +149,6 @@ export class ReturnDeliveryService {
     this.sleep = deps.sleep;
     this.providerFactory = deps.providerFactory ?? defaultProviderFactory;
     this.logger = deps.logger ?? noopDiagnosticLogger;
-    this.replyAllowList = deps.replyAllowList;
   }
 
   async deliver(target: ClaimedReturnTarget): Promise<ReturnDeliveryOutcome> {
@@ -204,10 +198,6 @@ export class ReturnDeliveryService {
 
     const phone = returnDestinationDigits(target.facts.customerPhone);
     if (phone.length < MIN_CONTACT_DIGITS) return skip("INVALID_PHONE");
-    // Validacao local com o WhatsApp real: so os numeros da lista recebem.
-    if (!replyAllowedForPhone(phone, this.replyAllowList)) {
-      return skip("NOT_ALLOWED_LOCALLY");
-    }
 
     const externalContactId = await resolveContactKeyForPhone(this.prisma, {
       tenantId: target.tenantId,

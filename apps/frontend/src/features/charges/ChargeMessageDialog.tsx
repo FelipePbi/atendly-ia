@@ -23,10 +23,6 @@ type Result = { text: string; tone: "error" | "ok" };
 const OUTCOMES: Record<ChargeMessageResult["outcome"], Result> = {
   FAILED: { text: "Não foi possível confirmar o envio", tone: "error" },
   HELD: { text: "Não enviada: modo sandbox ligado", tone: "error" },
-  NOT_ALLOWED: {
-    text: "Não enviada: a IA ainda não está liberada para este número",
-    tone: "error",
-  },
   SENT: { text: "Enviada", tone: "ok" },
 };
 

@@ -126,12 +126,6 @@ export function HealthScreen() {
                         ? `${formatDateTime(data.ai.lastErrorAt)} (${data.ai.lastErrorCode})`
                         : "Nenhum",
                     ],
-                    [
-                      "Quem recebe resposta",
-                      data.ai.replyOnlyPhones > 0
-                        ? `Só ${plural(data.ai.replyOnlyPhones, "número de teste", "números de teste")}`
-                        : "Todas as clientes",
-                    ],
                   ]}
                 />
               ) : (

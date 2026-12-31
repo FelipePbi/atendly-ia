@@ -449,9 +449,6 @@ export class MessageGraphWorkflow {
     // Regra do contato antes de tudo: conteudo de contato ignorado e de sessao
     // pessoal nao pode ser lido por classificacao, modelo, RAG nem memoria.
     if (state.session?.ignored) return { guardDecision: "ignored_contact" };
-    if (!replyAllowedForPhone(message.customerPhone)) {
-      return { guardDecision: "ignored_contact" };
-    }
     if (state.session?.category === "PERSONAL") {
       return { guardDecision: "personal_session" };
     }
@@ -1698,21 +1695,4 @@ function isModelToolResultValid(result: { content: string }): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * Filtro de validacao local (`AI_REPLY_ONLY_PHONES`): com a lista preenchida,
- * so os numeros dela recebem resposta da IA; os demais seguem como contato
- * ignorado. Lista vazia, sem filtro.
- */
-export function replyAllowedForPhone(
-  phone: string,
-  allowList: string = env.AI_REPLY_ONLY_PHONES,
-): boolean {
-  const allowed = allowList
-    .split(",")
-    .map((item) => item.replace(/\D/g, ""))
-    .filter(Boolean);
-  if (allowed.length === 0) return true;
-  return allowed.includes(phone.replace(/\D/g, ""));
 }

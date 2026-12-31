@@ -393,7 +393,6 @@ export async function startServices(databases, doubles, overrides = {}) {
     AI_DEBOUNCE_MAX_WAIT_SECONDS: "1",
     AI_AMBIGUOUS_WAIT_SECONDS: "1",
     AI_AMBIGUOUS_MAX_WAIT_SECONDS: "1",
-    AI_REPLY_ONLY_PHONES: "",
     NOTIFICATION_DELIVERY_ENABLED: "false",
     RETURN_DELIVERY_ENABLED: "false",
     CALENDAR_AUTO_COMPLETE_ENABLED: "false",

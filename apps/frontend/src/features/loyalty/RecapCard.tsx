@@ -43,7 +43,7 @@ function Card() {
     return () => controller.abort();
   }, []);
   if (!data) return null;
-  const { customers, on, open, visitsWithoutService, year } = data;
+  const { customers, on, open, used, visitsWithoutService, year } = data;
   const text = recapAnnouncement(year);
 
   async function toggle() {
@@ -122,6 +122,20 @@ function Card() {
           <span aria-hidden="true" className="ai-sandbox-knob" />
         </button>
       </div>
+      {(open || used.opened > 0) && customers > 0 && (
+        <dl aria-label="Como as clientes usaram" className="recap-numbers">
+          {[
+            { name: "Abriram", value: used.opened },
+            { name: "Compartilharam ou baixaram", value: used.shared },
+            { name: "Puseram foto própria", value: used.ownPhoto },
+          ].map(({ name, value }) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {visitsWithoutService > 0 && (
         <p className="return-card-note">
           {plural(visitsWithoutService, "visita está", "visitas estão")} sem

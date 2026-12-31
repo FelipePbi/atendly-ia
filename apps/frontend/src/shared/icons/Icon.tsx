@@ -6,6 +6,7 @@ export type IconName =
   | "bell"
   | "briefcase"
   | "calendar"
+  | "camera"
   | "check"
   | "chevron-down"
   | "chevron-left"

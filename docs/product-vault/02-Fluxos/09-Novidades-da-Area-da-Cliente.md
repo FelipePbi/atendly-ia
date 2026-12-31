@@ -32,12 +32,13 @@ Dar à cliente motivo para abrir a página, gostar dela e mostrar a outras pesso
 - **Telas:** "Seu 2026 com o Studio Bella"; visitas e mês em que mais veio; serviço favorito, pulado se faltar dado, houver empate ou for íntimo; "Cliente desde", pela primeira visita registrada; agradecimento; despedida, com o convite para postar no Instagram, com "Criar story" e "Marcar o primeiro horário do ano".
 - Não compara com o ano anterior: quem veio menos se sentiria cobrada.
 - **Fotos, brilho e frases:** cada tela tem foto na cor escolhida, partículas, letras que entram e uma frase curta de carinho ou motivação. Nenhuma frase mede quantidade. Fotos de cílios e sobrancelha só aparecem para quem fez esses serviços; as outras clientes veem flores, seda e brilho ([[../../migration/DECISIONS#D-272|D-272]]).
+- **A foto dela:** um aviso na abertura e outro no agradecimento convidam a cliente a trocar a foto da Avenly por uma sua: o olhar (ou o resultado que ela amou) e ela mesma. As duas também entram no story. Ela enquadra antes de usar, e a cor da página fica bem leve sobre a pele. As fotos ficam só no celular dela ([[../../migration/DECISIONS#D-274|D-274]]).
 - **O story é um vídeo** de uns 12 segundos, mudo, com abertura, um número por vez e o quadro final. Ela pode escolher só a imagem. Tudo é montado no celular dela. Aparelho que não grava vídeo fica com a imagem.
 - **No story**, ela marca o que entra. O serviço favorito vem desmarcado.
 - **Na página:** abre sozinha na primeira vez naquele aparelho, e depois pelo destaque logo abaixo do topo. Cada tela passa por toque.
 - **Cores:** na paleta do topo, ou em "Seu story", a cliente troca entre a cor da página, rosa, verde, lilás, dourado e escuro, e vê na hora. Vale só para a retrospectiva e a imagem dela, mesmo que a profissional não deixe personalizar a página.
 - **Como ela fica sabendo:** a profissional recebe texto e imagem prontos para postar, pedindo que a cliente mande RETROSPECTIVA no WhatsApp. A IA responde com o link pessoal. Para um número sem retrospectiva, ela diz a regra das 3 visitas, sem contar se a pessoa é cliente.
-- **A profissional** vê em Fidelidade quantas clientes têm a retrospectiva e quantas visitas estão sem serviço, e pode escondê-la.
+- **A profissional** vê em Fidelidade quantas clientes têm a retrospectiva, quantas abriram, quantas compartilharam ou baixaram e quantas puseram foto própria. Vê também quantas visitas estão sem serviço, e pode escondê-la.
 - **Edição de 2026:** só essas telas e uma imagem. Se não ficar pronta até 05/01/2027, fica para dezembro de 2027. Selos, nível e amigas que vieram entram nas próximas edições.
 
 ## 2. Story pronto

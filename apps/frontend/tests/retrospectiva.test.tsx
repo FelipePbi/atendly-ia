@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 import { mp4 } from "@/features/customer-area/mp4";
+import { ownerKey } from "@/features/customer-area/ownPhotos";
 import { recapArt } from "@/features/customer-area/recapArt";
 import { recapColors } from "@/features/customer-area/RecapColors";
 import {
@@ -351,6 +352,72 @@ test("o arquivo MP4 fecha as contas do índice", async () => {
   expect([...bytes.subarray(first)]).toEqual([1, 2, 3, 4, 5]);
 });
 
+/** A cliente põe a própria foto (D-274, 2026-12-30). */
+describe("a foto dela", () => {
+  const MINE = "data:image/jpeg;base64,bWluaGE=";
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockReturnValue(MINE);
+    HTMLImageElement.prototype.decode = () => Promise.resolve();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const choose = (dialog: HTMLElement, index = 0) =>
+    fireEvent.change(
+      dialog.querySelectorAll<HTMLInputElement>("input[type=file]")[index],
+      { target: { files: [new File(["x"], "eu.jpg", { type: "image/jpeg" })] } },
+    );
+  const photo = () => document.querySelector(".recap-photo img")?.getAttribute("src");
+
+  test("entra na tela e no story, conta para a profissional e não sai do aparelho", async () => {
+    customerArea.mockResolvedValue(area({ recap: { ...recap, favoriteService: null } }));
+    const dialog = await openRecap();
+    expect(within(dialog).getByText("Aqui pode ser uma foto sua!")).toBeVisible();
+    choose(dialog);
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Usar esta foto" })).toBeEnabled(),
+    );
+    expect(dialog).toHaveTextContent("fica só neste celular");
+    await expectNoA11yViolations(dialog);
+    // A seta, ali, move a foto, e não a tela.
+    fireEvent.keyDown(within(dialog).getByRole("application"), { key: "ArrowRight" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Usar esta foto" }));
+    expect(photo()).toBe(MINE);
+    for (let step = 0; step < 4; step += 1) forward();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar meu story" }));
+    await waitFor(() =>
+      expect(storyFilm.mock.lastCall?.[2]).toMatchObject({ story: { open: MINE } }),
+    );
+    await waitFor(
+      () =>
+        expect(areaVisit).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            actions: expect.arrayContaining(["OWN_PHOTO", "STORY"]) as unknown,
+          }),
+        ),
+      { timeout: 4_000 },
+    );
+    expect(JSON.stringify(areaVisit.mock.calls)).not.toContain("base64");
+    // Reabrir traz a foto, e a chave não guarda o código do link.
+    cleanup();
+    await openRecap();
+    expect(photo()).toBe(MINE);
+    expect(Object.keys(localStorage).join()).not.toContain("codigo-da-ana");
+    fireEvent.click(screen.getByRole("button", { name: "Tirar a minha" }));
+    expect(photo()).toBe("/recap/silk.webp");
+  });
+
+  test("a foto de uma não aparece no link de outra, e cancelar não troca nada", async () => {
+    localStorage.setItem(`avenly.recap-photo.${ownerKey("codigo-da-bia")}.look`, MINE);
+    const dialog = await openRecap();
+    expect(photo()).toBe("/recap/lashes.webp");
+    choose(dialog);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Cancelar" }));
+    expect(photo()).toBe("/recap/lashes.webp");
+  });
+});
+
 /**
  * Pedido de 2026-12-30 (D-267): a profissional pode não deixar personalizar a
  * página, e a cor do que a cliente posta continua sendo dela.
@@ -409,6 +476,7 @@ describe("o cartão da profissional", () => {
     customers: 12,
     on: true,
     open: true,
+    used: { opened: 7, ownPhoto: 3, shared: 5 },
     visitsWithoutService: 2,
     year: 2026,
   };
@@ -431,6 +499,13 @@ describe("o cartão da profissional", () => {
     expect(screen.getByText(/2 visitas estão sem serviço/u)).toBeVisible();
     expect(screen.getByText(/Me manda RETROSPECTIVA/u)).toBeVisible();
     await expectNoA11yViolations(container);
+    // D-274 (2026-12-30): quantas abriram, compartilharam e puseram foto.
+    const numbers = [...container.querySelectorAll(".recap-numbers > div")];
+    expect(numbers.map((item) => item.textContent)).toEqual([
+      "Abriram7",
+      "Compartilharam ou baixaram5",
+      "Puseram foto própria3",
+    ]);
     await userEvent.click(screen.getByRole("switch"));
     expect(chooseRecap).toHaveBeenCalledWith(false);
     await waitFor(() => expect(screen.getByRole("switch")).not.toBeChecked());

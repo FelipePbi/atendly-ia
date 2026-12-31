@@ -2,7 +2,7 @@ import type { AreaDesign } from "@/data";
 import { petal, seeded, sparkle } from "@/features/loyalty/design/shapes";
 
 import { areaColors } from "./areaPalette";
-import type { RecapArt } from "./recapArt";
+import { isOwn, type RecapArt } from "./recapArt";
 import type { StoryContent } from "./recapCopy";
 
 /**
@@ -81,8 +81,14 @@ export async function storyFilm(
   const back = dark ? colors.paper : colors.accent;
   const front = dark ? colors.ink : colors.onAccent;
   const strong = dark ? colors.accent : front;
-  const hero = tinted(photos[0], back, 1180, "bottom");
-  const closing = tinted(photos[1], back, 1000, "bottom");
+  const hero = tinted(photos[0], back, 1180, "bottom", isOwn(art.story.open));
+  const closing = tinted(
+    photos[1],
+    back,
+    1000,
+    "bottom",
+    isOwn(art.story.close),
+  );
   const numbers = photos.slice(2).map((photo) => tinted(photo, back, 860));
   const { brand, footer, phrase, rows, title } = content;
   const duration = OPENING + rows.length * EACH + ENDING;
@@ -278,6 +284,8 @@ function tinted(
   color: string,
   height: number,
   fade?: "bottom",
+  /** A pele e os cílios dela continuam da cor que são. */
+  natural = false,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = STORY_WIDTH;
@@ -298,8 +306,8 @@ function tinted(
     context.fillRect(0, 0, canvas.width, height);
     context.globalAlpha = 1;
   };
-  wash("color", 0.42);
-  wash("soft-light", 0.35);
+  wash("color", natural ? 0.1 : 0.42);
+  wash("soft-light", natural ? 0.16 : 0.35);
   if (fade) {
     context.globalCompositeOperation = "destination-out";
     const gradient = context.createLinearGradient(0, height * 0.5, 0, height);

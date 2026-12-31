@@ -24,7 +24,9 @@ const ACTIONS: Record<AreaAction, string> = {
   COPY_CODE: "Copiar código",
   INVITE: "Enviar presente",
   LEAVE: "Não quero mais participar",
+  OWN_PHOTO: "Usar minha foto",
   RECAP: "Retrospectiva",
+  SHARE: "Compartilhar story",
   STORY: "Criar story",
 };
 

@@ -191,6 +191,8 @@ export interface RecapSettings {
   customers: number;
   /** Visitas do ano sem serviço: contam, mas não para o preferido. */
   visitsWithoutService: number;
+  /** Clientes, e não toques, que usaram esta edição (D-274). */
+  used: { opened: number; ownPhoto: number; shared: number };
 }
 
 /** O que a profissional vê em Fidelidade. */
@@ -232,7 +234,18 @@ export async function recapSettings(
         SELECT 1 FROM "AppointmentItem" i
         WHERE i."tenantId" = ${tenantId} AND i."appointmentId" = v."id"
       )) AS "visitsWithoutService"`);
-  return { on: access.recap, open: season !== null, year, ...totals };
+  const [used] = await prisma.$queryRaw<
+    Array<{ opened: number; ownPhoto: number; shared: number }>
+  >(Prisma.sql`
+    SELECT
+      count(DISTINCT "customerId") FILTER (WHERE 'RECAP' = ANY("actions"))::int AS "opened",
+      count(DISTINCT "customerId") FILTER (WHERE 'OWN_PHOTO' = ANY("actions"))::int AS "ownPhoto",
+      count(DISTINCT "customerId") FILTER (WHERE 'SHARE' = ANY("actions"))::int AS "shared"
+    FROM "CustomerAreaVisit"
+    WHERE "tenantId" = ${tenantId}
+      AND ("openedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::date
+        BETWEEN make_date(${year}::int, 12, 1) AND make_date(${year + 1}::int, 1, ${LAST_JANUARY_DAY}::int)`);
+  return { on: access.recap, open: season !== null, year, ...totals, used };
 }
 
 /** A escolha da profissional. Só chega aqui conta com a função liberada. */

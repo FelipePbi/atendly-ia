@@ -21,6 +21,8 @@ export const AREA_PARTS = [
 export const AREA_ACTIONS = [
   "RECAP",
   "STORY",
+  "OWN_PHOTO",
+  "SHARE",
   "BOOK",
   "CHANGE",
   "CANCEL",

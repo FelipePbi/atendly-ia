@@ -168,6 +168,7 @@ export function CustomerAreaScreen() {
             {recap && recapOpen && (
               <CustomerRecap
                 area={state.area}
+                code={code ?? ""}
                 onClose={() => setRecapOpen(false)}
                 page={design ?? state.area.appearance.page}
                 recap={recap}

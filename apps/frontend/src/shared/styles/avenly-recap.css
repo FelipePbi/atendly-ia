@@ -297,6 +297,9 @@
 }
 .recap-photo::before { mix-blend-mode: color; opacity: 0.4; }
 .recap-photo::after { mix-blend-mode: soft-light; opacity: 0.4; }
+/* A foto dela: a cor da página só de leve, para a pele continuar a dela. */
+.recap-photo[data-own="true"]::before { opacity: 0.1; }
+.recap-photo[data-own="true"]::after { opacity: 0.16; }
 .recap-photo img {
   width: 100%;
   height: 100%;
@@ -418,6 +421,205 @@
 @keyframes recap-word {
   from { opacity: 0; transform: translateY(0.7em) rotate(4deg); filter: blur(4px); }
 }
+
+/* --- A foto dela (D-274) --------------------------------------------------------- */
+.recap-own {
+  position: relative;
+  width: 100%;
+  padding: 12px 16px 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 22px;
+  background: var(--recap-fg);
+  color: var(--recap-bg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: recap-invite 760ms 1.5s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+/* Um contorno que pulsa: é o que chama o olho para cá. */
+.recap-own:not(.is-set)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--recap-fg);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: recap-ring 2.2s 2.4s ease-out infinite;
+}
+.recap-own > span:last-child { display: grid; gap: 1px; }
+.recap-own strong { font-size: 17px; line-height: 1.25; }
+.recap-own small { font-size: 14px; line-height: 1.35; }
+.recap-own-icon {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--recap-bg);
+  color: var(--recap-fg);
+  animation: recap-shake 4s 2.6s ease-in-out infinite;
+}
+.recap-own-icon .icon { width: 25px; height: 25px; }
+.recap-own.is-set {
+  padding: 0;
+  gap: 8px;
+  background: none;
+  animation: none;
+}
+.recap-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid var(--recap-fg);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--recap-bg) 60%, transparent);
+  color: var(--recap-fg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.recap-chip .icon { width: 19px; height: 19px; }
+@keyframes recap-invite { from { opacity: 0; transform: translateY(30px) scale(0.86); } }
+@keyframes recap-ring {
+  0% { opacity: 0.9; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.07, 1.24); }
+}
+@keyframes recap-shake {
+  0%, 82%, 100% { transform: none; }
+  86% { transform: rotate(-14deg) scale(1.1); }
+  91% { transform: rotate(12deg) scale(1.1); }
+  95% { transform: rotate(-6deg); }
+}
+
+.recap-banner {
+  padding: 18px;
+  display: grid;
+  gap: 6px;
+  border-radius: 24px;
+  background: var(--area-accent);
+  color: var(--area-onaccent);
+}
+.recap-banner h3 {
+  margin: 0;
+  color: inherit;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.recap-banner > p { font-size: 15px; line-height: 1.45; }
+.recap-banner > div {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.recap-banner > div > div { position: relative; }
+.recap-slot {
+  width: 100%;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.recap-slot-photo {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: 50% 12% / cover;
+}
+.recap-slot-photo[data-empty="true"] {
+  border: 2px dashed currentcolor;
+  animation: recap-breathe 2.4s ease-in-out infinite;
+}
+.recap-slot-photo[data-empty="false"] .icon { display: none; }
+.recap-slot-photo .icon { width: 34px; height: 34px; }
+@keyframes recap-breathe {
+  50% { background-color: color-mix(in srgb, var(--area-onaccent) 20%, transparent); transform: scale(1.03); }
+}
+.recap-slot-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--area-paper);
+  color: var(--area-ink);
+  cursor: pointer;
+}
+.recap-slot-remove .icon { width: 18px; height: 18px; }
+.recap-banner button:focus-visible { outline-color: var(--area-onaccent); }
+
+.recap-framer {
+  position: relative;
+  width: min(100%, 460px);
+  min-height: 0;
+  margin-inline: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.recap-framer > * { flex: none; }
+.recap-framer h2 { font-family: var(--font-display); font-size: 27px; font-weight: 500; }
+.recap-frame {
+  width: min(100%, 44dvh);
+  aspect-ratio: 4 / 5;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--area-wash);
+}
+.recap-frame { position: relative; }
+.recap-frame > span {
+  position: absolute;
+  inset: auto 0 0;
+  height: 40%;
+  padding-bottom: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  background: linear-gradient(transparent, var(--area-accent) 82%);
+  color: var(--area-onaccent);
+  font-weight: 700;
+  pointer-events: none;
+}
+.recap-frame canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.recap-frame:focus-within { outline: 3px solid var(--area-ink); outline-offset: 3px; }
+.recap-zoom { display: flex; align-items: center; gap: 14px; font-weight: 700; }
+.recap-zoom input { height: 44px; flex: 1; accent-color: var(--area-accent); }
+.recap-private { display: flex; gap: 10px; }
+.recap-private .icon { width: 20px; height: 20px; flex: none; }
 
 /* --- Cores -------------------------------------------------------------------- */
 .recap-tray {
@@ -594,6 +796,29 @@
   gap: 16px;
 }
 .recap-switch[aria-checked="true"] { background: var(--at-color-primary); }
+.recap-numbers {
+  margin: 14px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.recap-numbers > div {
+  padding: 12px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 2px;
+  border-radius: 14px;
+  background: var(--at-color-primary-tint);
+}
+.recap-numbers dt { font-size: 13px; line-height: 1.3; }
+.recap-numbers dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.1;
+}
 .recap-card-actions {
   display: flex;
   flex-wrap: wrap;

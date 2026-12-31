@@ -368,6 +368,14 @@ export const recapSettingsSchema = z.object({
   customers: z.number().int().min(0),
   /** Contam como visita, mas não para o serviço preferido. */
   visitsWithoutService: z.number().int().min(0),
+  /** Quantas clientes, e não quantas vezes, nesta edição (D-274). */
+  used: z
+    .object({
+      opened: z.number().int().min(0),
+      ownPhoto: z.number().int().min(0),
+      shared: z.number().int().min(0),
+    })
+    .default({ opened: 0, ownPhoto: 0, shared: 0 }),
 });
 export type RecapSettings = z.output<typeof recapSettingsSchema>;
 
@@ -387,6 +395,9 @@ export const AREA_PARTS = [
 export const AREA_ACTIONS = [
   "RECAP",
   "STORY",
+  // Na retrospectiva (D-274): pôr uma foto própria, e compartilhar ou baixar.
+  "OWN_PHOTO",
+  "SHARE",
   "BOOK",
   "CHANGE",
   "CANCEL",

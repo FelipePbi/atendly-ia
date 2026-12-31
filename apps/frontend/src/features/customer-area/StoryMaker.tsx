@@ -35,6 +35,7 @@ export function StoryMaker({
   art,
   businessName,
   colors,
+  own,
   page,
   recap,
   referral,
@@ -43,6 +44,8 @@ export function StoryMaker({
   businessName: string;
   /** A escolha de cor, que vale também para as telas. */
   colors: ReactNode;
+  /** O convite para pôr as fotos dela. */
+  own: ReactNode;
   page: AreaDesign;
   recap: NonNullable<CustomerArea["recap"]>;
   referral: CustomerArea["referral"];
@@ -176,6 +179,7 @@ export function StoryMaker({
           se cuidar também.
         </p>
       </div>
+      {own}
       <div aria-busy={!film && !failed} className="recap-preview">
         {film && !failed && (
           <StoryPreview film={film} moving={kind !== "image"} />
@@ -220,7 +224,12 @@ export function StoryMaker({
             </button>
           )}
           {canShare && (
-            <button className="recap-btn" onClick={share} type="button">
+            <button
+              className="recap-btn"
+              data-act="SHARE"
+              onClick={share}
+              type="button"
+            >
               <Icon name="external" />
               Compartilhar no story
             </button>
@@ -228,6 +237,7 @@ export function StoryMaker({
           {ready && (
             <a
               className={canShare ? "recap-btn is-quiet" : "recap-btn"}
+              data-act="SHARE"
               download={ready.file.name}
               href={ready.url}
             >

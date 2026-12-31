@@ -138,6 +138,7 @@ describe.skipIf(!connectionString)("retrospectiva", () => {
       year: 2026,
       customers: 1,
       visitsWithoutService: 1,
+      used: { opened: 0, ownPhoto: 0, shared: 0 },
     });
   });
 
@@ -190,5 +191,29 @@ describe.skipIf(!connectionString)("retrospectiva", () => {
       where: { tenantId },
     });
     expect(saved.actions).toEqual(["RECAP", "STORY"]);
+  });
+
+  // D-274 (2026-12-30): clientes, e não toques, e só desta edição.
+  it("conta quantas clientes abriram, compartilharam e puseram foto", async () => {
+    const opened = (customerId: string, at: string, actions: string[]) =>
+      prisma.customerAreaVisit.create({
+        data: {
+          tenantId,
+          customerId,
+          openedAt: new Date(at),
+          lastSeenAt: new Date(at),
+          parts: ["CARD"],
+          actions,
+        },
+      });
+    await opened(ana, "2026-12-20T15:00:00Z", ["RECAP", "OWN_PHOTO"]);
+    await opened(ana, "2027-01-02T15:00:00Z", ["RECAP", "SHARE"]);
+    await opened(leo, "2026-12-21T15:00:00Z", ["RECAP"]);
+    await opened(leo, "2026-12-22T15:00:00Z", ["BOOK"]);
+    // A edição passada, e 1º de dezembro ainda não chegou para o negócio.
+    await opened(leo, "2026-01-05T15:00:00Z", ["RECAP", "SHARE"]);
+    await opened(leo, "2026-12-01T01:00:00Z", ["OWN_PHOTO"]);
+    const { used } = await recapSettings(prisma, tenantId, JANUARY);
+    expect(used).toEqual({ opened: 2, ownPhoto: 1, shared: 1 });
   });
 });

@@ -18,7 +18,21 @@ import { cycleFocus } from "@/shared/ui/focusCycle";
 
 import { areaStyle } from "./areaPalette";
 import { whatsappUrl } from "./customerAreaCopy";
-import { recapArt, type RecapScene } from "./recapArt";
+import {
+  OwnPhotoBanner,
+  type OwnPhotoControls,
+  OwnPhotoPrompt,
+  SLOT_COPY,
+} from "./OwnPhotoPrompt";
+import { useOwnPhotos } from "./ownPhotos";
+import { PhotoFramer } from "./PhotoFramer";
+import {
+  isOwn,
+  type OwnSlot,
+  recapArt,
+  type RecapScene,
+  SLOT_OF,
+} from "./recapArt";
 import { RecapColors, useRecapColor } from "./RecapColors";
 import {
   firstBookingMessage,
@@ -27,6 +41,7 @@ import {
   visitsPhrase,
 } from "./recapCopy";
 import { StoryMaker } from "./StoryMaker";
+import { noteAreaAction } from "./useAreaVisits";
 
 type Recap = NonNullable<CustomerArea["recap"]>;
 
@@ -37,11 +52,14 @@ type Recap = NonNullable<CustomerArea["recap"]>;
  */
 export function CustomerRecap({
   area,
+  code,
   onClose,
   page,
   recap,
 }: {
   area: CustomerArea;
+  /** O do link dela: as fotos deste aparelho são por link. */
+  code: string;
   onClose: () => void;
   page: AreaDesign;
   recap: Recap;
@@ -53,7 +71,19 @@ export function CustomerRecap({
   const [painting, setPainting] = useState(false);
   const { design } = color.current;
   const style = useMemo(() => areaStyle(design), [design]);
-  const art = useMemo(() => recapArt(area), [area]);
+  const { photos, put } = useOwnPhotos(code);
+  const [framing, setFraming] = useState<{ file: File; slot: OwnSlot } | null>(
+    null,
+  );
+  const controls: OwnPhotoControls = {
+    photos,
+    pick: (slot, file) => {
+      setPainting(false);
+      setFraming({ file, slot });
+    },
+    remove: (slot) => put(slot, null),
+  };
+  const art = useMemo(() => recapArt(area, photos), [area, photos]);
   const slides = slidesOf(
     area,
     recap,
@@ -61,6 +91,7 @@ export function CustomerRecap({
     design.theme === "nocturne",
   );
   const last = slides.length - 1;
+  const slot = SLOT_OF[slides[index].name];
   const go = (step: number) =>
     setIndex((now) => Math.min(last, Math.max(0, now + step)));
 
@@ -74,14 +105,16 @@ export function CustomerRecap({
   useEffect(() => {
     keys.current = (event) => {
       if (event.key === "Escape") {
-        if (painting) setPainting(false);
+        if (framing) setFraming(null);
+        else if (painting) setPainting(false);
         else if (making) setMaking(false);
         else onClose();
       }
       // Nas cores, a seta troca de cor, e não de tela.
       const picking = event.target instanceof HTMLInputElement;
-      if (!making && !picking && event.key === "ArrowRight") go(1);
-      if (!making && !picking && event.key === "ArrowLeft") go(-1);
+      const still = making || framing || picking;
+      if (!still && event.key === "ArrowRight") go(1);
+      if (!still && event.key === "ArrowLeft") go(-1);
       if (event.key === "Tab" && root.current) cycleFocus(root.current, event);
     };
   });
@@ -102,24 +135,24 @@ export function CustomerRecap({
   // Trocar de tela pode tirar da página o botão que tinha o foco.
   useEffect(() => {
     if (!root.current?.contains(document.activeElement)) root.current?.focus();
-  }, [index, making]);
+  }, [framing, index, making]);
 
   return createPortal(
     <section
       aria-label={`Sua retrospectiva de ${recap.year}`}
       aria-modal="true"
       className="recap"
-      data-tone={making ? "paper" : slides[index].tone}
+      data-tone={making || framing ? "paper" : slides[index].tone}
       ref={root}
       role="dialog"
       style={style}
       tabIndex={-1}
     >
       <header className="recap-top">
-        {making ? (
+        {making || framing ? (
           <button
             className="recap-back"
-            onClick={() => setMaking(false)}
+            onClick={() => (framing ? setFraming(null) : setMaking(false))}
             type="button"
           >
             <Icon name="chevron-left" />
@@ -136,7 +169,7 @@ export function CustomerRecap({
             ))}
           </span>
         )}
-        {!making && (
+        {!making && !framing && (
           <button
             aria-expanded={painting}
             aria-label="Mudar a cor"
@@ -156,13 +189,25 @@ export function CustomerRecap({
           <Icon name="x" />
         </button>
       </header>
-      {painting && !making && (
+      {painting && !making && !framing && (
         <div className="recap-tray">
           <RecapColors {...color} />
         </div>
       )}
-      {making ? (
+      {framing ? (
+        <PhotoFramer
+          file={framing.file}
+          hint={SLOT_COPY[framing.slot].hint}
+          onCancel={() => setFraming(null)}
+          onDone={(photo) => {
+            put(framing.slot, photo);
+            noteAreaAction("OWN_PHOTO");
+            setFraming(null);
+          }}
+        />
+      ) : making ? (
         <StoryMaker
+          own={<OwnPhotoBanner controls={controls} eyes={art.eyes} />}
           art={art}
           businessName={area.businessName}
           colors={<RecapColors {...color} />}
@@ -174,7 +219,7 @@ export function CustomerRecap({
         <>
           <Stage
             eyes={art.eyes}
-            key={slides[index].name}
+            key={`${slides[index].name}-${art.scenes[slides[index].name].length}`}
             scene={slides[index].name}
             src={art.scenes[slides[index].name]}
           />
@@ -187,6 +232,9 @@ export function CustomerRecap({
             {slides[index].body}
           </div>
           <footer className="recap-foot">
+            {slot && (
+              <OwnPhotoPrompt controls={controls} eyes={art.eyes} slot={slot} />
+            )}
             {index === last && (
               <div className="recap-end">
                 <button
@@ -417,7 +465,7 @@ function Big({ children }: { children: string }) {
 function Stage({ eyes, scene, src }: { eyes: boolean; scene: RecapScene; src: string }) {
   return (
     <span aria-hidden="true" className="recap-stage" data-scene={scene}>
-      <span className="recap-photo">
+      <span className="recap-photo" data-own={isOwn(src)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- já no tamanho certo, e é fundo. */}
         <img alt="" decoding="async" src={src} />
       </span>

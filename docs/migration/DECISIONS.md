@@ -9469,3 +9469,20 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** As logos já enviadas foram gravadas com o fundo: é preciso enviar de novo.
 
 **Prova:** `business-logo.integration.test.ts` (BFF) e `logo-do-negocio.test.tsx`.
+
+## D-274 — A cliente põe a própria foto na retrospectiva, e a profissional vê o uso
+
+**Data:** 2026-12-30. **Pedido do usuário.**
+
+**Decisão.**
+
+- Duas fotos trocáveis, para ser rápido: a do olhar, na abertura, e a dela, no agradecimento. As duas valem também na abertura e no fim do story. Um aviso com contorno que pulsa aparece nas duas telas, e um quadro na tela do story.
+- Ela arrasta e aproxima dentro de uma moldura que mostra onde o texto vai ficar. O recorte sai em JPEG de 1080x1350, sem o que a foto traz escondido.
+- **As fotos ficam só no aparelho** (`localStorage`), separadas por link, com um resumo do código na chave e nunca o código. A Avenly e a profissional não as recebem. Em outro celular, ela escolhe de novo.
+- Os acessos ganham `OWN_PHOTO` e `SHARE`. Compartilhar e baixar contam juntos, porque o aparelho não diz se ela postou.
+- Em Fidelidade, a profissional vê três números, de clientes e não de toques: abriram, compartilharam ou baixaram, e puseram foto própria. Vão de 1º de dezembro a 10 de janeiro, no fuso do negócio.
+- A Política de Privacidade passa à versão 0.7, em revisão.
+
+**Limite.** O número é de quem tocou em compartilhar: não prova que o story foi publicado.
+
+**Prova:** `retrospectiva.test.tsx`, `customer-recap.integration.test.ts` e o fluxo no navegador em dois tamanhos de celular.

@@ -26,7 +26,40 @@ export interface RecapArt {
   story: { close: string; numbers: string[]; open: string };
 }
 
+/** As duas fotos que a cliente pode trocar pela dela (D-274). */
+export type OwnSlot = "look" | "me";
+export type OwnPhotos = Partial<Record<OwnSlot, string>>;
+/** Onde cada uma aparece nas telas. */
+export const SLOT_OF: Partial<Record<RecapScene, OwnSlot>> = {
+  start: "look",
+  thanks: "me",
+};
+
+/** Foto dela: leva a cor da página bem mais de leve. */
+export const isOwn = (source: string) => source.startsWith("data:");
+
 export function recapArt(
+  area: Pick<CustomerArea, "history" | "recap" | "upcoming">,
+  own: OwnPhotos = {},
+): RecapArt {
+  const art = stockArt(area);
+  const { look, me } = own;
+  return {
+    ...art,
+    scenes: {
+      ...art.scenes,
+      start: look ?? art.scenes.start,
+      thanks: me ?? art.scenes.thanks,
+    },
+    story: {
+      ...art.story,
+      close: me ?? art.story.close,
+      open: look ?? art.story.open,
+    },
+  };
+}
+
+function stockArt(
   area: Pick<CustomerArea, "history" | "recap" | "upcoming">,
 ): RecapArt {
   const favorite = area.recap?.favoriteService ?? "";

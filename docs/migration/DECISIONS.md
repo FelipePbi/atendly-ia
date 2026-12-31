@@ -9486,3 +9486,17 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** O número é de quem tocou em compartilhar: não prova que o story foi publicado.
 
 **Prova:** `retrospectiva.test.tsx`, `customer-recap.integration.test.ts` e o fluxo no navegador em dois tamanhos de celular.
+
+## D-275 — A logo tem espaço, tamanho e posição próprios no cartão
+
+**Data:** 2026-12-30. **Defeito relatado pelo usuário:** sem o fundo (D-273), a logo passou a encostar na linha da moldura e no título. **Pedido:** poder ajustar tamanho e posição.
+
+**Causa.** O espaço em cima era fixo, calculado para uma imagem com sobra em volta, e o tamanho dela era o mesmo da ilustração.
+
+**Decisão.**
+
+- Cada moldura diz onde acaba (`TOP` em `cardLayout.ts`), e a logo começa depois disso. A imagem própria do topo usa a mesma regra.
+- Em Visual, "Logo": Tamanho, Descer e Para os lados, além de onde ela fica. São porcentagens do espaço livre, então nenhum valor a faz encostar na moldura ou no título. "Voltar ao normal" desfaz só a logo.
+- `sizes.logo`, `logoDown` e `logoAcross` ficam no visual, sem mudança no banco. Quem já salvou recebe o normal.
+
+**Prova:** `visual-do-cartao.test.tsx` e 900 combinações de moldura, lugar, tamanho e altura medidas no navegador, com logo alta, larga e quadrada.

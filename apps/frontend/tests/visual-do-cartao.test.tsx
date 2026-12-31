@@ -38,6 +38,7 @@ import {
 } from "@/features/loyalty/design/cardTemplates";
 import { visibleBox } from "@/features/loyalty/prepareLogo";
 import { StampCard, stampColumns } from "@/features/loyalty/StampCard";
+import { forget } from "@/shared/runtime/sessionMemory";
 import { contrastRatio } from "@/shared/serviceColor";
 
 import { expectNoA11yViolations } from "./support/a11y";
@@ -423,7 +424,7 @@ describe("textos, tamanhos e imagem dela", () => {
                   sizes: { ...base.sizes, art: size, count: size, reward: size, title: size },
                   textAlign: align,
                 },
-                { businessName: "Studio Bella", hasArt: true, rewardName, sideLogo: false },
+                { businessName: "Studio Bella", hasArt: true, logo: "none", rewardName },
               );
               const at = numbers(style);
               const label = [frame, lettering, align, size, rewardName].join(" ");
@@ -436,6 +437,32 @@ describe("textos, tamanhos e imagem dela", () => {
               expect(at["--count-size"] * 9.6 + 12, label).toBeLessThanOrEqual(room + 0.1);
               expect(at["--reward-size"], label).toBeGreaterThan(1.5);
             }
+  });
+
+  // D-275 (2026-12-30): recortada, a logo encostava na moldura e no título.
+  test("a logo tem espaço próprio em qualquer moldura, tamanho e altura", () => {
+    for (const frame of CARD_FRAMES)
+      for (const size of [CARD_SIZE_MIN, 100, CARD_SIZE_MAX])
+        for (const logoDown of [0, 100])
+          for (const logo of ["center", "side"] as const) {
+            const { style } = cardLayout(
+              { ...base, frame, logoDown, sizes: { ...base.sizes, logo: size } },
+              { businessName: "Studio Bella", hasArt: true, logo, rewardName: "Um mimo" },
+            );
+            const at = numbers(style);
+            const label = [frame, size, logoDown, logo].join(" ");
+            expect(at["--logo-top"], label).toBeGreaterThanOrEqual(5);
+            if (logo === "center") {
+              expect(at["--logo-height"], label).toBeLessThanOrEqual(18);
+              expect(at["--logo-width"], label).toBeLessThanOrEqual(
+                100 - at["--art-left"] - at["--art-right"] + 0.1,
+              );
+              continue;
+            }
+            // No canto: não desce nos selos, e o título começa depois dela.
+            expect(at["--logo-down"] + at["--logo-height"], label).toBeLessThanOrEqual(17.1);
+            expect(at["--head-left"], label).toBeGreaterThan(at["--logo-top"] + at["--logo-width"]);
+          }
   });
 
   test("o cartão mostra só o que ela deixou ligado, e o nome é marca d'água", () => {
@@ -498,6 +525,29 @@ describe("textos, tamanhos e imagem dela", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: "Voltar ao normal" }));
     expect(screen.getByRole("slider", { name: "Título" })).toHaveValue("100");
+  });
+
+  test("a logo tem tamanho, altura e lado, e volta ao normal sozinha", async () => {
+    loyalty.logo.mockResolvedValue({ logo: "data:image/png;base64,bG9nbw==" });
+    forget();
+    const { container } = render(<AppearanceScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Logo" }));
+    const move = async (name: string, value: string) =>
+      fireEvent.change(await screen.findByRole("slider", { name }), { target: { value } });
+    await move("Tamanho", "140");
+    await move("Descer", "40");
+    await move("Para os lados", "20");
+    await expectNoA11yViolations(container);
+    await userEvent.click(screen.getByRole("button", { name: "Salvar visual" }));
+    expect(loyalty.saveAppearance.mock.calls[0][0]).toMatchObject({
+      card: { logoAcross: 20, logoDown: 40, sizes: { ...base.sizes, logo: 140 } },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao normal" }));
+    expect(screen.getByRole("slider", { name: "Tamanho" })).toHaveValue("100");
+    expect(screen.getByRole("slider", { name: "Descer" })).toHaveValue("0");
+    // No canto, o lado já é o lugar escolhido.
+    await userEvent.click(screen.getByRole("radio", { name: /À esquerda/ }));
+    expect(screen.queryByRole("slider", { name: "Para os lados" })).toBeNull();
   });
 
   test("a imagem dela entra no lugar da ilustração e resiste a trocar de modelo", async () => {

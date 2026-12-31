@@ -326,6 +326,10 @@
   object-fit: cover;
 }
 /* Tamanho e posição de cada parte (D-261) */
+.studio-moves {
+  display: grid;
+  gap: 8px;
+}
 .studio-size {
   display: grid;
   grid-template-columns: 132px minmax(0, 1fr) 44px;

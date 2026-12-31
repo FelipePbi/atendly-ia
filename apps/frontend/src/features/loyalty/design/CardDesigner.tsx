@@ -47,7 +47,7 @@ import {
   MARK_LABELS,
   SHAPE_LABELS,
 } from "./designLabels";
-import { AlignField, SizeField } from "./SizeFields";
+import { AlignField, MoveField, SizeField } from "./SizeFields";
 import { Stamp } from "./Stamp";
 
 const PARTS = [
@@ -68,6 +68,7 @@ const EMBLEMS_WITH_OWN = ["own", ...DRAWN_EMBLEMS] as const;
 const SIZE_LABELS: Record<keyof CardDesign["sizes"], string> = {
   art: "Imagem do topo",
   count: "Contador de selos",
+  logo: "Logo",
   mark: "Marca d'água",
   reward: "Prêmio",
   stamps: "Selos",
@@ -158,6 +159,7 @@ export function CardDesigner({
         ? { logoPlace: "hidden" as const }
         : {}),
     });
+  const logoOnTop = Boolean(logo.logo) && design.logoPlace === "center";
   const size = (part: keyof CardDesign["sizes"]) => (
     <SizeField
       key={part}
@@ -324,6 +326,48 @@ export function CardDesigner({
     logo: (
       <>
         <LogoField state={logo} />
+        {logo.logo && design.logoPlace !== "hidden" && (
+          <div className="studio-moves">
+            <SizeField
+              label="Tamanho"
+              onChange={(sizes) => onChange({ sizes })}
+              part="logo"
+              sizes={design.sizes}
+            />
+            <MoveField
+              ends={["em cima", "embaixo"]}
+              label="Descer"
+              onChange={(logoDown) => onChange({ logoDown })}
+              value={design.logoDown}
+            />
+            {logoOnTop && (
+              <MoveField
+                ends={["à esquerda", "à direita"]}
+                label="Para os lados"
+                onChange={(logoAcross) => onChange({ logoAcross })}
+                value={design.logoAcross}
+              />
+            )}
+            <button
+              className="studio-link"
+              onClick={() =>
+                onChange({
+                  logoAcross: 50,
+                  logoDown: 0,
+                  sizes: { ...design.sizes, logo: 100 },
+                })
+              }
+              type="button"
+            >
+              <Icon name="refresh" />
+              Voltar ao normal
+            </button>
+            <p className="return-settings-help">
+              A logo cresce e se move só até onde cabe, sem encostar na moldura
+              nem no título.
+            </p>
+          </div>
+        )}
         {logo.logo && (
           <ChoiceTiles
             label="Onde ela fica no cartão"
@@ -396,7 +440,7 @@ export function CardDesigner({
     ),
     sizes: (
       <>
-        {artAlign}
+        {!logoOnTop && artAlign}
         <AlignField
           label="Posição dos textos"
           onChange={(textAlign) => onChange({ textAlign })}
@@ -405,6 +449,9 @@ export function CardDesigner({
         {CARD_SIZE_PARTS.filter(
           (item) =>
             !(
+              (item === "logo" &&
+                (!logo.logo || design.logoPlace === "hidden")) ||
+              (item === "art" && logoOnTop) ||
               (item === "tagline" && !design.tagline) ||
               (item === "count" && !design.showCount) ||
               (item === "reward" && !design.showReward) ||
@@ -416,6 +463,8 @@ export function CardDesigner({
           onClick={() =>
             onChange({
               artAlign: "center",
+              logoAcross: 50,
+              logoDown: 0,
               sizes: DEFAULT_APPEARANCE.card.sizes,
               textAlign: "center",
             })

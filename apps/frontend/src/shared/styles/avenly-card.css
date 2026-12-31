@@ -238,6 +238,8 @@
 /* A imagem dela (D-261). Pintada, o desenho vira máscara do metal. */
 .lcard-own {
   max-width: 100%;
+  /* Recortada rente, a imagem encostaria na linha da moldura. */
+  margin: var(--art-top) 0 1cqw;
   display: flex;
 }
 .lcard-own img {
@@ -336,25 +338,31 @@
 .lcard[data-lettering="script"] .lcard-name {
   margin-top: 2cqw;
 }
+/* A logo tem espaço próprio (D-275): não encosta na moldura nem no título, em
+   nenhum tamanho. O passeio para o lado conta a largura dela. */
+.lcard-art > .lcard-logo {
+  position: relative;
+  left: var(--logo-across);
+  max-width: 100%;
+  margin: calc(var(--art-top) + var(--logo-down)) auto 1.4cqw 0;
+  transform: translateX(calc(var(--logo-across) * -1));
+}
 .lcard-logo .business-logo {
   display: block;
-  max-width: min(100%, calc(34cqw * var(--art-size, 1)));
-  max-height: calc(12.5cqw * var(--art-size, 1));
+  /* Sem porcentagem: com ela, a caixa mediria a imagem inteira e sairia do centro. */
+  max-width: var(--logo-width);
+  max-height: var(--logo-height);
   margin: 0;
-  border-radius: 2.4cqw;
+  border-radius: 1.6cqw;
 }
 .lcard:is([data-logo="left"], [data-logo="right"]) .lcard-logo {
   position: absolute;
-  top: 6.4cqw;
-  left: 6.4cqw;
+  top: calc(var(--logo-top) + var(--logo-down));
+  left: var(--logo-top);
 }
 .lcard[data-logo="right"] .lcard-logo {
-  right: 6.4cqw;
+  right: var(--logo-top);
   left: auto;
-}
-.lcard:is([data-logo="left"], [data-logo="right"]) .lcard-logo .business-logo {
-  max-width: 17cqw;
-  max-height: 11cqw;
 }
 .lcard-stamps {
   width: min(var(--stamps-room), calc(var(--stamp-columns) * 14.6cqw * var(--stamp-size)));

@@ -59,6 +59,29 @@ const REWARD: Record<CardDesign["lettering"], number> = {
 };
 const ART_HEIGHT = 13.6;
 
+/** Do topo do cartão até onde a moldura acaba, já com respiro (D-275). */
+const TOP: Record<Frame, number> = {
+  arch: 7.2,
+  botanical: 5.6,
+  deco: 5.8,
+  filigree: 5.8,
+  floral: 5.6,
+  lace: 5.6,
+  line: 7,
+  none: 5.2,
+  pearls: 6.6,
+  scallop: 7,
+};
+/** O que o corpo do cartão já deixa em cima, na folha de estilo. */
+const BODY_TOP = 4.4;
+/** Tamanho normal da logo. No canto, ela divide a linha com o título. */
+const LOGO = {
+  center: { height: 11.5, width: 34 },
+  side: { height: 11, width: 17 },
+};
+/** O maior passeio para baixo. */
+const LOGO_WAY = 6;
+
 const uppers = (text: string) =>
   (text.match(/\p{Lu}/gu)?.length ?? 0) / Math.max(1, text.replace(/\s/gu, "").length);
 
@@ -87,8 +110,8 @@ export function cardLayout(
     businessName: string;
     hasArt: boolean;
     rewardName: string;
-    /** Logo no canto de cima: o título não passa por baixo dela. */
-    sideLogo: boolean;
+    /** Onde a logo está; no canto, o título não passa por baixo dela. */
+    logo: "center" | "none" | "side";
   },
 ): CardLayout {
   const { artAlign, frame, lettering, sizes, textAlign } = design;
@@ -97,9 +120,20 @@ export function cardLayout(
   const inset = INSETS[frame];
   const art = band(artAlign, inset.tl, inset.tr);
   // Com pouca coisa em cima, o título sobe até a altura dos cantos.
-  const high = !input.hasArt || ART_HEIGHT * scale("art") < 11;
-  const middle = input.sideLogo
-    ? 24
+  const above =
+    input.logo === "center"
+      ? Math.min(LOGO.center.height * scale("logo"), 18)
+      : ART_HEIGHT * scale("art");
+  const high = !input.hasArt || above < 11;
+  const top = TOP[frame];
+  const down = (design.logoDown / 100) * LOGO_WAY;
+  const side = {
+    // No canto, a logo grande demais tomaria o título ou desceria nos selos.
+    height: Math.min(LOGO.side.height * scale("logo"), 17 - down),
+    width: Math.min(LOGO.side.width * scale("logo"), 24),
+  };
+  const middle = input.logo === "side"
+    ? top + side.width + 1.8
     : CORNERED.has(frame) || BRANCHED.has(frame)
       ? 14
       : 10;
@@ -142,6 +176,18 @@ export function cardLayout(
       "--foot-right": cqw(foot.right),
       "--head-left": cqw(head.left),
       "--head-right": cqw(head.right),
+      "--art-top": cqw(top - BODY_TOP),
+      "--logo-across": `${design.logoAcross}%`,
+      "--logo-down": cqw(down),
+      "--logo-height": cqw(
+        input.logo === "side"
+          ? side.height
+          : Math.min(LOGO.center.height * scale("logo"), 18),
+      ),
+      "--logo-top": cqw(top),
+      "--logo-width": cqw(
+        input.logo === "side" ? side.width : Math.min(LOGO.center.width * scale("logo"), art.width),
+      ),
       "--mark-size": cqw(markSize),
       "--reward-size": cqw(Math.min(rewardSize, foot.width / reward.width)),
       "--stamp-size": scale("stamps"),

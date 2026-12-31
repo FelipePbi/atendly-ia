@@ -173,6 +173,7 @@ Em Fidelidade > Visual, ou direto pelo destaque "Área da cliente" no começo da
 
 - **Imagem dela** (a logo, por exemplo) no lugar da ilustração, com tamanho e lado, e a opção de pintar com o metal do cartão;
 - **tamanho** de cada parte, de 50% a 180%, e o **lado** da imagem e dos textos;
+- **logo** com tamanho, altura e lado próprios, sem nunca encostar na moldura nem no título ([[../../migration/DECISIONS#D-275|D-275]]);
 - **mostrar ou não** o nome do negócio (em marca d'água), o contador e o prêmio.
 
 O que não couber para de crescer ou quebra em linhas: nada encosta na moldura.

@@ -96,6 +96,7 @@ export const CARD_TAGLINE_MAX_LENGTH = 32;
 
 /** Partes do cartão com tamanho próprio, em porcentagem do normal (D-261). */
 export const CARD_SIZE_PARTS = [
+  "logo",
   "art",
   "title",
   "tagline",
@@ -113,6 +114,7 @@ const sizeSchema = z
   .max(CARD_SIZE_MAX)
   .default(100);
 const NORMAL_SIZES = {
+  logo: 100,
   art: 100,
   title: 100,
   tagline: 100,
@@ -141,6 +143,11 @@ export const cardDesignSchema = z
     stampEmpty: z.enum(STAMP_EMPTIES),
     lettering: z.enum(CARD_LETTERINGS),
     logoPlace: z.enum(LOGO_PLACES),
+    // Ajuste fino da logo, em porcentagem do espaço que ela tem (D-275).
+    /** 0 encosta no limite de cima; 100 é o mais baixo. */
+    logoDown: z.number().int().min(0).max(100).default(0),
+    /** Só no centro: 0 é o lado esquerdo, 50 o meio, 100 o direito. */
+    logoAcross: z.number().int().min(0).max(100).default(50),
     title: z.string().trim().min(1).max(CARD_TITLE_MAX_LENGTH),
     tagline: z.string().trim().max(CARD_TAGLINE_MAX_LENGTH),
     // O que o cartão escreve (D-261). Quem salvou antes disto via tudo.
@@ -157,6 +164,7 @@ export const cardDesignSchema = z
     textAlign: z.enum(CARD_ALIGNS).default("center"),
     sizes: z
       .object({
+        logo: sizeSchema,
         art: sizeSchema,
         title: sizeSchema,
         tagline: sizeSchema,
@@ -212,6 +220,8 @@ export const DEFAULT_APPEARANCE: z.output<typeof loyaltyAppearanceInputSchema> =
       stampEmpty: "number",
       lettering: "classic",
       logoPlace: "center",
+      logoDown: 0,
+      logoAcross: 50,
       title: "Cartão fidelidade",
       tagline: "",
       showName: true,

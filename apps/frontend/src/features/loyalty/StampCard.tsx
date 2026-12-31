@@ -117,7 +117,7 @@ export function StampCard({
         businessName,
         hasArt,
         rewardName,
-        sideLogo: showLogo && !logoOnTop,
+        logo: logoOnTop ? "center" : showLogo ? "side" : "none",
       }),
     [businessName, design, hasArt, logoOnTop, rewardName, showLogo],
   );

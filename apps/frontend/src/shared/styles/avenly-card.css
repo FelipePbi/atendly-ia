@@ -264,6 +264,13 @@
   -webkit-mask-size: contain;
   mask-size: contain;
 }
+/* A cor do texto é o fundo dele, que acaba na linha: a folga embaixo evita que a
+   perna do "g" e do "p" saia cortada. */
+.lcard-title,
+.lcard-reward {
+  padding-bottom: 0.24em;
+  margin-bottom: -0.24em;
+}
 .lcard-title > span,
 .lcard-reward > span {
   display: block;
@@ -319,8 +326,8 @@
 }
 /* As voltas das maiúsculas passam da linha: a folga evita que o metal as corte. */
 .lcard[data-lettering="script"] .lcard-title {
-  margin-block: 0.4cqw -0.8cqw;
-  padding: 0.06em 0.3em;
+  margin-block: 0.4cqw calc(-0.8cqw - 0.24em);
+  padding: 0.06em 0.3em 0.3em;
   font-family: "Pinyon Script", cursive;
   font-weight: 400;
   line-height: 1;
@@ -479,7 +486,7 @@
   line-height: 1;
 }
 .lcard[data-lettering="script"] .lcard-reward {
-  padding: 0.04em 0.15em;
+  padding: 0.04em 0.15em 0.28em;
   font-family: "Pinyon Script", cursive;
   font-weight: 400;
   line-height: 1.02;

@@ -10,11 +10,8 @@ import {
   loyaltyAppearanceInputSchema,
 } from "@avenly-ia/public-api-contract";
 
-import { AppError } from "../../lib/errors.js";
 import { getPrisma } from "../../lib/prisma.js";
-import { jpegBytes, toDataUrl } from "./business-logo.js";
-
-const PNG = "data:image/png;base64,";
+import { jpegBytes, PNG, pngBytes, toDataUrl } from "./business-logo.js";
 
 /**
  * Visual do cartão e da página da cliente (D-254). É do negócio, como a logo:
@@ -121,17 +118,11 @@ export function invitePicture(
 
 /** A imagem dela no cartão (D-261). */
 export async function saveArt(tenantId: string, art: string): Promise<void> {
-  const image = Buffer.from(art.slice(PNG.length), "base64");
-  const size = pngSize(image);
-  if (
-    !size ||
-    image.length > CARD_ART_MAX_BYTES ||
-    Math.max(size.width, size.height) > CARD_ART_MAX_SIDE
-  ) {
-    throw new AppError("VALIDATION_ERROR", "This is not a valid image.", 400, {
-      art: ["Expected a small PNG image."],
-    });
-  }
+  const image = pngBytes(art, {
+    bytes: CARD_ART_MAX_BYTES,
+    field: "art",
+    side: CARD_ART_MAX_SIDE,
+  });
   await getPrisma().loyaltyAppearance.upsert({
     where: { tenantId },
     create: { tenantId, art: image },
@@ -144,23 +135,4 @@ export async function removeArt(tenantId: string): Promise<void> {
     where: { tenantId },
     data: { art: null },
   });
-}
-
-const PNG_START = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
-const PNG_END = Buffer.from("0000000049454e44ae426082", "hex");
-
-/** Medidas do cabeçalho; `null` para o que não é PNG inteiro. */
-export function pngSize(
-  bytes: Buffer,
-): { height: number; width: number } | null {
-  if (
-    bytes.length < 45 ||
-    !bytes.subarray(0, 16).equals(PNG_START) ||
-    !bytes.subarray(-12).equals(PNG_END)
-  ) {
-    return null;
-  }
-  const width = bytes.readUInt32BE(16);
-  const height = bytes.readUInt32BE(20);
-  return width > 0 && height > 0 ? { height, width } : null;
 }

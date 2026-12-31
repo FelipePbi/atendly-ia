@@ -1265,7 +1265,7 @@ Funções por conta (D-248, D-250, D-267): `LOYALTY`, do cartão, `REFERRAL`, do
 | `POST /v1/loyalty/customers/:id/adjustments` | `{ quantity, reason, requestKey }`: selo posto ou tirado à mão. A mesma chave repetida não faz nada; com outro número, `LOYALTY_REQUEST_ALREADY_APPLIED` |
 | `POST /v1/loyalty/stamps/:id/cancel` | `{ reason }`: cancela um selo, que fica no extrato com `voidReason`, `voidNote` e `voidedOn`. `LOYALTY_STAMP_SPENT` se o prêmio dele já foi usado |
 | `GET /v1/loyalty/logo` | `{ logo }`: `data:image/jpeg;base64,…` ou nulo. Vale com qualquer uma das duas funções |
-| `PUT /v1/loyalty/logo` | `{ logo }`: JPEG de até 100 KB e 512 pixels de lado; o app já reduz antes. O que não for JPEG inteiro é `VALIDATION_ERROR` |
+| `PUT /v1/loyalty/logo` | `{ logo }`: JPEG, ou PNG se o fundo é transparente (D-273), de até 100 KB e 512 pixels de lado; o app já reduz antes. O que não for a imagem inteira é `VALIDATION_ERROR` |
 | `DELETE /v1/loyalty/logo` | tira a logo; repetir não é erro |
 | `GET /v1/loyalty/appearance` | `{ card, page, cover }`: visual do cartão e da página (D-254); quem nunca escolheu recebe o padrão. Vale com qualquer uma das duas funções |
 | `PUT /v1/loyalty/appearance` | `{ card, page }`, só escolhas das listas do contrato e cores `#rrggbb` |

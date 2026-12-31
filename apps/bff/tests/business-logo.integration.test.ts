@@ -197,6 +197,22 @@ describe.skipIf(!RUN_INTEGRATION)("logo do negócio, com banco", () => {
   });
 
   // D-261, 2026-12-30: imagem dela no cartão, tamanhos e o que ele mostra.
+  // D-273 (2026-12-30): recortada, a logo ganhava uma caixa branca.
+  it("logo em PNG volta em PNG, com o fundo transparente", async () => {
+    const png = Buffer.concat([
+      Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
+      Buffer.from([0, 0, 1, 64, 0, 0, 0, 180]),
+      Buffer.alloc(24),
+      Buffer.from("0000000049454e44ae426082", "hex"),
+    ]);
+    const logo = dataUrl(png, "image/png");
+    expect(await write(ana, "PUT", { logo })).toBe(200);
+    expect(await read(ana)).toBe(logo);
+    // PNG no nome e JPEG por dentro, ou o contrário, não entra.
+    for (const wrong of [dataUrl(png), dataUrl(jpeg(320, 180), "image/png")])
+      expect(await write(ana, "PUT", { logo: wrong })).toBe(400);
+  });
+
   it("imagem do cartão: PNG de verdade, de um negócio só, e visual antigo ainda abre", async () => {
     const card = async (session: SessionHandle) =>
       (

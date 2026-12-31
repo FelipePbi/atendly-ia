@@ -9,11 +9,11 @@ export const BUSINESS_LOGO_MAX_BYTES = 100 * 1024;
 export const BUSINESS_LOGO_MAX_SIDE = 512;
 const PREFIX = "data:image/jpeg;base64,";
 
-/** Só JPEG: o app converte, e um formato só é um formato só para conferir. */
+/** JPEG, ou PNG quando a logo tem fundo transparente (D-273). */
 export const businessLogoImageSchema = z
   .string()
   .max(PREFIX.length + Math.ceil(BUSINESS_LOGO_MAX_BYTES / 3) * 4)
-  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
+  .regex(/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/);
 
 export const businessLogoInputSchema = z
   .object({ logo: businessLogoImageSchema })

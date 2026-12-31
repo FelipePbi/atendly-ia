@@ -758,6 +758,10 @@ html[data-sky-shift]::view-transition-new(root) {
   from { clip-path: circle(0 at calc(100% - 28px) 26px); }
   to { clip-path: circle(145vmax at calc(100% - 28px) 26px); }
 }
+/* Logo recortada e escura sumiria no fundo escuro: ganha um contorno de luz. */
+:is([data-sky="night"], [data-theme-area="nocturne"]:not([data-sky="day"])) .area-brand .business-logo {
+  filter: drop-shadow(0 0 1px var(--area-ink)) drop-shadow(0 0 9px color-mix(in srgb, var(--area-ink) 55%, transparent));
+}
 /* De noite, a foto do modelo não pode brilhar mais que a página. */
 [data-sky="night"]:not([data-theme-area="nocturne"]) .area-window.is-toned .area-photo {
   filter: brightness(0.72);

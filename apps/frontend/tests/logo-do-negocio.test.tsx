@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BffHttpError, type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
 import { LoyaltySetupScreen } from "@/features/loyalty/LoyaltySetupScreen";
-import { logoBackground,LogoError } from "@/features/loyalty/prepareLogo";
+import { logoBackground, LogoError, staysCutOut } from "@/features/loyalty/prepareLogo";
 import { StampCard } from "@/features/loyalty/StampCard";
 import { ReferralInviteScreen } from "@/features/referral/ReferralInviteScreen";
 import { ReferralRewardScreen } from "@/features/referral/ReferralRewardScreen";
@@ -262,5 +262,13 @@ describe("fundo da logo recortada", () => {
     ["imagem vazia", pixels(HOLE, HOLE), "#ffffff"],
   ])("%s", (_label, data, background) => {
     expect(logoBackground(data)).toBe(background);
+  });
+
+  // D-273 (2026-12-30): a logo dourada em PNG ganhava uma caixa branca no cartão.
+  test("recortada continua sem fundo; a muito clara e a inteira, não", () => {
+    const gold = [176, 128, 40, 255];
+    expect(staysCutOut(pixels(gold, HOLE))).toBe(true);
+    expect(staysCutOut(pixels(gold, gold))).toBe(false);
+    expect(staysCutOut(pixels([250, 250, 250, 255], HOLE))).toBe(false);
   });
 });

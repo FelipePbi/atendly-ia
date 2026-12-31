@@ -80,7 +80,9 @@ function row(
 ): ActivityEntry {
   return {
     id: `scheduling:${index}`,
-    occurredAt: new Date(Date.now() - index * 60_000).toISOString(),
+    // Milissegundos, e não minutos: logo após a meia-noite, "há 2 minutos" é
+    // ontem, e a lista se partia em dois dias (31/12/2026).
+    occurredAt: new Date(Date.now() - index).toISOString(),
     actor: index % 2 === 0 ? "AI" : "USER",
     area: "CUSTOMERS",
     action: "customer.created",

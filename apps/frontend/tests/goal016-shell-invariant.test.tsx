@@ -303,7 +303,8 @@ describe("ShellConfigProvider + Agenda (lista e visualizações) não excede a p
     expect(
       await screen.findByRole("heading", { name: "Agenda" }),
     ).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: "Semana" }));
+    // O título vem antes das abas: numa máquina lenta, elas ainda não existem.
+    await user.click(await screen.findByRole("tab", { name: "Semana" }));
     expect(await screen.findByLabelText("Mapa da semana")).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Mês" }));
     expect(await screen.findByLabelText("Mapa do mês")).toBeVisible();

@@ -1066,7 +1066,11 @@ export class SchedulingClient implements SchedulingGateway {
     return this.request(
       `/internal/loyalty/conversation/recap?${query.toString()}`,
       z
-        .object({ year: z.number().int(), customerId: z.string().nullable() })
+        .object({
+          year: z.number().int(),
+          customerId: z.string().nullable(),
+          areaCustomerId: z.string().nullish(),
+        })
         .nullable(),
       { context },
     );

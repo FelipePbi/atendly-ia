@@ -2851,7 +2851,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1237,
+        line: 1241,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {

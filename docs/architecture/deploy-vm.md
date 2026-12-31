@@ -338,6 +338,28 @@ Para restaurar a partir do bucket, baixe a pasta da data pelo console (ou por
 um usuário com leitura) e use o `pg_restore` acima. A cópia fica no mesmo
 provedor da VM: cobre a perda da VM, não a perda da conta Oracle.
 
+## Limpeza do disco
+
+Cada publicação deixa na VM uns 5 a 8 GB de imagens e cache. Um timer do
+systemd limpa de hora em hora, com os arquivos de `infra/cleanup/`:
+
+- `avenly-image-cleanup.sh` (em `/usr/local/bin/`) mantém a versão no ar e a
+  anterior, para dar para voltar atrás, e apaga as outras. A ordem vem do
+  histórico do Coolify: a data da imagem engana, porque o cache a reaproveita.
+- Do cache de construção, ficam até 6 GB, para a próxima ser rápida.
+- Não faz nada se houver implantação em andamento, se algum serviço não estiver
+  saudável, se houver duas versões no ar ou se a anterior não estiver inteira.
+- Nunca toca em banco, volumes, backups nem imagens que não são do app.
+
+Para guardar mais versões, mude `KEEP_PREVIOUS` no script e instale de novo.
+
+```bash
+sudo avenly-image-cleanup.sh --dry-run                # diz o que faria
+sudo systemctl start avenly-image-cleanup.service     # limpa agora
+sudo journalctl -u avenly-image-cleanup.service -n 20 # resultado das últimas
+sudo systemctl disable --now avenly-image-cleanup.timer # desliga
+```
+
 ## Publicação da Fidelidade
 
 O roteiro, com o que conferir antes e depois, está em [`publicacao-fidelidade.md`](publicacao-fidelidade.md).

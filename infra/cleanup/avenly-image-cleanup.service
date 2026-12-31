@@ -1,0 +1,10 @@
+[Unit]
+Description=Limpeza das versões antigas do Avenly
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/avenly-image-cleanup.sh
+Nice=15
+IOSchedulingClass=idle

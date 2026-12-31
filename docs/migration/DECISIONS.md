@@ -9500,3 +9500,11 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - `sizes.logo`, `logoDown` e `logoAcross` ficam no visual, sem mudança no banco. Quem já salvou recebe o normal.
 
 **Prova:** `visual-do-cartao.test.tsx` e 900 combinações de moldura, lugar, tamanho e altura medidas no navegador, com logo alta, larga e quadrada.
+
+## D-276 — A VM apaga sozinha as versões antigas
+
+**Data:** 2026-12-30. **Pedido do usuário:** o disco enchia a cada publicação, e a limpeza era manual.
+
+**Decisão.** Um timer na VM, de hora em hora, mantém a versão no ar e a anterior, e até 6 GB de cache. Fica uma anterior, e não só a que está no ar, porque sem ela voltar atrás exigiria construir de novo com o app quebrado. Na dúvida, não apaga: detalhes em [`deploy-vm.md`](../architecture/deploy-vm.md#limpeza-do-disco).
+
+**Prova:** ensaio com um Docker falso nos sete casos de trava, `--dry-run` na VM e a primeira limpeza real, de 80% para 49% do disco.

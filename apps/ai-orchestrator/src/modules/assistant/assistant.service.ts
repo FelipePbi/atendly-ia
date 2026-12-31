@@ -697,6 +697,7 @@ export const PRODUCT_OWN_TEXTS: readonly string[] = [
   videoReceivedReply,
   // Retrospectiva (D-267): o ano muda; o texto, não.
   recapReply({ customerId: "customer", year: 2026 }),
+  recapReply({ areaCustomerId: "customer", customerId: null, year: 2026 }),
   recapReply({ customerId: null, year: 2026 }),
 ];
 

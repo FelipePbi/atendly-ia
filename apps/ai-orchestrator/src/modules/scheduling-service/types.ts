@@ -383,11 +383,12 @@ export interface LoyaltyRewardOption {
 
 /**
  * Retrospectiva pedida por quem escreve (D-267). `customerId` nulo: nao ha uma
- * para este numero.
+ * para este numero, e `areaCustomerId` diz de quem e a pagina, se ela tem uma.
  */
 export interface ConversationRecap {
   year: number;
   customerId: string | null;
+  areaCustomerId?: string | null;
 }
 
 /** Indicacao de quem escreve (D-249). Nunca traz quem indicou. */

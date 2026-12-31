@@ -3107,7 +3107,7 @@ export class AssistantToolRegistry {
 
   /**
    * Link pessoal da primeira dona de cartao deste numero; de quem pediu a
-   * retrospectiva, o da pessoa que a tem.
+   * retrospectiva, o da pessoa que a tem ou, sem ela, o da pagina dela.
    */
   async customerAreaUrl(
     context: Pick<
@@ -3117,6 +3117,7 @@ export class AssistantToolRegistry {
   ): Promise<string | null> {
     const customerId =
       context.recap?.customerId ??
+      context.recap?.areaCustomerId ??
       context.loyalty?.find((item) => item.participates)?.customerId;
     if (!customerId || !this.scheduling.customerAreaCode) return null;
     return customerAreaUrl(

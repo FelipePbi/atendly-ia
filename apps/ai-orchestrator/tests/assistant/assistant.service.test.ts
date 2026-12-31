@@ -1232,9 +1232,10 @@ function extractDispatchedModuleConstantTexts(
   );
 }
 
-/** Retrospectiva (D-267): quem tem, e quem não tem. */
+/** Retrospectiva (D-267): quem tem, quem só tem a página, e número sem cadastro. */
 const baselineRecapTexts = [
   "Sua retrospectiva de 2026 está pronta! ✨ Abre aqui:\n[link do cartao]\n\nEsse link é só seu. Para postar, use a imagem que a página cria.",
+  "Ainda não tenho uma retrospectiva de 2026 para você: ela sai para quem veio 3 vezes ou mais no ano. Mas a sua página já está pronta, com os seus horários e as suas vantagens:\n[link do cartao]\n\nEsse link é só seu. Se quiser, já marco seu próximo horário!",
   "Não encontrei uma retrospectiva de 2026 para este número. Ela sai para quem veio 3 vezes ou mais no ano. Se quiser, já marco seu próximo horário!",
 ];
 

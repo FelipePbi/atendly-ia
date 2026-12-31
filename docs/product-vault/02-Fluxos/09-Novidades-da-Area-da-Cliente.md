@@ -37,7 +37,7 @@ Dar à cliente motivo para abrir a página, gostar dela e mostrar a outras pesso
 - **No story**, ela marca o que entra. O serviço favorito vem desmarcado.
 - **Na página:** abre sozinha na primeira vez naquele aparelho, e depois pelo destaque logo abaixo do topo. Cada tela passa por toque.
 - **Cores:** na paleta do topo, ou em "Seu story", a cliente troca entre a cor da página, rosa, verde, lilás, dourado e escuro, e vê na hora. Vale só para a retrospectiva e a imagem dela, mesmo que a profissional não deixe personalizar a página.
-- **Como ela fica sabendo:** a profissional recebe texto e imagem prontos para postar, pedindo que a cliente mande RETROSPECTIVA no WhatsApp. A IA responde com o link pessoal. Para um número sem retrospectiva, ela diz a regra das 3 visitas, sem contar se a pessoa é cliente.
+- **Como ela fica sabendo:** a profissional recebe texto e imagem prontos para postar, pedindo que a cliente mande RETROSPECTIVA no WhatsApp. A IA responde com o link pessoal. Quem não teve 3 visitas ouve a regra e recebe o link da própria página. Número sem cadastro, ou de quem saiu da fidelidade, ouve só a regra.
 - **A profissional** vê em Fidelidade quantas clientes têm a retrospectiva, quantas abriram, quantas compartilharam ou baixaram e quantas puseram foto própria. Vê também quantas visitas estão sem serviço, e pode escondê-la.
 - **Edição de 2026:** só essas telas e uma imagem. Se não ficar pronta até 05/01/2027, fica para dezembro de 2027. Selos, nível e amigas que vieram entram nas próximas edições.
 

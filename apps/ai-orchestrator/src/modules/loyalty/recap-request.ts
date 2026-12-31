@@ -32,9 +32,14 @@ export function onlyAsksForRecap(text: string): boolean {
 }
 
 export function recapReply(recap: {
+  areaCustomerId?: string | null;
   customerId: string | null;
   year: number;
 }): string {
+  // Poucas visitas no ano: ela não sai de mãos vazias, recebe a página dela.
+  if (!recap.customerId && recap.areaCustomerId) {
+    return `Ainda não tenho uma retrospectiva de ${recap.year} para você: ela sai para quem veio 3 vezes ou mais no ano. Mas a sua página já está pronta, com os seus horários e as suas vantagens:\n${AREA_LINK_MARK}\n\nEsse link é só seu. Se quiser, já marco seu próximo horário!`;
+  }
   return recap.customerId
     ? `Sua retrospectiva de ${recap.year} está pronta! ✨ Abre aqui:\n${AREA_LINK_MARK}\n\nEsse link é só seu. Para postar, use a imagem que a página cria.`
     : `Não encontrei uma retrospectiva de ${recap.year} para este número. Ela sai para quem veio 3 vezes ou mais no ano. Se quiser, já marco seu próximo horário!`;

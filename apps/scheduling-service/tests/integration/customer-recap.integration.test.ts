@@ -156,13 +156,24 @@ describe.skipIf(!connectionString)("retrospectiva", () => {
 
   it("pelo WhatsApp: acha a dona, e não diz por que não achou", async () => {
     const ask = (phone: string) => recapByPhone(prisma, context, phone, SEASON);
-    expect(await ask(PHONE)).toEqual({ year: 2026, customerId: ana });
-    expect(await ask("5551900000000")).toEqual({ year: 2026, customerId: null });
+    expect(await ask(PHONE)).toEqual({ year: 2026, customerId: ana, areaCustomerId: ana });
+    const none = { year: 2026, customerId: null, areaCustomerId: null };
+    expect(await ask("5551900000000")).toEqual(none);
+    // Sem visitas bastantes, vai o link da página de quem é titular (31/12/2026).
+    const bia = await prisma.customer.create({
+      data: {
+        tenantId,
+        name: "Bia",
+        phone: "5551977776666",
+        normalizedPhone: "5551977776666",
+      },
+    });
+    expect(await ask("5551977776666")).toEqual({ ...none, areaCustomerId: bia.id });
     await prisma.customer.update({
       where: { tenantId_id: { tenantId, id: ana } },
       data: { loyaltyOptOutAt: SEASON, loyaltyOptOutBy: "CUSTOMER" },
     });
-    expect(await ask(PHONE)).toEqual({ year: 2026, customerId: null });
+    expect(await ask(PHONE)).toEqual(none);
     // Sem cartão nem indicação a página não abre: não há o que mandar.
     await access({ enabled: false });
     expect(await ask(PHONE)).toBeNull();

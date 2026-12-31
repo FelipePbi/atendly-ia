@@ -71,7 +71,22 @@ describe("retrospectiva na conversa", () => {
     expect(asked).toEqual(["recap", "customer-7"]);
   });
 
-  it("sem visitas bastantes, explica a regra e não manda link", async () => {
+  // 31/12/2026: a cliente com poucas visitas ouvia só a regra, sem link nenhum.
+  it("sem visitas bastantes, explica a regra e manda o link da página dela", async () => {
+    const { asked, send } = world({
+      year: 2026,
+      customerId: null,
+      areaCustomerId: "customer-9",
+    });
+    const reply = await send({ cliente: "Retrospectiva", modelo: [] });
+    expect(reply.text).toContain("3 vezes ou mais");
+    expect(reply.text).toContain(`/c#${CODE}`);
+    expect(reply.text).not.toContain("[link");
+    expect(reply.text).not.toContain("está pronta! ✨");
+    expect(asked).toEqual(["recap", "customer-9"]);
+  });
+
+  it("número sem cadastro ouve só a regra", async () => {
     const { send } = world({ year: 2026, customerId: null });
     const reply = await send({ cliente: "retrospectiva", modelo: [] });
     expect(reply.text).toContain("3 vezes ou mais");

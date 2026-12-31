@@ -9373,7 +9373,7 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 - De 1º de dezembro a 10 de janeiro, no fuso do negócio, para quem teve 3 dias de visita no ano. Conta o histórico importado e só as visitas dela: dependente fica fora, porque o resultado vira imagem pública.
 - Mês e serviço preferido só aparecem quando estão sozinhos na frente. O serviço discreto entra na conta: se for o preferido, a tela some, em vez de mostrar o segundo como se fosse o primeiro.
 - A imagem do story é desenhada no aparelho e não vai a servidor nenhum. O serviço vem desmarcado, e o único link oferecido é o do convite.
-- "RETROSPECTIVA" no WhatsApp é lido por código, com resposta pronta e sem chamar o modelo. Junto de outro assunto, o link entra antes da resposta dele. Número sem retrospectiva ouve só a regra. O prompt passa à versão 18.
+- "RETROSPECTIVA" no WhatsApp é lido por código, com resposta pronta e sem chamar o modelo. Junto de outro assunto, o link entra antes da resposta dele. Número sem retrospectiva ouve só a regra (revisto pela D-278). O prompt passa à versão 18.
 - **Cores**, pedido do mesmo dia: a cliente troca entre a cor da página e cinco prontas (rosa, verde, lilás, dourado e escuro), nas telas e no story, vendo na hora. Fica no aparelho, não muda a página nem o convite, e não depende da permissão da D-270.
 - Os acessos ganham `RECAP` e `STORY`. A Política de Privacidade passa à versão 0.6, em revisão.
 
@@ -9523,3 +9523,11 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Limite.** As fotos são de um negócio e valem para todos. Antes de abrir a Fidelidade a outras profissionais de cílios, é preciso fotos próprias de cada uma, ou o aval da Camili.
 
 **Prova:** `retrospectiva.test.tsx` e as seis telas vistas no Chromium em 405x720.
+
+## D-278 — Sem retrospectiva, a cliente recebe o link da página dela
+
+**Data:** 2026-12-31. **Pedido do usuário**, testando no WhatsApp: a cliente com poucas visitas ouvia só a regra.
+
+**Decisão.** Revê a D-267 num ponto. Quem pede a retrospectiva e não teve 3 visitas no ano ouve a regra e recebe o link da própria página. Se o número é de mais de uma pessoa, vai o da primeira cadastrada que é titular. Número sem cadastro, quem saiu da fidelidade e quem só tem responsável ouvem só a regra, porque não há página para abrir. O texto continua pronto, por código, sem chamar o modelo.
+
+**Prova:** `retrospectiva.eval.test.ts` (IA) e `customer-recap.integration.test.ts` (Scheduling).

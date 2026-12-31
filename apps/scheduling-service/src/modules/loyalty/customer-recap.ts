@@ -148,14 +148,19 @@ export async function customerRecap(
 /**
  * Quem escreve pediu a retrospectiva. Nulo quando ela não existe agora, e a
  * conversa segue como sempre. `customerId` nulo é "não há uma para este
- * número", sem dizer por quê.
+ * número", sem dizer por quê; `areaCustomerId` é a cliente deste número que
+ * tem página própria, para a resposta levar ao menos o link dela.
  */
 export async function recapByPhone(
   prisma: PrismaClient,
   { tenantId }: InternalRequestContext,
   phone: string,
   now?: Date,
-): Promise<{ year: number; customerId: string | null } | null> {
+): Promise<{
+  year: number;
+  customerId: string | null;
+  areaCustomerId: string | null;
+} | null> {
   const access = await accountAccess(prisma, tenantId);
   if (!access.recap || (!access.card && !access.referral)) return null;
   const timeZone = await tenantTimeZone(prisma, tenantId);
@@ -172,14 +177,16 @@ export async function recapByPhone(
     take: PEOPLE_LIMIT,
     select: { id: true },
   });
+  let areaCustomerId: string | null = null;
   for (const { id } of people) {
     // Quem tem responsável não tem página própria.
     if ((await cardHolderId(prisma, tenantId, id)) !== id) continue;
     if (await customerRecap(prisma, tenantId, id, instant)) {
-      return { year, customerId: id };
+      return { year, customerId: id, areaCustomerId: id };
     }
+    areaCustomerId ??= id;
   }
-  return { year, customerId: null };
+  return { year, customerId: null, areaCustomerId };
 }
 
 export interface RecapSettings {

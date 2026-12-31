@@ -17,6 +17,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type CustomerArea, DEFAULT_APPEARANCE } from "@/data";
 import { CustomerAreaScreen } from "@/features/customer-area/CustomerAreaScreen";
+import { mp4 } from "@/features/customer-area/mp4";
+import { recapArt } from "@/features/customer-area/recapArt";
 import { recapColors } from "@/features/customer-area/RecapColors";
 import {
   announcementStory,
@@ -35,8 +37,23 @@ const recapSettings = vi.fn();
 const chooseRecap = vi.fn();
 const appearance = vi.fn();
 const listFeatures = vi.fn();
-const { storyImage } = vi.hoisted(() => ({ storyImage: vi.fn() }));
+const { canMakeVideo, storyFilm, storyImage, storyStill, storyVideo } = vi.hoisted(
+  () => ({
+    canMakeVideo: vi.fn(),
+    storyFilm: vi.fn(),
+    storyImage: vi.fn(),
+    storyStill: vi.fn(),
+    storyVideo: vi.fn(),
+  }),
+);
 vi.mock("@/features/customer-area/storyImage", () => ({ storyImage }));
+vi.mock("@/features/customer-area/storyFilm", () => ({
+  STORY_HEIGHT: 1920,
+  STORY_WIDTH: 1080,
+  storyFilm,
+  storyStill,
+}));
+vi.mock("@/features/customer-area/storyVideo", () => ({ canMakeVideo, storyVideo }));
 vi.mock("@/shared/runtime/ProductRuntime", () => ({
   getProductServices: () => ({
     features: { list: listFeatures },
@@ -94,6 +111,10 @@ beforeEach(() => {
   customerArea.mockResolvedValue(area());
   areaVisit.mockResolvedValue({ received: true });
   storyImage.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+  storyStill.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+  storyVideo.mockResolvedValue(new Blob(["mp4"], { type: "video/mp4" }));
+  storyFilm.mockImplementation(async () => ({ draw: vi.fn(), duration: 12 }));
+  canMakeVideo.mockResolvedValue(true);
   writeText.mockResolvedValue(undefined);
   shareFile.mockResolvedValue(undefined);
   URL.createObjectURL = vi.fn(() => "blob:story");
@@ -127,6 +148,10 @@ describe("as telas da cliente", () => {
     forward();
     expect(within(dialog).getByRole("heading")).toHaveTextContent("março de 2025");
     forward();
+    expect(within(dialog).getByRole("heading")).toHaveTextContent(/visita sua deixou/u);
+    expect(dialog).toHaveTextContent("confiar o seu olhar às nossas mãos");
+    forward();
+    expect(dialog).toHaveTextContent(/Poste no Instagram e marque quem cuidou/u);
     const book = within(dialog).getByRole("link", { name: /primeiro horário de 2027/u });
     expect(new URL(book.getAttribute("href") ?? "").searchParams.get("text")).toBe(
       "Oi, Studio Bella! Quero marcar meu primeiro horário de 2027.",
@@ -186,6 +211,7 @@ describe("a imagem para postar", () => {
     expect(storyContent(recap, "Studio Bella", "Desconto de R$ 20", new Set())).toEqual({
       brand: "Studio Bella",
       footer: null,
+      phrase: "Um ano inteiro cuidando de mim.",
       rows: [],
       title: ["Meu", "2026"],
     });
@@ -205,9 +231,9 @@ describe("a imagem para postar", () => {
 
   async function openMaker() {
     const dialog = await openRecap();
-    for (let step = 0; step < 4; step += 1) forward();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Criar story" }));
-    await screen.findByAltText("Prévia da imagem do seu story");
+    for (let step = 0; step < 5; step += 1) forward();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar meu story" }));
+    await screen.findByRole("img", { name: "Prévia do seu story" });
     return dialog;
   }
 
@@ -215,7 +241,7 @@ describe("a imagem para postar", () => {
     const dialog = await openMaker();
     const favorite = within(dialog).getByRole("checkbox", { name: "Seu serviço preferido" });
     expect(favorite).not.toBeChecked();
-    const drawn = () => JSON.stringify(storyImage.mock.lastCall?.[0]);
+    const drawn = () => JSON.stringify(storyFilm.mock.lastCall?.[0]);
     expect(drawn()).not.toContain("Cílios");
     expect(drawn()).not.toContain("codigo-da-ana");
     fireEvent.click(favorite);
@@ -232,10 +258,12 @@ describe("a imagem para postar", () => {
     });
     try {
       await openMaker();
-      fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Compartilhar no story" }, { timeout: 3_000 }),
+      );
       const [shared] = shareFile.mock.lastCall as [{ files: File[] }];
       expect(Object.keys(shared)).toEqual(["files"]);
-      expect(shared.files[0].type).toBe("image/png");
+      expect(shared.files[0]).toMatchObject({ name: "meu-2026.mp4", type: "video/mp4" });
       expect(writeText).toHaveBeenCalledWith(referral.inviteUrl);
     } finally {
       vi.unstubAllGlobals();
@@ -247,19 +275,80 @@ describe("a imagem para postar", () => {
     await openMaker();
     expect(screen.queryByRole("button", { name: /presente/iu })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /amigas/u })).toBeNull();
-    expect(screen.getByRole("link", { name: "Baixar imagem" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("radio", { name: "Imagem" }));
+    expect(await screen.findByRole("link", { name: "Baixar imagem" })).toHaveAttribute(
       "download",
       "meu-2026.png",
     );
   });
 
+  // Celular antigo não grava vídeo (D-272): a imagem continua saindo.
+  test("sem vídeo no aparelho, ou se ele falhar, fica a imagem", async () => {
+    canMakeVideo.mockResolvedValue(false);
+    await openMaker();
+    expect(await screen.findByRole("link", { name: "Baixar imagem" })).toBeVisible();
+    expect(screen.queryByRole("radio", { name: "Vídeo" })).toBeNull();
+    expect(storyVideo).not.toHaveBeenCalled();
+    cleanup();
+    canMakeVideo.mockResolvedValue(true);
+    storyVideo.mockRejectedValue(new Error("codificador"));
+    await openMaker();
+    expect(
+      await screen.findByRole("link", { name: "Baixar imagem" }, { timeout: 3_000 }),
+    ).toBeVisible();
+  });
+
   test("aparelho que não cria a imagem recebe uma saída", async () => {
-    storyImage.mockRejectedValue(new Error("Canvas unavailable"));
+    storyFilm.mockRejectedValue(new Error("Canvas unavailable"));
     const dialog = await openRecap();
-    for (let step = 0; step < 4; step += 1) forward();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Criar story" }));
+    for (let step = 0; step < 5; step += 1) forward();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar meu story" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Uma foto da tela");
   });
+});
+
+// O olho seria o serviço de outra profissional (D-272).
+test("fotos de cílios e sobrancelha só para quem fez isso", () => {
+  const seen = (favoriteService: string | null, services: string[] = []) =>
+    recapArt({
+      history: [{ date: "2026-05-02", person: null, services, time: "10:00" }],
+      recap: { ...recap, favoriteService },
+      upcoming: [],
+    });
+  expect(seen("Design de Sobrancelha + Henna")).toMatchObject({
+    eyes: true,
+    scenes: { favorite: "/recap/brow.webp" },
+  });
+  expect(seen(null, ["Extensão de cílios"]).eyes).toBe(true);
+  const nails = seen("Esmaltação em gel", ["Manicure"]);
+  expect(nails.eyes).toBe(false);
+  expect(JSON.stringify(nails)).not.toMatch(/lashes|brow|tools|portrait/u);
+});
+
+test("o arquivo MP4 fecha as contas do índice", async () => {
+  const samples = [
+    { data: new Uint8Array([1, 2, 3]), key: true },
+    { data: new Uint8Array([4, 5]), key: false },
+  ];
+  const file = mp4({ avcC: new Uint8Array([1, 100]), fps: 30, height: 1920, samples, width: 1080 });
+  expect(file.type).toBe("video/mp4");
+  const bytes = await new Promise<Uint8Array>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.readAsArrayBuffer(file);
+  });
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  const boxes: string[] = [];
+  let at = 0;
+  while (at < bytes.length) {
+    boxes.push(String.fromCharCode(...bytes.subarray(at + 4, at + 8)));
+    at += view.getUint32(at);
+  }
+  expect([boxes, at]).toEqual([["ftyp", "moov", "mdat"], bytes.length]);
+  // O índice aponta para o primeiro byte do primeiro quadro.
+  const stco = new TextDecoder("latin1").decode(bytes).indexOf("stco");
+  const first = view.getUint32(stco + 12);
+  expect([...bytes.subarray(first)]).toEqual([1, 2, 3, 4, 5]);
 });
 
 /**
@@ -283,14 +372,14 @@ describe("as cores", () => {
       key: "ArrowRight",
     });
     expect(dialog).toHaveTextContent("este foi o");
-    for (let step = 0; step < 4; step += 1) forward();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Criar story" }));
+    for (let step = 0; step < 5; step += 1) forward();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar meu story" }));
     await waitFor(() =>
-      expect(storyImage.mock.lastCall?.[1]).toMatchObject({ color: "#f2a3bb" }),
+      expect(storyFilm.mock.lastCall?.[1]).toMatchObject({ color: "#f2a3bb" }),
     );
     fireEvent.click(within(dialog).getByRole("radio", { name: "Escuro" }));
     await waitFor(() =>
-      expect(storyImage.mock.lastCall?.[1]).toMatchObject({ color: "#2c2723" }),
+      expect(storyFilm.mock.lastCall?.[1]).toMatchObject({ color: "#2c2723" }),
     );
     cleanup();
     const again = await openRecap();

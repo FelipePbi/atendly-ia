@@ -2,6 +2,7 @@
 
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useEffect,
   useMemo,
@@ -11,14 +12,20 @@ import {
 import { createPortal } from "react-dom";
 
 import type { AreaDesign, CustomerArea } from "@/data";
-import { sparkle } from "@/features/loyalty/design/shapes";
+import { seeded } from "@/features/loyalty/design/shapes";
 import { Icon } from "@/shared/icons/Icon";
 import { cycleFocus } from "@/shared/ui/focusCycle";
 
 import { areaStyle } from "./areaPalette";
 import { whatsappUrl } from "./customerAreaCopy";
+import { recapArt, type RecapScene } from "./recapArt";
 import { RecapColors, useRecapColor } from "./RecapColors";
-import { firstBookingMessage, MONTHS, sinceLabel } from "./recapCopy";
+import {
+  firstBookingMessage,
+  MONTHS,
+  sinceLabel,
+  visitsPhrase,
+} from "./recapCopy";
 import { StoryMaker } from "./StoryMaker";
 
 type Recap = NonNullable<CustomerArea["recap"]>;
@@ -46,10 +53,22 @@ export function CustomerRecap({
   const [painting, setPainting] = useState(false);
   const { design } = color.current;
   const style = useMemo(() => areaStyle(design), [design]);
-  const slides = slidesOf(area, recap);
+  const art = useMemo(() => recapArt(area), [area]);
+  const slides = slidesOf(
+    area,
+    recap,
+    art.eyes,
+    design.theme === "nocturne",
+  );
   const last = slides.length - 1;
   const go = (step: number) =>
     setIndex((now) => Math.min(last, Math.max(0, now + step)));
+
+  // A foto da próxima tela já vem vindo: ela abre pronta.
+  const ahead = art.scenes[slides[Math.min(last, index + 1)].name];
+  useEffect(() => {
+    new Image().src = ahead;
+  }, [ahead]);
 
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
@@ -144,6 +163,7 @@ export function CustomerRecap({
       )}
       {making ? (
         <StoryMaker
+          art={art}
           businessName={area.businessName}
           colors={<RecapColors {...color} />}
           page={design}
@@ -152,8 +172,18 @@ export function CustomerRecap({
         />
       ) : (
         <>
-          <Shapes />
-          <div aria-live="polite" className="recap-slide" key={index}>
+          <Stage
+            eyes={art.eyes}
+            key={slides[index].name}
+            scene={slides[index].name}
+            src={art.scenes[slides[index].name]}
+          />
+          <div
+            aria-live="polite"
+            className="recap-slide"
+            data-scene={slides[index].name}
+            key={index}
+          >
             {slides[index].body}
           </div>
           <footer className="recap-foot">
@@ -169,7 +199,7 @@ export function CustomerRecap({
                   type="button"
                 >
                   <Icon name="spark" />
-                  Criar story
+                  Criar meu story
                 </button>
                 {area.whatsappNumber && (
                   <a
@@ -215,11 +245,16 @@ export function CustomerRecap({
 
 interface Slide {
   body: ReactNode;
-  name: string;
+  name: RecapScene;
   tone: "accent" | "buddy" | "ink" | "paper";
 }
 
-function slidesOf(area: CustomerArea, recap: Recap): Slide[] {
+function slidesOf(
+  area: CustomerArea,
+  recap: Recap,
+  eyes: boolean,
+  dark: boolean,
+): Slide[] {
   const name = area.customerName;
   return [
     {
@@ -229,9 +264,10 @@ function slidesOf(area: CustomerArea, recap: Recap): Slide[] {
         <>
           <p>{name ? `${name}, este foi o` : "Este foi o"}</p>
           <h2>
-            seu <Big>{String(recap.year)}</Big>
+            <span className="recap-script">seu</span>{" "}
+            <Big>{String(recap.year)}</Big>
           </h2>
-          {area.businessName && <p>{area.businessName}</p>}
+          <Phrase text="Vem rever os seus melhores momentos." />
         </>
       ),
     },
@@ -263,18 +299,26 @@ function slidesOf(area: CustomerArea, recap: Recap): Slide[] {
               </p>
             </>
           )}
+          <Phrase text={visitsPhrase(recap.visits)} />
         </>
       ),
     },
     ...(recap.favoriteService
       ? [
           {
-            name: "favorite",
+            name: "favorite" as const,
             tone: "buddy" as const,
             body: (
               <>
                 <p>O que você mais fez</p>
                 <h2 className="is-name">{recap.favoriteService}</h2>
+                <Phrase
+                  text={
+                    eyes
+                      ? "Um detalhe que muda o jeito de se olhar no espelho."
+                      : "Aquele cuidado que tem a sua cara."
+                  }
+                />
               </>
             ),
           },
@@ -287,23 +331,68 @@ function slidesOf(area: CustomerArea, recap: Recap): Slide[] {
         <>
           <p>Cliente desde</p>
           <h2 className="is-name">{sinceLabel(recap.since)}</h2>
-          <p>Que bom ter você por aqui.</p>
+          <Phrase text="Confiança se constrói aos poucos. A sua é um presente." />
+        </>
+      ),
+    },
+    {
+      name: "thanks",
+      tone: "accent",
+      body: (
+        <>
+          <p className="recap-script">Com carinho,</p>
+          <h2 className="is-thanks">
+            <Words text="cada visita sua deixou o nosso ano mais bonito." />
+          </h2>
+          <Phrase
+            text={
+              eyes
+                ? "Agradecemos por confiar o seu olhar às nossas mãos."
+                : "Agradecemos por se cuidar com a gente."
+            }
+          />
         </>
       ),
     },
     {
       name: "end",
-      tone: "accent",
+      // O brilho pede fundo escuro, e no Noturno o escuro é o papel.
+      tone: dark ? "paper" : "ink",
       body: (
         <>
           <p>{name ? `${name}, que venha` : "Que venha"}</p>
           <h2>
             <Big>{String(recap.year + 1)}</Big>
           </h2>
+          <Phrase text="E que você continue se escolhendo." />
+          <p className="recap-share">
+            Seu ano merece ser visto. Poste no Instagram e marque quem cuidou
+            de você.
+          </p>
         </>
       ),
     },
   ];
+}
+
+/** Cada palavra chega no seu tempo; quem ouve a tela ouve a frase. */
+function Words({ text }: { text: string }) {
+  return text.split(" ").map((word, order) => (
+    <Fragment key={order}>
+      {order > 0 && " "}
+      <span className="recap-word" style={{ "--order": order } as CSSProperties}>
+        {word}
+      </span>
+    </Fragment>
+  ));
+}
+
+function Phrase({ text }: { text: string }) {
+  return (
+    <p className="recap-phrase">
+      <Words text={text} />
+    </p>
+  );
 }
 
 /** Um algarismo de cada vez; quem ouve a tela ouve o número inteiro. */
@@ -324,16 +413,57 @@ function Big({ children }: { children: string }) {
   );
 }
 
-function Shapes() {
+/** A foto da tela, na cor escolhida, e o que cai na frente dela. */
+function Stage({ eyes, scene, src }: { eyes: boolean; scene: RecapScene; src: string }) {
   return (
-    <span aria-hidden="true" className="recap-shapes">
-      <i />
-      <i />
-      {[0, 1, 2].map((shape) => (
-        <svg key={shape} viewBox="0 0 24 24">
-          <path d={sparkle(12, 12, 12)} />
-        </svg>
+    <span aria-hidden="true" className="recap-stage" data-scene={scene}>
+      <span className="recap-photo">
+        {/* eslint-disable-next-line @next/next/no-img-element -- já no tamanho certo, e é fundo. */}
+        <img alt="" decoding="async" src={src} />
+      </span>
+      {FALLING.map(({ kind, ...style }, index) => (
+        <i data-kind={kind} key={index} style={style as CSSProperties} />
       ))}
+      {/* Onde a foto já é um olho, o desenho sobraria. */}
+      {eyes && LINED.has(scene) && <LashLine />}
     </span>
   );
 }
+
+/** Um olho fechado em traço: a linha corre, e os cílios crescem dela. */
+function LashLine() {
+  return (
+    <svg className="recap-lashes" viewBox="0 0 120 62">
+      <path d="M8 8Q60 52 112 8" pathLength={1} />
+      {LASHES.map(([x, y, dx, dy], order) => (
+        <path
+          d={`M${x} ${y}q${dx * 0.35} ${dy * 0.8} ${dx} ${dy}`}
+          key={order}
+          pathLength={1}
+          style={{ "--order": order } as CSSProperties}
+        />
+      ))}
+    </svg>
+  );
+}
+const LINED = new Set<RecapScene>(["end", "since", "visits"]);
+const LASHES = Array.from({ length: 11 }, (_, index) => {
+  const at = (index + 0.5) / 11;
+  // Ponto na curva da pálpebra.
+  const x = 8 * (1 - at) ** 2 + 120 * at * (1 - at) + 112 * at ** 2;
+  const y = 8 * (1 - at) ** 2 + 104 * at * (1 - at) + 8 * at ** 2;
+  return [x, y, (at - 0.5) * 34, 18 + 9 * Math.sin(at * Math.PI)].map(
+    (value) => Math.round(value * 10) / 10,
+  );
+});
+const FALLING = (() => {
+  const next = seeded(77);
+  return Array.from({ length: 20 }, (_, index) => ({
+    "--delay": `${(-next() * 16).toFixed(1)}s`,
+    "--size": `${(8 + next() * 14).toFixed(0)}px`,
+    "--speed": `${(11 + next() * 10).toFixed(1)}s`,
+    "--sway": `${(next() * 90 - 45).toFixed(0)}px`,
+    kind: index % 5 === 0 ? "petal" : index % 2 === 0 ? "dot" : "glint",
+    left: `${(next() * 100).toFixed(1)}%`,
+  }));
+})();

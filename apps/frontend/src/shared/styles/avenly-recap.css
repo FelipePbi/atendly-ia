@@ -121,13 +121,14 @@
 .recap-back { margin-left: 0; }
 .recap :is(.recap-close, .recap-back) .icon { width: 24px; height: 24px; }
 
+/* O texto fica embaixo, e a foto manda em cima. */
 .recap-slide {
   width: min(100%, 460px);
   min-height: 0;
-  margin: auto;
+  margin: auto auto 22px;
   display: grid;
-  gap: 18px;
-  font-size: 21px;
+  gap: 12px;
+  font-size: 20px;
   line-height: 1.4;
 }
 .recap-slide h2 {
@@ -142,7 +143,7 @@
 }
 .recap-big {
   display: block;
-  font-size: min(38vw, 176px, 30dvh);
+  font-size: min(35vw, 164px, 22dvh);
   font-weight: 600;
   line-height: 0.95;
   letter-spacing: -0.04em;
@@ -154,14 +155,35 @@
     cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
 }
 .recap-slide > :is(p, h2) {
-  animation: recap-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: recap-rise 620ms 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
-.recap-slide > :nth-child(2) { animation-delay: 90ms; }
-.recap-slide > :nth-child(n + 3) { animation-delay: 520ms; }
+.recap-slide > :nth-child(2) { animation-delay: 360ms; }
+.recap-slide > :nth-child(n + 3) { animation-delay: 700ms; }
+.recap-script {
+  font-family: "Pinyon Script", cursive;
+  font-size: clamp(46px, 14vw, 64px);
+  font-weight: 400;
+  line-height: 1;
+}
+.recap-slide h2.is-thanks { font-size: clamp(30px, 9.4vw, 44px); line-height: 1.12; }
+.recap-slide > .recap-phrase { animation: none; }
+.recap-phrase { font-size: 18px; line-height: 1.45; }
+.recap-word {
+  display: inline-block;
+  animation: recap-word 640ms calc(var(--from, 900ms) + var(--order) * 65ms)
+    cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.is-thanks .recap-word { --from: 420ms; }
+.recap-share {
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, currentcolor 34%, transparent);
+  font-size: 17px;
+  font-weight: 600;
+}
 
 .recap-months {
-  height: 96px;
-  margin: 8px 0 0;
+  height: 72px;
+  margin: 2px 0 0;
   padding: 0;
   display: flex;
   align-items: flex-end;
@@ -169,7 +191,7 @@
   list-style: none;
 }
 .recap-months li {
-  height: 34px;
+  height: 30px;
   flex: 1;
   display: grid;
   place-items: end center;
@@ -184,7 +206,7 @@
     cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
 }
 .recap-months li[data-top="true"] {
-  height: 96px;
+  height: 72px;
   background: var(--area-accent);
   color: var(--area-onaccent);
 }
@@ -246,29 +268,156 @@
 }
 .recap .recap-btn:not(.is-quiet):focus-visible { outline-color: var(--recap-fg); }
 
-.recap-shapes {
+/* --- Cena: foto, brilho e o traço dos cílios (D-272) --------------------------- */
+.recap-stage {
   position: absolute;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }
-.recap-shapes i {
+/* A foto se abre como um olho e continua se aproximando devagar. */
+.recap-photo {
   position: absolute;
+  inset: 0 0 26%;
+  max-width: 760px;
+  margin-inline: auto;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(var(--area-ink) 52%, transparent 96%);
+  mask: linear-gradient(var(--area-ink) 52%, transparent 96%);
+  animation: recap-eye 1.1s 60ms cubic-bezier(0.7, 0, 0.2, 1) backwards;
+}
+.recap-photo::before,
+.recap-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--area-accent);
+}
+.recap-photo::before { mix-blend-mode: color; opacity: 0.4; }
+.recap-photo::after { mix-blend-mode: soft-light; opacity: 0.4; }
+.recap-photo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 50% 0;
+  transform-origin: 50% 30%;
+  animation: recap-near 14s linear both;
+}
+@keyframes recap-eye {
+  from { clip-path: ellipse(46% 0% at 50% 42%); }
+  to { clip-path: ellipse(120% 100% at 50% 42%); }
+}
+@keyframes recap-near {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.16) rotate(0.8deg); }
+}
+/* Em algumas telas a foto vira arco ou moldura, para não ser sempre igual. */
+[data-scene="visits"] .recap-photo {
+  inset: 80px 0 auto 32%;
+  height: 39%;
+  border-radius: 999px 0 0 999px;
+  -webkit-mask: none;
+  mask: none;
+  animation-name: recap-side;
+}
+[data-scene="since"] .recap-photo {
+  inset: 84px 22% auto 0;
+  height: min(46%, 100dvh - 440px);
+  border-radius: 0 999px 0 0;
+  -webkit-mask: none;
+  mask: none;
+  animation-name: recap-up;
+}
+[data-scene="end"] .recap-photo { inset: 0; -webkit-mask: none; mask: none; max-width: none; }
+[data-scene="end"] .recap-photo::before { opacity: 0.55; }
+[data-scene="end"] .recap-photo img { opacity: 0.62; }
+@keyframes recap-side { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes recap-up { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+
+.recap-stage > i {
+  position: absolute;
+  top: -30px;
+  width: var(--size);
+  height: var(--size);
+  color: var(--recap-fg);
+  animation: recap-fall var(--speed) var(--delay) linear infinite;
+}
+.recap-stage > i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background: var(--area-buddy);
-  opacity: 0.24;
+  background: currentcolor;
+  opacity: 0.4;
+  transform: scale(0.32);
 }
-.recap-shapes i:nth-child(1) { width: 74vw; height: 74vw; top: -26vw; right: -30vw; animation: recap-float 15s ease-in-out infinite alternate; }
-.recap-shapes i:nth-child(2) { width: 86vw; height: 86vw; bottom: -42vw; left: -40vw; animation: recap-float 19s ease-in-out infinite alternate-reverse; }
-.recap-shapes svg {
+.recap-stage > i[data-kind="petal"]::before {
+  border-radius: 4% 82% 12% 82%;
+  opacity: 0.45;
+  transform: none;
+  animation: recap-flip 4.6s ease-in-out infinite alternate;
+}
+.recap-stage > i[data-kind="glint"]::before {
+  opacity: 0.85;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%);
+  animation: recap-glint 2.6s var(--delay) ease-in-out infinite;
+}
+@keyframes recap-fall {
+  to { transform: translate3d(var(--sway), calc(100dvh + 60px), 0) rotate(220deg); }
+}
+@keyframes recap-flip { to { transform: rotateY(150deg) rotate(40deg); } }
+@keyframes recap-glint {
+  0%, 100% { opacity: 0.15; transform: scale(0.4); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+/* Os botões do topo e o texto se leem sobre qualquer foto. */
+.recap-stage::after {
+  content: "";
   position: absolute;
-  fill: currentcolor;
-  animation: recap-twinkle 5s ease-in-out infinite;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--recap-bg) 74%, transparent),
+    transparent 112px
+  );
 }
-.recap-shapes svg:nth-of-type(1) { width: 74px; top: 15%; right: 10%; opacity: 0.75; }
-.recap-shapes svg:nth-of-type(2) { width: 28px; top: 13%; right: 34%; animation-delay: -2s; opacity: 0.5; }
-.recap-shapes svg:nth-of-type(3) { width: 40px; bottom: 24%; right: 7%; animation-delay: -3.4s; opacity: 0.4; }
+[data-scene="end"].recap-stage::after {
+  background: linear-gradient(
+    color-mix(in srgb, var(--recap-bg) 74%, transparent),
+    transparent 112px,
+    transparent 24%,
+    color-mix(in srgb, var(--recap-bg) 86%, transparent) 66%
+  );
+}
+.recap-lashes {
+  position: absolute;
+  top: 88px;
+  left: 24px;
+  width: 92px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--recap-fg);
+  stroke-linecap: round;
+  stroke-width: 2.6;
+}
+[data-scene="visits"] .recap-lashes { left: 22px; top: 23%; width: 72px; }
+[data-scene="since"] .recap-lashes { right: 22px; left: auto; top: 104px; width: 60px; }
+[data-scene="favorite"] .recap-photo { bottom: 42%; }
+.recap-lashes path {
+  stroke-dasharray: 1;
+  animation: recap-draw 700ms 700ms ease-out backwards;
+}
+.recap-lashes path + path {
+  animation-duration: 420ms;
+  animation-delay: calc(1.1s + var(--order) * 55ms);
+}
+@keyframes recap-draw { from { stroke-dashoffset: 1; } }
+@keyframes recap-word {
+  from { opacity: 0; transform: translateY(0.7em) rotate(4deg); filter: blur(4px); }
+}
 
 /* --- Cores -------------------------------------------------------------------- */
 .recap-tray {
@@ -349,7 +498,7 @@
   font-weight: 500;
 }
 .recap-preview {
-  width: clamp(150px, 24dvh, 230px);
+  width: clamp(160px, 24dvh, 250px);
   aspect-ratio: 9 / 16;
   margin-inline: auto;
   display: grid;
@@ -359,8 +508,54 @@
   background: var(--area-wash);
   box-shadow: 0 18px 44px color-mix(in srgb, var(--area-ink) 24%, transparent);
 }
-.recap-preview img { width: 100%; height: 100%; display: block; }
+.recap-preview canvas { width: 100%; height: 100%; display: block; }
 .recap-preview p { padding: 14px; font-size: 14px; text-align: center; }
+.recap-pitch { display: grid; gap: 8px; }
+.recap-pitch p { font-size: 16px; line-height: 1.5; }
+.recap .recap-kind {
+  width: 220px;
+  margin-inline: auto;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 999px;
+  background: var(--area-wash);
+}
+.recap .recap-kind label { position: relative; justify-content: center; }
+.recap .recap-kind input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.recap-kind span {
+  width: 100%;
+  padding: 11px 0;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  transition: background-color 200ms;
+}
+.recap-kind input:checked + span { background: var(--area-accent); color: var(--area-onaccent); }
+.recap-kind input:focus-visible + span { outline: 3px solid var(--area-ink); outline-offset: 2px; }
+.recap-btn.is-making {
+  position: relative;
+  overflow: hidden;
+  background: var(--area-wash);
+  color: var(--area-ink);
+  cursor: progress;
+}
+.recap-btn.is-making > span:last-child { position: relative; }
+.recap-making {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--area-accent) 26%, transparent);
+  transform-origin: left;
+}
 .recap-maker fieldset {
   margin: 0;
   padding: 0;
@@ -411,14 +606,12 @@
 @keyframes recap-digit {
   from { opacity: 0; transform: translateY(46%) rotate(9deg); }
 }
-@keyframes recap-float { to { transform: translate(6vw, 5vw) scale(1.12); } }
-@keyframes recap-twinkle {
-  50% { transform: rotate(45deg) scale(0.62); }
-}
 @media (max-height: 640px) {
-  .recap-slide { gap: 10px; font-size: 18px; }
-  .recap-months { height: 64px; }
-  .recap-months li[data-top="true"] { height: 64px; }
+  .recap-slide { gap: 8px; font-size: 17px; margin-bottom: 10px; }
+  .recap-phrase { font-size: 16px; }
+  .recap-months { height: 46px; }
+  .recap-months li { height: 24px; }
+  .recap-months li[data-top="true"] { height: 46px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .recap,

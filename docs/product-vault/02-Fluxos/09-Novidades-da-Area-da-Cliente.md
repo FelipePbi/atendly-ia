@@ -29,9 +29,11 @@ Dar à cliente motivo para abrir a página, gostar dela e mostrar a outras pesso
 
 - Sai em dezembro e fica disponível até 10 de janeiro, para quem teve 3 ou mais visitas no ano. Dois atendimentos no mesmo dia são uma visita.
 - Usa também o histórico importado. Visita sem serviço conta como visita, mas não para o serviço favorito.
-- **Telas:** "Seu 2026 com o Studio Bella"; visitas e mês em que mais veio; serviço favorito, pulado se faltar dado, houver empate ou for íntimo; "Cliente desde", pela primeira visita registrada; despedida, com "Criar story" e "Marcar o primeiro horário do ano".
+- **Telas:** "Seu 2026 com o Studio Bella"; visitas e mês em que mais veio; serviço favorito, pulado se faltar dado, houver empate ou for íntimo; "Cliente desde", pela primeira visita registrada; agradecimento; despedida, com o convite para postar no Instagram, com "Criar story" e "Marcar o primeiro horário do ano".
 - Não compara com o ano anterior: quem veio menos se sentiria cobrada.
-- **Na imagem**, ela marca o que entra. O serviço favorito vem desmarcado.
+- **Fotos, brilho e frases:** cada tela tem foto na cor escolhida, partículas, letras que entram e uma frase curta de carinho ou motivação. Nenhuma frase mede quantidade. Fotos de cílios e sobrancelha só aparecem para quem fez esses serviços; as outras clientes veem flores, seda e brilho ([[../../migration/DECISIONS#D-272|D-272]]).
+- **O story é um vídeo** de uns 12 segundos, mudo, com abertura, um número por vez e o quadro final. Ela pode escolher só a imagem. Tudo é montado no celular dela. Aparelho que não grava vídeo fica com a imagem.
+- **No story**, ela marca o que entra. O serviço favorito vem desmarcado.
 - **Na página:** abre sozinha na primeira vez naquele aparelho, e depois pelo destaque logo abaixo do topo. Cada tela passa por toque.
 - **Cores:** na paleta do topo, ou em "Seu story", a cliente troca entre a cor da página, rosa, verde, lilás, dourado e escuro, e vê na hora. Vale só para a retrospectiva e a imagem dela, mesmo que a profissional não deixe personalizar a página.
 - **Como ela fica sabendo:** a profissional recebe texto e imagem prontos para postar, pedindo que a cliente mande RETROSPECTIVA no WhatsApp. A IA responde com o link pessoal. Para um número sem retrospectiva, ela diz a regra das 3 visitas, sem contar se a pessoa é cliente.

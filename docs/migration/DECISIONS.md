@@ -9441,3 +9441,31 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 **Alternativa rejeitada:** seguir o modo escuro do celular, porque muita gente o deixa ligado o dia todo e a página ficaria quase sempre escura, longe do que a profissional escolheu.
 
 **Prova:** `area-da-cliente.test.tsx`; os quatro modelos vistos no motor do Safari.
+
+## D-272 — Retrospectiva com fotos e story em vídeo
+
+**Data:** 2026-12-30. **Pedido do usuário:** as telas estavam vazias, e o story era uma imagem parada.
+
+**Decisão.**
+
+- Sete fotos geradas no Higgsfield, sem cliente de verdade, em `public/recap` (270 KB ao todo; cada tela baixa a sua). A cor da retrospectiva entra por cima delas. As de cílios e sobrancelha só aparecem se a cliente fez isso (`recapArt.ts`).
+- Uma tela nova, de agradecimento, e uma frase curta em cada uma. A última pede para postar no Instagram.
+- O story é um filme de uns 12 segundos desenhado em canvas (`storyFilm.ts`). O mesmo desenho serve à prévia, ao vídeo e à imagem, que é o último quadro.
+- O vídeo é H.264 em MP4, codificado pelo navegador (WebCodecs) e embrulhado por código próprio (`mp4.ts`), sem dependência nova. Nada vai para a Avenly.
+- Aparelho sem WebCodecs, ou que falhe no meio, fica com a imagem.
+
+**Alternativa rejeitada:** `MediaRecorder`, que grava em tempo real e, em parte dos Android, só em WebM, que o Instagram não aceita.
+
+**Limite.** Gravação e envio ao Instagram ainda não foram conferidos em iPhone nem Android de verdade.
+
+**Prova:** `retrospectiva.test.tsx`; o MP4 aberto fora do navegador com 360 quadros em 1080x1920; telas vistas no Chromium e no motor do Safari.
+
+## D-273 — Logo recortada continua sem fundo
+
+**Data:** 2026-12-30. **Defeito relatado pelo usuário:** a logo em PNG ganhava uma caixa branca no cartão.
+
+**Decisão.** Revê a D-252 no formato: a logo com fundo transparente é guardada em PNG, sem a sobra vazia em volta; as outras continuam em JPEG. O formato é lido dos próprios bytes, sem mudança no banco. Logo muito clara ainda ganha fundo escuro, para não sumir em página clara. Na página escura, a logo leva um contorno de luz.
+
+**Limite.** As logos já enviadas foram gravadas com o fundo: é preciso enviar de novo.
+
+**Prova:** `business-logo.integration.test.ts` (BFF) e `logo-do-negocio.test.tsx`.

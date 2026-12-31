@@ -25,6 +25,13 @@ export function sinceLabel(since: string): string {
   return `${MONTHS[Number(month) - 1]} de ${year}`;
 }
 
+/** Quem veio pouco não pode se sentir cobrada: nenhuma frase mede quantidade. */
+export function visitsPhrase(visits: number): string {
+  return visits > 5
+    ? "Você se colocou na própria agenda. Isso é amor-próprio."
+    : "Cada pausa dessas foi um presente seu para você.";
+}
+
 export function firstBookingMessage(businessName: string, year: number): string {
   return `${businessName ? `Oi, ${businessName}!` : "Oi!"} Quero marcar meu primeiro horário de ${year}.`;
 }
@@ -57,6 +64,8 @@ export function storyOptions(
 
 export interface StoryContent {
   brand: string;
+  /** Frase curta, na abertura e quando não há números. */
+  phrase: string;
   /** Caixa do fim da imagem. */
   footer: { label: string; value: string } | null;
   rows: Array<{ label: string; value: string }>;
@@ -75,6 +84,7 @@ export function storyContent(
   return {
     brand: businessName,
     title: ["Meu", String(recap.year)],
+    phrase: "Um ano inteiro cuidando de mim.",
     rows: [
       ...row("visits", "Eu vim", `${recap.visits} vezes`),
       ...row("month", "Meu mês", recap.topMonth ? MONTHS[recap.topMonth - 1] : null),
@@ -96,6 +106,7 @@ export function announcementStory(
   return {
     brand: businessName,
     title: ["Seu", String(year)],
+    phrase: "Vem ver como foi o seu ano com a gente.",
     rows: [
       { label: "Sua retrospectiva", value: "está pronta" },
       { label: "Quantas vezes você veio,", value: "seu mês e mais" },

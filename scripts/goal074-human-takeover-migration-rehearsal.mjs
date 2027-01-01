@@ -173,6 +173,16 @@ const PLATFORM_ADMIN_MIGRATION_SQL = path.join(
   "migration.sql",
 );
 
+const TIME_BUTTONS_MIGRATION_SQL = path.join(
+  repositoryRoot,
+  "apps",
+  "ai-orchestrator",
+  "prisma",
+  "migrations",
+  "20270101180000_time_buttons",
+  "migration.sql",
+);
+
 const TENANT_ISOLATION_MIGRATION_SQL = path.join(
   repositoryRoot,
   "apps",
@@ -918,6 +928,8 @@ async function alignAiDurabilityTargetWithOwnerQuestion(target) {
     for (const file of [
       OWNER_QUESTION_MIGRATION_SQL,
       PLATFORM_ADMIN_MIGRATION_SQL,
+      // Colunas dos horarios em botoes (D-284): toda leitura de `Message` as pede.
+      TIME_BUTTONS_MIGRATION_SQL,
     ]) {
       const applied = await applyMigrationFile(client, file);
       if (applied !== true) {
@@ -929,7 +941,7 @@ async function alignAiDurabilityTargetWithOwnerQuestion(target) {
       }
     }
     console.log(
-      `durability target aligned with the owner question and platform admin tables: ${database}_goal004`,
+      `durability target aligned with the owner question, platform admin and time buttons changes: ${database}_goal004`,
     );
   } finally {
     await client.end();

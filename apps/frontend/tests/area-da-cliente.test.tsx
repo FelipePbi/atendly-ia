@@ -347,7 +347,9 @@ describe("movimento ao rolar", () => {
     withObserver();
     const { container } = render(<CustomerAreaScreen />);
     await screen.findByRole("heading", { name: "Oi, Ana" });
-    expect(root(container).dataset.motion).toBe("on");
+    // O efeito liga o movimento depois da pintura: ler na hora falhava às vezes
+    // (CI de 2027-01-01).
+    await waitFor(() => expect(root(container).dataset.motion).toBe("on"));
     const scenes = [...container.querySelectorAll<HTMLElement>("[data-scroll]")];
     expect(scenes.length).toBeGreaterThan(5);
     // Sem o zero escrito, o cartão chegava já carimbado.

@@ -202,7 +202,9 @@ const REASON_LABELS: Record<string, string> = {
   human_requested: "pediu para falar com você",
   low_confidence: "precisa de uma resposta sua",
   manual_handoff: "precisa de uma resposta sua",
+  media_from_unknown: "enviou um arquivo, e a IA não sabe se é cliente",
   personal_contact: "parece ser contato pessoal",
+  photo_requested: "pediu uma foto dela",
   spam: "parece ser spam",
   supplier_or_partner: "parece ser fornecedor ou parceiro",
 };

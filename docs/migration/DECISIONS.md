@@ -9565,3 +9565,16 @@ Os cartões que já estavam abertos em produção foram acertados para 1 selo in
 A IA oferece com "Seria pra …, certo?" e nunca marca sem a confirmação: na base da primeira cliente, o costume acertou a visita seguinte em cerca de três de cada quatro casos. Com horário já marcado, ela avisa antes de oferecer outro. Se o modelo insistir em perguntar o serviço, o código troca a frase, mas só quando a mensagem é apenas um pedido de horário. Número com mais de uma pessoa com histórico: a IA pergunta para quem é.
 
 **Prova:** `cliente-de-sempre.eval.test.ts` e `client.history.test.ts` (IA); `customer-history.test.ts` e `customer-history.integration.test.ts` (Scheduling).
+
+## D-282 — Na dúvida se é cliente, e no pedido de foto, a IA chama a profissional em silêncio
+
+**Data:** 2027-01-01. **Pedido do usuário**, sobre duas conversas reais: um conhecido da profissional mandou um vídeo e a IA já respondeu; uma cliente pediu uma foto dos próprios cílios e a IA disse que não tinha.
+
+**Causa.** Vídeo e documento tinham resposta pronta para qualquer contato. No pedido de foto, a IA tentou chamar a profissional, e a trava que evita passar pergunta comum recusou.
+
+**Decisão.**
+- Vídeo (com ou sem legenda) ou documento sem legenda só recebe a confirmação pronta se for de cliente: número no cadastro do negócio ou conversa já comercial. Nos outros casos, e quando o cadastro não pode ser lido, a conversa passa para a profissional (`media_from_unknown`) e o contato não recebe nada.
+- Pedido de foto da própria cliente passa para a profissional (`photo_requested`) antes de chamar o modelo, também sem resposta. Foto dos trabalhos em geral continua com a IA.
+- Nos dois, a IA fica pausada naquela conversa até a profissional devolver, como já era com imagem. A resposta pronta para imagem não muda.
+
+**Prova:** `message-graph-media.test.ts`.

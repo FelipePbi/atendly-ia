@@ -1970,7 +1970,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
             origin: undefined,
           },
           {
-            at: "modules/graph/message-graph.ts:1377",
+            at: "modules/graph/message-graph.ts:1428",
             callerFunction: "sendResponse",
             category: "assistant_decision_text",
             origin: undefined,
@@ -2027,7 +2027,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/graph/message-graph.ts:42",
+          at: "modules/graph/message-graph.ts:45",
           reason: "type_or_string_reference",
         },
         {

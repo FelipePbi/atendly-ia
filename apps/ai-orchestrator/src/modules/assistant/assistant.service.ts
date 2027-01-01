@@ -3458,6 +3458,24 @@ export class AssistantService {
     }
   }
 
+  /** Sem conseguir ler o cadastro, nao ha certeza: a profissional decide. */
+  async isRegisteredCustomer(message: ChannelInboundMessage): Promise<boolean> {
+    try {
+      return await this.tools.isRegistered({
+        phone: message.customerPhone,
+        tenantId: message.tenantId,
+        userId: message.userId,
+        requestId: message.requestId,
+      });
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: message.tenantId, err: toErrorMessage(error) },
+        "Customer registration check failed",
+      );
+      return false;
+    }
+  }
+
   /** Costume e proximo horario (D-281); sem a agenda, o turno segue sem eles. */
   private async loadHistory(
     message: ChannelInboundMessage,

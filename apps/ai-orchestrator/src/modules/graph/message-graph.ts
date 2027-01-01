@@ -15,7 +15,10 @@ import {
 } from "../../lib/diagnostic-log.js";
 import { toErrorMessage } from "../../lib/errors.js";
 import type { AssistantService } from "../assistant/assistant.service.js";
-import { handoffReasonInTurns } from "../assistant/reply-review.js";
+import {
+  asksForOwnPhoto,
+  handoffReasonInTurns,
+} from "../assistant/reply-review.js";
 import {
   type ChannelInboundMessage,
   isGroupJid,
@@ -1011,6 +1014,18 @@ export class MessageGraphWorkflow {
           handoffSummary: imageHandoffSummary,
         };
       }
+      // Video ou documento de quem pode nem ser cliente: a IA nao responde, e a
+      // profissional decide (D-282).
+      if (
+        (message.kind === "video" || message.kind === "document") &&
+        !(await this.isCertainlyCustomer(state))
+      ) {
+        return this.callOwnerSilently(
+          state,
+          "media_from_unknown",
+          `Contato sem cadastro enviou um ${message.kind === "video" ? "video" : "documento"}; a IA nao respondeu.`,
+        );
+      }
       return { response: { text: unsupportedReplyFor(state) } };
     }
 
@@ -1022,6 +1037,15 @@ export class MessageGraphWorkflow {
       (await this.dependencies.handoff.isBotPaused(message.customerPhone));
     if (pausedBeforeAgent) {
       return { result: { ok: true, action: "paused_conversation" } };
+    }
+
+    // So a profissional tem as fotos dela (D-282).
+    if (!state.assistantSession && asksForOwnPhoto(state.inboundText)) {
+      return this.callOwnerSilently(
+        state,
+        "photo_requested",
+        "Cliente pediu uma foto dela; a IA nao respondeu.",
+      );
     }
 
     try {
@@ -1104,6 +1128,33 @@ export class MessageGraphWorkflow {
         response: { text: processingErrorReply },
       };
     }
+  }
+
+  /** No cadastro do negocio, ou ja em conversa de cliente. */
+  private async isCertainlyCustomer(
+    state: MessageGraphStateValue,
+  ): Promise<boolean> {
+    return (
+      state.session?.category === "COMMERCIAL" ||
+      ((await this.dependencies.automation.isRegisteredCustomer?.(
+        state.inboundMessage,
+      )) ??
+        false)
+    );
+  }
+
+  /** Passa a conversa para a profissional sem mandar nada ao contato. */
+  private async callOwnerSilently(
+    state: MessageGraphStateValue,
+    reason: string,
+    summary: string,
+  ): Promise<MessageGraphStateUpdate> {
+    await this.dependencies.handoff.pauseIndefinitely(
+      state.customerContext.phone,
+      reason,
+      summary,
+    );
+    return { result: { ok: true, action: "handed_off_silently" } };
   }
 
   private async executeTool(

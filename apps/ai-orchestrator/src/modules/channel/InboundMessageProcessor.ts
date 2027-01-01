@@ -67,6 +67,8 @@ export interface InboundProcessingResult {
     // Contato que nao e cliente (pessoal, quem oferece o proprio servico,
     // fornecedor, spam): a IA pausa sem mandar nada (2026-10-11).
     | "ai_paused_silently"
+    // A profissional foi avisada e o contato nao recebeu resposta (D-282).
+    | "handed_off_silently"
     | "superseded"
     | "send_failed"
     // Resposta da IA recusada no despacho porque o destino e grupo
@@ -132,6 +134,8 @@ export interface AutomationPort {
     aiSettings?: ChannelInboundMessage["aiSettings"];
     channelMessage: ChannelInboundMessage;
   }): Promise<Pick<AssistantReply, "conversationId" | "messageRecordId">>;
+  /** Quem escreve esta no cadastro do negocio (D-282). */
+  isRegisteredCustomer?(message: ChannelInboundMessage): Promise<boolean>;
   recordInboundText?(input: {
     phone: string;
     text: string;

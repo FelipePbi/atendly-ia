@@ -1417,6 +1417,32 @@ export function onlyGreets(reply: string): boolean {
   );
 }
 
+/**
+ * Quer uma foto dela que está com a profissional: "tem alguma foto dos meus
+ * cílios?". A IA não tem foto nenhuma e só atrapalhava (31/12/2026). Quem
+ * oferece mandar foto, ou fala da foto da página dela, fica fora.
+ */
+export function asksForOwnPhoto(reply: string): boolean {
+  const text = fold(reply);
+  if (
+    !/\bfotos?\b/u.test(text) ||
+    /\b(pagina|retrospectiva|perfil|cartao|link)\b/u.test(text) ||
+    /\b(posso|vou|quer que eu|deixa eu) (te |lhe )?(mandar|enviar|passar|mostrar)\b|\bte (mando|envio|mandei|enviei)\b/u.test(
+      text,
+    )
+  ) {
+    return false;
+  }
+  return (
+    /\b(tem|tens|teria|tirou|ficou com|manda|mandar|envia|enviar|passa|passar|cade|quero|queria|consegue)\b[^.!?]*\bfotos?\b[^.!?]*\b(meus?|minhas?|mim)\b/u.test(
+      text,
+    ) ||
+    /\bfotos?\b[^.!?]*\b(que )?(voce|vc|tu|ce) (tirou|tiraste|fez|bateu)\b/u.test(
+      text,
+    )
+  );
+}
+
 /** Só agradeceu ou se despediu: não espera nada em troca. */
 export function isThanksOnly(reply: string): boolean {
   const text = fold(reply)

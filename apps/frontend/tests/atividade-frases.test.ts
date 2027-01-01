@@ -218,6 +218,11 @@ describe("frases do registro de atividade", () => {
     ["human_requested", "Pediu para falar com você"],
     ["discount", "Pediu desconto ou condição especial"],
     ["image_received", "O cliente enviou algo que a IA não trata sozinha."],
+    [
+      "media_from_unknown",
+      "Enviou um arquivo, e a IA não sabe se é cliente",
+    ],
+    ["photo_requested", "Pediu uma foto dela"],
     ["codigo_que_nao_existe", null],
   ])("motivo %s em português na nota", (reason, note) => {
     expect(

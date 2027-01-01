@@ -10,6 +10,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { asksForOwnPhoto } from "../../src/modules/assistant/reply-review.js";
 import type { ChannelInboundMessage } from "../../src/modules/channel/domain/ChannelMessage.js";
 import { InboundMessageProcessor } from "../../src/modules/channel/InboundMessageProcessor.js";
 import type { GraphRuntimePort } from "../../src/modules/graph/graph-runtime.js";
@@ -240,9 +241,89 @@ describe("imagem: handoff deterministico sem modelo", () => {
   });
 });
 
+/** Conversa ja reconhecida como de cliente. */
+const customer = snapshot({ category: "COMMERCIAL" });
+
+// 31/12/2026: um parente da profissional mandou um video, sem nunca ter falado
+// com o negocio, e a IA ja saiu pedindo para ele escrever o que precisava.
+describe("sem certeza de que e cliente, a profissional e chamada em silencio (D-282)", () => {
+  it.each(["video", "document"] as const)(
+    "%s de quem nao esta no cadastro",
+    async (kind) => {
+      const subject = buildSubject();
+      const isRegisteredCustomer = vi.fn().mockResolvedValue(false);
+      Object.assign(subject.automation, { isRegisteredCustomer });
+
+      await expect(
+        subject.processor.handleInboundMessage(
+          baseMessage({ kind, text: undefined }),
+        ),
+      ).resolves.toMatchObject({ action: "handed_off_silently" });
+
+      expect(isRegisteredCustomer).toHaveBeenCalledTimes(1);
+      expect(subject.handoff.pauseIndefinitely).toHaveBeenCalledWith(
+        "5511999999999",
+        "media_from_unknown",
+        expect.any(String),
+      );
+      expect(subject.provider.sendText).not.toHaveBeenCalled();
+      expect(subject.automation.recordInboundText).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("video de quem esta no cadastro segue com a confirmacao", async () => {
+    const subject = buildSubject();
+    Object.assign(subject.automation, {
+      isRegisteredCustomer: vi.fn().mockResolvedValue(true),
+    });
+
+    await expect(
+      subject.processor.handleInboundMessage(
+        baseMessage({ kind: "video", text: undefined }),
+      ),
+    ).resolves.toMatchObject({ action: "unsupported_message" });
+    expect(subject.handoff.pauseIndefinitely).not.toHaveBeenCalled();
+  });
+});
+
+// 31/12/2026: a IA disse que nao tinha acesso, ofereceu foto de trabalhos e
+// depois disse que tambem nao tinha; a profissional teve de assumir.
+describe("pedido de foto dela (D-282)", () => {
+  it("chama a profissional sem modelo e sem resposta", async () => {
+    const subject = buildSubject({ session: customer });
+
+    await expect(
+      subject.processor.handleInboundMessage(
+        baseMessage({ text: "Tem alguma foto dos meus cílios?" }),
+      ),
+    ).resolves.toMatchObject({ action: "handed_off_silently" });
+
+    expect(subject.handoff.pauseIndefinitely).toHaveBeenCalledWith(
+      "5511999999999",
+      "photo_requested",
+      expect.any(String),
+    );
+    expect(subject.automation.invokeGraphAgent).not.toHaveBeenCalled();
+    expect(subject.provider.sendText).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "me manda a foto da minha sobrancelha",
+    "vc consegue me passar as fotos que você tirou?",
+    "tirou foto do meu cabelo?",
+  ])("pede: %s", (text) => expect(asksForOwnPhoto(text)).toBe(true));
+  it.each([
+    "tem foto dos trabalhos?",
+    "posso te mandar uma foto da minha unha?",
+    "te mandei a foto do meu cílio",
+    "como troco a foto da minha página?",
+    "quero marcar meu horário",
+  ])("nao pede: %s", (text) => expect(asksForOwnPhoto(text)).toBe(false));
+});
+
 describe("documento: aparece sem interpretacao", () => {
   it("sem legenda responde com confirmacao fixa e nao chama o modelo", async () => {
-    const subject = buildSubject();
+    const subject = buildSubject({ session: customer });
 
     await expect(
       subject.processor.handleInboundMessage(
@@ -258,7 +339,7 @@ describe("documento: aparece sem interpretacao", () => {
   });
 
   it("legenda vira texto do contato e o arquivo fica fora do modelo", async () => {
-    const subject = buildSubject();
+    const subject = buildSubject({ session: customer });
 
     await expect(
       subject.processor.handleInboundMessage(
@@ -279,7 +360,7 @@ describe("documento: aparece sem interpretacao", () => {
 
 describe("video: aparece sem interpretacao", () => {
   it("responde com confirmacao fixa e nao chama o modelo, mesmo com legenda", async () => {
-    const subject = buildSubject();
+    const subject = buildSubject({ session: customer });
 
     await expect(
       subject.processor.handleInboundMessage(
@@ -325,7 +406,7 @@ describe("gif: video que nao decide nada", () => {
   });
 
   it("video comum (sem gifPlayback) continua confirmando o recebimento", async () => {
-    const subject = buildSubject();
+    const subject = buildSubject({ session: customer });
 
     await expect(
       subject.processor.handleInboundMessage(
@@ -410,6 +491,7 @@ describe("resposta fixa e gravada antes de sair e o eco dela nao pausa a IA", ()
     const { prisma, store } = createFakePrisma();
     const subject = buildSubject({
       handoff: new HandoffService(prisma, scope),
+      session: customer,
     });
 
     await subject.processor.handleInboundMessage(

@@ -3090,6 +3090,24 @@ export class AssistantToolRegistry {
     );
   }
 
+  /** O numero de quem escreve esta no cadastro (D-282). */
+  async isRegistered(
+    context: Pick<
+      ToolExecutionContext,
+      "phone" | "requestId" | "tenantId" | "userId"
+    >,
+  ): Promise<boolean> {
+    const people = await this.scheduling.findCustomerCandidatesByPhone(
+      context.phone,
+      {
+        tenantId: context.tenantId,
+        userId: context.userId,
+        requestId: context.requestId,
+      },
+    );
+    return people.length > 0;
+  }
+
   /** Costume e proximo horario de quem escreve (D-281). */
   async historyOf(
     context: Pick<

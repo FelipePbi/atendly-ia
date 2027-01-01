@@ -442,7 +442,9 @@ describe("imagem vira handoff sem modelo", () => {
 
 describe("documento sem legenda confirma sem modelo", () => {
   it("política: documento sem legenda responde com confirmação fixa, sem chamar o modelo", async () => {
-    const subject = buildSubject();
+    const subject = buildSubject({
+      session: snapshot({ category: "COMMERCIAL" }),
+    });
 
     await expect(
       subject.processor.handleInboundMessage(

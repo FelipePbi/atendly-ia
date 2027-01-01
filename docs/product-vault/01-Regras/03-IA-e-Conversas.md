@@ -262,6 +262,10 @@ A IA entende áudio e pode tratar uma confirmação clara em áudio como confirm
 
 Imagem recebida gera handoff no MVP. A IA não interpreta conteúdo visual.
 
+Vídeo, com ou sem legenda, e documento sem legenda ([[../../migration/DECISIONS#D-282|D-282]]): de cliente, a IA confirma que recebeu e pede que ela escreva do que precisa. Sem certeza de que é cliente (número fora do cadastro e conversa ainda não reconhecida como de cliente), a IA não responde e chama a profissional.
+
+Cliente que pede uma foto dela (“tem alguma foto dos meus cílios?”) também vai direto para a profissional, sem resposta da IA.
+
 Isso é só sobre a IA: a profissional vê imagens, figurinhas e áudios no chat ([[03-UX-UI/04-Especificacao-das-Telas]], D-175).
 
 ## Documentos

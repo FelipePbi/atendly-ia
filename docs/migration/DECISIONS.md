@@ -9588,3 +9588,20 @@ A IA oferece com "Seria pra …, certo?" e nunca marca sem a confirmação: na b
 **Decisão.** `POST /send/button` passa a incluir `biz > interactive > native_flow`. O botão de Pix usa outro fluxo e não muda. A lista fica fora. A IA ainda não usa botões: só depois de eles aparecerem e o clique voltar em Android, iPhone e WhatsApp Web. Se não aparecerem, a alternativa são opções numeradas no texto.
 
 **Prova:** `button_nodes_test.go` confere só a marcação. Falta o teste no aparelho, depois de publicar.
+
+**Conferido em 2027-01-01, às 14h:** publicada, a mensagem apareceu no celular do usuário e o toque voltou (`buttonsResponseMessage`). Faltam os outros aparelhos.
+
+## D-284 — Horários em botões de toque, por negócio e desligados por padrão
+
+**Data:** 2027-01-01. **Pedido do usuário**, depois do teste da D-283: a cliente escolher o horário com um toque.
+
+**Decisão.**
+- Função `TIME_BUTTONS` em Funções, na área administrativa. Quem guarda é a IA (`AiTenantConfig.timeButtons`), porque é ela quem envia. Negócio ainda sem IA configurada não liga.
+- Os botões são montados por código, não pelo modelo: só com 2 ou 3 horários de um dia só, citados no texto e livres na consulta do mesmo turno. Fora disso, só texto.
+- O texto nunca perde os horários. Recusa explícita do WhatsApp (`server returned error`) reenvia só o texto; falha sem essa certeza não repete, para não mandar duas vezes.
+- O id do botão leva dia e hora, e o toque entra na conversa como "terça (05/01) às 14h". Só "14h", vindo de mensagem antiga, viraria o horário de outro dia. Consulta à agenda e confirmação seguem como sempre.
+- `POST /send/button` da Evolution Go aceita `id` e deixa de exigir título e rodapé.
+
+**Limites.** Serviços em botões ficam para depois. Aparelho que não mostra botões mostra, ou não, o texto: é o que falta testar antes de ligar para clientes.
+
+**Prova:** `time-buttons.test.ts`, `horarios-em-botoes.eval.test.ts` e `platform-admin.test.ts` (IA); `button_nodes_test.go` (formato do toque); `message-parts-preview.test.tsx` (app).

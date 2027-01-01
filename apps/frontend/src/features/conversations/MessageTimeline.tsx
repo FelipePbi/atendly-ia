@@ -611,6 +611,14 @@ export function MessageBubble({
           )}
         </div>
       )}
+      {/* Os botões que a cliente viu no WhatsApp (D-284); aqui, só leitura. */}
+      {message.buttons && message.buttons.length > 0 && (
+        <ul aria-label="Botões enviados" className="message-buttons">
+          {message.buttons.map((label) => (
+            <li key={label}>{label}</li>
+          ))}
+        </ul>
+      )}
       <span className="message-meta">
         {ai && <span aria-hidden="true" className="message-meta-dot" />}
         {outgoing && !ai && (

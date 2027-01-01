@@ -103,6 +103,8 @@ export async function registerV1AdminRoutes(
       sources.setLoyaltyAccess(tenantId, "RECAP", enabled),
     REFERRAL: (tenantId, enabled) =>
       sources.setLoyaltyAccess(tenantId, "REFERRAL", enabled),
+    TIME_BUTTONS: (tenantId, enabled) =>
+      sources.setTimeButtons(tenantId, enabled),
   };
   // Sem sessão ainda, a barreira é a origem, como no login do app.
   const entry = {

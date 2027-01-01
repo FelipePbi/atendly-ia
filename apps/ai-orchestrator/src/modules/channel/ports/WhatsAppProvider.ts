@@ -1,5 +1,11 @@
 import type { ChannelProviderName } from "../domain/ChannelMessage.js";
 
+/** Botao de resposta: a cliente toca e o canal devolve `id` e `label`. */
+export interface ReplyButton {
+  id: string;
+  label: string;
+}
+
 export interface SendTextInput {
   to: string;
   text: string;
@@ -12,6 +18,8 @@ export interface SendTextInput {
    * zero: envia na hora, sem "digitando…".
    */
   typingDelayMs?: number;
+  /** Botoes de resposta abaixo do texto, ate 3 (D-284). */
+  buttons?: readonly ReplyButton[];
 }
 
 export interface SendTextResult {

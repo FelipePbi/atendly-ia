@@ -535,18 +535,8 @@ func (s *sendHandler) SendButton(ctx *gin.Context) {
 		return
 	}
 
-	if data.Title == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
-		return
-	}
-
 	if data.Description == "" {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "description is required"})
-		return
-	}
-
-	if data.Footer == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "footer is required"})
 		return
 	}
 

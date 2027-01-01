@@ -22,6 +22,8 @@ POST /instance/pair
 POST /user/avatar
 POST /message/downloadmedia
 POST /send/text
+# Horários em botões de toque — EvolutionProvider.sendButtons (D-284).
+POST /send/button
 # Área administrativa (D-245): estado e histórico de conexão de todos os
 # números — PlatformSources, no BFF.
 GET /instance/all

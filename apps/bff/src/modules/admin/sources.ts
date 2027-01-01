@@ -260,6 +260,21 @@ export class PlatformSources {
     });
   }
 
+  /** Quem envia é a IA, e é ela que guarda a escolha (D-284). */
+  async setTimeButtons(tenantId: string, enabled: boolean): Promise<void> {
+    const { applied } = await this.ai.request({
+      method: "PUT",
+      path: "/internal/platform/time-buttons",
+      use: "platform",
+      body: { tenantId, enabled },
+      schema: z.object({ ok: z.literal(true), applied: z.boolean() }),
+    });
+    // Negócio ainda sem IA configurada: nada foi ligado, e a tela diz isso.
+    if (enabled && !applied) {
+      throw new Error("The tenant has no AI configuration yet.");
+    }
+  }
+
   /** A agenda guarda uma cópia: lembrete, IA e Retorno decidem por ela (D-248). */
   async setLoyaltyAccess(
     tenantId: string,

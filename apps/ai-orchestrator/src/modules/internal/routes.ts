@@ -2378,6 +2378,7 @@ function messageDto(message: {
   deliveryState?: "PENDING" | "SENT" | "FAILED" | "UNKNOWN" | null;
   deliveryDetail?: string | null;
   bodyParts?: string[];
+  buttons?: string[];
   attachments?: MessageDtoAttachment[];
   /**
    * Payload bruto do provedor. Quando veio na leitura, decide se a mídia
@@ -2408,6 +2409,8 @@ function messageDto(message: {
       message.bodyParts && message.bodyParts.length > 1
         ? message.bodyParts
         : null,
+    // Botoes que a cliente viu abaixo do texto (D-284).
+    buttons: message.buttons?.length ? message.buttons : null,
     attachment: attachment
       ? {
           kind: attachment.kind,

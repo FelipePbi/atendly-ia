@@ -183,6 +183,8 @@ export interface EvalWorldOptions {
   otherInfo?: string;
   /** Segmento, endereço e fuso do negócio, por cima do contexto padrão. */
   businessContext?: Partial<typeof DEFAULT_BUSINESS_CONTEXT>;
+  /** Horarios em botoes de toque (D-284). Ausente: desligado. */
+  timeButtons?: boolean;
   /** Config do negocio para o modo sugestao (Goal012). */
   aiTenantConfig?: { enabled?: boolean; tone?: AiConversationStyle };
 }
@@ -354,7 +356,11 @@ export function createEvalWorld(options: EvalWorldOptions = {}) {
         businessName,
         ...options.businessContext,
       },
-      aiSettings: { aiEnabled: true, tone: style },
+      aiSettings: {
+        aiEnabled: true,
+        tone: style,
+        ...(options.timeButtons ? { timeButtons: true } : {}),
+      },
       knowledgeRequested: turn.knowledgeRequested,
       retrievedKnowledge: turn.retrievedKnowledge,
       customerMemory: turn.customerMemory,

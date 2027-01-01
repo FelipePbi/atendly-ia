@@ -1,4 +1,5 @@
 import { normalizePhone } from "../../../../lib/phone.js";
+import { timeButtonText } from "../../../outbox/time-buttons.js";
 import type {
   ChannelMessageKind,
   MappedChannelInboundMessage,
@@ -213,8 +214,9 @@ export function mapEvolutionInbound(
   const mediaType = stringValue(info.MediaType);
   const infoType = stringValue(info.Type);
   const fromMe = booleanValue(info.IsFromMe);
-  const kind = resolveKind(infoType, mediaType, message);
-  const text = extractText(message);
+  const tapped = extractButtonText(message);
+  const text = tapped ?? extractText(message);
+  const kind = tapped ? "text" : resolveKind(infoType, mediaType, message);
   const media = extractMediaMetadata(message, kind);
   const customerJid = resolveContactJid(info, chatId, fromMe);
 
@@ -406,6 +408,42 @@ function extractMediaMetadata(
     // explícito em áudio, imagem ou documento seria ruído no metadado.
     gifPlayback: booleanValue(nested?.gifPlayback) || undefined,
   };
+}
+
+/**
+ * O toque num botao vale como mensagem escrita (D-284). O Go serializa o proto
+ * direto: o texto do botao fica em `Response.SelectedDisplayText`.
+ */
+function extractButtonText(
+  message: Record<string, unknown>,
+): string | undefined {
+  const tapped = recordValue(message.buttonsResponseMessage);
+  if (tapped) {
+    const id = stringValue(tapped.selectedButtonID);
+    return (
+      (id && timeButtonText(id)) ||
+      stringValue(recordValue(tapped.Response)?.SelectedDisplayText) ||
+      undefined
+    );
+  }
+  // Alguns aparelhos respondem no formato novo, com os dados em JSON.
+  const flow = recordValue(
+    recordValue(
+      recordValue(message.interactiveResponseMessage)
+        ?.InteractiveResponseMessage,
+    )?.NativeFlowResponseMessage,
+  );
+  const params = stringValue(flow?.paramsJSON);
+  if (!params) return undefined;
+  try {
+    const parsed = recordValue(JSON.parse(params) as unknown);
+    const id = stringValue(parsed?.id);
+    return (
+      (id && timeButtonText(id)) || stringValue(parsed?.display_text) || undefined
+    );
+  } catch {
+    return undefined;
+  }
 }
 
 function extractText(message: Record<string, unknown>): string | undefined {

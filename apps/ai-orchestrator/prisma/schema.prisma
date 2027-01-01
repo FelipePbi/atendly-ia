@@ -461,6 +461,8 @@ model Message {
   /// uma parte so (e todo o estoque anterior). `body` continua o texto
   /// completo, que o historico da IA le.
   bodyParts         String[]              @default([])
+  /// Rotulos dos botoes enviados com a mensagem (D-284), na ordem.
+  buttons           String[]              @default([])
 
   channel      ChannelConnection   @relation(fields: [tenantId, channelId], references: [tenantId, id], onDelete: Cascade)
   conversation Conversation        @relation(fields: [tenantId, channelId, conversationId], references: [tenantId, channelId, id], onDelete: Cascade)
@@ -646,6 +648,9 @@ model AiTenantConfig {
   /// Como as mensagens compostas pela plataforma saem (D-208). Projetado do
   /// BFF (`AiSettings.messageDelivery`) junto com o estilo.
   messageDelivery        AiMessageDelivery @default(PARTS)
+  /// Horarios oferecidos pela IA em botoes de toque (D-284). Ligado por
+  /// negocio na area administrativa; nasce desligado.
+  timeButtons            Boolean   @default(false)
 }
 
 model KnowledgeDocument {

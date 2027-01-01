@@ -1542,7 +1542,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
       expect.arrayContaining([
         {
           file: "modules/channel/ports/WhatsAppProvider.ts",
-          line: 43,
+          line: 51,
           category: "port_declaration",
           origin: undefined,
         },
@@ -1556,7 +1556,7 @@ describe("conjunto de emissores de texto pelo canal do produto é computado, nã
         {
           // D-208: o despachante de toda mensagem composta pela plataforma.
           file: "modules/outbox/message-dispatch.ts",
-          line: 327,
+          line: 330,
           category: "text_in_transit_named_origin",
           origin: "message",
         },
@@ -1946,7 +1946,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
       {
         // D-208: o mesmo despachante leva o lembrete/aviso e o retorno,
         // compostos na hora por compositor verificado.
-        site: "modules/outbox/message-dispatch.ts:327",
+        site: "modules/outbox/message-dispatch.ts:330",
         siteOrigin: "message",
         transitFunction: "dispatchMessage",
         callers: [
@@ -2031,7 +2031,7 @@ describe("a cadeia de trânsito é seguida até o chamador, elo a elo (Goal040 /
           reason: "type_or_string_reference",
         },
         {
-          at: "modules/outbox/message-dispatch.ts:287",
+          at: "modules/outbox/message-dispatch.ts:290",
           reason: "port_declaration_or_implementation",
         },
         {
@@ -2765,7 +2765,8 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
   it("descobre os 18 sítios das duas árvores (os quatro da área administrativa são de 2026-12-29, D-245; o 14º é o modelo local pelo Ollama, 2026-12-27; o 10º é o download da foto de perfil da cliente, 2026-10-15; o 11º e o 12º, a consulta de CEP da D-215; o 13º, a sessão do número da Avenly, D-218), com resíduo zero e exatamente 1 portador de prosa ao número da cliente", () => {
     const discovery = discoverHttpEgressSites(aiOrchestratorSrcPath, bffSrcPath);
     expect(discovery.excluded).toEqual([]);
-    expect(discovery.sites).toHaveLength(18);
+    // +1 (D-284): os horarios em botoes.
+    expect(discovery.sites).toHaveLength(19);
     const proseSites = discovery.sites.filter(
       (site) => site.category === "product_prose_to_client_number",
     );
@@ -2775,7 +2776,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
     );
     // Deslocada pela trava WHATSAPP_OUTBOUND_DISABLED (2026-10-15) e pelo
     // gate do modo sandbox (D-199).
-    expect(proseSites[0].line).toBe(94);
+    expect(proseSites[0].line).toBe(100);
   });
 
   it("classifica cada um dos 18 sítios na categoria que a resolução de destino computa, sem lista escrita à mão e sem pular arquivo nenhum", () => {
@@ -2797,18 +2798,24 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         file: "ai-orchestrator/src/modules/channel/adapters/evolution/EvolutionProvider.ts",
         // Esta e a de baixo, deslocadas pela trava WHATSAPP_OUTBOUND_DISABLED
         // (2026-10-15) e pelo gate do modo sandbox (D-199).
-        line: 94,
+        line: 100,
         category: "product_prose_to_client_number",
+      },
+      {
+        // O mesmo texto com os horarios em botoes (D-284).
+        file: "ai-orchestrator/src/modules/channel/adapters/evolution/EvolutionProvider.ts",
+        line: 186,
+        category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_SEND_BUTTON_PATH",
       },
       {
         // Sessao do numero oficial da Avenly: so leitura (D-218).
         file: "ai-orchestrator/src/modules/channel/adapters/evolution/EvolutionProvider.ts",
-        line: 174,
+        line: 243,
         category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_STATUS_PATH",
       },
       {
         file: "ai-orchestrator/src/modules/channel/adapters/evolution/EvolutionProvider.ts",
-        line: 223,
+        line: 292,
         category: "env_vars_EVOLUTION_BASE_URL_and_EVOLUTION_DOWNLOAD_MEDIA_PATH",
       },
       {
@@ -6627,8 +6634,9 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // +1 (D-263): a foto da cliente na página dela, no BFF. +1 (D-267): o pedido da
     // retrospectiva, na IA.
     // +2 (D-281): o histórico da cliente, na IA (conversa e prompt).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(309);
-    expect(requests).toHaveLength(19);
+    // +1 (D-284): os horários em botões, na IA.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(310);
+    expect(requests).toHaveLength(20);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
   });
@@ -6639,7 +6647,8 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
       "../support/product-transport-routes.txt",
     );
     const routes = readProductTransportRoutesFile(routesFilePath);
-    expect(routes).toHaveLength(14);
+    // +1 (D-284): POST /send/button.
+    expect(routes).toHaveLength(15);
     const { requests } = discoverGoServiceHttpRequests(
       aiOrchestratorSrcPath,
       bffSrcPath,
@@ -12337,8 +12346,9 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // +1 (D-263): a foto da cliente na página dela, no BFF. +1 (D-267): o pedido da
     // retrospectiva, na IA.
     // +2 (D-281): o histórico da cliente, na IA (conversa e prompt).
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(309);
-    expect(requests).toHaveLength(19);
+    // +1 (D-284): os horários em botões, na IA.
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(310);
+    expect(requests).toHaveLength(20);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
   });

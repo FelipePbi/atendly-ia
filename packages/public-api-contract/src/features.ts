@@ -4,7 +4,12 @@ import { z } from "zod";
  * Funções que a administração libera por conta (D-248). Uma função nova entra
  * aqui e ganha nome e descrição em `FEATURES`; tudo nasce desligado.
  */
-export const featureKeySchema = z.enum(["LOYALTY", "REFERRAL", "RECAP"]);
+export const featureKeySchema = z.enum([
+  "LOYALTY",
+  "REFERRAL",
+  "RECAP",
+  "TIME_BUTTONS",
+]);
 export type FeatureKey = z.infer<typeof featureKeySchema>;
 
 /** O texto é um só para a área administrativa e para o aviso à profissional. */
@@ -36,6 +41,15 @@ export const FEATURES: Record<
       "Suas clientes podem ver como foi o ano delas com você e criar um story. O texto para divulgar está em Fidelidade.",
     disabledText:
       "A retrospectiva saiu do ar para você e para as clientes. As visitas continuam guardadas.",
+  },
+  TIME_BUTTONS: {
+    name: "Horários em botões",
+    description:
+      "A IA oferece os horários também em botões de toque no WhatsApp. Em teste: alguns celulares podem não mostrar os botões.",
+    enabledText:
+      "Ao oferecer 2 ou 3 horários de um dia, a IA manda botões no WhatsApp, e a cliente pode só tocar em um.",
+    disabledText:
+      "A IA voltou a oferecer os horários só em texto. Nada muda na sua agenda.",
   },
 };
 

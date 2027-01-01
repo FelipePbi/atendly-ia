@@ -1226,6 +1226,17 @@ function clock(hours: string, minutes: string | undefined): string {
   return `${hours.padStart(2, "0")}:${minutes ?? "00"}`;
 }
 
+/** As horas ditas no texto, `HH:mm`, na ordem e sem repetir. */
+export function spokenTimes(reply: string): string[] {
+  return [
+    ...new Set(
+      [...reply.matchAll(SPOKEN_TIME)].map((match) =>
+        clock(match[1], match[2] ?? match[3]),
+      ),
+    ),
+  ];
+}
+
 /**
  * Horas que a resposta oferece e que não estão em nada que a IA leu: nem na
  * agenda, nem na faixa de atendimento, nem no que a cliente disse. De

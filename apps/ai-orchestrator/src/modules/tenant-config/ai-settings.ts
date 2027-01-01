@@ -116,6 +116,8 @@ export const aiSettingsSchema = z.object({
   // Opcional no tipo: quem monta configuracao sem ela (payload antigo,
   // dubles) fica no padrao. `normalizeAiSettings` sempre a preenche.
   messageDelivery: aiMessageDeliverySchema.optional(),
+  // Horarios em botoes de toque (D-284). So o banco liga.
+  timeButtons: z.boolean().optional(),
 });
 
 export type AiTenantSettings = z.infer<typeof aiSettingsSchema>;
@@ -140,5 +142,6 @@ export function normalizeAiSettings(value: unknown): AiTenantSettings {
     // nem derrubar o turno. A recusa acontece na entrada.
     tone: resolveAiConversationStyle(source.tone),
     messageDelivery: resolveAiMessageDelivery(source.messageDelivery),
+    ...(source.timeButtons === true ? { timeButtons: true } : {}),
   };
 }

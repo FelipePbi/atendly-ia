@@ -71,6 +71,12 @@ export class EvolutionProvider implements WhatsAppProvider {
       });
     }
 
+    if (input.buttons?.length) {
+      const sent = await this.sendButtons(input, apiKey, instanceId);
+      if (sent) return sent;
+      // O WhatsApp recusou os botoes e nada saiu: o texto segue sozinho.
+    }
+
     const url = joinUrl(env.EVOLUTION_BASE_URL, env.EVOLUTION_SEND_TEXT_PATH);
     this.logger.info(
       {
@@ -156,6 +162,69 @@ export class EvolutionProvider implements WhatsAppProvider {
       // `raw` é persistido em Message.rawPayload; sai daqui já sem segredo.
       raw: redactSensitive(raw),
     };
+  }
+
+  /**
+   * Texto com botoes de resposta (D-284). `null` so quando o proprio WhatsApp
+   * recusou: nada saiu, e quem chamou manda o texto sozinho. Falha sem essa
+   * certeza sobe como erro, para nao mandar duas vezes.
+   */
+  private async sendButtons(
+    input: SendTextInput,
+    apiKey: string,
+    instanceId: string,
+  ): Promise<SendTextResult | null> {
+    const url = joinUrl(env.EVOLUTION_BASE_URL, env.EVOLUTION_SEND_BUTTON_PATH);
+    const log = {
+      url,
+      to: maskPhone(input.to),
+      correlationId: input.correlationId,
+      requestId: input.requestId,
+    };
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: buildHeaders(apiKey, instanceId, input.requestId),
+        body: JSON.stringify(buildSendButtonBody(input)),
+        signal: AbortSignal.timeout(env.EVOLUTION_SEND_TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (!isAbortError(error)) throw error;
+      this.logger.error(log, "EvolutionProvider button send timed out");
+      throw new AppError("Evolution Go send timed out.", {
+        statusCode: 504,
+        code: "EVOLUTION_SEND_TIMEOUT",
+      });
+    }
+    const raw = await parseResponse(response);
+    if (!response.ok) {
+      const refused = refusedByWhatsApp(raw);
+      this.logger.error(
+        {
+          ...log,
+          refused,
+          response: truncateDiagnostic(redactSensitive(raw)),
+          status: response.status,
+        },
+        "EvolutionProvider button send failed",
+      );
+      if (refused) return null;
+      throw new AppError(
+        `Evolution Go send failed with HTTP ${response.status}`,
+        {
+          statusCode: response.status,
+          code: "EVOLUTION_SEND_FAILED",
+          details: redactSensitive(raw),
+        },
+      );
+    }
+    const messageId = extractMessageId(raw);
+    this.logger.info(
+      { ...log, messageId, status: response.status },
+      "EvolutionProvider button send succeeded",
+    );
+    return { provider: "evolution-go", messageId, raw: redactSensitive(raw) };
   }
 
   /**
@@ -323,6 +392,32 @@ function buildSendTextBody(input: SendTextInput): Record<string, unknown> {
   }
 
   return body;
+}
+
+/** O texto traz as opcoes; os botoes so poupam a cliente de escrever. */
+function buildSendButtonBody(input: SendTextInput): Record<string, unknown> {
+  return {
+    number: input.to,
+    description: input.text,
+    buttons: (input.buttons ?? []).map((button) => ({
+      type: "reply",
+      displayText: button.label,
+      id: button.id,
+    })),
+    ...(input.correlationId ? { id: input.correlationId } : {}),
+    ...(input.typingDelayMs && input.typingDelayMs > 0
+      ? { delay: Math.round(input.typingDelayMs) }
+      : {}),
+  };
+}
+
+/** Recusa do servidor do WhatsApp, repassada pela Evolution Go. */
+function refusedByWhatsApp(raw: unknown): boolean {
+  return (
+    isRecord(raw) &&
+    typeof raw.error === "string" &&
+    /server returned error \d+/u.test(raw.error)
+  );
 }
 
 export function joinUrl(baseUrl: string, path: string): string {

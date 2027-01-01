@@ -20,6 +20,11 @@ const suspensionSchema = z.object({
   suspended: z.boolean(),
 });
 
+const timeButtonsSchema = z.object({
+  tenantId: z.string().trim().min(1).max(128),
+  enabled: z.boolean(),
+});
+
 /**
  * Rotas da area administrativa (D-245), so para o BFF, com credencial propria
  * (`platform`): sao as unicas que leem todos os negocios de uma vez, e a
@@ -75,6 +80,16 @@ export function registerPlatformRoutes(
     const { count } = await prisma.aiTenantConfig.updateMany({
       where: { tenantId: body.tenantId },
       data: { suspendedAt: body.suspended ? new Date() : null },
+    });
+    return { ok: true, applied: count > 0 };
+  });
+
+  // Horarios em botoes de toque (D-284). Sem linha nao ha IA para usa-los.
+  app.put("/internal/platform/time-buttons", async (request) => {
+    const body = parse(timeButtonsSchema, request.body);
+    const { count } = await prisma.aiTenantConfig.updateMany({
+      where: { tenantId: body.tenantId },
+      data: { timeButtons: body.enabled },
     });
     return { ok: true, applied: count > 0 };
   });

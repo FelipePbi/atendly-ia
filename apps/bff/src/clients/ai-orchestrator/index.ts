@@ -57,6 +57,8 @@ const messageSchema = z.object({
   attachment: messageAttachmentSchema.nullish().optional(),
   // Partes da mensagem enviada em varias mensagens (D-208), uma por balao.
   parts: z.array(z.string()).nullish().optional(),
+  // Botões enviados abaixo do texto (D-284).
+  buttons: z.array(z.string()).nullish().optional(),
 });
 
 const sessionCategorySchema = z.enum([

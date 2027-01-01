@@ -39,62 +39,64 @@ const productProseCarrierField = "ButtonText"
 // the routes of the value file WU-02 derived from the two product trees,
 // matched against this tree by WU-03 — asserted element by element.
 //
-// The set is empty, and that is a computed fact, not a missing
-// assertion. The product reaches ten routes of this service; nine of
-// them have a handler to walk, and GET /health is refused because its
-// registered handler is a local closure, counted and not lost. The only
-// one of the nine walked routes that writes text carrier fields at all
-// is POST /send/text, whose reach holds carrier writes whose value is
-// the relayed request body and no Go literal. The prose this fork
-// composes — the button discriminators, the JSON envelopes and the
-// formatting marks — lives behind /send/button, /send/list,
-// /send/carousel, /send/media and /send/status/media, and the product
-// calls none of those.
+// Until D-284 the set was empty. The product now calls POST /send/button
+// (appointment times as tap buttons), whose reach holds the button
+// discriminators, the JSON envelopes and the bold marks of an optional
+// title, which the product never sends. None of them is prose: the text
+// and the labels the customer reads are the relayed request body. The
+// other routes that compose literals (/send/list, /send/carousel,
+// /send/media and /send/status/media) are still not called.
 //
-// The emptiness is guarded from both sides: the test below refuses a set
-// computed from an empty reach, so a walk that stopped reaching anything
-// fails here instead of producing the same empty answer, and a literal
-// that becomes reachable from a product route fails with its file and
-// its line.
-var expectedProseLiteralsReachedFromProductRoutes = []reachedProseExpectation{}
+// A literal that becomes reachable from any other product route, or a new
+// one behind /send/button, fails with its file and its line.
+var expectedProseLiteralsReachedFromProductRoutes = literalsOfRoute("POST /send/button")
+
+func literalsOfRoute(route string) []reachedProseExpectation {
+	var found []reachedProseExpectation
+	for _, literal := range expectedProseLiteralsReachedFromRegisteredRoutes {
+		if literal.Route == route {
+			found = append(found, literal)
+		}
+	}
+	return found
+}
 
 // expectedProseLiteralsReachedFromRegisteredRoutes is the same set taken
-// over every route this tree registers, asserted element by element. It
-// is what makes the empty set above meaningful: the machinery that finds
-// nothing from a product route finds twenty-six literals from five
-// routes of the same tree, each with the route it is reached from.
+// over every route this tree registers, asserted element by element:
+// twenty-six literals from five routes, each with the route it is
+// reached from.
 //
 // The reach is the over-approximating one — every production
 // declaration the handler calls — so a literal is attributed to a route
 // whenever some path from that route can write it. See RouteProseReach
 // for why the over-approximation is the fail-closed direction.
 var expectedProseLiteralsReachedFromRegisteredRoutes = []reachedProseExpectation{
-	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:965", Content: "image/jpeg", Field: "Mimetype"},
-	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:993", Content: "audio/ogg; codecs=opus", Field: "Mimetype"},
-	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:1233", Content: "video/mp4", Field: "Mimetype"},
-	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:1249", Content: "image/jpeg", Field: "Mimetype"},
-	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:1276", Content: "audio/ogg; codecs=opus", Field: "Mimetype"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1741", Content: "quick_reply", Field: "Name"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1742", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1744", Content: "cta_copy", Field: "Name"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1745", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1747", Content: "cta_url", Field: "Name"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1748", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1750", Content: "cta_call", Field: "Name"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1751", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1754", Content: "payment_info", Field: "Name"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1766", Content: "{\"from\":\"api\",\"templateId\":", Field: "MessageParamsJSON"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1783", Content: "*", Field: "Text"},
-	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1785", Content: "\n\n", Field: "Text"},
-	{Route: "POST /send/list", Location: "pkg/sendMessage/service/send_service.go:1957", Content: " ", Field: "Title"},
-	{Route: "POST /send/list", Location: "pkg/sendMessage/service/send_service.go:1963", Content: " ", Field: "Title"},
-	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2530", Content: "image/jpeg", Field: "Mimetype"},
-	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2555", Content: "video/mp4", Field: "Mimetype"},
-	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2589", Content: "cta_url", Field: "Name"},
-	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2593", Content: "cta_call", Field: "Name"},
-	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2597", Content: "cta_copy", Field: "Name"},
-	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2603", Content: "quick_reply", Field: "Name"},
-	{Route: "POST /send/status/media", Location: "pkg/sendMessage/service/send_service.go:2807", Content: "image/jpeg", Field: "Mimetype"},
+	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:967", Content: "image/jpeg", Field: "Mimetype"},
+	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:995", Content: "audio/ogg; codecs=opus", Field: "Mimetype"},
+	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:1235", Content: "video/mp4", Field: "Mimetype"},
+	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:1251", Content: "image/jpeg", Field: "Mimetype"},
+	{Route: "POST /send/media", Location: "pkg/sendMessage/service/send_service.go:1278", Content: "audio/ogg; codecs=opus", Field: "Mimetype"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1743", Content: "quick_reply", Field: "Name"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1744", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1746", Content: "cta_copy", Field: "Name"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1747", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1749", Content: "cta_url", Field: "Name"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1750", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1752", Content: "cta_call", Field: "Name"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1753", Content: "{\"display_text\":\"", Field: "ButtonParamsJSON"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1756", Content: "payment_info", Field: "Name"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1771", Content: "{\"from\":\"api\",\"templateId\":", Field: "MessageParamsJSON"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1790", Content: "*", Field: "Text"},
+	{Route: "POST /send/button", Location: "pkg/sendMessage/service/send_service.go:1792", Content: "\n\n", Field: "Text"},
+	{Route: "POST /send/list", Location: "pkg/sendMessage/service/send_service.go:1965", Content: " ", Field: "Title"},
+	{Route: "POST /send/list", Location: "pkg/sendMessage/service/send_service.go:1971", Content: " ", Field: "Title"},
+	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2538", Content: "image/jpeg", Field: "Mimetype"},
+	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2563", Content: "video/mp4", Field: "Mimetype"},
+	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2597", Content: "cta_url", Field: "Name"},
+	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2601", Content: "cta_call", Field: "Name"},
+	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2605", Content: "cta_copy", Field: "Name"},
+	{Route: "POST /send/carousel", Location: "pkg/sendMessage/service/send_service.go:2611", Content: "quick_reply", Field: "Name"},
+	{Route: "POST /send/status/media", Location: "pkg/sendMessage/service/send_service.go:2815", Content: "image/jpeg", Field: "Mimetype"},
 }
 
 // reachedProseExpectationsOf renders computed literals the way the

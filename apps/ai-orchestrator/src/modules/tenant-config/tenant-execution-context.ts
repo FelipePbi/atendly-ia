@@ -26,6 +26,7 @@ export interface TenantExecutionConfigRow {
   tone?: unknown;
   settings?: unknown;
   messageDelivery?: unknown;
+  timeButtons?: unknown;
 }
 
 /**
@@ -49,6 +50,7 @@ export function tenantExecutionContextFrom(
       tone: config?.tone,
       // Como as mensagens saem (D-208); sem linha, em varias partes.
       messageDelivery: config?.messageDelivery,
+      timeButtons: config?.timeButtons,
     }),
   };
 }
@@ -66,6 +68,7 @@ export async function loadTenantExecutionContext(
       tone: true,
       settings: true,
       messageDelivery: true,
+      timeButtons: true,
     },
   });
   return tenantExecutionContextFrom(config);

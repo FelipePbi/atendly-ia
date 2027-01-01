@@ -2,6 +2,7 @@ import { Annotation } from "@langchain/langgraph";
 
 import type { AssistantGraphSession } from "../assistant/assistant.service.js";
 import type { ChannelInboundMessage } from "../channel/domain/ChannelMessage.js";
+import type { ReplyButton } from "../channel/ports/WhatsAppProvider.js";
 import type { KnowledgeSearchResult } from "../knowledge/knowledge-vector-store.js";
 import type { InboundTranscription } from "../media/audio-transcription.js";
 import type { CustomerMemoryPromptItem } from "../memory/customer-memory.js";
@@ -98,6 +99,8 @@ export interface GraphResponse {
    * gravada com as partes. Ausente: vem da configuracao do negocio.
    */
   layout?: MessageLayout;
+  /** Botoes de resposta que vao com a mensagem (D-284). */
+  buttons?: readonly ReplyButton[];
   providerMessageId?: string;
   rawPayload?: unknown;
 }

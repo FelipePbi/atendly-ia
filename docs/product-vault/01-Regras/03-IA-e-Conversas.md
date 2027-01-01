@@ -150,6 +150,15 @@ A IA também não inventa informação sobre os serviços: como funciona, prazo 
 
 Na oferta de horários a IA também afunila: com o serviço definido e sem dia dito pelo cliente, ela pergunta primeiro se há preferência de dia ou turno, em vez de despejar a agenda. Com um dia escolhido, oferece até 3 horários desse dia; se o dia estiver cheio, diz isso e oferece o próximo dia com horário livre. Para um período (“essa semana”, “depois de terça”), no máximo 2 dias com até 3 opções cada; para “o mais cedo possível”, só o primeiro dia livre. Quando o cliente pede horário sem dizer o serviço e já tem histórico (serviço falado ou agendado na conversa, memória ou agendamentos), a IA deduz o serviço e confirma junto da oferta (“Seria pra design de sobrancelha, certo? Na segunda (19/10) tenho às 8h…”); só cliente novo, sem registro, é perguntado antes. O histórico é o da agenda inteira, também o importado ([[../../migration/DECISIONS#D-281|D-281]]): vale o serviço que se repete nas últimas visitas ou, sem repetição, o da última. Se a cliente já tem horário marcado, a IA diz qual é e pergunta se ela quer manter esse ou marcar mais um. Todo dia vai com dia da semana e data, também na confirmação: “terça (20/10)”, e “hoje” e “amanhã” sempre acompanhados deles (“amanhã, terça (13/10), às 15h”); entre 0h e 5h a IA não usa “hoje” nem “amanhã”, porque de madrugada “amanhã” é ambíguo; se o cliente pede “amanhã” nesse horário sem dizer o dia da semana, a IA pergunta antes (“Pra hoje, segunda (12/10), ou terça (13/10)?”). O dia da semana que o cliente diz nunca é corrigido nem trocado. A oferta vem em texto corrido e hora curta (“na quarta (14/10) tenho às 15h ou 15h30”), sem um horário por linha, e sempre de uma consulta feita no próprio turno, nunca de horários citados antes na conversa. Termos internos como “bloco” e “duração total” não aparecem para o cliente quando é um serviço só. “Hoje” é sempre a data no fuso do negócio.
 
+### Horários em botões
+
+Com a função “Horários em botões” ligada para o negócio, na área administrativa, a IA manda também botões de toque quando oferece 2 ou 3 horários do mesmo dia ([[../../migration/DECISIONS#D-284|D-284]]). Nasce desligada.
+
+- O texto continua com os horários: se o celular não mostrar os botões, a cliente responde escrevendo.
+- O toque vale como mensagem escrita, com o dia: “terça (05/01) às 14h”. A IA consulta a agenda de novo e pede a confirmação de sempre antes de gravar; botão de mensagem antiga não marca nada sozinho.
+- A conversa no app mostra os botões enviados e o horário escolhido.
+- Mais de 3 horários, ou horários de dias diferentes, saem só em texto.
+
 ## Mudança de assunto
 
 Perguntas secundárias não devem destruir o fluxo atual.

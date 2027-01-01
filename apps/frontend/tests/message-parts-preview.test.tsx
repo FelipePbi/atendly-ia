@@ -240,6 +240,29 @@ describe("a conversa do app", () => {
     expect(screen.queryByText(/modo sandbox/)).toBeNull();
   });
 
+  test("mostra os botões que a cliente viu, sem serem clicáveis (D-284)", () => {
+    const props = {
+      conversationId: "c1",
+      onResend: () => undefined,
+      resending: false,
+    };
+    const { rerender } = render(
+      <MessageBubble
+        {...props}
+        message={{ ...base, buttons: ["9h", "14h", "16h30"] }}
+      />,
+    );
+    const list = screen.getByRole("list", { name: "Botões enviados" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["9h", "14h", "16h30"]);
+    expect(within(list).queryByRole("button")).toBeNull();
+    rerender(<MessageBubble {...props} message={base} />);
+    expect(screen.queryByRole("list", { name: "Botões enviados" })).toBeNull();
+  });
+
   test("mensagem enviada em partes vira um balão por parte, em ordem", () => {
     const { container } = render(
       <MessageBubble

@@ -1,4 +1,5 @@
 import type {
+  ReplyButton,
   SendTextResult,
   WhatsAppProvider,
 } from "../channel/ports/WhatsAppProvider.js";
@@ -226,6 +227,8 @@ export interface MessageDispatchInput {
   quotedMessageId?: string;
   quotedParticipant?: string;
   requestId?: string;
+  /** Botoes de resposta (D-284), na ultima parte. */
+  buttons?: readonly ReplyButton[];
 }
 
 export interface MessageDispatchOptions {
@@ -334,6 +337,9 @@ export async function dispatchMessage(
         : undefined,
       requestId: message.requestId,
       ...(typing ? { typingDelayMs: typingDelayFor(parts[index]) } : {}),
+      ...(message.buttons?.length && index === totalParts - 1
+        ? { buttons: message.buttons }
+        : {}),
     });
     sentInThisRun += 1;
     if (progress && recordId) {

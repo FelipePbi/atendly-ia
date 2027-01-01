@@ -764,7 +764,7 @@ O DTO de mensagem de `GET /v1/conversations/:id/messages`, `POST /v1/conversatio
 | `deliveryState` | `PENDING`, `SENT`, `FAILED`, `UNKNOWN`, `null` | estado da tentativa de saída |
 | `deliveryDetail` | texto curto ou `null` | motivo, quando o estado não é `SENT` |
 
-**Partes (D-208).** Mensagem da plataforma enviada em várias mensagens curtas traz `parts`: o texto de cada mensagem do WhatsApp, em ordem — o app mostra um balão por parte. `body` continua o texto completo (as partes separadas por linha em branco). `parts` nulo ou ausente: a mensagem saiu inteira, um balão com `body`. O estado de entrega é da mensagem toda: `SENT` só depois da última parte.
+**Partes (D-208).** Mensagem da plataforma enviada em várias mensagens curtas traz `parts`: o texto de cada mensagem do WhatsApp, em ordem — o app mostra um balão por parte. `body` continua o texto completo (as partes separadas por linha em branco). `parts` nulo ou ausente: a mensagem saiu inteira, um balão com `body`. O estado de entrega é da mensagem toda: `SENT` só depois da última parte. `buttons` (D-284) são os rótulos dos botões enviados abaixo do texto, ou nulo.
 
 Os campos são opcionais e podem vir `null`: mensagem recebida (`INBOUND`) não tem entrega, e mensagens gravadas antes desta versão ficaram sem estado ou como `UNKNOWN` pelo backfill. Consumidores devem tratar ausência como "sem informação", nunca como sucesso.
 
@@ -1251,7 +1251,7 @@ Recusas em `details.upstreamCode`: `CHARGE_ALREADY_OPEN`, `CHARGE_NOT_OPEN`, `CH
 
 ## Fidelidade (D-247)
 
-Funções por conta (D-248, D-250, D-267): `LOYALTY`, do cartão, `REFERRAL`, do indique e ganhe, e `RECAP`, da retrospectiva. Cada rota responde `404` sem a função dela; `overview`, `customers/:id`, `participation`, `area-link`, `rewards/*` e `appointments` valem com qualquer uma, e a área da cliente também.
+Funções por conta (D-248, D-250, D-267): `LOYALTY`, do cartão, `REFERRAL`, do indique e ganhe, e `RECAP`, da retrospectiva. `TIME_BUTTONS` (D-284), dos horários em botões no WhatsApp, só muda o envio da IA: nenhuma rota depende dela. Cada rota responde `404` sem a função dela; `overview`, `customers/:id`, `participation`, `area-link`, `rewards/*` e `appointments` valem com qualquer uma, e a área da cliente também.
 
 `GET /v1/features` responde `{ enabled }`, a lista das funções que a administração liberou para a conta. O app a relê a cada 45 segundos.
 

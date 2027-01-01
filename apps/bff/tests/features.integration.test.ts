@@ -253,6 +253,35 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
     ]);
   });
 
+  // Quem envia é a IA (D-284): sem configuração dela, nada foi ligado.
+  it("horários em botões vão para a IA, e sem IA configurada a tela não diz que ligou", async () => {
+    const seen: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(url as RequestInfo, init);
+      const body = (await request.json()) as { tenantId: string };
+      seen.push([`${request.method} ${new URL(request.url).pathname}`, body]);
+      return Response.json({ ok: true, applied: body.tenantId === ana.tenantId });
+    });
+    try {
+      expect(
+        (await change([ana.userId, bia.userId], true, "TIME_BUTTONS")).data,
+      ).toEqual({
+        changed: [ana.userId],
+        unchanged: [],
+        failed: [bia.userId],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(seen[0]).toEqual([
+      "PUT /internal/platform/time-buttons",
+      { tenantId: ana.tenantId, enabled: true },
+    ]);
+    expect(projected).toEqual([]);
+    expect(await enabledFor(ana)).toEqual(["TIME_BUTTONS"]);
+    expect(await enabledFor(bia)).toEqual([]);
+  });
+
   it("a administração vê quem tem, quem mudou e quando", async () => {
     await change([ana.userId], true);
     const read = (url: string) =>
@@ -270,11 +299,13 @@ describe.skipIf(!RUN_INTEGRATION)("funções por conta", () => {
         { feature: "LOYALTY", enabled: true, changedBy: ADMIN },
         { feature: "REFERRAL", enabled: false, changedBy: null },
         { feature: "RECAP", enabled: false, changedBy: null },
+        { feature: "TIME_BUTTONS", enabled: false, changedBy: null },
       ],
       actions: [{ action: "feature.enabled", detail: "LOYALTY" }],
     });
     expect(await read(`/v1/admin/users/${bia.userId}`)).toMatchObject({
       features: [
+        { enabled: false, changedAt: null },
         { enabled: false, changedAt: null },
         { enabled: false, changedAt: null },
         { enabled: false, changedAt: null },

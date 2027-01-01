@@ -1438,6 +1438,7 @@ export class MessageGraphWorkflow {
           quotedMessageId: message.messageId,
           quotedParticipant: message.chatId,
           requestId: message.requestId,
+          buttons: state.response.buttons,
         },
         {
           progress: this.dependencies.replyDispatch?.progress,

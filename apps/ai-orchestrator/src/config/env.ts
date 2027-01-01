@@ -101,6 +101,7 @@ const envSchema = z.object({
   EVOLUTION_BASE_URL: stringEnv("http://evolution-go:8080"),
   EVOLUTION_API_KEY: stringEnv(),
   EVOLUTION_SEND_TEXT_PATH: stringEnv("/send/text"),
+  EVOLUTION_SEND_BUTTON_PATH: stringEnv("/send/button"),
   // Download sob demanda da midia (Goal013): mesma credencial de instancia do
   // envio, nunca a chave global.
   EVOLUTION_DOWNLOAD_MEDIA_PATH: stringEnv("/message/downloadmedia"),

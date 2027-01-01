@@ -1295,6 +1295,22 @@
   background: var(--at-color-primary-tint-strong);
   color: var(--at-color-primary-deep);
 }
+/* Botões que a cliente viu no WhatsApp (D-284): só leitura, sem cara de toque. */
+.message-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.message-buttons li {
+  padding: 4px 12px;
+  border: 1px solid var(--at-color-border);
+  border-radius: 999px;
+  color: var(--at-color-primary-deep);
+  font-size: 13px;
+}
 .message-group.is-audio .message-bubble {
   padding: 10px 12px;
 }

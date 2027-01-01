@@ -204,14 +204,16 @@ type Button struct {
 //   - mixing `reply` with CTA buttons (copy/url/call) makes the message invisible on WhatsApp Web;
 //   - safe combinations: only-reply (up to 3) OR grouped CTAs (copy + url + call).
 type ButtonStruct struct {
+	// Message id chosen by the caller. Generated when empty.
+	Id           string       `json:"id,omitempty"`
 	// Destination phone number.
 	Number       string       `json:"number" example:"5582988898565"`
-	// Header title (required).
-	Title        string       `json:"title" example:"Oferta especial"`
+	// Header title. Empty sends only the description.
+	Title        string       `json:"title,omitempty" example:"Oferta especial"`
 	// Body description text (required).
 	Description  string       `json:"description" example:"Confira as condicoes abaixo"`
-	// Footer text (required).
-	Footer       string       `json:"footer" example:"Evolution GO"`
+	// Footer text. Not shown when empty.
+	Footer       string       `json:"footer,omitempty" example:"Evolution GO"`
 	// Buttons array. See combination rules on the parent type description.
 	Buttons      []Button     `json:"buttons"`
 	// Typing delay (milliseconds) applied before sending the message.
@@ -1761,7 +1763,10 @@ func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.In
 		})
 	}
 
-	messageId := client.GenerateMessageID()
+	messageId := data.Id
+	if messageId == "" {
+		messageId = client.GenerateMessageID()
+	}
 	templateId := strconv.FormatInt(time.Now().UnixNano()/1000000, 10)
 	messageParamsJSON := `{"from":"api","templateId":` + templateId + `}`
 
@@ -1780,9 +1785,12 @@ func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.In
 		}
 	} else {
 		body := func() string {
-			t := "*" + data.Title + "*"
-			if data.Description != "" {
-				t += "\n\n" + data.Description + "\n"
+			t := data.Description
+			if data.Title != "" {
+				t = "*" + data.Title + "*"
+				if data.Description != "" {
+					t += "\n\n" + data.Description + "\n"
+				}
 			}
 			return t
 		}()

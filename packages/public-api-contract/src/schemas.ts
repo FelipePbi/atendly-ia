@@ -867,6 +867,8 @@ export const messageSchema = z.object({
   // mensagem do WhatsApp, em ordem — um balão por parte. Nulo ou ausente:
   // saiu inteira, um balão com `body`.
   parts: z.array(z.string()).nullish().optional(),
+  // Botões enviados abaixo do texto (D-284), na ordem.
+  buttons: z.array(z.string()).nullish().optional(),
 });
 
 export const sessionCategorySchema = z.enum([

@@ -78,6 +78,7 @@ const FEATURE_HREFS: Record<FeatureKey, string> = {
   LOYALTY: "/fidelidade",
   RECAP: "/fidelidade",
   REFERRAL: "/fidelidade/indicacoes",
+  TIME_BUTTONS: "/configuracoes/ia",
 };
 
 const KIND_TITLES: Record<NotificationKind, string> = {

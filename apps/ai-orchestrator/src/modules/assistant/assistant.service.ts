@@ -27,6 +27,7 @@ import { AI_ACTOR } from "../activity/activity-log.js";
 import { recordConversationActivity } from "../activity/orchestrator-activity.js";
 import type { ChannelInboundMessage } from "../channel/domain/ChannelMessage.js";
 import type { RecordedInboundText } from "../channel/InboundMessageProcessor.js";
+import type { ReplyButton } from "../channel/ports/WhatsAppProvider.js";
 import { returnInvitationPromptItem } from "../customer-return/return-invitation.js";
 import { deriveTurnId } from "../graph/graph-state.js";
 import {
@@ -84,6 +85,7 @@ import {
   type MessageLayout,
   storedBodyParts,
 } from "../outbox/message-dispatch.js";
+import { type OfferedSlot, timeButtonsFor } from "../outbox/time-buttons.js";
 import { loadOwnerQuestions } from "../owner-question/OwnerQuestionService.js";
 import { recentChargeText } from "../prompts/charge.js";
 import type { ReturnInvitationPromptItem } from "../prompts/customer-return.js";
@@ -251,6 +253,8 @@ export interface AssistantReply {
   correlationId?: string;
   /** Como a resposta e dividida no envio (D-208), gravado com a linha. */
   layout?: MessageLayout;
+  /** Botoes de resposta que vao com a mensagem (D-284). */
+  buttons?: readonly ReplyButton[];
   /**
    * A IA decidiu parar sem responder: o contato nao e cliente (ver
    * `isSilentPause`). Nao existe linha de saida; `text` e
@@ -327,6 +331,8 @@ export interface AssistantGraphSession {
    * em varias partes.
    */
   messageDelivery?: AiMessageDelivery;
+  /** Horarios em botoes de toque (D-284). */
+  timeButtons?: boolean;
   instructions: string;
   /** Versao do prompt efetivamente montado para este turno, ver `derivePromptVersion`. */
   promptVersion: string;
@@ -1084,6 +1090,7 @@ export class AssistantService {
       tone: aiSettings.tone,
       businessContext,
       messageDelivery: aiSettings.messageDelivery,
+      timeButtons: aiSettings.timeButtons,
       instructions: prompt.text,
       promptVersion: prompt.version,
       input: chronologicalMessages,
@@ -2650,6 +2657,9 @@ export class AssistantService {
     // que o recibo do Go reconcilia depois. As partes (D-208) ficam gravadas
     // com ela: e o que a conversa do app mostra como baloes.
     const layout = aiReplyLayout(session.messageDelivery ?? "PARTS");
+    const buttons = session.timeButtons
+      ? timeButtonsFor(text, offeredSlots(session))
+      : [];
     const assistantMessage = await this.prisma.message.create({
       data: {
         tenantId: session.tenantId,
@@ -2660,6 +2670,9 @@ export class AssistantService {
         role: "assistant",
         body: text,
         bodyParts: storedBodyParts(text, layout),
+        ...(buttons.length > 0
+          ? { buttons: buttons.map((button) => button.label) }
+          : {}),
         correlationId: `ai-${randomUUID()}`,
         deliveryState: "PENDING",
         deliveryUpdatedAt: new Date(),
@@ -2681,6 +2694,7 @@ export class AssistantService {
       messageRecordId: assistantMessage.id,
       correlationId: assistantMessage.correlationId ?? undefined,
       layout,
+      ...(buttons.length > 0 ? { buttons } : {}),
     };
   }
 
@@ -5241,6 +5255,23 @@ function businessFacts(session: AssistantGraphSession): string[] {
         .map((result) => result.content),
     ),
   ];
+}
+
+/** Horarios livres que a agenda devolveu neste turno. */
+function offeredSlots(session: AssistantGraphSession): OfferedSlot[] {
+  return turnData(session, "get_availability").flatMap((data) =>
+    [data.slots, data.nextSlots, data.otherPeriods].flatMap((list) =>
+      Array.isArray(list)
+        ? list.flatMap((slot: unknown) =>
+            isRecord(slot) &&
+            typeof slot.date === "string" &&
+            typeof slot.startTime === "string"
+              ? [{ date: slot.date, startTime: slot.startTime }]
+              : [],
+          )
+        : [],
+    ),
+  );
 }
 
 /** Datas dos horarios que a agenda devolveu neste turno. */

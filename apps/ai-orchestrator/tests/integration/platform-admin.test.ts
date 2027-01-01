@@ -193,6 +193,34 @@ describe.skipIf(!databaseUrl)("platform admin against PostgreSQL", () => {
     );
   });
 
+  it("horários em botões nascem desligados, e só a administração liga (D-284)", async () => {
+    await prisma.aiTenantConfig.create({
+      data: { tenantId: TENANT, enabled: true },
+    });
+    const state = async () =>
+      (
+        await prisma.aiTenantConfig.findUnique({ where: { tenantId: TENANT } })
+      )?.timeButtons;
+    const change = (kind: "command" | "platform", tenantId: string) =>
+      call(kind, "/internal/platform/time-buttons", {
+        method: "PUT",
+        payload: { tenantId, enabled: true },
+      });
+
+    expect(await state()).toBe(false);
+    expect((await change("command", TENANT)).statusCode).toBe(403);
+    expect((await change("platform", "sem-ia")).json()).toEqual({
+      ok: true,
+      applied: false,
+    });
+    expect((await change("platform", TENANT)).json()).toEqual({
+      ok: true,
+      applied: true,
+    });
+    expect(await state()).toBe(true);
+    await prisma.aiTenantConfig.delete({ where: { tenantId: TENANT } });
+  });
+
   it("conta suspensa não envia nem para exceção do sandbox, e reativar devolve a IA como estava", async () => {
     await prisma.aiTenantConfig.create({
       data: {

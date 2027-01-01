@@ -9578,3 +9578,13 @@ A IA oferece com "Seria pra …, certo?" e nunca marca sem a confirmação: na b
 - Nos dois, a IA fica pausada naquela conversa até a profissional devolver, como já era com imagem. A resposta pronta para imagem não muda.
 
 **Prova:** `message-graph-media.test.ts`.
+
+## D-283 — Botões de resposta saem com a marcação que o WhatsApp espera (em teste)
+
+**Data:** 2027-01-01. **Contexto:** o usuário quer oferecer horários e serviços em botões de toque. No primeiro teste, do número oficial para o celular dele, a mensagem de botões constou como entregue e não apareceu; a de lista foi recusada pelo servidor do WhatsApp (erro 405).
+
+**Causa provável, ainda não provada no aparelho.** A whatsmeow só acrescenta a marcação `biz` aos formatos antigos. Os botões atuais (`InteractiveMessage`) saíam sem ela.
+
+**Decisão.** `POST /send/button` passa a incluir `biz > interactive > native_flow`. O botão de Pix usa outro fluxo e não muda. A lista fica fora. A IA ainda não usa botões: só depois de eles aparecerem e o clique voltar em Android, iPhone e WhatsApp Web. Se não aparecerem, a alternativa são opções numeradas no texto.
+
+**Prova:** `button_nodes_test.go` confere só a marcação. Falta o teste no aparelho, depois de publicar.

@@ -1835,7 +1835,7 @@ func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.In
 		defer release()
 	}
 
-	response, err := client.SendMessage(context.Background(), recipient, msg, whatsmeow.SendRequestExtra{ID: messageId})
+	response, err := client.SendMessage(context.Background(), recipient, msg, buttonSendExtra(messageId, hasPix))
 	if err != nil {
 		return nil, err
 	}

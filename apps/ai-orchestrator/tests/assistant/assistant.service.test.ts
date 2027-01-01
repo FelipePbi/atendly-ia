@@ -2851,7 +2851,7 @@ describe("todo egresso HTTP fora da porta do canal é enumerado com resíduo zer
         // linha e o numero real, computado pelo AST, nao um valor escolhido.
         // O D-197 somou o campo `messageExample` aos fatos da notificacao.
         // Deslocada pelos metodos do retorno de clientes (D-206).
-        line: 1241,
+        line: 1280,
         category: "env_var_SCHEDULING_SERVICE_BASE_URL",
       },
       {
@@ -6626,7 +6626,8 @@ describe("Goal046 / WU-04 — a árvore real produz os números desta rodada, e 
     // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
     // +1 (D-263): a foto da cliente na página dela, no BFF. +1 (D-267): o pedido da
     // retrospectiva, na IA.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(307);
+    // +2 (D-281): o histórico da cliente, na IA (conversa e prompt).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(309);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);
@@ -12335,7 +12336,8 @@ describe("Goal047 / WU-04 (§6) — a árvore real produz os números desta roda
     // dois modelos gerados. +3 (D-259): a senha de suporte no BFF, com o modelo gerado.
     // +1 (D-263): a foto da cliente na página dela, no BFF. +1 (D-267): o pedido da
     // retrospectiva, na IA.
-    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(307);
+    // +2 (D-281): o histórico da cliente, na IA (conversa e prompt).
+    expect(internalClientSurfaces[0].scannedFilePathsForInstantiation).toHaveLength(309);
     expect(requests).toHaveLength(19);
     expect(nonGoBoundInstantiations).toHaveLength(4);
     expect(nonTransportMemberCalls).toHaveLength(0);

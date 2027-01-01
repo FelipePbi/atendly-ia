@@ -99,6 +99,7 @@ import {
   type ConversationRecap,
   type ConversationReferral,
   CUSTOMER_CHANGE_OUTSIDE_POLICY,
+  type CustomerHistory,
   type LoyaltyRewardOption,
   PRESENCE_CONFIRMATION_NOT_ENABLED,
   type ReferralRegistration,
@@ -3082,6 +3083,22 @@ export class AssistantToolRegistry {
   ): Promise<ConversationLoyalty[]> {
     return (
       (await this.scheduling.loyaltyByPhone?.(context.phone, {
+        tenantId: context.tenantId,
+        userId: context.userId,
+        requestId: context.requestId,
+      })) ?? []
+    );
+  }
+
+  /** Costume e proximo horario de quem escreve (D-281). */
+  async historyOf(
+    context: Pick<
+      ToolExecutionContext,
+      "phone" | "requestId" | "tenantId" | "userId"
+    >,
+  ): Promise<CustomerHistory[]> {
+    return (
+      (await this.scheduling.customerHistoryByPhone?.(context.phone, {
         tenantId: context.tenantId,
         userId: context.userId,
         requestId: context.requestId,

@@ -78,6 +78,7 @@ import {
   type AppointmentSummary,
   AvenlyCustomerService,
 } from "../customers/avenly-customer-service.js";
+import { customerHistoryByPhone } from "../customers/customer-history.js";
 import { encryptIntegrationCredentials } from "../integrations/credentials.js";
 import { createMinhaAgendaClient } from "../integrations/minha-agenda/client.js";
 import {
@@ -950,6 +951,20 @@ export async function registerManagementRoutes(
       prisma,
       context.tenantId,
     ).findDependentsByPhone(query.phone);
+    return data(request, { items });
+  });
+
+  // O costume e o próximo horário de quem escreve para a IA (D-281).
+  app.get("/internal/customers/history", internalOnly, async (request) => {
+    const context = currentInternalContext(request);
+    const { timezone } = await requireCalendar(prisma, context.tenantId);
+    const { phone } = parse(customerDependentsQuerySchema, request.query ?? {});
+    const items = await customerHistoryByPhone(
+      prisma,
+      context.tenantId,
+      phone,
+      { timezone },
+    );
     return data(request, { items });
   });
 

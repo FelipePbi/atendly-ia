@@ -6,6 +6,7 @@ import type { CustomerMemoryPromptItem } from "../memory/customer-memory.js";
 import type {
   ConversationLoyalty,
   ConversationReferral,
+  CustomerHistory,
 } from "../scheduling-service/types.js";
 import {
   type AiConversationStyle,
@@ -19,6 +20,10 @@ import {
 } from "../tenant-config/business-context.js";
 import { buildAudioPrompt } from "./audio.js";
 import { buildChargePrompt } from "./charge.js";
+import {
+  buildCustomerHistoryPrompt,
+  STABLE_HISTORY_SAMPLES,
+} from "./customer-history.js";
 import { buildCustomerMemoryPrompt } from "./customer-memory.js";
 import {
   buildReturnInvitationPrompt,
@@ -97,6 +102,8 @@ export interface BuildSystemPromptInput {
   otherInfo?: string;
   /** Último agendamento que este contato fez pela IA: serviço e dia. */
   lastBooking?: string;
+  /** Costume e proximo horario de quem escreve (D-281). */
+  history?: CustomerHistory[];
   /** Dias e faixas de atendimento, já em texto. */
   businessHours?: string;
   /** Ausente equivale a `"assistant"`, o turno de conversa de sempre. */
@@ -216,8 +223,9 @@ const MAIN_RULES = [
  * v17 (D-249): secao do indique e ganhe, so para negocio que o ligou; pergunta o codigo antes do nome.
  * v18 (D-267): quem pede a retrospectiva junto de outro assunto; o sistema responde essa parte.
  * v19 (D-268): a indicacao fala em presente, e nao em convite.
+ * v20 (D-281): secao do historico na agenda: servico de costume e proximo horario.
  */
-const PROMPT_TEMPLATE_VERSION = "v19";
+const PROMPT_TEMPLATE_VERSION = "v20";
 
 /**
  * Amostra fixa, nunca usada no prompt real: existe so para que o hash em
@@ -312,6 +320,9 @@ function buildStablePromptContent(style: AiConversationStyle): string {
     ...buildServiceInstructionsPrompt([STABLE_SERVICE_INSTRUCTION_SAMPLE]),
     ...buildCustomerMemoryPrompt([]),
     ...buildCustomerMemoryPrompt(STABLE_CUSTOMER_MEMORY_SAMPLE),
+    ...STABLE_HISTORY_SAMPLES.flatMap((item) =>
+      buildCustomerHistoryPrompt(item),
+    ),
     ...buildReturnInvitationPrompt(STABLE_RETURN_INVITATION_SAMPLE),
     ...buildOwnerQuestionPrompt(STABLE_OWNER_QUESTION_SAMPLE),
     ...buildChargePrompt("stable-sample"),
@@ -448,6 +459,7 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
   const businessContext = normalizeBusinessContext(args.businessContext);
   const aiSettings = normalizeAiSettings(args.aiSettings);
   const version = derivePromptVersion(aiSettings.tone);
+  const historyLines = buildCustomerHistoryPrompt(args.history ?? []);
 
   const text = [
     ...IDENTITY_INTRODUCTION,
@@ -492,7 +504,10 @@ export function buildSystemPrompt(input: unknown): BuiltSystemPrompt {
     ...buildServiceInstructionsPrompt(args.serviceInstructions ?? []),
     "",
     ...buildCustomerMemoryPrompt(args.customerMemory ?? []),
-    ...buildLastBookingPrompt(args.lastBooking ?? ""),
+    // O da agenda ja conta o que a IA marcou, e so sem ele vale o da conversa.
+    ...(historyLines.length > 0
+      ? historyLines
+      : buildLastBookingPrompt(args.lastBooking ?? "")),
     "",
     ...withBlankLine(
       buildReturnInvitationPrompt(args.returnInvitation ?? null),
@@ -580,6 +595,7 @@ function isPromptInput(value: unknown): value is BuildSystemPromptInput {
       "otherInfo" in value ||
       "businessHours" in value ||
       "lastBooking" in value ||
+      "history" in value ||
       "mode" in value)
   );
 }

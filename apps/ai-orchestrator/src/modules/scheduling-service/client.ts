@@ -26,6 +26,7 @@ import type {
   ConversationReferral,
   CreateSchedulingHoldInput,
   CustomerChangePolicy,
+  CustomerHistory,
   FindAppointmentsForPhoneOptions,
   NotificationClaimResult,
   NotificationIntentSettlement,
@@ -118,6 +119,26 @@ const customerDependentListSchema = z.object({
   items: z.array(
     customerCandidateSchema.extend({
       guardian: z.object({ id: z.string(), name: z.string().nullable() }),
+    }),
+  ),
+});
+// Costume e proximo horario de quem escreve (D-281).
+const customerHistoryListSchema = z.object({
+  items: z.array(
+    z.object({
+      customerId: z.string(),
+      name: z.string().nullable(),
+      last: z
+        .object({ date: z.string(), services: z.array(z.string()) })
+        .nullable(),
+      usual: z.array(z.string()).nullable(),
+      next: z
+        .object({
+          date: z.string(),
+          startTime: z.string(),
+          services: z.array(z.string()),
+        })
+        .nullable(),
     }),
   ),
 });
@@ -415,6 +436,11 @@ export interface SchedulingGateway {
     phone: string,
     context?: SchedulingRequestContext,
   ): Promise<ConversationRecap | null>;
+  /** Costume e proximo horario das pessoas deste numero (D-281). */
+  customerHistoryByPhone?(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<CustomerHistory[]>;
   /** Indicacao (D-249): a de quem escreve, o registro e o convite dela. */
   referralByPhone?(
     phone: string,
@@ -1056,6 +1082,19 @@ export class SchedulingClient implements SchedulingGateway {
       conversationLoyaltySchema.array(),
       { context },
     );
+  }
+
+  async customerHistoryByPhone(
+    phone: string,
+    context?: SchedulingRequestContext,
+  ): Promise<CustomerHistory[]> {
+    const query = new URLSearchParams({ phone });
+    const result = await this.request(
+      `/internal/customers/history?${query.toString()}`,
+      customerHistoryListSchema,
+      { context },
+    );
+    return result.items;
   }
 
   async recapByPhone(

@@ -98,6 +98,7 @@ import type {
   ConversationLoyalty,
   ConversationRecap,
   ConversationReferral,
+  CustomerHistory,
 } from "../scheduling-service/types.js";
 import type { CategorySuggestionPort } from "../session/SessionService.js";
 import {
@@ -117,6 +118,19 @@ import {
   AssistantToolRegistry,
   CONFIRMATION_SAME_TURN,
 } from "../tools/assistant-tools.js";
+import {
+  afterGreeting,
+  asksForService,
+  asksToBook,
+  knownPerson,
+  likelyServices,
+  mentionsNext,
+  nextSentence,
+  onlyAsksToBook,
+  serviceQuestion,
+  speaksOnlyOfNext,
+  spokenServices,
+} from "./known-customer.js";
 import {
   answersTooShort,
   askedOwnerInTurns,
@@ -291,6 +305,8 @@ export interface AssistantGraphSession {
   customerName?: string | null;
   /** Ultimo agendamento deste contato pela IA, ver `loadLastBooking`. */
   lastBooking?: string;
+  /** Costume e proximo horario de quem escreve (D-281). */
+  history?: CustomerHistory[];
   /** A ultima resposta da IA e antiga: o que ela ofereceu ja nao vale. */
   lastReplyIsOld?: boolean;
   /** Horario que a profissional liberou para esta cliente (D-237). */
@@ -980,6 +996,7 @@ export class AssistantService {
       otherInfo,
       businessHours,
       lastBooking,
+      history,
       loyalty,
       referral,
       recap,
@@ -989,6 +1006,7 @@ export class AssistantService {
         this.loadOtherInfo(conversation.tenantId),
         this.loadBusinessHours(channelMessage),
         this.loadLastBooking(conversation.tenantId, conversation.id),
+        this.loadHistory(channelMessage, phone),
         this.loadLoyalty(channelMessage, phone),
         this.loadReferral(channelMessage, phone, customerName, input.text),
         this.loadRecap(channelMessage, phone, input.text),
@@ -1023,6 +1041,7 @@ export class AssistantService {
       otherInfo,
       businessHours,
       lastBooking,
+      history,
       loyalty,
       referral,
       recapRequested: recap !== null,
@@ -1044,6 +1063,7 @@ export class AssistantService {
       phone,
       customerName,
       lastBooking,
+      history,
       bookingGrantId: ownerQuestions.bookingGrantId,
       lastReplyIsOld: isOldReply(recentMessages, new Date()),
       businessFacts: [
@@ -1729,10 +1749,22 @@ export class AssistantService {
           "Voce ofereceu horarios de um dia que nao consultou nesta mensagem. Chame get_availability agora com o servico e o dia que a cliente pediu e responda so com os horarios que voltarem.",
       };
     }
+    const person = knownPerson(session.history);
+    if (
+      talks &&
+      !done.has("next") &&
+      person?.next &&
+      this.shouldTellNext(session, person, text)
+    ) {
+      return {
+        key: "next",
+        instruction: `Ela pediu para marcar e ja tem horario na agenda. Diga isso antes: ${nextSentence(person)} Pergunte se quer manter esse ou marcar mais um. Se voce ja preparou ou consultou outro horario, mantenha o que achou, depois desse aviso.`,
+      };
+    }
     if (!done.has("service")) {
       const names = catalogNames(session);
       const named = namedService(customer, names);
-      const last = (session.lastBooking ?? "").split(",")[0] ?? "";
+      const last = knownService(session);
       if (
         !named &&
         last &&
@@ -1742,19 +1774,18 @@ export class AssistantService {
       ) {
         return {
           key: "service",
-          instruction: `Voce ofereceu horarios sem dizer de qual servico. Ela ja e cliente; ultimo agendamento: ${session.lastBooking}. Comece com Seria pra <esse servico>, certo? e depois os horarios.`,
+          instruction: `Voce ofereceu horarios sem dizer de qual servico. Ela ja e cliente, e o mais provavel e ${last}. Comece com Seria pra ${last}, certo? e depois os horarios.`,
         };
       }
       if (
         !named &&
-        Boolean(session.lastBooking) &&
-        asksAgain(customer) &&
-        (asksWhichService(text, names) ||
-          /\bqual (servi[cç]o|atendimento)\b/iu.test(text))
+        last &&
+        (asksAgain(customer) || asksToBook(customer)) &&
+        (asksWhichService(text, names) || asksForService(text))
       ) {
         return {
           key: "service",
-          instruction: `Ela ja e cliente e quer repetir. Ultimo agendamento: ${session.lastBooking}. Pergunte com Seria pra <esse servico>, certo? e siga para o dia, sem listar o catalogo.`,
+          instruction: `Ela ja e cliente, e o mais provavel e ${last}. Nao pergunte qual servico nem liste o catalogo: pergunte com Seria pra ${last}, certo? e siga para o dia. So se ela pediu algo diferente disso, siga o que ela pediu.`,
         };
       }
       if (named && asksWhichService(text, names)) {
@@ -1868,6 +1899,8 @@ export class AssistantService {
         .join("\n"),
     );
     if (claims.length === 0) return false;
+    // "Voce ja tem horario marcado na terca (05/01)": quem diz e a agenda.
+    if (speaksOnlyOfNext(knownPerson(session.history), text)) return false;
     // So "cancelado" aponta para um tipo. "Confirmado" vale para qualquer
     // efeito, e ai basta haver algum agendamento que o sustente.
     if (claims.length === 1 && claims[0] === "cancel") {
@@ -1892,6 +1925,7 @@ export class AssistantService {
     if (!soundsBooked(text)) return [];
     const said = servicesSaidBooked(text, await this.catalog(session));
     if (said.length === 0) return [];
+    if (speaksOnlyOfNext(knownPerson(session.history), text)) return [];
     try {
       const calls = await this.prisma.aiToolCall.findMany({
         where: {
@@ -2732,6 +2766,60 @@ export class AssistantService {
     );
   }
 
+  /** Pediu para marcar, ja tem horario e ninguem falou dele nesta conversa. */
+  private shouldTellNext(
+    session: AssistantGraphSession,
+    person: CustomerHistory,
+    text: string,
+  ): boolean {
+    const customer = latestCustomerText(session);
+    return (
+      (asksToBook(customer) || asksAgain(customer)) &&
+      !mentionsNext(person, text) &&
+      !(session.input ?? []).some(
+        (message) =>
+          !message.content.startsWith(INTERNAL_NOTICE_PREFIX) &&
+          mentionsNext(person, message.content),
+      )
+    );
+  }
+
+  /**
+   * Avisado e ainda assim sem o horario que ela tem, ou ainda perguntando o
+   * servico: a frase sai daqui (D-281).
+   */
+  private withKnownCustomer(
+    session: AssistantGraphSession,
+    text: string,
+  ): string {
+    const nudges = session.reviewNudges ?? [];
+    const onlyBooking = onlyAsksToBook(
+      latestCustomerText(session),
+      session.businessContext?.businessName ?? "",
+    );
+    const person = knownPerson(session.history);
+    if (
+      nudges.includes("next") &&
+      person?.next &&
+      this.shouldTellNext(session, person, text)
+    ) {
+      return onlyBooking && asksForService(text)
+        ? afterGreeting(
+            text,
+            `${nextSentence(person)} Quer manter esse ou marcar mais um?`,
+            false,
+          )
+        : afterGreeting(text, nextSentence(person), true);
+    }
+    const service = knownService(session);
+    return nudges.includes("service") &&
+      service &&
+      onlyBooking &&
+      asksForService(text)
+      ? afterGreeting(text, serviceQuestion(service), false)
+      : text;
+  }
+
   private finishReplyText(
     session: AssistantGraphSession,
     text: string,
@@ -2781,6 +2869,7 @@ export class AssistantService {
     }
     // Decisao imediata nao cita valor e nao tem catalogo para comparar.
     if (session.immediateDecision) return result;
+    result = this.withKnownCustomer(session, result);
     if (
       (session.reviewNudges ?? []).includes("durability") &&
       (!mentionsHuman(result) || statesDays(result))
@@ -3366,6 +3455,29 @@ export class AssistantService {
         "Last booking load failed",
       );
       return "";
+    }
+  }
+
+  /** Costume e proximo horario (D-281); sem a agenda, o turno segue sem eles. */
+  private async loadHistory(
+    message: ChannelInboundMessage,
+    phone: string,
+  ): Promise<CustomerHistory[]> {
+    try {
+      return (
+        (await this.tools.historyOf?.({
+          phone,
+          tenantId: message.tenantId,
+          userId: message.userId,
+          requestId: message.requestId,
+        })) ?? []
+      );
+    } catch (error) {
+      this.logger.warn(
+        { tenantId: message.tenantId, err: toErrorMessage(error) },
+        "Customer history load failed",
+      );
+      return [];
     }
   }
 
@@ -4448,9 +4560,9 @@ function fallbackReply(
     return PRODUCT_OWN_FIXED_TEXTS.genericReplyFallback;
   const address = session.businessContext?.address;
   if (address && asksAddress(customer)) return `Fica em: ${address}.`;
-  if (session.lastBooking && asksAgain(customer)) {
-    const [service] = session.lastBooking.split(",");
-    return `Seria pra ${service.toLocaleLowerCase("pt-BR")}, certo? Tem algum dia ou horário que fica melhor pra você?`;
+  const service = knownService(session);
+  if (service && (asksAgain(customer) || asksToBook(customer))) {
+    return serviceQuestion(service);
   }
   return PRODUCT_OWN_FIXED_TEXTS.askServiceAndDay;
 }
@@ -4948,6 +5060,15 @@ function consultedAvailability(session: AssistantGraphSession): boolean {
         result.toolName,
       ),
     ),
+  );
+}
+
+/** O servico mais provavel dela, pela agenda ou pelo que a IA ja marcou. */
+function knownService(session: AssistantGraphSession): string {
+  const person = knownPerson(session.history);
+  return (
+    (person && spokenServices(likelyServices(person))) ||
+    spokenServices([(session.lastBooking ?? "").split(",")[0] ?? ""])
   );
 }
 

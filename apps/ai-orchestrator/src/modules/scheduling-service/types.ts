@@ -391,6 +391,15 @@ export interface ConversationRecap {
   areaCustomerId?: string | null;
 }
 
+/** O costume e o proximo horario de uma pessoa do numero (D-281). */
+export interface CustomerHistory {
+  customerId: string;
+  name: string | null;
+  last: { date: string; services: string[] } | null;
+  usual: string[] | null;
+  next: { date: string; startTime: string; services: string[] } | null;
+}
+
 /** Indicacao de quem escreve (D-249). Nunca traz quem indicou. */
 export interface ConversationReferral {
   friendOffer: string | null;

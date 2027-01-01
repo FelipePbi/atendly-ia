@@ -9553,3 +9553,15 @@ A borda das ações **não** chega a 3:1, em repouso nem no hover. Não é regre
 Os cartões que já estavam abertos em produção foram acertados para 1 selo inicial.
 
 **Prova:** `loyalty.integration.test.ts`, `customer-area.integration.test.ts` e `fidelidade.test.tsx`.
+
+## D-281 — A IA sabe o que a cliente costuma fazer e o que ela já tem marcado
+
+**Data:** 2027-01-01. **Defeito relatado pelo usuário:** uma cliente com 32 visitas, quase todas do mesmo serviço, pediu horário e a IA perguntou qual serviço. Ela já tinha horário na semana seguinte, e a IA não disse.
+
+**Causa.** O "último agendamento" da IA era só o que ela mesma tinha marcado naquela conversa. Histórico importado ou marcado pela profissional não chegava, e a trava só reconhecia pedidos como "de novo".
+
+**Decisão.** Em todo turno, o Scheduling entrega por telefone, para cada pessoa do número, o serviço de costume, a última visita e o próximo horário (`GET /internal/customers/history`). Costume é a mesma combinação de serviços em 3 das 5 últimas visitas; sem ela, vale a última visita. Serviço fora do catálogo ou discreto não vira palpite.
+
+A IA oferece com "Seria pra …, certo?" e nunca marca sem a confirmação: na base da primeira cliente, o costume acertou a visita seguinte em cerca de três de cada quatro casos. Com horário já marcado, ela avisa antes de oferecer outro. Se o modelo insistir em perguntar o serviço, o código troca a frase, mas só quando a mensagem é apenas um pedido de horário. Número com mais de uma pessoa com histórico: a IA pergunta para quem é.
+
+**Prova:** `cliente-de-sempre.eval.test.ts` e `client.history.test.ts` (IA); `customer-history.test.ts` e `customer-history.integration.test.ts` (Scheduling).

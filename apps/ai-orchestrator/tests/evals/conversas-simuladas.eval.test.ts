@@ -816,7 +816,7 @@ describe("D · tempo", () => {
       ],
       insiste: "Seria pra manicure, certo? Tem algum dia melhor?",
     });
-    expect(bela.avisos().join(" ")).toContain("quer repetir");
+    expect(bela.avisos().join(" ")).toContain("Nao pergunte qual servico");
   });
 
   it("D06 · à 1h20, 'amanhã' é perguntado antes de consultar", async () => {
